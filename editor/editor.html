@@ -28,6 +28,7 @@
   #vbar button, #vbar input { width: auto; margin: 0; }
   #vbar .sp { flex: 1; }
   #vtitle { font-weight: 700; margin-right: 6px; }
+  #vstatus { font-size: 12px; color: #8a5a00; }
   #vbody { flex: 1; display: flex; min-height: 0; }
   #vstage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; min-width: 0;
     background: repeating-conic-gradient(#e9e2d4 0 25%, #f7f2e8 0 50%) 0 0 / 20px 20px; }
@@ -88,13 +89,15 @@
     <button id="vPoints" title="Move the points of the selected shape (one shape)">Edit points</button>
     <button id="vDraw" title="Draw a new shape with the pen">Draw</button>
     <label style="display:flex;align-items:center;gap:4px;font-size:12px">outline <input id="vStroke" type="number" min="0" max="20" step="0.5" value="0" style="width:52px"></label>
-    <button id="vUndo">Undo</button>
+    <button id="vUndo" title="Undo (Ctrl/⌘ Z). While drawing, removes the last point.">Undo</button>
+    <span id="vstatus"></span>
     <span class="sp"></span>
     <button id="vCancel">Cancel</button><button class="primary" id="vSave">Save</button>
   </div>
   <div id="vbody"><div id="vstage"></div><div id="vlist"></div></div>
   <div id="vhelp">Click a shape to select it (Shift/⌘-click adds or removes). The list on the right shows every shape, top of the stack last, including hidden ones. Delete removes shapes · Split off moves the selection into a new part in the same place · Break into pieces makes one part per separate piece · Recolour sets the fill of the selected shapes.<br>
-  Edit points: drag the red points and blue handles · Alt-click the outline to add a point · Delete removes the red one. Draw: click for corners, click-and-drag for curves, click the first point (or Enter) to finish · Esc leaves either mode.</div>
+  Edit points: drag the red points and blue handles · Alt-click the outline to add a point · Delete removes the red one. Draw: click for corners, click-and-drag for curves, click the first point (or Enter) to finish · Undo removes the last point · Esc leaves either mode.<br>
+  Undo history is kept per part for this page session: after Save, reopening the part and pressing Undo steps back to the shapes from before the save (Save again to write them back).</div>
 </div></div>
 <script>
 // Layout entries: [name, left, top, scale, rotate?, group?] in stage pixels,
@@ -289,21 +292,28 @@ $('redo').onclick = () => undo(true);
 // burst of scrolling, counts as one step.
 let past = [], future = [], lastSnap = 0, lastKind = '';
 // kind: changes of the same kind in quick succession (nudges, scrolling) merge.
-function snapshot(kind = '') {
-  const merge = kind && kind === lastKind && Date.now() - lastSnap < 600;
+// svg: a shape-editor Save ({ file, key, before, after, histBefore, histAfter });
+// undoing the step writes the part's SVG back as it was before that Save.
+function snapshot(kind = '', svg = null) {
+  const merge = !svg && kind && kind === lastKind && Date.now() - lastSnap < 600;
   lastSnap = Date.now(); lastKind = kind;
   if (merge) return;
-  past.push(JSON.stringify(layout)); if (past.length > 200) past.shift();
+  past.push({ layout: JSON.stringify(layout), svg }); if (past.length > 200) past.shift();
   future = [];
 }
-function undo(redo = false) {
+async function undo(redo = false) {
   const from = redo ? future : past, to = redo ? past : future;
   if (!from.length) return status(redo ? 'Nothing to redo' : 'Nothing to undo');
-  to.push(JSON.stringify(layout));
+  const step = from[from.length - 1];
+  if (step.svg) {
+    try { await vrestore(step.svg, redo); } catch (e) { return status((redo ? 'Redo' : 'Undo') + ' failed: ' + e.message); }
+  }
+  from.pop(); to.push({ layout: JSON.stringify(layout), svg: step.svg });
   const name = sel >= 0 ? layout[sel][0] : null;
-  layout = JSON.parse(from.pop());
+  layout = JSON.parse(step.layout);
   sel = name ? layout.findIndex((e) => e[0] === name) : -1;
   lastKind = ''; changed();
+  if (step.svg) status(`${redo ? 'Redid' : 'Undid'} the shape edits to ${step.svg.file} (written to parts/${step.svg.file}.svg)`);
 }
 
 function changed() { dirty = true; status('Unsaved changes'); draw(); }
@@ -320,6 +330,13 @@ async function save() {
 // Works on the part's file; Save writes it (and any split-off parts) through
 // the server and puts the new parts in the layout at the same place.
 const V = { doc: null, file: null, entry: null, sel: new Set(), hist: [], pending: [] };
+// Shape undo history, per character and part, kept for the page session so it
+// survives Save and reopening: key "<character>/<part>" -> { hist, saved }, where
+// saved is the SVG text last written (if the file changes some other way, the
+// old steps no longer apply and are dropped).
+const VH = new Map();
+const vkey = (f = V.file) => `${ch}/${f}`;
+const vsay = (t) => { $('vstatus').textContent = t; };
 const vpaths = () => [...V.doc.querySelectorAll('path')].filter((p) => !p.closest('#vh'));
 
 async function loadImage(f) {
@@ -337,7 +354,11 @@ async function openShapes() {
   const txt = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
   $('vstage').innerHTML = txt.slice(txt.indexOf('<svg'));
   V.doc = $('vstage').querySelector('svg');
-  V.sel.clear(); V.hist = []; V.pending = [];
+  let h = VH.get(vkey());
+  if (!h || h.saved !== txt) h = { hist: [], saved: txt };
+  VH.set(vkey(), h);
+  V.sel.clear(); V.hist = h.hist.slice(); V.pending = []; V.opened = txt; V.touched = false;
+  vsay(V.hist.length ? `Undo can step back past your last save (${V.hist.length} step${V.hist.length > 1 ? 's' : ''}).` : '');
   $('vtitle').textContent = V.file;
   $('vedit').hidden = false;
   vrender();
@@ -373,13 +394,24 @@ $('vstage').addEventListener('click', (ev) => {
 });
 
 const vclean = () => { const c = V.doc.cloneNode(true); c.querySelectorAll('#vh').forEach((g) => g.remove()); return c; };
-const vsnap = () => V.hist.push({ svg: vclean().outerHTML, pending: V.pending.slice() });
+const vsnap = () => { V.touched = true; vsay(''); V.hist.push({ svg: vclean().outerHTML, pending: V.pending.slice() }); if (V.hist.length > 200) V.hist.shift(); };
 function vundo() {
-  const h = V.hist.pop(); if (!h) return;
+  // While drawing, Undo takes back the pen's points one at a time.
+  if (V.mode === 'draw' && V.pen && V.pen.nodes.length) {
+    V.pen.nodes.pop(); V.pen.dragging = null; vhandles();
+    return vsay(V.pen.nodes.length ? `Removed the last point (${V.pen.nodes.length} left)` : 'Removed the last point');
+  }
+  const h = V.hist.pop();
+  if (!h) return vsay(`Nothing to undo for ${V.file}`);
+  V.touched = true;
   $('vstage').innerHTML = h.svg; V.doc = $('vstage').querySelector('svg'); V.pending = h.pending;
   const keep = V.mode === 'points' && V.editIndex != null ? vpaths()[V.editIndex] : null;
   V.sel.clear(); if (keep) V.sel.add(keep);
-  vrender(); if (keep) { V.edit = keep; vparse(); vhandles(); } else vmode(null);
+  vrender();
+  if (keep) { V.edit = keep; vparse(); vhandles(); }
+  else if (V.mode === 'draw') { V.pen = { nodes: [] }; vhandles(); }
+  else vmode(null);
+  vsay(h.saved ? 'Back to the shapes from before your last save. Save writes them back.' : '');
 }
 
 // A copy of this SVG holding only the given paths (all defs kept).
@@ -431,20 +463,36 @@ $('vRecolor').onclick = () => {
   vsnap(); V.sel.forEach((p) => p.setAttribute('fill', $('vColor').value)); vrender();
 };
 $('vUndo').onclick = vundo;
-$('vCancel').onclick = () => { if (!V.hist.length || confirm('Discard shape edits?')) $('vedit').hidden = true; };
+$('vCancel').onclick = () => { if (!V.touched || confirm('Discard shape edits?')) $('vedit').hidden = true; };
 
 async function vpost(name, svg) {
-  const body = svg.replace(/ class="[^"]*"/g, '');
-  const r = await fetch(`/svg/${encodeURIComponent(ch)}/${name}`, { method: 'POST', body: body.includes('xmlns=') ? body : body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"') });
+  let body = svg.replace(/ class="[^"]*"/g, '');
+  body = body.slice(body.indexOf('<svg'));
+  if (!body.includes('xmlns=')) body = body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  const r = await fetch(`/svg/${encodeURIComponent(ch)}/${name}`, { method: 'POST', body });
   if (!r.ok) throw new Error(name + ': ' + r.status);
+  return body; // exactly what the server wrote
+}
+// Layout Undo / Redo of a shape-editor Save: write the part's SVG as it was
+// before (or after) that Save, and put its shape history back to match.
+async function vrestore(rec, redo) {
+  const saved = await vpost(rec.file, redo ? rec.after : rec.before);
+  VH.set(rec.key, { hist: (redo ? rec.histAfter : rec.histBefore).slice(), saved });
+  await loadImage(rec.file);
 }
 $('vSave').onclick = async () => {
+  let written;
   try {
     vmode(null);
-    await vpost(V.file, vclean().outerHTML);
+    written = await vpost(V.file, vclean().outerHTML);
     for (const p of V.pending) await vpost(p.name, p.svg);
   } catch (e) { return alert('Save failed: ' + e.message); }
-  snapshot();
+  // Keep the history for the next time this part is opened. Split-off parts
+  // are files of their own now, so older steps no longer re-create them.
+  const key = vkey(), histBefore = (VH.get(key) || { hist: [] }).hist;
+  const histAfter = V.hist.map((h) => ({ svg: h.svg, pending: [], saved: true }));
+  VH.set(key, { hist: histAfter, saved: written });
+  snapshot('', { file: V.file, key, before: V.opened, after: written, histBefore, histAfter });
   await loadImage(V.file);
   // New parts go in the layout right above the original, in the same place
   // (same canvas size, same transform), in the same group/option.
