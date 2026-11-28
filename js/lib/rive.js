@@ -21,10 +21,12 @@ const { resolve, treeOf } = require('./states');
 const OPS = { equal: 'equal', notEqual: 'notEqual', lessThan: 'lessThan', lessThanOrEqual: 'lessThanOrEqual', greaterThan: 'greaterThan', greaterThanOrEqual: 'greaterThanOrEqual' };
 const NOT = { equal: 'notEqual', notEqual: 'equal', lessThan: 'greaterThanOrEqual', greaterThanOrEqual: 'lessThan', greaterThan: 'lessThanOrEqual', lessThanOrEqual: 'greaterThan' };
 
-// Room round the character's box for squashes, leans and tails.
+// Room round the character's box for squashes, leans and tails: the artboard
+// is the box plus margin.x each side, margin.top above, margin.bottom below.
 function frameOf(rig, margin) {
   const [w, h] = rig.box;
-  return { width: w + margin.x * 2, height: h + margin.top, left: margin.x, box: [w, h] };
+  const bottom = margin.bottom || 0;
+  return { width: w + margin.x * 2, height: h + margin.top + bottom, left: margin.x, top: margin.top, bottom, box: [w, h] };
 }
 
 function scene(rig, setup, ch) {
@@ -104,6 +106,30 @@ function scene(rig, setup, ch) {
         `                <BlendState1DViewModel x="200" y="0" id="${id}">\n                    ${readNumber(prop(name))}\n` +
         `                    <BlendAnimation1D animationId="${lo}" value="${def.blend.from}"/>\n                    <BlendAnimation1D animationId="${hi}" value="${def.blend.to}"/>\n` +
         `                </BlendState1DViewModel>\n            </StateMachineLayer>\n`;
+    } else if (def.views) {
+      // One state per choice: its view shown (mirrored if asked), the others hidden.
+      const views = Object.keys(rig.views);
+      const anims = def.views.map((choice, i) => {
+        const pose = {};
+        for (const v of views) {
+          pose[v] = { opacity: v === choice.view ? 1 : 0 };
+          if (def.views.some((c) => c.view === v && c.mirror)) pose[`${v}Flip`] = { sx: v === choice.view && choice.mirror ? -1 : 1 };
+        }
+        return extra(`${name} ${i}`, pose);
+      });
+      const ids = def.views.map(() => b.id());
+      const ms = def.ms != null ? def.ms : 0;
+      const first = Math.max(0, Math.min(def.views.length - 1, Math.round(def.default || 0)));
+      sm += `            <StateMachineLayer name="${esc(name)}">\n                <AnyState x="0" y="-140">\n`;
+      ids.forEach((id, i) => {
+        sm += `                    <StateTransition stateToId="${id}" duration="${ms}">${numberIs(prop(name), 'equal', i)}</StateTransition>\n`;
+      });
+      sm += `                </AnyState>\n                <ExitState x="200" y="-140"/>\n`;
+      sm += `                <EntryState x="0" y="0"><StateTransition stateToId="${ids[first]}"/></EntryState>\n`;
+      ids.forEach((id, i) => {
+        sm += `                <AnimationState x="${200 + i * 180}" y="0" animationId="${anims[i]}" id="${id}"/>\n`;
+      });
+      sm += `            </StateMachineLayer>\n`;
     } else if (def.toggle) {
       // Two states: off (default `off` pose, usually empty) and on.
       const t = def.toggle;

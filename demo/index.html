@@ -19,6 +19,7 @@
   .pair { display: flex; gap: 24px; align-items: flex-end; }
   .slot { text-align: center; font-size: 12px; color: var(--muted); }
   .pet { width: 150px; margin: 60px 40px 8px; }
+  .pet.center { width: 120px; margin: 40px 50px 24px; }
   aside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; align-self: start; position: sticky; top: 12px; }
   aside h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   aside h3:first-child { margin-top: 0; }
@@ -68,32 +69,46 @@ let current = null;
     card.className = 'card';
     card.innerHTML = `<h2>${b.name}</h2><div class="pair"></div>`;
     const pair = card.querySelector('.pair');
-    const slot = (label) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<div class="pet"></div>${label}`; pair.append(d); return d.firstChild; };
+    const slot = (label) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<div class="pet ${art.meta.anchor === 'center' ? 'center' : ''}"></div>${label}`; pair.append(d); return d.firstChild; };
     puppets.push(rigkit.puppet(slot('SVG'), art));
     if (b.riv && window.rive) puppets.push(rigkit.puppet(slot('Rive'), art, { riv: b.riv }));
     stage.append(card);
   }
-  // Controls from the first character's states and inputs.
-  const meta = rigkit.art[built[0].name].meta;
-  for (const s of meta.states) {
+  // Controls for every state and input any character has; each applies to
+  // the characters that have it.
+  const metas = built.map((b) => rigkit.art[b.name].meta);
+  const allStates = [...new Set(metas.flatMap((m) => m.states))];
+  const allInputs = {};
+  for (const m of metas) for (const [k, d] of Object.entries(m.inputs)) allInputs[k] = allInputs[k] || d;
+  for (const s of allStates) {
     const btn = document.createElement('button');
     btn.textContent = s;
+    btn.title = metas.filter((m) => m.states.includes(s)).map((m) => m.name).join(', ');
     btn.onclick = () => setState(s);
     $('states').append(btn);
   }
-  for (const [name, def] of Object.entries(meta.inputs)) {
+  for (const [name, def] of Object.entries(allInputs)) {
     const l = document.createElement('label');
     l.textContent = name;
-    const input = document.createElement('input');
-    if (def.type === 'boolean') { input.type = 'checkbox'; input.checked = !!def.default; input.onchange = () => setInput(name, input.checked); }
-    else if (def.blend) { input.type = 'range'; input.min = def.blend.from; input.max = def.blend.to; input.value = def.default; input.oninput = () => setInput(name, +input.value); }
-    else { input.type = 'checkbox'; input.title = 'on: ' + def.toggle.when.join(' '); const [op, v] = def.toggle.when;
-      const onVal = op === 'lessThan' ? v - 1 : op === 'greaterThan' ? v + 1 : v; const offVal = def.default;
-      input.onchange = () => setInput(name, input.checked ? onVal : offVal); }
+    let input;
+    if (def.views) {
+      input = document.createElement('select');
+      def.views.forEach((v, i) => input.add(new Option(v.view + (v.mirror ? ' (mirrored)' : ''), i)));
+      input.value = def.default || 0;
+      input.onchange = () => setInput(name, +input.value);
+    } else {
+      input = document.createElement('input');
+      if (def.type === 'boolean') { input.type = 'checkbox'; input.checked = !!def.default; input.onchange = () => setInput(name, input.checked); }
+      else if (def.blend) { input.type = 'range'; input.min = def.blend.from; input.max = def.blend.to; input.value = def.default; input.oninput = () => setInput(name, +input.value); }
+      else { input.type = 'checkbox'; input.title = 'on: ' + def.toggle.when.join(' '); const [op, v] = def.toggle.when;
+        const onVal = op === 'lessThan' ? v - 1 : op === 'greaterThan' ? v + 1 : v; const offVal = def.default;
+        input.onchange = () => setInput(name, input.checked ? onVal : offVal); }
+    }
     l.append(input);
     $('inputs').append(l);
   }
-  setState(meta.states[0]);
+  for (const p of puppets) p.setState(p.art.meta.states[0]);
+  current = null;
 })();
 
 function setState(s) {

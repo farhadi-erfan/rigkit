@@ -1,0 +1,108 @@
+# scout: example top-down character (the same drawing `rigkit init --topdown` starts from).
+# Seen from above at a slant, in three views: down (facing the camera), up
+# (its back) and side (facing right; mirrored for left). Replace the shapes
+# with your own; keep the art and joint names (rigkit.topdown lists them).
+#
+#   python3 draw.py              write scout.rig.json (then: rigkit build)
+#   python3 draw.py --preview    also preview-down.png / -up.png / -side.png
+#   python3 draw.py --parts      also parts/ for the editor (rigkit editor)
+#
+# Stage: 600 x 600 pixels, y down. The shadow's centre (300, 520) is where the
+# character stands; it lands a little below the box's centre.
+import os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../python'))  # rigkit, if not pip-installed
+from rigkit import Character, topdown  # noqa: E402
+from rigkit.vec import capsule, ellipse, fill, line, set_style  # noqa: E402
+
+SKIN = '#F5C9A0'
+SHIRT = '#3FA7A0'
+SHIRT_DARK = '#2F8580'
+HAT = '#E0573B'
+HAT_DARK = '#B8432C'
+HAIR = '#6B4A34'
+BOOT = '#5A4034'
+BOOT_DARK = '#46322A'
+INK = '#2B2420'
+CHEEK = '#F29C8C'
+set_style(ink=INK, line=6)
+CX = 300
+
+
+def mx(x):
+    return 2 * CX - x
+
+
+def shadow(rx):
+    return f'<path d="{ellipse(CX, 520, rx, 34)}" fill="#1E1A16" opacity="0.22"/>'
+
+
+def arm(sh, hand, color):
+    return [fill(capsule(*sh, *hand, 28, 24), color), fill(ellipse(hand[0], hand[1] + 12, 24, 22), SKIN)]
+
+
+CAP_TOP = 'M150 236 C150 120 226 74 300 74 C374 74 450 120 450 236 C400 206 200 206 150 236 Z'
+
+# ---- down: facing the camera ----------------------------------------------------
+P = {
+    'shadow': [shadow(120)],
+    'foot-l': [fill(ellipse(255, 500, 40, 28), BOOT)],
+    'foot-r': [fill(ellipse(mx(255), 500, 40, 28), BOOT)],
+    'body': [fill(ellipse(CX, 412, 96, 92), SHIRT), line('M240 452 Q300 470 360 452', 5)],
+    'arm-l': arm((214, 372), (194, 448), SHIRT),
+    'arm-r': arm((mx(214), 372), (mx(194), 448), SHIRT),
+    'head': [fill(ellipse(CX, 236, 150, 140), SKIN)],
+    'eyes': [fill(ellipse(250, 262, 17, 25), INK, False), fill(ellipse(mx(250), 262, 17, 25), INK, False)],
+    'face': [fill(ellipse(222, 310, 22, 12), CHEEK, False), fill(ellipse(mx(222), 310, 22, 12), CHEEK, False),
+             line('M278 318 Q300 334 322 318', 5)],
+    'hat': [fill(CAP_TOP, HAT), fill('M180 214 C240 196 360 196 420 214 C400 232 200 232 180 214 Z', HAT_DARK)],
+}
+JOINTS = {
+    'rig': (CX, 520), 'footL': (255, 500), 'footR': (mx(255), 500), 'body': (CX, 500),
+    'armL': (214, 372), 'armR': (mx(214), 372), 'head': (CX, 350), 'eyes': (CX, 262),
+}
+
+# ---- up: back to the camera -------------------------------------------------------
+U = {
+    'u-shadow': [shadow(120)],
+    'u-foot-l': [fill(ellipse(255, 494, 40, 26), BOOT_DARK)],
+    'u-foot-r': [fill(ellipse(mx(255), 494, 40, 26), BOOT_DARK)],
+    'u-arm-l': arm((214, 372), (194, 448), SHIRT_DARK),
+    'u-arm-r': arm((mx(214), 372), (mx(194), 448), SHIRT_DARK),
+    'u-body': [fill(ellipse(CX, 412, 96, 92), SHIRT)],
+    'u-head': [fill(ellipse(CX, 236, 150, 140), HAIR)],
+    'u-hat': [fill(CAP_TOP, HAT), fill('M236 300 L364 300 L352 330 L248 330 Z', HAT_DARK)],
+}
+JOINTS.update({
+    'uRig': (CX, 520), 'uFootL': (255, 494), 'uFootR': (mx(255), 494), 'uBody': (CX, 500),
+    'uArmL': (214, 372), 'uArmR': (mx(214), 372), 'uHead': (CX, 350),
+})
+
+# ---- side: facing right ----------------------------------------------------------------
+S = {
+    's-shadow': [shadow(100)],
+    's-foot-f': [fill(ellipse(282, 494, 44, 24), BOOT_DARK)],
+    's-arm-f': arm((292, 372), (300, 448), SHIRT_DARK),
+    's-body': [fill(ellipse(CX, 412, 82, 92), SHIRT)],
+    's-head': [fill(ellipse(310, 236, 140, 136), SKIN), fill('M180 236 C180 300 200 330 236 350 C210 300 214 260 236 236 Z', HAIR, False)],
+    's-eyes': [fill(ellipse(388, 258, 15, 24), INK, False)],
+    's-face': [fill(ellipse(400, 310, 20, 11), CHEEK, False), line('M396 330 Q414 338 430 326', 5)],
+    's-hat': [fill('M170 236 C170 126 240 84 312 84 C384 84 450 130 450 236 C390 210 240 210 170 236 Z', HAT),
+              fill('M400 214 C440 206 486 210 500 226 C470 238 430 236 400 230 Z', HAT_DARK)],
+    's-arm-n': arm((300, 372), (308, 448), SHIRT),
+    's-foot-n': [fill(ellipse(322, 502, 46, 26), BOOT)],
+}
+JOINTS.update({
+    'sRig': (CX, 520), 'sFootN': (322, 502), 'sFootF': (282, 494), 'sBody': (CX, 500),
+    'sArmN': (300, 372), 'sArmF': (292, 372), 'sHead': (CX, 350), 'sEyes': (388, 258),
+})
+
+# ---- the rig -------------------------------------------------------------------------------
+# A 64 x 64 box: the art (hat top to boots, stage y 74 to 554) becomes 60 rig
+# units, and the shadow's centre lands below the box's centre.
+K = 60 / (554 - 74)
+ch = Character('scout', box=(64, 64), scale=K, feet=(32, 32 + (520 - 314) * K), stroke_scale=1.6, stage=(600, 600))
+ch.view('down', topdown.down(P, JOINTS), feet=(CX, 520), reference='reference-down.png')
+ch.view('up', topdown.up(U, JOINTS), feet=(CX, 520), reference='reference-up.png')
+ch.view('side', topdown.side(S, JOINTS), feet=(CX, 520), reference='reference-side.png')
+ch.run()

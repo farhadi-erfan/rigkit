@@ -179,7 +179,15 @@ function css(rig, R, prefix, blendParts) {
   // the part's inner group by its share of the way between the two poses.
   const blends = {};
   for (const [name, def] of Object.entries(R.inputs)) {
-    if (def.toggle) {
+    if (def.views) {
+      // data-<name>="<index>": that choice's view shown, mirrored if asked.
+      const views = Object.keys(rig.views);
+      def.views.forEach((choice, i) => {
+        const sel = `${root}[data-${name}="${i}"]`;
+        for (const v of views) out.push(`${sel} .p-${v} { opacity: ${v === choice.view ? 1 : 0}; }`);
+        if (choice.mirror) out.push(`${sel} .p-${choice.view}Flip { transform: scale(-1, 1); }`);
+      });
+    } else if (def.toggle) {
       for (const [part, ch] of Object.entries(def.toggle.on)) {
         if (!R.parts[part]) continue;
         out.push(`${root}[data-${name}="on"] .p-${part} { animation: none; ${declOf(ch)} }`);
@@ -235,13 +243,15 @@ function build(rig, setup, ch, frame) {
     inputs[name] = { type: def.type || 'number', default: def.default };
     if (def.blend) inputs[name].blend = { from: def.blend.from, to: def.blend.to };
     if (def.toggle) inputs[name].toggle = { when: def.toggle.when || ['equal', true] };
+    if (def.views) inputs[name].views = def.views.map((v) => ({ view: v.view, mirror: !!v.mirror }));
   }
   const meta = {
     name: rig.name,
     box: rig.box,
     feet: rig.feet,
     states: R.names,
-    views: Object.fromEntries(R.names.map((s) => [s, (setup.states[s] && setup.states[s].view) || Object.keys(rig.views)[0]])),
+    views: R.viewByInput ? null : Object.fromEntries(R.names.map((s) => [s, (setup.states[s] && setup.states[s].view) || Object.keys(rig.views)[0]])),
+    anchor: setup.anchor || 'bottom',
     inputs,
     rive: { artboard: ch.artboard, stateMachine: setup.stateMachine, viewModel: setup.viewModel || setup.stateMachine, frame },
   };

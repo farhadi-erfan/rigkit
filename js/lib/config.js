@@ -12,6 +12,17 @@
 // Per character: rig (required; path from the config file), artboard (Rive
 // artboard name, default the capitalised name), options (handed to poses() and
 // inputs()), riv (optional: where `rigkit build --publish` copies the .riv).
+//
+// A character can also bring its own animation setup, replacing the
+// project's: states, poses, switches, inputs, plus margin, anchor,
+// stateMachine, viewModel, blendMs. Spread a preset there for a character
+// that moves differently from the rest (a prop next to characters, say):
+//   { rig: 'props/chest/chest.rig.json', ...require('./props/chest/anim') }
+//
+// anchor: 'bottom' (default: stands on the box's bottom edge) or 'center'
+// (top-down characters and props: the box's centre is its place). The runtime
+// reports it; margin gives the Rive artboard room on each side
+// ({x, top, bottom}, rig units).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -19,11 +30,15 @@ const path = require('path');
 const DEFAULTS = {
   out: 'rigkit-build',
   stateMachine: 'Main',
-  margin: { x: 40, top: 30 }, // artboard room round the box, rig units
+  margin: { x: 40, top: 30, bottom: 0 }, // artboard room round the box, rig units
+  anchor: 'bottom',
   blendMs: 110, // cross-fade between states
   switches: {},
   inputs: {},
 };
+
+// What a character can set for itself instead of taking the project's.
+const OWN = ['states', 'poses', 'switches', 'inputs', 'margin', 'anchor', 'stateMachine', 'viewModel', 'blendMs'];
 
 function load(file) {
   const abs = path.resolve(file || 'rigkit.config.js');
@@ -32,7 +47,6 @@ function load(file) {
   const raw = require(abs);
   const dir = path.dirname(abs);
   const cfg = { ...DEFAULTS, ...raw, margin: { ...DEFAULTS.margin, ...(raw.margin || {}) } };
-  for (const k of ['states', 'poses']) if (!cfg[k]) throw new Error(`config: "${k}" is missing (spread a preset, e.g. ...require('rigkit/presets/biped'))`);
   cfg.out = path.resolve(dir, cfg.out);
   cfg.characters = (raw.characters || []).map((c) => {
     if (!c.rig) throw new Error('config: every character needs `rig`, the path of its .rig.json');
@@ -47,8 +61,23 @@ function load(file) {
       riv: c.riv ? path.resolve(dir, c.riv) : null,
     };
   });
+  for (const c of cfg.characters) {
+    const s = setupFor(cfg, c);
+    for (const k of ['states', 'poses']) {
+      if (!s[k]) throw new Error(`config: "${k}" is missing for ${c.name} (spread a preset, e.g. ...require('rigkit/presets/biped'))`);
+    }
+  }
   cfg.root = dir;
   return cfg;
+}
+
+// The animation setup for one character: the project's, with whatever the
+// character sets itself on top.
+function setupFor(cfg, ch) {
+  const s = { ...cfg };
+  for (const k of OWN) if (ch[k] !== undefined) s[k] = ch[k];
+  s.margin = { ...DEFAULTS.margin, ...(cfg.margin || {}), ...(ch.margin || {}) };
+  return s;
 }
 
 function readRig(ch) {
@@ -58,4 +87,4 @@ function readRig(ch) {
   return { ...rig, name: ch.name };
 }
 
-module.exports = { load, readRig, DEFAULTS };
+module.exports = { load, readRig, setupFor, DEFAULTS };

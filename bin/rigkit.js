@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { load, readRig } = require('../js/lib/config');
+const { load, readRig, setupFor } = require('../js/lib/config');
 const rive = require('../js/lib/rive');
 const svg = require('../js/lib/svg');
 const { serve } = require('../js/lib/serve');
@@ -11,8 +11,10 @@ const { serve } = require('../js/lib/serve');
 const KIT = path.join(__dirname, '..');
 const HELP = `rigkit - vector characters drawn in code, animated in Rive and SVG
 
-  rigkit init [name]         start a project here: rigkit.config.js and a
+  rigkit init [name] [--topdown]
+                             start a project here: rigkit.config.js and a
                              starter character in characters/<name>/draw.py
+                             (--topdown: a top-down one, seen from three sides)
   rigkit build [options]     build every character in rigkit.config.js:
                                <out>/<name>.rigkit.js   animated SVG + metadata (runtime)
                                <out>/<name>/scene.rml   the Rive source, checked by the Rive CLI
@@ -55,10 +57,11 @@ function build() {
   const rel = (p) => path.relative(process.cwd(), p);
   for (const ch of chars) {
     const rig = readRig(ch);
+    const setup = setupFor(cfg, ch);
     const dir = path.join(cfg.out, ch.name);
-    const r = rive.build(rig, cfg, ch, dir, { check: !flag('--no-rive'), publish: flag('--publish') });
+    const r = rive.build(rig, setup, ch, dir, { check: !flag('--no-rive'), publish: flag('--publish') });
     console.log(`${ch.name}: ${rel(path.join(dir, 'scene.rml'))}${flag('--no-rive') ? '' : ` (checked; preview ${rel(path.join(dir, 'build', ch.name + '.png'))})`}`);
-    const art = svg.build(rig, cfg, ch, r.frame);
+    const art = svg.build(rig, setup, ch, r.frame);
     const file = path.join(cfg.out, `${ch.name}.rigkit.js`);
     fs.writeFileSync(file, artModule(ch.name, art));
     console.log(`${ch.name}: ${rel(file)} (${fs.statSync(file).size} bytes)`);
@@ -82,21 +85,23 @@ function init() {
   if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`characters/${name}/draw.py already exists`);
   fs.mkdirSync(charDir, { recursive: true });
   const kitRel = path.relative(charDir, path.join(KIT, 'python')).split(path.sep).join('/');
-  const starter = fs.readFileSync(path.join(KIT, 'templates', 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel);
+  const top = flag('--topdown');
+  const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel);
   fs.writeFileSync(path.join(charDir, 'draw.py'), starter);
   console.log(`wrote characters/${name}/draw.py`);
-  const presetAbs = path.join(KIT, 'js', 'presets', 'biped');
+  const preset = top ? 'topdown' : 'biped';
+  const presetAbs = path.join(KIT, 'js', 'presets', preset);
   const presetRel = path.relative(process.cwd(), presetAbs).split(path.sep).join('/');
   const presetPath = presetRel.startsWith('../../..') ? presetAbs : presetRel.startsWith('.') ? presetRel : './' + presetRel;
-  const entry = `    { rig: 'characters/${name}/${name}.rig.json', options: { look: 2.5 } },`;
+  const entry = top ? `    { rig: 'characters/${name}/${name}.rig.json' },` : `    { rig: 'characters/${name}/${name}.rig.json', options: { look: 2.5 } },`;
   if (fs.existsSync(cfgFile)) {
     console.log(`rigkit.config.js exists; add this to its characters:\n${entry}`);
   } else {
     fs.writeFileSync(
       cfgFile,
       `// rigkit project: which characters to build and how they move (see rigkit's README).\n` +
-        `let biped;\ntry {\n  biped = require('rigkit/presets/biped');\n} catch (e) {\n  biped = require(${JSON.stringify(presetPath)}); // rigkit not installed: use its folder\n}\n\n` +
-        `module.exports = {\n  ...biped, // states, poses, mouth switch, inputs (lookX, lookY, dir, holding)\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n};\n`,
+        `let preset;\ntry {\n  preset = require('rigkit/presets/${preset}');\n} catch (e) {\n  preset = require(${JSON.stringify(presetPath)}); // rigkit not installed: use its folder\n}\n\n` +
+        `module.exports = {\n  ...preset, // ${top ? 'states, poses, the facing input (0 down, 1 up, 2 right, 3 left), centre anchor' : 'states, poses, mouth switch, inputs (lookX, lookY, dir, holding)'}\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n};\n`,
     );
     console.log('wrote rigkit.config.js');
   }

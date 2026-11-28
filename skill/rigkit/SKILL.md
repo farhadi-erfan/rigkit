@@ -1,6 +1,6 @@
 ---
 name: rigkit
-description: Make or change an animated vector character with rigkit - from an idea or a generated reference image to clean SVG parts drawn in code, a Rive file and an animated SVG that play the same poses. Use when adding a character, redrawing one, adding a part, colour, outfit or expression, adding or changing an animation state, fixing joints or art glitches, or wiring a character into a web page or app.
+description: Make or change an animated vector character or prop with rigkit - from an idea or a generated reference image to clean SVG parts drawn in code, a Rive file and an animated SVG that play the same poses. Side-on characters (biped), top-down game characters (three views and a facing input) and props (chests, doors, coins). Use when adding a character or prop, redrawing one, adding a part, colour, outfit or expression, adding or changing an animation state, fixing joints or art glitches, or wiring one into a web page, game or app.
 ---
 
 # Animated vector characters with rigkit
@@ -26,6 +26,13 @@ Find rigkit first. It's either a dependency (`node_modules/rigkit`) or a folder 
 - **Original characters only.** A style or genre is fine. A recreation of an existing character is not: no copied names, looks or model sheets.
 - **Reference images stay out of git** unless the user owns them. Commit the `draw.py` scripts, the config, and whatever the build writes that the app needs.
 - **Rive:** `--publish` needs the user's own `rive login`. Never sign in for them. A Free Rive plan puts a watermark splash on published files. Say so, and don't try to remove it.
+
+## 0. Which kind
+
+- **Side-on character** (it stands on things and walks across the screen): the biped. Use `rigkit init <name>`, `rigkit.biped`, and the `biped` preset: a front view for acting, a side view for travel.
+- **Top-down game character** (an RPG or adventure view, seen from above at a slant): use `rigkit init <name> --topdown`, `rigkit.topdown`, and the `topdown` preset. It has three views (down, up, side) and a `facing` input (0 down, 1 up, 2 right, 3 left) that picks the view in every state, with a centre anchor. The reference needs a down view, an up (back) view and a side view facing right.
+- **Something that turns to face where it's going** (a car, a ship, a top-down shooter): one view; the app rotates it.
+- **Prop** (a chest, door, coin or plant): build the tree with `Part` directly and give its config entry its own `states` and `poses`, as `examples/chest` does (`anim.js`). Props usually take `anchor: 'center'`.
 
 ## 1. A reference
 
@@ -112,7 +119,9 @@ Everything is in the config, usually by spreading `require('rigkit/presets/biped
 - **`poses(options)`**: `{state: {frames, loop, parts: {part: {rot, x, y, sx, sy, opacity}}}}`, at 60 fps. Build values with `swing`, `keys`, `repeat`, `pair` and `stride` from `rigkit/motion`. Angles are in degrees, positive clockwise; offsets are in rig units from rest.
 - **`switches`**: groups of parts where a state shows one option.
 - **`inputs(options)`**: `blend` (two poses, mixed by a number) or `toggle` (a pose switched on by a condition).
-- **Per-character `options`** in `characters[]`: `look` (pupil travel), `headLimit` (a wide head makes raised arms bend at the elbow) and `simpleArms`.
+- **Per-character `options`** in `characters[]`: `look` (pupil travel), `headLimit` (a wide head makes raised arms bend at the elbow) and `simpleArms` for the biped; `stride` and `swing` for the topdown preset.
+- **A character can bring its own setup.** `states`, `poses`, `switches`, `inputs`, `margin` and `anchor` on its `characters[]` entry replace the project's, so a prop and characters can share one project.
+- **A `views` input** (`{type: 'number', views: [{view, mirror?}, ...]}`) picks the view by number in every state. That's how top-down facing works.
 
 ## 5. Use it in an app
 

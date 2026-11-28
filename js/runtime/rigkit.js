@@ -8,9 +8,11 @@
 //   const cat = rigkit.puppet(el, rigkit.art.cat, { riv: 'build/cat.riv' });   // Rive, SVG until it loads
 //   cat.setState('walk');  cat.set('dir', -1);  cat.set('lookX', 80);  cat.set('holding', true);
 //
-// The container decides the size: the character fills its width, standing on
-// its bottom edge (height follows the box's proportions). Squashes, tails and
-// raised arms may draw outside it.
+// The container decides the size: the character's box fills its width
+// (height follows the box's proportions). art.meta.anchor says which point of
+// the box is the character's place: 'bottom' (its feet, on the bottom edge) or
+// 'center' (top-down characters and props); puppet.anchor repeats it. Squashes,
+// tails and raised arms may draw outside the box.
 (function (g) {
   'use strict';
   const rk = (g.rigkit = g.rigkit || {});
@@ -46,6 +48,7 @@
       this.el = el;
       this.art = art;
       this.kind = 'svg';
+      this.anchor = art.meta.anchor || 'bottom';
       addStyle(opts.styleRoot || el.getRootNode() || document, art);
       el.insertAdjacentHTML('beforeend', art.svg);
       this.svg = el.lastElementChild;
@@ -61,7 +64,8 @@
     set(name, value) {
       const def = this.art.meta.inputs[name];
       if (!def) throw new Error(`${this.art.meta.name} has no input "${name}"`);
-      if (def.toggle) this.svg.setAttribute(`data-${name}`, toggleOn(def.toggle.when, value) ? 'on' : 'off');
+      if (def.views) this.svg.setAttribute(`data-${name}`, String(Math.max(0, Math.min(def.views.length - 1, Math.round(value)))));
+      else if (def.toggle) this.svg.setAttribute(`data-${name}`, toggleOn(def.toggle.when, value) ? 'on' : 'off');
       else if (def.blend) {
         const t = (value - def.blend.from) / (def.blend.to - def.blend.from);
         this.svg.style.setProperty(`--rk-${name}`, String(Math.max(0, Math.min(1, t))));
@@ -82,6 +86,7 @@
       this.el = el;
       this.art = art;
       this.kind = 'rive';
+      this.anchor = art.meta.anchor || 'bottom';
       this.values = {};
       this.fallback = new SvgPuppet(el, art, opts);
       if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
@@ -89,7 +94,7 @@
       const k = 100 / f.box[0];
       this.canvas = document.createElement('canvas');
       Object.assign(this.canvas.style, {
-        position: 'absolute', bottom: '0', pointerEvents: 'none',
+        position: 'absolute', bottom: -((f.bottom || 0) / f.box[1]) * 100 + '%', pointerEvents: 'none',
         // Widths are shares of the box's width (the container's), heights of
         // the box's height (the SVG's, which sets the container's height).
         left: -f.left * k + '%', width: f.width * k + '%',

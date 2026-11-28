@@ -4,6 +4,10 @@ Draw a character as clean vector parts in Python, and get both a **Rive file** a
 
 ![The two example characters, front and side views](docs/examples.png)
 
+It also handles top-down game characters, seen from three sides with a `facing` input, and props with states of their own:
+
+![A top-down character from the front, back and side, and a treasure chest](docs/topdown.png)
+
 rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), whose cat and mouse are made this way and ship here as examples. It has five parts:
 
 - **Drawing** (Python): helpers for shapes that bend cleanly at the joints, a `Character` made of named parts and pivots, and previews beside your reference image.
@@ -32,7 +36,7 @@ Then, in your project:
 node ../rigkit/bin/rigkit.js init bean
 ```
 
-This writes `rigkit.config.js` and a starter `characters/bean/draw.py`.
+This writes `rigkit.config.js` and a starter `characters/bean/draw.py`. Add `--topdown` for a top-down character instead (see *Top-down characters and props* below).
 
 ```bash
 python3 characters/bean/draw.py --preview
@@ -97,6 +101,27 @@ You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the r
 
 **Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states rests "parked" out of the way, and those states move its holder back. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
 
+### Top-down characters and props
+
+**Top-down characters** are seen from above at a slant, the way most 2D games show them. `rigkit.topdown` (Python) builds three views: `down` (facing the camera), `up` (its back) and `side` (facing right). The `topdown` preset adds:
+
+- **A `facing` input that picks the view, whatever the state:** 0 down, 1 up, 2 right, 3 left (the side view mirrored). Every state plays in every direction, so there's no `walk-up`, `walk-down`.
+- **States:** idle, walk, run, action (the right arm winds up and swings), hurt and cheer.
+- **A centre anchor and room on all four sides.** The box's centre is the character's place, and the Rive artboard has margin all round.
+
+Start one with `rigkit init <name> --topdown`. `examples/scout` is the same drawing. The art and joint names are listed at the top of `python/rigkit/topdown.py`. The shadow stays on the ground; bobs and squashes move the body, which carries the head and arms, while the feet stay planted.
+
+**Props** (chests, doors, coins, plants) don't need a preset. Build the tree with `Part` yourself and give the prop its own states and poses on its config entry. `examples/chest` is a chest that opens and rattles:
+
+```js
+characters: [
+  { rig: 'characters/scout/scout.rig.json', ...require('rigkit/presets/topdown') },
+  { rig: 'props/chest/chest.rig.json', ...require('./props/chest/anim') },   // {states, poses, anchor, margin}
+],
+```
+
+**A character that turns to face where it's going** (a car, a top-down shooter) needs only one view: rotate the container in your app.
+
 ### The project config (`rigkit.config.js`)
 
 ```js
@@ -108,9 +133,13 @@ module.exports = {
     { rig: 'characters/cat/cat.rig.json', artboard: 'Cat', options: { look: 2.6 }, riv: 'public/cat.riv' },
   ],
   out: 'rigkit-build',
-  // stateMachine: 'Main', margin: { x: 40, top: 30 }, blendMs: 110
+  // stateMachine: 'Main', margin: { x: 40, top: 30, bottom: 0 }, anchor: 'bottom', blendMs: 110
 };
 ```
+
+Each character can override the project's `states`, `poses`, `switches`, `inputs`, `margin`, `anchor`, `stateMachine`, `viewModel` and `blendMs` on its own entry, so characters that move differently can share one project.
+
+**`anchor`** says which point of the box is the character's place: `'bottom'` (the feet, on the bottom edge) or `'center'`. The runtime reports it as `puppet.anchor`; your app positions the container by it.
 
 **States** have the form `{name: {view?, <switch>?: option}}`. Their order is the number the `state` input takes, so add new states at the end. `view` picks which view the state shows (default: the first).
 
@@ -121,9 +150,10 @@ module.exports = {
 
 **Switches** have the form `{name: {default, options: {option: [parts]}}}`: each state shows one option's parts (the biped's `mouth`).
 
-**Inputs** come from `inputs(options)` and come in two kinds:
+**Inputs** come from `inputs(options)` and come in three kinds:
 - `{type, default, blend: {from, to, poses: [a, b]}}` mixes two poses by a number (gaze).
 - `{type, default, toggle: {when: [op, value], on, off?, ms?}}` switches a pose on by a condition (heading, a held sign).
+- `{type: 'number', default, views: [{view, mirror?}, ...]}` picks the view by its value (an index into the list), whatever the state; states then ignore their own `view`. Only one input per character can do this.
 
 **Per-character options:** `characters[].options` is passed to `poses()` and `inputs()`. The biped reads:
 - `look`: how far the pupils move.
@@ -195,17 +225,20 @@ This copies `skill/rigkit/SKILL.md` into `.claude/skills/rigkit/`. Claude Code t
 
 ```
 python/rigkit/     vec.py (drawing helpers), character.py (Character, Part, Mask, export, previews,
-                   editor parts), biped.py (the two-view biped tree), preview.py
+                   editor parts), biped.py (the two-view biped tree), topdown.py (the
+                   three-view top-down tree), preview.py
 js/lib/            states.js (resolves poses), rive.js (RML + Rive CLI), svg.js (SVG + CSS keyframes),
                    rml.js (markup writer), motion.js (swing, keys, pair, ...), config.js, serve.js
 js/presets/biped/  states, poses, switches and inputs for two-legged characters
 js/runtime/        rigkit.js: the browser runtime (SVG and Rive puppets)
+js/presets/topdown/  states, poses and the facing input for top-down characters
 bin/rigkit.js      the command line: init, build, demo, editor, skill
 editor/            the parts editor (served by `rigkit editor`)
 demo/              the demo page (served by `rigkit demo`)
 skill/rigkit/      the Claude Code skill
-templates/         the starter character `rigkit init` writes
-examples/          the TomStretch cat and mouse (draw.py each); rigkit.config.js builds them
+templates/         the starter characters `rigkit init` writes (draw.py; topdown.py for --topdown)
+examples/          the TomStretch cat and mouse, the top-down scout, and a chest prop;
+                   rigkit.config.js builds them
 ```
 
 ## License

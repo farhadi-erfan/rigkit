@@ -49,7 +49,11 @@ const call = (v, opts) => (typeof v === 'function' ? v(opts) : v);
 //             number the `state` input takes - add new states at the end)
 //   poses:    (opts) => {state: {frames, loop, parts}}, frames at 60 fps
 //   switches: {name: {default, options: {option: [part names]}}}
-//   inputs:   (opts) => {name: {type, default, blend? | toggle?}}
+//   inputs:   (opts) => {name: {type, default, blend? | toggle? | views?}}
+//             views: [{view, mirror?}, ...] makes a number input that picks
+//             the view (input value = index), whatever the state; states
+//             then leave the view alone (their `view` is ignored). For
+//             characters seen from several sides (top-down: down, up, side).
 // opts: the character's `options` from the config.
 function resolve(rig, setup, opts = {}) {
   const parts = partsOf(rig);
@@ -57,6 +61,13 @@ function resolve(rig, setup, opts = {}) {
   const table = call(setup.poses, opts);
   const views = Object.keys(rig.views);
   const switches = setup.switches || {};
+  const inputs = call(setup.inputs || {}, opts);
+  const viewInputs = Object.entries(inputs).filter(([, d]) => d.views);
+  if (viewInputs.length > 1) throw new Error('only one input can pick the view');
+  for (const [name, d] of viewInputs) {
+    for (const v of d.views) if (!views.includes(v.view)) throw new Error(`input ${name}: ${rig.name} has no view "${v.view}"`);
+  }
+  const viewByInput = viewInputs.length > 0;
 
   const states = [];
   const used = {}; // part -> Set(channels) keyed by any state
@@ -65,10 +76,10 @@ function resolve(rig, setup, opts = {}) {
     if (!entry) throw new Error(`no pose for state "${name}"`);
     const st = setup.states[name] || {};
     const view = st.view || views[0];
-    if (!views.includes(view)) throw new Error(`state "${name}" uses view "${view}", which ${rig.name} doesn't have`);
+    if (!viewByInput && !views.includes(view)) throw new Error(`state "${name}" uses view "${view}", which ${rig.name} doesn't have`);
     const pose = {};
     for (const [part, ch] of Object.entries(entry.parts)) if (parts[part]) pose[part] = { ...ch };
-    for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
+    if (!viewByInput) for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
     for (const [sw, def] of Object.entries(switches)) {
       const option = st[sw] || def.default;
       if (!def.options[option]) throw new Error(`state "${name}": ${sw} has no option "${option}"`);
@@ -94,8 +105,7 @@ function resolve(rig, setup, opts = {}) {
     s.full = full;
   }
 
-  const inputs = call(setup.inputs || {}, opts);
-  return { parts, names, states, inputs, rest };
+  return { parts, names, states, inputs, rest, viewByInput };
 }
 
 module.exports = { resolve, partsOf, treeOf, REST };
