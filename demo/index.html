@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rigkit demo</title>
+<style>
+  :root { --bg: #f6f1e7; --panel: #fffdf8; --ink: #2e2620; --line: #e2d6c2; --accent: #d9692f; --muted: #7a6c5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  header { padding: 16px 20px 4px; }
+  h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px 20px 24px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+  .stage { display: flex; flex-wrap: wrap; gap: 16px; align-content: flex-start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; }
+  .card h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .pair { display: flex; gap: 24px; align-items: flex-end; }
+  .slot { text-align: center; font-size: 12px; color: var(--muted); }
+  .pet { width: 150px; margin: 60px 40px 8px; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; align-self: start; position: sticky; top: 12px; }
+  aside h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  aside h3:first-child { margin-top: 0; }
+  #states { display: flex; flex-wrap: wrap; gap: 4px; }
+  #states button { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer; }
+  #states button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+  input[type=range] { width: 150px; accent-color: var(--accent); }
+  .empty { color: var(--muted); }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>rigkit demo</h1>
+  <p>Every built character, as the animated SVG and (if its <code>.riv</code> is published) in Rive. Both play the same poses.</p>
+</header>
+<main>
+  <div class="stage" id="stage"><p class="empty">Loading…</p></div>
+  <aside>
+    <h3>State</h3>
+    <div id="states"></div>
+    <h3>Inputs</h3>
+    <div id="inputs"></div>
+  </aside>
+</main>
+<script src="/rigkit/js/runtime/rigkit.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const load = (src) => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); });
+const puppets = [];
+let current = null;
+
+(async () => {
+  const built = await (await fetch('/built')).json();
+  const stage = $('stage');
+  stage.textContent = '';
+  if (!built.length) { stage.innerHTML = '<p class="empty">Nothing built yet: run <code>rigkit build</code>.</p>'; return; }
+  if (built.some((b) => b.riv)) {
+    // The Rive web runtime, only when there is a .riv to show.
+    try { await load('https://unpkg.com/@rive-app/canvas-single@2.51.0/rive.js'); } catch (e) { console.warn('Rive runtime not loaded', e); }
+  }
+  for (const b of built) {
+    await load(b.art + '?t=' + Date.now());
+    const art = rigkit.art[b.name];
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<h2>${b.name}</h2><div class="pair"></div>`;
+    const pair = card.querySelector('.pair');
+    const slot = (label) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<div class="pet"></div>${label}`; pair.append(d); return d.firstChild; };
+    puppets.push(rigkit.puppet(slot('SVG'), art));
+    if (b.riv && window.rive) puppets.push(rigkit.puppet(slot('Rive'), art, { riv: b.riv }));
+    stage.append(card);
+  }
+  // Controls from the first character's states and inputs.
+  const meta = rigkit.art[built[0].name].meta;
+  for (const s of meta.states) {
+    const btn = document.createElement('button');
+    btn.textContent = s;
+    btn.onclick = () => setState(s);
+    $('states').append(btn);
+  }
+  for (const [name, def] of Object.entries(meta.inputs)) {
+    const l = document.createElement('label');
+    l.textContent = name;
+    const input = document.createElement('input');
+    if (def.type === 'boolean') { input.type = 'checkbox'; input.checked = !!def.default; input.onchange = () => setInput(name, input.checked); }
+    else if (def.blend) { input.type = 'range'; input.min = def.blend.from; input.max = def.blend.to; input.value = def.default; input.oninput = () => setInput(name, +input.value); }
+    else { input.type = 'checkbox'; input.title = 'on: ' + def.toggle.when.join(' '); const [op, v] = def.toggle.when;
+      const onVal = op === 'lessThan' ? v - 1 : op === 'greaterThan' ? v + 1 : v; const offVal = def.default;
+      input.onchange = () => setInput(name, input.checked ? onVal : offVal); }
+    l.append(input);
+    $('inputs').append(l);
+  }
+  setState(meta.states[0]);
+})();
+
+function setState(s) {
+  current = s;
+  for (const p of puppets) if (p.art.meta.states.includes(s)) p.setState(s);
+  for (const b of $('states').children) b.classList.toggle('on', b.textContent === s);
+}
+function setInput(name, v) {
+  for (const p of puppets) if (p.art.meta.inputs[name]) p.set(name, v);
+}
+window.rigkitDemo = { setState, setInput, puppets };
+</script>
+</body>
+</html>

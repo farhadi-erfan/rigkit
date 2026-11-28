@@ -1,0 +1,213 @@
+# rigkit
+
+Draw a character as clean vector parts in Python, and get both a **Rive file** and an **animated SVG** that play the same animations, from one pose table.
+
+![The two example characters, front and side views](docs/examples.png)
+
+rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), whose cat and mouse are made this way and ship here as examples. It has five parts:
+
+- **Drawing** (Python): helpers for shapes that bend cleanly at the joints, a `Character` made of named parts and pivots, and previews beside your reference image.
+- **Building** (Node): the character plus a pose table become Rive markup, which the Rive CLI checks and compiles to `.riv`, and an animated SVG with CSS keyframes. Both come from the same resolved poses, so they can't drift apart.
+- **Runtime** (browser): `rigkit.puppet(el, art)` shows the SVG, or the `.riv` with the Rive web runtime, behind one API: `setState`, `set`.
+- **Editor**: a browser tool to look at parts over the reference, move them and edit their points.
+- **Claude Code skill**: the whole process, from a generated reference image to an animated character, written down so Claude can do it in any project (`rigkit skill`).
+
+## Quick start
+
+You need Node 18+ and Python 3.9+, plus these Python packages:
+
+```bash
+pip install shapely pymupdf pillow
+```
+
+Optionally, install the [Rive CLI](https://rive.app/docs/cli) to check and compile Rive files.
+
+```bash
+git clone https://github.com/farhadi-erfan/rigkit
+```
+
+Then, in your project:
+
+```bash
+node ../rigkit/bin/rigkit.js init bean
+```
+
+This writes `rigkit.config.js` and a starter `characters/bean/draw.py`.
+
+```bash
+python3 characters/bean/draw.py --preview
+```
+
+This writes `bean.rig.json` plus `preview-front.png` and `preview-side.png`.
+
+```bash
+node ../rigkit/bin/rigkit.js build
+```
+
+This writes `rigkit-build/bean.rigkit.js` and `rigkit-build/bean/scene.rml`, and has the Rive CLI check the markup.
+
+```bash
+node ../rigkit/bin/rigkit.js demo
+```
+
+This opens http://127.0.0.1:8790 with every state and input.
+
+`npm install github:farhadi-erfan/rigkit` also works. It puts `rigkit` on your npm scripts' path and makes `require('rigkit/presets/biped')` resolve. For the Python side, either `pip install -e path/to/rigkit/python` or let the drawing script add rigkit to `sys.path`, as the starter does.
+
+To see the examples, run this in the rigkit folder:
+
+```bash
+node bin/rigkit.js build && node bin/rigkit.js demo
+```
+
+## How it fits together
+
+```
+reference image ─► draw.py ─► <name>.rig.json ─► rigkit build ─┬─► <name>.rigkit.js   animated SVG + metadata ─► runtime/rigkit.js
+ (front + side)    (Python)    parts tree,                      ├─► <name>/scene.rml   Rive markup, checked by the Rive CLI
+                               joints, art                      └─► <name>.riv         with --publish (needs `rive login`)
+                  rigkit.config.js: states, poses, switches, inputs, characters ───┘
+```
+
+### Drawing a character (Python)
+
+```python
+from rigkit import Character, Part, biped
+from rigkit.vec import capsule, capsule_open, ellipse, fill, line, set_style
+
+P = {'head': [fill(ellipse(350, 330, 175, 155), '#8FC1E3')], 'torso': [...], 'upper-arm-l': [...], ...}
+JOINTS = {'rig': (350, 950), 'head': (350, 470), 'armL': (250, 560), 'foreL': (225, 650), ...}
+
+ch = Character('bean', box=(100, 120), scale=112 / 840, feet=(50, 116), stroke_scale=2)
+ch.view('front', biped.front(P, JOINTS), feet=(350, 950), reference='reference-front.png')
+ch.view('side', biped.side(S, SIDE_JOINTS), feet=(350, 950), reference='reference-side.png')
+ch.group('mouth', biped.groups()['mouth'])
+ch.run()  # --preview, --parts, --out PATH
+```
+
+You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the reference image. The character is then mapped into its **box** in rig units, which is how big the app places it: `scale` is rig units per stage pixel, and each view's `feet` stage point lands on the box's feet point.
+
+**Parts** are named pivots holding art (SVG `<path>` strings from `rigkit.vec`) and child parts, listed back to front. `rigkit.biped` builds the standard two-legged tree: a front view for acting and a side view, facing right, for travel. It uses the part names the biped preset animates; its header lists every art and joint name. For anything else, build the tree yourself with `Part(name, pivot, children, opacity=1, clip_by=None)` and write a pose table to match.
+
+**Joints that bend cleanly:** draw limbs with `capsule`. Give a child segment (forearm, shin) an unoutlined round cap on its pivot, drawn in front of its parent:
+
+```python
+[fill(capsule(*a, *b, r1, r2), colour, False), line(capsule_open(*a, *b, r1, r2))]
+```
+
+**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states rests "parked" out of the way, and those states move its holder back. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
+
+### The project config (`rigkit.config.js`)
+
+```js
+const biped = require('rigkit/presets/biped');
+
+module.exports = {
+  ...biped, // states, poses, switches, inputs
+  characters: [
+    { rig: 'characters/cat/cat.rig.json', artboard: 'Cat', options: { look: 2.6 }, riv: 'public/cat.riv' },
+  ],
+  out: 'rigkit-build',
+  // stateMachine: 'Main', margin: { x: 40, top: 30 }, blendMs: 110
+};
+```
+
+**States** have the form `{name: {view?, <switch>?: option}}`. Their order is the number the `state` input takes, so add new states at the end. `view` picks which view the state shows (default: the first).
+
+**Poses** come from `poses(options)` and have the form `{state: {frames, loop, parts: {part: channels}}}`, at 60 frames a second.
+- **Channels:** `rot` (degrees, clockwise), `x` and `y` (rig units from rest), `sx`, `sy`, `opacity`.
+- **Values:** a number is held for the whole state. `swing(n, a, b, phase, ease)` swings back and forth n times. `keys([[t, v, ease], ...])` gives explicit keys. `repeat(n, keys)` plays keys several times over. `pair(name, s => ...)` mirrors a pose onto the left and right limbs, and `stride(name, ph => ...)` puts the far limb half a cycle behind the near one. All of these come from `rigkit/motion`.
+- **Eases:** `inout` (default), `in`, `out`, `linear`, `hold`.
+
+**Switches** have the form `{name: {default, options: {option: [parts]}}}`: each state shows one option's parts (the biped's `mouth`).
+
+**Inputs** come from `inputs(options)` and come in two kinds:
+- `{type, default, blend: {from, to, poses: [a, b]}}` mixes two poses by a number (gaze).
+- `{type, default, toggle: {when: [op, value], on, off?, ms?}}` switches a pose on by a condition (heading, a held sign).
+
+**Per-character options:** `characters[].options` is passed to `poses()` and `inputs()`. The biped reads:
+- `look`: how far the pupils move.
+- `headLimit`: past this angle, a raised arm bends at the elbow so the paw clears a wide head.
+- `simpleArms`: wave with the whole arm.
+- `maskPark`: how far a parked mask rests from its place.
+
+**The biped preset** (`js/presets/biped`) has 34 states:
+- **Travel:** walk, run, crouch, pounce, climb.
+- **Acting:** idle, wave, cheer, confused, embarrassed, startled, scared, tired, sleep, laugh, fall, hang, and more.
+- **Stretching exercises:** ex-overhead, ex-side, ex-chin, ….
+
+It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 50 = straight ahead), `dir` (1 right, -1 left) and `holding` (true or false).
+
+### What gets built
+
+`rigkit build [--publish] [--no-rive] [--only name] [--config file]` writes these, per character:
+
+- **`<out>/<name>.rigkit.js`** registers `rigkit.art.<name> = {svg, css, meta}` and is also loadable with `require()`. The SVG nests one `<g class="p-<part>">` per part. The CSS plays each state as keyframes sampled from the same keys and easings Rive uses; toggles and blends work through attributes and CSS variables the runtime sets. `meta` lists the states, the inputs and the Rive frame.
+- **`<out>/<name>/scene.rml`** is Rive markup. The Rive CLI verifies it and renders `build/<name>.png`. It contains:
+  - one artboard, holding a box with room round it (`margin`) for squashes and tails;
+  - one state machine (`stateMachine`) whose layer 1 cross-fades between states by the `state` number;
+  - one layer per input;
+  - a view model of the same name, with `state` and each input as properties.
+- **`<out>/<name>.riv`** (with `--publish`) is copied to `riv` too, if the character sets it. Publishing needs `rive login`, and on a Free Rive plan the file carries Rive's watermark splash.
+
+### In a page
+
+```html
+<script src="rigkit/js/runtime/rigkit.js"></script>
+<script src="rigkit-build/cat.rigkit.js"></script>
+<div id="cat" style="width: 120px"></div>
+<script>
+  const cat = rigkit.puppet(document.getElementById('cat'), rigkit.art.cat);
+  cat.setState('walk');
+  cat.set('dir', -1);        // heading left
+  cat.set('lookX', 80);      // eyes right
+  cat.set('holding', true);  // a paw up
+</script>
+```
+
+The container sets the width, and the character stands on its bottom edge; squashes and raised arms may draw outside it.
+
+- **Rive:** load `@rive-app/canvas` first and pass `{ riv: url or ArrayBuffer }`. The SVG shows until the file loads, and stays if it fails.
+- **Shadow DOM:** pass `{ styleRoot: shadowRoot }` so the CSS lands inside it.
+
+### The editor
+
+```bash
+python3 characters/bean/draw.py --parts   # parts/<part>.svg + layout.json
+rigkit editor                             # http://127.0.0.1:8791
+```
+
+It shows every part over the reference, with menus for each view and each expression:
+- **Moving parts:** drag to move, the wheel to scale, Shift+wheel to rotate, `[` `]` to restack, Ctrl/⌘+S to save `parts/layout.json`.
+- **Edit shapes…** splits a part into pieces, recolours it, edits its points, or draws new shapes; this saves the part's SVG and keeps the original as `.orig.svg`.
+
+The editor works on `parts/`. Carry the changes you want to keep back into `draw.py`, which stays the source.
+
+### The Claude Code skill
+
+```bash
+rigkit skill
+```
+
+This copies `skill/rigkit/SKILL.md` into `.claude/skills/rigkit/`. Claude Code then knows the whole process: asking for a reference turnaround, drawing over it in code with clean joints, the preview checks, building, checking every state in the demo, and wiring the character into an app.
+
+## Repository layout
+
+```
+python/rigkit/     vec.py (drawing helpers), character.py (Character, Part, Mask, export, previews,
+                   editor parts), biped.py (the two-view biped tree), preview.py
+js/lib/            states.js (resolves poses), rive.js (RML + Rive CLI), svg.js (SVG + CSS keyframes),
+                   rml.js (markup writer), motion.js (swing, keys, pair, ...), config.js, serve.js
+js/presets/biped/  states, poses, switches and inputs for two-legged characters
+js/runtime/        rigkit.js: the browser runtime (SVG and Rive puppets)
+bin/rigkit.js      the command line: init, build, demo, editor, skill
+editor/            the parts editor (served by `rigkit editor`)
+demo/              the demo page (served by `rigkit demo`)
+skill/rigkit/      the Claude Code skill
+templates/         the starter character `rigkit init` writes
+examples/          the TomStretch cat and mouse (draw.py each); rigkit.config.js builds them
+```
+
+## License
+
+MIT. The example characters are from TomStretch, by the same author.

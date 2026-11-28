@@ -1,0 +1,41 @@
+// The biped's states, in order: a state's number (the `state` input) is its
+// position here, so add new ones at the end.
+//   view:  'side' plays the state in profile (travel); default is the front.
+//   mouth: which mouth the state shows (default 'smile').
+'use strict';
+module.exports = {
+  idle: {},
+  walk: { view: 'side' },
+  run: { mouth: 'open', view: 'side' },
+  sneak: { mouth: 'flat' },
+  crouch: { mouth: 'flat', view: 'side' },
+  pounce: { mouth: 'open', view: 'side' },
+  land: { mouth: 'flat' },
+  confused: { mouth: 'flat' },
+  embarrassed: { mouth: 'wavy' },
+  look: {},
+  search: { mouth: 'flat' },
+  startled: { mouth: 'open' },
+  tired: { mouth: 'pant' },
+  sleep: { mouth: 'flat' },
+  wave: {},
+  cheer: { mouth: 'open' },
+  press: { mouth: 'open' },
+  taunt: { mouth: 'pant' },
+  laugh: { mouth: 'open' },
+  climb: { mouth: 'flat', view: 'side' },
+  fall: { mouth: 'open' },
+  hang: { mouth: 'flat' },
+  scared: { mouth: 'wavy' },
+  grab: {},
+  splat: { mouth: 'open' },
+  'ex-overhead': {},
+  'ex-side': {},
+  'ex-shoulders': {},
+  'ex-march': {},
+  'ex-lookaway': {},
+  'ex-wrists': {},
+  'ex-chin': { mouth: 'flat' },
+  'ex-tilt': {},
+  'ex-chest': {},
+};

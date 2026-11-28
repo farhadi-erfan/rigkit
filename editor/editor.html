@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parts editor</title>
+<style>
+  :root { --bg: #f4ecdd; --panel: #fffaf0; --ink: #3b2a20; --line: #d9c7a7; --accent: #e07a3a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; display: flex; height: 100vh; }
+  #wrap { flex: 1; position: relative; overflow: hidden; }
+  canvas { position: absolute; left: 0; top: 0; cursor: default; }
+  aside { width: 230px; padding: 10px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  label { display: block; margin: 4px 0; }
+  select, button, input[type=range] { width: 100%; font: inherit; }
+  button { margin-top: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  #sel { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; }
+  #status { margin-top: 6px; min-height: 1.4em; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
+  .keys { font-size: 12px; color: #6b5a4c; }
+  #vedit { position: fixed; inset: 0; background: rgba(40, 30, 20, .55); display: flex; align-items: stretch; justify-content: center; padding: 12px; z-index: 10; }
+  #vedit[hidden] { display: none; }
+  #vbox { background: var(--panel); border-radius: 10px; display: flex; flex-direction: column; width: 100%; max-width: 1100px; overflow: hidden; }
+  #vbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); align-items: center; }
+  #vbar button, #vbar input { width: auto; margin: 0; }
+  #vbar .sp { flex: 1; }
+  #vtitle { font-weight: 700; margin-right: 6px; }
+  #vbody { flex: 1; display: flex; min-height: 0; }
+  #vstage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; min-width: 0;
+    background: repeating-conic-gradient(#e9e2d4 0 25%, #f7f2e8 0 50%) 0 0 / 20px 20px; }
+  #vstage svg { max-width: 100%; max-height: 100%; width: auto; height: 100%; }
+  #vstage path { cursor: pointer; }
+  #vstage path.vsel { stroke: #e0382a; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  #vstage path.vhover { stroke: #2b6cb0; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  #vstage .vh-anchor { fill: #fff; stroke: #e0382a; vector-effect: non-scaling-stroke; stroke-width: 1.5; cursor: move; }
+  #vstage .vh-anchor.on { fill: #e0382a; }
+  #vstage .vh-handle { fill: #2b6cb0; cursor: move; }
+  #vstage .vh-line { stroke: #2b6cb0; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+  #vstage .vh-pen { fill: none; stroke: #e0382a; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+  #vstage.drawing { cursor: crosshair; }
+  #vbar button.on { background: #ffd9cc; border-color: var(--accent); }
+  #vlist { width: 190px; overflow-y: auto; border-left: 1px solid var(--line); font: 12px ui-monospace, monospace; }
+  #vlist div { display: flex; gap: 6px; align-items: center; padding: 2px 6px; cursor: pointer; }
+  #vlist div.on { background: #ffd9cc; }
+  #vlist i { width: 14px; height: 14px; border: 1px solid #0003; border-radius: 3px; flex: none; }
+  #vhelp { padding: 4px 8px; font-size: 12px; color: #6b5a4c; border-top: 1px solid var(--line); }
+  .keys b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv"></canvas></div>
+<aside>
+  <h2>Character</h2>
+  <select id="char"></select>
+  <h2>Reference</h2>
+  <label>Model sheet opacity <input id="refop" type="range" min="0" max="1" step="0.05" value="0.35"></label>
+  <label><input id="refTop" type="checkbox"> Reference on top</label>
+  <h2>Showing</h2>
+  <div id="groups"></div>
+  <h2>Selected</h2>
+  <div id="sel">Click a part.</div>
+  <div class="tools">
+    <button data-k="KeyF">Mirror</button><button data-k="KeyR">No rotation</button>
+    <button data-k="BracketLeft">Back</button><button data-k="BracketRight">Front</button>
+    <button id="undo">Undo</button><button id="redo">Redo</button>
+  </div>
+  <button id="editShapes">Edit shapes…</button>
+  <h2>Keys</h2>
+  <div class="keys">
+    <b>Drag</b> move · <b>Wheel</b> scale · <b>Shift+wheel</b> rotate<br>
+    <b>Arrows</b> nudge (Shift ×10) · <b>F</b> mirror · <b>R</b> no rotation<br>
+    <b>[ ]</b> back / front · <b>Tab</b> next part · <b>Ctrl/⌘ S</b> save<br>
+    <b>Ctrl/⌘ Z</b> undo · <b>Shift+Ctrl/⌘ Z</b> or <b>Ctrl Y</b> redo<br>
+    <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part
+  </div>
+  <button class="primary" id="save">Save layout</button>
+  <div id="status"></div>
+</aside>
+<div id="vedit" hidden><div id="vbox">
+  <div id="vbar">
+    <span id="vtitle"></span>
+    <button id="vAll">Select all</button><button id="vNone">Select none</button><button id="vInvert">Invert</button>
+    <button id="vDelete">Delete</button><button id="vSplit">Split off as new part</button><button id="vBreak">Break into pieces</button>
+    <input id="vColor" type="color" value="#7c7993" title="Colour for Recolour and drawing"><button id="vRecolor">Recolour</button>
+    <button id="vPoints" title="Move the points of the selected shape (one shape)">Edit points</button>
+    <button id="vDraw" title="Draw a new shape with the pen">Draw</button>
+    <label style="display:flex;align-items:center;gap:4px;font-size:12px">outline <input id="vStroke" type="number" min="0" max="20" step="0.5" value="0" style="width:52px"></label>
+    <button id="vUndo">Undo</button>
+    <span class="sp"></span>
+    <button id="vCancel">Cancel</button><button class="primary" id="vSave">Save</button>
+  </div>
+  <div id="vbody"><div id="vstage"></div><div id="vlist"></div></div>
+  <div id="vhelp">Click a shape to select it (Shift/⌘-click adds or removes). The list on the right shows every shape, top of the stack last, including hidden ones. Delete removes shapes · Split off moves the selection into a new part in the same place · Break into pieces makes one part per separate piece · Recolour sets the fill of the selected shapes.<br>
+  Edit points: drag the red points and blue handles · Alt-click the outline to add a point · Delete removes the red one. Draw: click for corners, click-and-drag for curves, click the first point (or Enter) to finish · Esc leaves either mode.</div>
+</div></div>
+<script>
+// Layout entries: [name, left, top, scale, rotate?, group?] in stage pixels,
+// pivot at the part's top centre; scale is a number or [sx, sy] (negative sx
+// mirrors); name is "file" or "option|file" for parts in a group.
+const STAGE = { w: 700, h: 1000 }; // reference.json's stage, if given
+const base = () => `/edit/${encodeURIComponent(ch)}`; // the character's parts/ folder
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = (id) => document.getElementById(id);
+let ch = '', layout = [], imgs = {}, alpha = {}, ref = null, refImg = null;
+let shown = {}, sel = -1, view = { k: 1, x: 0, y: 0 }, dirty = false;
+
+const file = (e) => e[0].split('|').pop();
+const option = (e) => (e[0].includes('|') ? e[0].split('|')[0] : null);
+const group = (e) => e[5] || '';
+const scl = (e) => (Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1]);
+const visible = (e) => !group(e) || shown[group(e)] === option(e);
+
+function load(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+}
+
+async function open(name) {
+  ch = name;
+  layout = await (await fetch(`${base()}/layout.json`)).json();
+  layout.forEach((e) => { while (e.length < 6) e.push(e.length === 3 ? 1 : e.length === 4 ? 0 : ''); });
+  try { ref = await (await fetch(`${base()}/reference.json`)).json(); if (ref.stage) [STAGE.w, STAGE.h] = ref.stage; if (!ref.image) throw new Error('no reference image'); refImg = await load(`${base()}/${ref.image}`); if (!ref.crop) ref.crop = [0, 0, refImg.naturalWidth, refImg.naturalHeight]; }
+  catch (e) { ref = null; refImg = null; }
+  imgs = {}; alpha = {};
+  await Promise.all([...new Set(layout.map(file))].map(async (f) => {
+    const i = await load(`${base()}/${f}.svg?t=${Date.now()}`);
+    imgs[f] = i;
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    alpha[f] = x.getImageData(0, 0, c.width, c.height);
+  }));
+  shown = {};
+  for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
+  buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
+}
+
+function buildGroups() {
+  const box = $('groups'); box.innerHTML = '';
+  const opts = {};
+  for (const e of layout) if (group(e)) (opts[group(e)] ||= new Set()).add(option(e));
+  if (!Object.keys(opts).length) box.textContent = 'No alternatives.';
+  for (const [g, set] of Object.entries(opts)) {
+    const l = document.createElement('label'); l.textContent = g;
+    const s = document.createElement('select');
+    for (const o of set) s.add(new Option(o, o, false, o === shown[g]));
+    s.onchange = () => { s.blur(); shown[g] = s.value; if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); };
+    l.append(s); box.append(l);
+  }
+}
+
+function fit() {
+  const r = $('wrap').getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+  const k = Math.min(r.width / STAGE.w, r.height / STAGE.h) * 0.96;
+  view = { k: k * dpr, x: ((r.width - STAGE.w * k) / 2) * dpr, y: ((r.height - STAGE.h * k) / 2) * dpr };
+}
+
+// The part's transform: pivot at the top centre of its box, then scale and rotate.
+function transform(c, e) {
+  const i = imgs[file(e)], [sx, sy] = scl(e);
+  c.translate(e[1] + i.naturalWidth / 2, e[2]);
+  c.scale(sx, sy);
+  c.rotate((e[4] * Math.PI) / 180);
+  c.translate(-i.naturalWidth / 2, 0);
+}
+
+function drawRef() {
+  if (!refImg) return;
+  const [x0, y0, x1, y1] = ref.crop;
+  ctx.globalAlpha = +$('refop').value;
+  ctx.drawImage(refImg, x0, y0, x1 - x0, y1 - y0, ref.offset[0], ref.offset[1], (x1 - x0) * ref.scale, (y1 - y0) * ref.scale);
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(view.k, 0, 0, view.k, view.x, view.y);
+  ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, STAGE.w, STAGE.h);
+  if (!$('refTop').checked) drawRef();
+  layout.forEach((e, n) => {
+    if (!visible(e)) return;
+    ctx.save(); transform(ctx, e); ctx.drawImage(imgs[file(e)], 0, 0);
+    if (n === sel) {
+      ctx.strokeStyle = '#e07a3a'; ctx.lineWidth = 2 / view.k / Math.abs(scl(e)[0]);
+      ctx.setLineDash([6 / view.k, 4 / view.k]);
+      ctx.strokeRect(0, 0, imgs[file(e)].naturalWidth, imgs[file(e)].naturalHeight);
+    }
+    ctx.restore();
+  });
+  if ($('refTop').checked) drawRef();
+  showSel();
+}
+
+function showSel() {
+  if (sel < 0) return ($('sel').textContent = 'Click a part.');
+  const e = layout[sel], [sx, sy] = scl(e);
+  $('sel').textContent = `${e[0]}\nleft ${e[1].toFixed(1)}  top ${e[2].toFixed(1)}\nscale ${Math.abs(sx).toFixed(3)}${sx < 0 ? '  mirrored' : ''}\nrotate ${e[4].toFixed(1)}°\nlayer ${sel + 1} of ${layout.length}`;
+}
+
+const toStage = (ev) => {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  return { x: ((ev.clientX - r.left) * dpr - view.x) / view.k, y: ((ev.clientY - r.top) * dpr - view.y) / view.k };
+};
+
+// Topmost visible part with an opaque pixel under p.
+function hit(p) {
+  for (let n = layout.length - 1; n >= 0; n--) {
+    const e = layout[n];
+    if (!visible(e)) continue;
+    const m = new DOMMatrix(); const c = { translate: (x, y) => m.translateSelf(x, y), scale: (x, y) => m.scaleSelf(x, y), rotate: (r) => m.rotateSelf((r * 180) / Math.PI) };
+    transform(c, e);
+    const q = m.inverse().transformPoint(new DOMPoint(p.x, p.y));
+    const a = alpha[file(e)], x = Math.floor(q.x), y = Math.floor(q.y);
+    if (x >= 0 && y >= 0 && x < a.width && y < a.height && a.data[(y * a.width + x) * 4 + 3] > 40) return n;
+  }
+  return -1;
+}
+
+let drag = null;
+cv.addEventListener('pointerdown', (ev) => {
+  // Take keyboard focus back from a dropdown or slider, so keys reach the editor.
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  const p = toStage(ev); sel = hit(p);
+  if (sel >= 0) { drag = { p, l: layout[sel][1], t: layout[sel][2], moved: false }; cv.setPointerCapture(ev.pointerId); }
+  draw();
+});
+cv.addEventListener('pointermove', (ev) => {
+  if (!drag) { cv.style.cursor = hit(toStage(ev)) >= 0 ? 'grab' : 'default'; return; }
+  const p = toStage(ev);
+  if (!drag.moved) { snapshot(); drag.moved = true; }
+  layout[sel][1] = drag.l + p.x - drag.p.x; layout[sel][2] = drag.t + p.y - drag.p.y; changed();
+});
+cv.addEventListener('pointerup', () => (drag = null));
+cv.addEventListener('wheel', (ev) => {
+  if (sel < 0) return;
+  ev.preventDefault();
+  snapshot('wheel' + sel + (ev.shiftKey ? 'r' : 's'));
+  const e = layout[sel];
+  if (ev.shiftKey) e[4] = +(e[4] + Math.sign(ev.deltaY || ev.deltaX) * 1.5).toFixed(1);
+  else {
+    const [sx, sy] = scl(e), f = Math.exp(-ev.deltaY * 0.0015), w = imgs[file(e)].naturalWidth;
+    // Keep the top centre where it is.
+    e[3] = [+(sx * f).toFixed(4), +(sy * f).toFixed(4)];
+  }
+  changed();
+}, { passive: false });
+
+addEventListener('keydown', (ev) => {
+  if (!$('vedit').hidden) return;
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); return save(); }
+  if ((ev.metaKey || ev.ctrlKey) && (ev.code === 'KeyZ' || ev.code === 'KeyY')) {
+    if (ev.target.tagName === 'INPUT') return;
+    ev.preventDefault(); return undo(ev.code === 'KeyY' || ev.shiftKey);
+  }
+  if (ev.target.tagName === 'SELECT' || ev.target.tagName === 'INPUT') return;
+  if (ev.key === 'Tab') {
+    ev.preventDefault();
+    const vis = layout.map((e, n) => (visible(e) ? n : -1)).filter((n) => n >= 0);
+    sel = vis[(vis.indexOf(sel) + (ev.shiftKey ? vis.length - 1 : 1)) % vis.length]; draw(); return;
+  }
+  if (sel < 0) return;
+  if (ev.code === 'KeyE' && !ev.metaKey && !ev.ctrlKey) return openShapes();
+  act(ev.code, ev.shiftKey, ev);
+});
+
+function act(code, shift, ev) {
+  if (sel < 0) return;
+  const known = ['KeyF', 'KeyR', 'BracketLeft', 'BracketRight', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  if (!known.includes(code)) return;
+  snapshot(code.startsWith('Arrow') ? 'nudge' + sel : '');
+  const e = layout[sel], step = shift ? 10 : 1;
+  const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+  if (moves[code]) { if (ev) ev.preventDefault(); e[1] += moves[code][0]; e[2] += moves[code][1]; }
+  else if (code === 'KeyF') { const [sx, sy] = scl(e); e[3] = [-sx, sy]; }
+  else if (code === 'KeyR') e[4] = 0;
+  else if (code === 'BracketLeft' && sel > 0) { [layout[sel - 1], layout[sel]] = [layout[sel], layout[sel - 1]]; sel--; }
+  else if (code === 'BracketRight' && sel < layout.length - 1) { [layout[sel + 1], layout[sel]] = [layout[sel], layout[sel + 1]]; sel++; }
+  else return;
+  changed();
+}
+document.querySelectorAll('.tools button[data-k]').forEach((b) => (b.onclick = () => act(b.dataset.k, false)));
+$('undo').onclick = () => undo(false);
+$('redo').onclick = () => undo(true);
+
+// Undo / redo: a snapshot of the layout before each change. A drag, or a
+// burst of scrolling, counts as one step.
+let past = [], future = [], lastSnap = 0, lastKind = '';
+// kind: changes of the same kind in quick succession (nudges, scrolling) merge.
+function snapshot(kind = '') {
+  const merge = kind && kind === lastKind && Date.now() - lastSnap < 600;
+  lastSnap = Date.now(); lastKind = kind;
+  if (merge) return;
+  past.push(JSON.stringify(layout)); if (past.length > 200) past.shift();
+  future = [];
+}
+function undo(redo = false) {
+  const from = redo ? future : past, to = redo ? past : future;
+  if (!from.length) return status(redo ? 'Nothing to redo' : 'Nothing to undo');
+  to.push(JSON.stringify(layout));
+  const name = sel >= 0 ? layout[sel][0] : null;
+  layout = JSON.parse(from.pop());
+  sel = name ? layout.findIndex((e) => e[0] === name) : -1;
+  lastKind = ''; changed();
+}
+
+function changed() { dirty = true; status('Unsaved changes'); draw(); }
+function status(t) { $('status').textContent = t; }
+
+async function save() {
+  const out = layout.map((e) => [e[0], +e[1].toFixed(1), +e[2].toFixed(1), e[3], e[4], e[5]]);
+  const r = await fetch(`/save/${encodeURIComponent(ch)}`, { method: 'POST', body: JSON.stringify(out) });
+  if (r.ok) { dirty = false; status('Saved to ' + ch + '/parts/layout.json'); } else status('Save failed: ' + r.status);
+}
+
+
+// ---- Shape editor: edit the paths inside one part's SVG ---------------------
+// Works on the part's file; Save writes it (and any split-off parts) through
+// the server and puts the new parts in the layout at the same place.
+const V = { doc: null, file: null, entry: null, sel: new Set(), hist: [], pending: [] };
+const vpaths = () => [...V.doc.querySelectorAll('path')].filter((p) => !p.closest('#vh'));
+
+async function loadImage(f) {
+  const i = await load(`${base()}/${f}.svg?t=${Date.now()}`);
+  imgs[f] = i;
+  const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+  const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+  alpha[f] = x.getImageData(0, 0, c.width, c.height);
+}
+
+async function openShapes() {
+  if (sel < 0) return status('Select a part first.');
+  V.mode = null; $('vstage').classList.remove('drawing');
+  V.entry = layout[sel]; V.file = file(V.entry);
+  const txt = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
+  $('vstage').innerHTML = txt.slice(txt.indexOf('<svg'));
+  V.doc = $('vstage').querySelector('svg');
+  V.sel.clear(); V.hist = []; V.pending = [];
+  $('vtitle').textContent = V.file;
+  $('vedit').hidden = false;
+  vrender();
+}
+
+function vrender() {
+  const ps = vpaths();
+  ps.forEach((p) => p.classList.toggle('vsel', V.sel.has(p)));
+  const list = $('vlist'); list.innerHTML = '';
+  ps.forEach((p, i) => {
+    const b = p.getBoundingClientRect(), r = document.createElement('div');
+    const fill = p.getAttribute('fill') || '';
+    r.innerHTML = `<i style="background:${fill.startsWith('url') ? 'linear-gradient(45deg,#999,#eee)' : fill || '#000'}"></i>${i} · ${Math.round(b.width)}×${Math.round(b.height)}`;
+    r.classList.toggle('on', V.sel.has(p));
+    r.onmouseenter = () => p.classList.add('vhover');
+    r.onmouseleave = () => p.classList.remove('vhover');
+    r.onclick = (ev) => vpick(p, ev);
+    list.append(r);
+  });
+  $('vtitle').textContent = `${V.file} — ${ps.length} shapes, ${V.sel.size} selected`;
+}
+
+function vpick(p, ev) {
+  if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey)) { const had = V.sel.has(p) && V.sel.size === 1; V.sel.clear(); if (had) return vrender(); }
+  V.sel.has(p) ? V.sel.delete(p) : V.sel.add(p);
+  vrender();
+}
+$('vstage').addEventListener('click', (ev) => {
+  if (V.mode) return;
+  const p = ev.target.closest && ev.target.closest('path');
+  if (p && V.doc && V.doc.contains(p)) vpick(p, ev);
+  else if (!(ev.shiftKey || ev.metaKey)) { V.sel.clear(); vrender(); }
+});
+
+const vclean = () => { const c = V.doc.cloneNode(true); c.querySelectorAll('#vh').forEach((g) => g.remove()); return c; };
+const vsnap = () => V.hist.push({ svg: vclean().outerHTML, pending: V.pending.slice() });
+function vundo() {
+  const h = V.hist.pop(); if (!h) return;
+  $('vstage').innerHTML = h.svg; V.doc = $('vstage').querySelector('svg'); V.pending = h.pending;
+  const keep = V.mode === 'points' && V.editIndex != null ? vpaths()[V.editIndex] : null;
+  V.sel.clear(); if (keep) V.sel.add(keep);
+  vrender(); if (keep) { V.edit = keep; vparse(); vhandles(); } else vmode(null);
+}
+
+// A copy of this SVG holding only the given paths (all defs kept).
+function vextract(keep) {
+  const c = vclean(), all = [...c.querySelectorAll('path')], idx = new Set(vpaths().map((p, i) => (keep.includes(p) ? i : -1)));
+  all.forEach((p, i) => { if (!idx.has(i)) p.remove(); else p.removeAttribute('class'); });
+  return c;
+}
+function vname(base) {
+  const taken = new Set([...Object.keys(imgs), ...V.pending.map((p) => p.name)]);
+  let n = 1; while (taken.has(`${base}-${n}`)) n++; return `${base}-${n}`;
+}
+
+$('vAll').onclick = () => { vpaths().forEach((p) => V.sel.add(p)); vrender(); };
+$('vNone').onclick = () => { V.sel.clear(); vrender(); };
+$('vInvert').onclick = () => { vpaths().forEach((p) => (V.sel.has(p) ? V.sel.delete(p) : V.sel.add(p))); vrender(); };
+$('vDelete').onclick = () => { if (!V.sel.size) return; vsnap(); V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender(); };
+$('vSplit').onclick = () => {
+  if (!V.sel.size) return;
+  const name = prompt('Name for the new part', vname(V.file));
+  if (!name || !/^[a-z0-9-]+$/.test(name)) return alert('Use lowercase letters, digits and hyphens.');
+  vsnap();
+  V.pending.push({ name, svg: vextract([...V.sel]).outerHTML });
+  V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender();
+};
+$('vBreak').onclick = () => {
+  // Shapes whose boxes overlap (or nearly touch) are one piece.
+  const ps = vpaths(), bs = ps.map((p) => p.getBoundingClientRect()), parent = ps.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const near = 2;
+  for (let i = 0; i < ps.length; i++) for (let j = 0; j < i; j++) {
+    const a = bs[i], b = bs[j];
+    if (a.left - near <= b.right && b.left - near <= a.right && a.top - near <= b.bottom && b.top - near <= a.bottom) parent[find(i)] = find(j);
+  }
+  const groups = {}; ps.forEach((p, i) => (groups[find(i)] ||= []).push(p));
+  const pieces = Object.values(groups).sort((a, b) => b.length - a.length);
+  if (pieces.length < 2) return alert('This part is already one piece.');
+  if (!confirm(`Break ${V.file} into ${pieces.length} parts? The biggest piece stays as ${V.file}.`)) return;
+  vsnap();
+  for (const piece of pieces.slice(1)) {
+    const name = vname(V.file);
+    V.pending.push({ name, svg: vextract(piece).outerHTML });
+    piece.forEach((p) => p.remove());
+  }
+  V.sel.clear(); vrender();
+};
+$('vRecolor').onclick = () => {
+  if (!V.sel.size) return;
+  vsnap(); V.sel.forEach((p) => p.setAttribute('fill', $('vColor').value)); vrender();
+};
+$('vUndo').onclick = vundo;
+$('vCancel').onclick = () => { if (!V.hist.length || confirm('Discard shape edits?')) $('vedit').hidden = true; };
+
+async function vpost(name, svg) {
+  const body = svg.replace(/ class="[^"]*"/g, '');
+  const r = await fetch(`/svg/${encodeURIComponent(ch)}/${name}`, { method: 'POST', body: body.includes('xmlns=') ? body : body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"') });
+  if (!r.ok) throw new Error(name + ': ' + r.status);
+}
+$('vSave').onclick = async () => {
+  try {
+    vmode(null);
+    await vpost(V.file, vclean().outerHTML);
+    for (const p of V.pending) await vpost(p.name, p.svg);
+  } catch (e) { return alert('Save failed: ' + e.message); }
+  snapshot();
+  await loadImage(V.file);
+  // New parts go in the layout right above the original, in the same place
+  // (same canvas size, same transform), in the same group/option.
+  let at = layout.indexOf(V.entry);
+  for (const p of V.pending) {
+    await loadImage(p.name);
+    const e = JSON.parse(JSON.stringify(V.entry));
+    e[0] = option(V.entry) ? `${option(V.entry)}|${p.name}` : p.name;
+    layout.splice(++at, 0, e);
+  }
+  $('vedit').hidden = true;
+  status(`Saved ${V.file}` + (V.pending.length ? ` and ${V.pending.length} new part(s); save the layout to keep them placed` : ''));
+  dirty = true; draw();
+};
+
+// ---- Points and pen ---------------------------------------------------------
+// A shape's outline as editable nodes: subpaths of {x, y, in, out} where in/out
+// are curve handles (null = straight). Any SVG path data is read (relative,
+// H/V, S/T, Q) and written back as absolute M / L / C / Z.
+function parseD(d) {
+  const toks = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) || [];
+  const subs = []; let i = 0, cmd = '', cx = 0, cy = 0, sub = null, lastC = null, lastQ = null;
+  const num = () => parseFloat(toks[i++]);
+  const node = (x, y) => ({ x, y, in: null, out: null });
+  while (i < toks.length) {
+    if (/[a-zA-Z]/.test(toks[i])) cmd = toks[i++];
+    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
+    const ox = rel ? cx : 0, oy = rel ? cy : 0;
+    if (C === 'Z') { if (sub) { sub.closed = true; cx = sub.nodes[0].x; cy = sub.nodes[0].y; } sub = null; lastC = lastQ = null; continue; }
+    if (C === 'M') { cx = num() + ox; cy = num() + oy; sub = { closed: false, nodes: [node(cx, cy)] }; subs.push(sub); cmd = rel ? 'l' : 'L'; lastC = lastQ = null; continue; }
+    if (!sub) { sub = { closed: false, nodes: [node(cx, cy)] }; subs.push(sub); }
+    const prev = sub.nodes[sub.nodes.length - 1];
+    if (C === 'L') { cx = num() + ox; cy = num() + oy; sub.nodes.push(node(cx, cy)); lastC = lastQ = null; }
+    else if (C === 'H') { cx = num() + ox; sub.nodes.push(node(cx, cy)); lastC = lastQ = null; }
+    else if (C === 'V') { cy = num() + oy; sub.nodes.push(node(cx, cy)); lastC = lastQ = null; }
+    else if (C === 'C' || C === 'S') {
+      let x1, y1;
+      if (C === 'C') { x1 = num() + ox; y1 = num() + oy; } else { x1 = lastC ? 2 * cx - lastC[0] : cx; y1 = lastC ? 2 * cy - lastC[1] : cy; }
+      const x2 = num() + ox, y2 = num() + oy; cx = num() + ox; cy = num() + oy;
+      prev.out = { x: x1, y: y1 }; const n = node(cx, cy); n.in = { x: x2, y: y2 }; sub.nodes.push(n); lastC = [x2, y2]; lastQ = null;
+    } else if (C === 'Q' || C === 'T') {
+      let qx, qy;
+      if (C === 'Q') { qx = num() + ox; qy = num() + oy; } else { qx = lastQ ? 2 * cx - lastQ[0] : cx; qy = lastQ ? 2 * cy - lastQ[1] : cy; }
+      const x = num() + ox, y = num() + oy;
+      prev.out = { x: cx + (2 / 3) * (qx - cx), y: cy + (2 / 3) * (qy - cy) };
+      const n = node(x, y); n.in = { x: x + (2 / 3) * (qx - x), y: y + (2 / 3) * (qy - y) }; sub.nodes.push(n);
+      cx = x; cy = y; lastQ = [qx, qy]; lastC = null;
+    } else if (C === 'A') { // arcs: keep the end point, drop the curve
+      i += 5; cx = num() + ox; cy = num() + oy; sub.nodes.push(node(cx, cy)); lastC = lastQ = null;
+    } else i++;
+  }
+  // A closed subpath that ends back on its start: merge the duplicate node.
+  for (const sp of subs) {
+    const a = sp.nodes[0], b = sp.nodes[sp.nodes.length - 1];
+    if (sp.closed && sp.nodes.length > 1 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6) { a.in = b.in; sp.nodes.pop(); }
+  }
+  return subs;
+}
+const f2 = (v) => +v.toFixed(2);
+function writeD(subs) {
+  let d = '';
+  for (const sp of subs) {
+    const ns = sp.nodes; if (!ns.length) continue;
+    d += `M${f2(ns[0].x)} ${f2(ns[0].y)}`;
+    const seg = (a, b) => (a.out || b.in
+      ? `C${f2((a.out || a).x)} ${f2((a.out || a).y)} ${f2((b.in || b).x)} ${f2((b.in || b).y)} ${f2(b.x)} ${f2(b.y)}`
+      : `L${f2(b.x)} ${f2(b.y)}`);
+    for (let k = 1; k < ns.length; k++) d += seg(ns[k - 1], ns[k]);
+    if (sp.closed) d += seg(ns[ns.length - 1], ns[0]) + 'Z';
+  }
+  return d;
+}
+
+// Screen point -> the shape's own coordinates (its transform included).
+const vlocal = (el, ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(el.getScreenCTM().inverse());
+const vunit = () => 1 / V.doc.getScreenCTM().a; // one screen pixel, in the drawing's units
+
+function vmode(m) {
+  V.mode = m; V.edit = null; V.editIndex = null; V.pen = null; V.on = null;
+  $('vPoints').classList.toggle('on', m === 'points'); $('vDraw').classList.toggle('on', m === 'draw');
+  $('vstage').classList.toggle('drawing', m === 'draw');
+  vhandles();
+}
+function vparse() { V.subs = parseD(V.edit.getAttribute('d')); }
+function vcommit() { V.edit.setAttribute('d', writeD(V.subs)); vhandles(); }
+
+function vhandles() {
+  V.doc.querySelectorAll('#vh').forEach((g) => g.remove());
+  if (!V.mode) return;
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'vh';
+  const u = vunit(), add = (tag, a) => { const e = document.createElementNS(g.namespaceURI, tag); for (const k in a) e.setAttribute(k, a[k]); g.append(e); return e; };
+  if (V.mode === 'points' && V.edit) {
+    if (V.edit.getAttribute('transform')) g.setAttribute('transform', V.edit.getAttribute('transform'));
+    V.subs.forEach((sp, si) => sp.nodes.forEach((n, ni) => {
+      for (const h of ['in', 'out']) if (n[h]) {
+        add('line', { class: 'vh-line', x1: n.x, y1: n.y, x2: n[h].x, y2: n[h].y });
+        add('circle', { class: 'vh-handle', cx: n[h].x, cy: n[h].y, r: 3.5 * u, 'data-k': `${si},${ni},${h}` });
+      }
+      const on = V.on && V.on[0] === si && V.on[1] === ni;
+      add('rect', { class: 'vh-anchor' + (on ? ' on' : ''), x: n.x - 4 * u, y: n.y - 4 * u, width: 8 * u, height: 8 * u, 'data-k': `${si},${ni},a` });
+    }));
+  }
+  if (V.mode === 'draw' && V.pen && V.pen.nodes.length) {
+    const d = writeD([{ closed: false, nodes: V.pen.nodes.concat(V.pen.hover ? [{ x: V.pen.hover.x, y: V.pen.hover.y, in: null, out: null }] : []) }]);
+    add('path', { class: 'vh-pen', d });
+    V.pen.nodes.forEach((n, k) => add('rect', { class: 'vh-anchor' + (k === 0 ? ' on' : ''), x: n.x - 4 * u, y: n.y - 4 * u, width: 8 * u, height: 8 * u }));
+  }
+  V.doc.append(g);
+}
+
+$('vPoints').onclick = () => {
+  if (V.mode === 'points') return vmode(null);
+  if (V.sel.size !== 1) return alert('Select exactly one shape first.');
+  vmode('points'); V.edit = [...V.sel][0]; V.editIndex = vpaths().indexOf(V.edit); vparse(); vhandles();
+};
+$('vDraw').onclick = () => { if (V.mode === 'draw') return vfinishPen(false); vmode('draw'); V.pen = { nodes: [] }; vhandles(); };
+
+// Dragging points and handles.
+let vdrag = null;
+$('vstage').addEventListener('pointerdown', (ev) => {
+  if (V.mode === 'points') {
+    const t = ev.target.closest && ev.target.closest('[data-k]');
+    if (t) {
+      const [si, ni, h] = t.dataset.k.split(','); vsnap();
+      V.on = [+si, +ni]; vdrag = { si: +si, ni: +ni, h, start: vlocal(V.edit, ev) };
+      vdrag.orig = JSON.parse(JSON.stringify(V.subs[+si].nodes[+ni]));
+      $('vstage').setPointerCapture(ev.pointerId); vhandles(); ev.preventDefault(); return;
+    }
+    if (ev.altKey && ev.target === V.edit) { vsnap(); vinsert(vlocal(V.edit, ev)); ev.preventDefault(); }
+    return;
+  }
+  if (V.mode === 'draw') {
+    const p = vlocal(V.doc, ev), pen = V.pen, u = vunit();
+    if (pen.nodes.length > 2 && Math.hypot(p.x - pen.nodes[0].x, p.y - pen.nodes[0].y) < 7 * u) return vfinishPen(true);
+    pen.nodes.push({ x: p.x, y: p.y, in: null, out: null }); pen.dragging = pen.nodes.length - 1;
+    $('vstage').setPointerCapture(ev.pointerId); vhandles(); ev.preventDefault();
+  }
+});
+$('vstage').addEventListener('pointermove', (ev) => {
+  if (V.mode === 'points' && vdrag) {
+    const p = vlocal(V.edit, ev), dx = p.x - vdrag.start.x, dy = p.y - vdrag.start.y;
+    const n = V.subs[vdrag.si].nodes[vdrag.ni], o = vdrag.orig;
+    if (vdrag.h === 'a') { // the point carries its handles along
+      n.x = o.x + dx; n.y = o.y + dy;
+      if (o.in) n.in = { x: o.in.x + dx, y: o.in.y + dy };
+      if (o.out) n.out = { x: o.out.x + dx, y: o.out.y + dy };
+    } else n[vdrag.h] = { x: o[vdrag.h].x + dx, y: o[vdrag.h].y + dy };
+    vcommit();
+  } else if (V.mode === 'draw' && V.pen) {
+    const p = vlocal(V.doc, ev), pen = V.pen;
+    if (pen.dragging != null) { // click-and-drag: a smooth point with mirrored handles
+      const n = pen.nodes[pen.dragging];
+      if (Math.hypot(p.x - n.x, p.y - n.y) > 2 * vunit()) { n.out = { x: p.x, y: p.y }; n.in = { x: 2 * n.x - p.x, y: 2 * n.y - p.y }; }
+    } else pen.hover = { x: p.x, y: p.y };
+    vhandles();
+  }
+});
+$('vstage').addEventListener('pointerup', () => { vdrag = null; if (V.pen) V.pen.dragging = null; });
+
+// Alt-click on the outline: add a point where it was clicked (splits the curve).
+function vinsert(p) {
+  let best = null;
+  V.subs.forEach((sp, si) => {
+    const ns = sp.nodes, count = sp.closed ? ns.length : ns.length - 1;
+    for (let k = 0; k < count; k++) {
+      const a = ns[k], b = ns[(k + 1) % ns.length];
+      const P = [a, a.out || a, b.in || b, b];
+      for (let s = 0; s <= 24; s++) {
+        const t = s / 24, mt = 1 - t;
+        const x = mt ** 3 * P[0].x + 3 * mt * mt * t * P[1].x + 3 * mt * t * t * P[2].x + t ** 3 * P[3].x;
+        const y = mt ** 3 * P[0].y + 3 * mt * mt * t * P[1].y + 3 * mt * t * t * P[2].y + t ** 3 * P[3].y;
+        const dist = Math.hypot(x - p.x, y - p.y);
+        if (!best || dist < best.dist) best = { dist, si, k, t, P };
+      }
+    }
+  });
+  if (!best) return;
+  const { si, k, t, P } = best, ns = V.subs[si].nodes, a = ns[k], b = ns[(k + 1) % ns.length];
+  const lerp = (p, q) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+  const ab = lerp(P[0], P[1]), bc = lerp(P[1], P[2]), cd = lerp(P[2], P[3]), abc = lerp(ab, bc), bcd = lerp(bc, cd), mid = lerp(abc, bcd);
+  const curved = a.out || b.in;
+  const n = { x: mid.x, y: mid.y, in: curved ? abc : null, out: curved ? bcd : null };
+  if (curved) { a.out = ab; b.in = cd; }
+  ns.splice(k + 1, 0, n); V.on = [si, k + 1]; vcommit();
+}
+
+function vfinishPen(closed) {
+  const pen = V.pen;
+  if (pen && pen.nodes.length >= 2) {
+    vsnap();
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    el.setAttribute('d', writeD([{ closed, nodes: pen.nodes }]));
+    const w = +$('vStroke').value;
+    if (closed || !w) el.setAttribute('fill', $('vColor').value); else el.setAttribute('fill', 'none');
+    if (w) { el.setAttribute('stroke', closed ? '#3b2a20' : $('vColor').value); el.setAttribute('stroke-width', w); el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round'); }
+    V.doc.append(el); V.sel.clear(); V.sel.add(el);
+  }
+  vmode(null); vrender();
+}
+
+addEventListener('keydown', (ev) => {
+  if ($('vedit').hidden || !V.mode) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); return V.mode === 'draw' ? vfinishPen(false) : vmode(null); }
+  if (V.mode === 'draw' && ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); return vfinishPen(true); }
+  if (V.mode === 'points' && (ev.key === 'Delete' || ev.key === 'Backspace')) {
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    if (!V.on) return; // in point mode, Delete only ever removes a point
+    const ns = V.subs[V.on[0]].nodes;
+    if (ns.length <= 2) return;
+    vsnap(); ns.splice(V.on[1], 1); V.on = null; vcommit();
+  }
+}, true);
+
+$('editShapes').onclick = openShapes;
+addEventListener('keydown', (ev) => {
+  if ($('vedit').hidden) return;
+  if (ev.key === 'Escape') $('vCancel').onclick();
+  if ((ev.key === 'Delete' || ev.key === 'Backspace') && ev.target.tagName !== 'INPUT') { ev.preventDefault(); $('vDelete').onclick(); }
+  if ((ev.metaKey || ev.ctrlKey) && ev.code === 'KeyZ') { ev.preventDefault(); ev.stopImmediatePropagation(); vundo(); }
+}, true);
+
+$('save').onclick = save;
+$('refop').oninput = draw; $('refTop').onchange = draw;
+$('char').onchange = () => { if (!dirty || confirm('Discard unsaved changes?')) open($('char').value); else $('char').value = ch; };
+addEventListener('resize', () => { fit(); draw(); });
+addEventListener('beforeunload', (ev) => { if (dirty) ev.preventDefault(); });
+// The characters with parts/ to edit (python3 draw.py --parts); open the one
+// named in the address (#examples/cat), else the first.
+(async () => {
+  const list = await (await fetch('/characters')).json();
+  for (const c of list) $('char').add(new Option(c, c));
+  if (!list.length) return status('No parts to edit: run python3 draw.py --parts first.');
+  const start = decodeURIComponent(location.hash.slice(1));
+  $('char').value = list.includes(start) ? start : list[0];
+  open($('char').value);
+})();
+$('char').addEventListener('change', () => history.replaceState(null, '', '#' + $('char').value));
+</script>
+</body>
+</html>

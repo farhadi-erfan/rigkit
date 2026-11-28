@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+# build output and per-run files
+rigkit-build/
+examples/build/
+examples/*/parts/
+examples/*/preview-*.png
+# reference images are often generated or downloaded: keep them out unless you own them
+examples/*/reference-*.png

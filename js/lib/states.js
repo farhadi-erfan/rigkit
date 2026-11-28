@@ -1,0 +1,101 @@
+// Resolves a project's animation setup (states, poses, switches, inputs) for
+// one character into complete poses, the one source both outputs are built
+// from: the Rive file (rive.js) and the animated SVG (svg.js).
+//
+// A pose is {partName: {channel: value}}. Channels: rot (degrees, clockwise),
+// x, y (offsets from rest, rig units), sx, sy (scale), opacity. A value is a
+// number (held) or keys from motion.js (swing, keys, repeat).
+'use strict';
+
+const REST = { rot: 0, x: 0, y: 0, sx: 1, sy: 1, opacity: 1 };
+
+// The character's parts: name -> {pivot, opacity}, from the rig tree, plus the
+// view wrappers rigkit adds round each view (<view>, and <view>Flip, which
+// mirrors the view about the box's centre line).
+function partsOf(rig) {
+  const out = {};
+  const walk = (n) => {
+    if (n.kind !== 'part') return;
+    if (out[n.name]) throw new Error(`${rig.name}: part "${n.name}" appears twice`);
+    out[n.name] = { pivot: n.pivot, opacity: n.opacity == null ? 1 : n.opacity };
+    n.children.forEach(walk);
+  };
+  const views = Object.keys(rig.views);
+  views.forEach((v, i) => {
+    out[v] = { pivot: [0, 0], opacity: i === 0 ? 1 : 0 };
+    out[`${v}Flip`] = { pivot: [rig.box[0] / 2, 0], opacity: 1 };
+    walk(rig.views[v]);
+  });
+  // Masks are moved by their holding part; nothing else to record.
+  return out;
+}
+
+// The tree with the view wrappers in place: [front, side, ...] top-level parts.
+function treeOf(rig) {
+  const views = Object.keys(rig.views);
+  return views.map((v, i) => ({
+    kind: 'part',
+    name: v,
+    pivot: [0, 0],
+    opacity: i === 0 ? 1 : 0,
+    children: [{ kind: 'part', name: `${v}Flip`, pivot: [rig.box[0] / 2, 0], children: [rig.views[v]] }],
+  }));
+}
+
+const call = (v, opts) => (typeof v === 'function' ? v(opts) : v);
+
+// setup: the project config's animation part (see config.js):
+//   states:   {name: {view?, <switch>?: option}}, in order (the order is the
+//             number the `state` input takes - add new states at the end)
+//   poses:    (opts) => {state: {frames, loop, parts}}, frames at 60 fps
+//   switches: {name: {default, options: {option: [part names]}}}
+//   inputs:   (opts) => {name: {type, default, blend? | toggle?}}
+// opts: the character's `options` from the config.
+function resolve(rig, setup, opts = {}) {
+  const parts = partsOf(rig);
+  const names = Object.keys(setup.states);
+  const table = call(setup.poses, opts);
+  const views = Object.keys(rig.views);
+  const switches = setup.switches || {};
+
+  const states = [];
+  const used = {}; // part -> Set(channels) keyed by any state
+  for (const name of names) {
+    const entry = table[name];
+    if (!entry) throw new Error(`no pose for state "${name}"`);
+    const st = setup.states[name] || {};
+    const view = st.view || views[0];
+    if (!views.includes(view)) throw new Error(`state "${name}" uses view "${view}", which ${rig.name} doesn't have`);
+    const pose = {};
+    for (const [part, ch] of Object.entries(entry.parts)) if (parts[part]) pose[part] = { ...ch };
+    for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
+    for (const [sw, def] of Object.entries(switches)) {
+      const option = st[sw] || def.default;
+      if (!def.options[option]) throw new Error(`state "${name}": ${sw} has no option "${option}"`);
+      const all = new Set(Object.values(def.options).flat());
+      for (const p of all) if (parts[p]) pose[p] = { ...(pose[p] || {}), opacity: def.options[option].includes(p) ? 1 : 0 };
+    }
+    states.push({ name, entry, pose });
+    for (const [part, ch] of Object.entries(pose)) {
+      used[part] = used[part] || new Set();
+      for (const c of Object.keys(ch)) used[part].add(c);
+    }
+  }
+  // Every animated property keyed in every state: a property a state doesn't
+  // key would otherwise keep whatever the previous state left (Rive), or
+  // jump (CSS).
+  const rest = (part, ch) => (ch === 'opacity' ? parts[part].opacity : REST[ch]);
+  for (const s of states) {
+    const full = {};
+    for (const [part, chs] of Object.entries(used)) {
+      full[part] = {};
+      for (const ch of chs) full[part][ch] = s.pose[part] && s.pose[part][ch] != null ? s.pose[part][ch] : rest(part, ch);
+    }
+    s.full = full;
+  }
+
+  const inputs = call(setup.inputs || {}, opts);
+  return { parts, names, states, inputs, rest };
+}
+
+module.exports = { resolve, partsOf, treeOf, REST };
