@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rigkit-editor",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["bin/rigkit.js", "editor", "examples", "--port", "8792"],
+      "port": 8792
+    }
+  ]
+}
