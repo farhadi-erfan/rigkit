@@ -226,6 +226,58 @@ class Character:
 
         return walk(root)
 
+    def eye_cover(self, eyes=('eyes', 'sEyes'), warn=0.2):
+        """How much of each eye part (and the parts in it) the art drawn over
+        it hides, per view, at rest: {view: {part: fraction}}. Prints a warning
+        for any eye more than `warn` hidden - a hat brim, a nose or a fringe
+        that covers an otherwise correct eye. Needs shapely."""
+        import re
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        from .vec import sample
+
+        first = {n for opts in self.groups.values() for n in list(opts.values())[0]}
+        others = {n for opts in self.groups.values() for o in list(opts.values())[1:] for n in o}
+
+        def area(elements):
+            polys = []
+            for e in elements:
+                for tag in re.findall(r'<path\b[^>]*/>', e):
+                    at = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+                    if at.get('fill', 'none') == 'none' or float(at.get('opacity', 1)) < 0.6 or not at.get('d'):
+                        continue
+                    polys += [Polygon(s) for s in sample(at['d']) if len(s) > 2]
+            return unary_union([p.buffer(0) for p in polys]) if polys else Polygon()
+
+        result = {}
+        for vname, d in self.views.items():
+            order = []  # (part names it belongs to, art), drawing order, visible at rest
+
+            def walk(p, chain):
+                if p.name in others or (p.opacity == 0 and p.name not in first):
+                    return
+                chain = chain + (p.name,)
+                for c in p.children:
+                    if isinstance(c, str):
+                        order.append((chain, c))
+                    elif isinstance(c, Part):
+                        walk(c, chain)
+
+            walk(d['root'], ())
+            for eye in eyes:
+                idx = [i for i, (chain, _) in enumerate(order) if eye in chain]
+                if not idx:
+                    continue
+                shape = area([order[i][1] for i in idx])
+                over = area([art for i, (chain, art) in enumerate(order) if i > idx[-1] and eye not in chain])
+                if shape.is_empty:
+                    continue
+                f = round(shape.intersection(over).area / shape.area, 3)
+                result.setdefault(vname, {})[eye] = f
+                if f > warn:
+                    print(f'warning: {vname}: {int(f * 100)}% of {eye} is covered by the art drawn over it')
+        return result
+
     def turnaround(self, out=None, views=None, blink=('eyes', 'sEyes'), zoom=4, background='#C9D3B8'):
         """preview-turn.png: every view side by side (the side views also
         mirrored), at the stage size and at the size the game shows them (one
@@ -233,10 +285,10 @@ class Character:
         change abruptly as the character turns are easy to spot before export.
         The game-size rows are also shown enlarged (zoom, pixelated).
         views: [(view, mirrored), ...]; default: every view, and every view
-        with 'side' in its name again mirrored."""
+        with 'side' or 'quarter' in its name again mirrored."""
         from PIL import Image, ImageDraw
         from .preview import render
-        views = views or [(v, False) for v in self.views] + [(v, True) for v in self.views if 'side' in v]
+        views = views or [(v, False) for v in self.views] + [(v, True) for v in self.views if 'side' in v or 'quarter' in v]
         sw, sh = self.stage
         big = 220 / sh  # the stage row's scale
         game = (max(1, round(sw * self.scale)), max(1, round(sh * self.scale)))
@@ -369,3 +421,4 @@ class Character:
             self.parts()
         if '--turn' in argv:
             self.turnaround()
+            self.eye_cover()

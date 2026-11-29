@@ -13,6 +13,7 @@ import os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '__KIT_PYTHON__'))  # rigkit, if not pip-installed
 from rigkit import Character, topdown  # noqa: E402
+from rigkit.eyes import Eye  # noqa: E402
 from rigkit.vec import capsule, ellipse, fill, line, set_style  # noqa: E402
 
 SKIN = '#F5C9A0'
@@ -52,6 +53,10 @@ def ear(cx, cy, color, inner=True):
     return [fill(ellipse(cx, cy, 26, 34), color)] + ([fill(ellipse(cx - 4 if cx < CX else cx + 4, cy, 13, 20), CHEEK, False)] if inner else [])
 
 
+# One eye design for every view (solid ink eyes), so the side view's eye
+# matches the front's: same size, same shape.
+EYE = Eye(17, 25, white=None)
+
 CAP_TOP = 'M150 236 C150 120 226 74 300 74 C374 74 450 120 450 236 C400 206 200 206 150 236 Z'
 
 # ---- down: facing the camera ----------------------------------------------------
@@ -67,7 +72,7 @@ P = {
     'ear-l': ear(156, 270, SKIN),
     'ear-r': ear(mx(156), 270, SKIN),
     'head': [fill(ellipse(CX, 236, 150, 140), SKIN)],
-    'eyes': [fill(ellipse(250, 262, 17, 25), INK, False), fill(ellipse(mx(250), 262, 17, 25), INK, False)],
+    'eyes': [Eye.art(EYE.at(250, 262)), Eye.art(EYE.at(mx(250), 262))],
     'face': [fill(ellipse(222, 310, 22, 12), CHEEK, False), fill(ellipse(mx(222), 310, 22, 12), CHEEK, False),
              line('M278 318 Q300 334 322 318', 5)],
     'hat': [fill(CAP_TOP, HAT), fill('M180 214 C240 196 360 196 420 214 C400 232 200 232 180 214 Z', HAT_DARK)],
@@ -112,7 +117,7 @@ S = {
     # Small, set back and drawn as a curl rather than a ring, so at game size
     # it doesn't read as a second eye.
     's-ear-n': [fill(ellipse(246, 284, 18, 25), SKIN), line('M252 270 Q238 284 252 298', 4)],
-    's-eyes': [fill(ellipse(388, 258, 15, 24), INK, False)],
+    's-eyes': [Eye.art(EYE.at(388, 258))],
     's-face': [fill(ellipse(400, 310, 20, 11), CHEEK, False), line('M396 330 Q414 338 430 326', 5)],
     's-hat': [fill('M170 236 C170 126 240 84 312 84 C384 84 450 130 450 236 C390 210 240 210 170 236 Z', HAT),
               fill('M400 214 C440 206 486 210 500 226 C470 238 430 236 400 230 Z', HAT_DARK)],
