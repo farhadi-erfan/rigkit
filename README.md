@@ -200,6 +200,25 @@ The container sets the width, and the character stands on its bottom edge; squas
 - **Rive:** load `@rive-app/canvas` first and pass `{ riv: url or ArrayBuffer }`. The SVG shows until the file loads, and stays if it fails.
 - **Shadow DOM:** pass `{ styleRoot: shadowRoot }` so the CSS lands inside it.
 
+### Source artwork: images, video frames and AI
+
+The reference you draw over can come from a still image, a frame of a video, or an image generator, started from a prompt or from that image or frame. The command line and the editor's **Source** page do the same steps and keep them in one record, `<character>/source/source.json`, so you can switch between them:
+
+```bash
+rigkit source import characters/bean sketch.png                    # a still image
+rigkit source import characters/bean walk.mp4 --time 0:02.4        # a video, and a frame of it
+rigkit source frame characters/bean --frame 61                     # another frame, by index (or --time)
+rigkit source generate characters/bean --prompt "..." --count 4 --reference base
+rigkit source choose characters/bean g1:3                          # image | frame:<N> | <generation>:<n>
+rigkit source use characters/bean --view front --stage 700x1000    # → reference-front.png
+rigkit source status characters/bean
+```
+
+- **Video:** needs `ffmpeg` and `ffprobe`. A frame chosen by index or by time is the same exact frame, and each is kept as `source/frames/frame-<index>.png`.
+- **The Source page** (`rigkit editor`, then *Source artwork…*): drop in a file, scrub the video frame by frame (← →), generate alternatives, click one to choose it, and make the reference.
+- **`use`** trims a plain background, fits the image onto the stage standing on the bottom margin, and saves it as `reference-<view>.png` beside `draw.py`, ready for `draw.py --preview` and the editor. The record keeps the media, every picked frame, every generation (prompt, reference, alternatives) and which image each reference came from, so you can go back and choose again.
+- **AI generation runs a command you choose.** rigkit doesn't bundle a provider or handle API keys. Set `generate: 'python3 tools/gen.py'` in `rigkit.config.js` (run from the config's folder) or `RIGKIT_IMAGE_COMMAND`. The command gets `RIGKIT_PROMPT`, `RIGKIT_COUNT`, `RIGKIT_OUT` (a folder) and `RIGKIT_REFERENCE` (an image path, or empty) in its environment, and writes PNG, JPEG or WebP files into `RIGKIT_OUT`. `templates/generate-placeholder.py` follows this contract and draws placeholder cards, so you can try the workflow without a model. Keep keys in your environment, not the project.
+
 ### The editor
 
 ```bash

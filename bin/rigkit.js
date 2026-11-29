@@ -25,6 +25,24 @@ const HELP = `rigkit - vector characters drawn in code, animated in Rive and SVG
   rigkit demo [--port 8790]  page with every built character and every state
   rigkit editor [--port 8791] [dir]
                              the parts editor, for folders made by draw.py --parts
+  rigkit source <step> <dir> ...
+                             reference artwork for the character in <dir>,
+                             recorded in <dir>/source/source.json (the editor's
+                             Source page uses the same record):
+      import <dir> <file>        a still image or a video (video: ffmpeg)
+        [--frame N | --time T]   ... and pick a frame of it right away
+      frame <dir> --frame N | --time T
+                                 pick a frame by index or time (12.5, 0:12.5)
+      generate <dir> --prompt "..." [--count 4] [--reference base|<file>]
+                                 AI alternatives from the generator command
+                                 (\`generate\` in rigkit.config.js, or
+                                 RIGKIT_IMAGE_COMMAND); see the README
+      choose <dir> image | frame:<N> | <generation>:<n>
+                                 the image to draw from (e.g. g1:2)
+      use <dir> [--view front] [--stage 700x1000] [--no-trim]
+                                 fit it onto the stage as reference-<view>.png
+                                 (a plain background round it is trimmed first)
+      status <dir>               what's recorded
   rigkit skill [dir]         install the Claude Code skill in <dir>/.claude/skills
                              (default: this project)
 
@@ -34,7 +52,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--only', '--config', '--port'];
+const VALUED = ['--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])));
 
 function artModule(name, art) {
@@ -108,6 +126,47 @@ function init() {
   console.log(`\nNext:\n  python3 characters/${name}/draw.py --preview   # draw; look at preview-*.png\n  rigkit build                                   # Rive check + animated SVG\n  rigkit demo                                    # see every state`);
 }
 
+function source() {
+  const S = require('../js/lib/source');
+  const [step, dirArg, fileArg] = positional();
+  if (!step || !dirArg) return console.log(HELP);
+  const dir = path.resolve(dirArg);
+  if (!fs.existsSync(dir)) throw new Error(`no folder ${dirArg}`);
+  const r = (p) => path.relative(process.cwd(), path.join(dir, p)) || '.';
+  const frameOpts = () => (opt('--frame') != null ? { index: +opt('--frame') } : opt('--time') != null ? { time: opt('--time') } : null);
+  const showFrame = (f) => console.log(`frame ${f.index} (${f.time}s): ${r(f.file)}`);
+  if (step === 'import') {
+    if (!fileArg) throw new Error('rigkit source import <dir> <image or video>');
+    const s = S.importMedia(dir, path.resolve(fileArg));
+    const m = s.media;
+    console.log(`imported ${m.kind}: ${r(m.file)}` + (m.kind === 'video' ? ` (${m.frames} frames, ${m.fps} fps, ${m.duration.toFixed(2)}s)` : ''));
+    if (m.kind === 'video' && frameOpts()) showFrame(S.pickFrame(dir, frameOpts()));
+  } else if (step === 'frame') {
+    if (!frameOpts()) throw new Error('give --frame <index> or --time <seconds | mm:ss.ms>');
+    showFrame(S.pickFrame(dir, frameOpts()));
+  } else if (step === 'generate') {
+    const g = S.generate(dir, { prompt: opt('--prompt'), count: +opt('--count', 4), reference: opt('--reference', null) });
+    console.log(`${g.id}: ${g.files.length} alternative(s)` + (g.reference ? ` from ${g.reference}` : ''));
+    g.files.forEach((f, i) => console.log(`  ${g.id}:${i + 1}  ${r(f)}`));
+    console.log(`choose one: rigkit source choose ${dirArg} ${g.id}:1`);
+  } else if (step === 'choose') {
+    const b = S.choose(dir, fileArg);
+    console.log(`base: ${r(b.file)}`);
+  } else if (step === 'use') {
+    const stage = opt('--stage', '700x1000').split('x').map(Number);
+    if (stage.length !== 2 || stage.some((n) => !(n > 0))) throw new Error('--stage is WIDTHxHEIGHT, e.g. 600x600');
+    const u = S.use(dir, { view: opt('--view', 'front'), stage, trim: !flag('--no-trim') });
+    console.log(`wrote ${r(u.file)} (${stage.join('x')}) from ${u.base.file}`);
+  } else if (step === 'status') {
+    const s = S.read(dir);
+    if (s.media) console.log(`media: ${s.media.kind} ${s.media.file}`);
+    for (const f of s.frames || []) console.log(`frame:${f.index}  ${f.time}s  ${f.file}`);
+    for (const g of s.generations || []) console.log(`${g.id}: "${g.prompt}"${g.reference ? ` (reference ${g.reference})` : ''}\n` + g.files.map((f, i) => `  ${g.id}:${i + 1}  ${f}`).join('\n'));
+    console.log(`base: ${s.base ? s.base.file : '(none chosen)'}`);
+    for (const [v, u] of Object.entries(s.uses || {})) console.log(`reference-${v}: ${u.file} from ${u.base.file}`);
+  } else throw new Error(`unknown step "${step}" (import, frame, generate, choose, use, status)`);
+}
+
 function skill() {
   const dest = path.resolve(positional()[0] || '.', '.claude', 'skills', 'rigkit');
   fs.mkdirSync(dest, { recursive: true });
@@ -119,6 +178,7 @@ try {
   if (cmd === 'build') build();
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
+  else if (cmd === 'source') source();
   else if (cmd === 'demo') {
     let out = path.resolve('rigkit-build');
     let root = process.cwd();
