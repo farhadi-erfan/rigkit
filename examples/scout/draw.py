@@ -38,7 +38,18 @@ def shadow(rx):
 
 
 def arm(sh, hand, color):
-    return [fill(capsule(*sh, *hand, 28, 24), color), fill(ellipse(hand[0], hand[1] + 12, 24, 22), SKIN)]
+    return [fill(capsule(*sh, *hand, 28, 24), color)]
+
+
+def hand(at):
+    # Its own art (hand-l, ...), so the up view can hide it when the arm reaches away.
+    return [fill(ellipse(at[0], at[1] + 12, 24, 22), SKIN)]
+
+
+def ear(cx, cy, color, inner=True):
+    # Centred on the skull's edge: half the ear is inside the head, which is
+    # drawn over it, so only the outer half shows - never a whole disc.
+    return [fill(ellipse(cx, cy, 26, 34), color)] + ([fill(ellipse(cx - 4 if cx < CX else cx + 4, cy, 13, 20), CHEEK, False)] if inner else [])
 
 
 CAP_TOP = 'M150 236 C150 120 226 74 300 74 C374 74 450 120 450 236 C400 206 200 206 150 236 Z'
@@ -51,6 +62,10 @@ P = {
     'body': [fill(ellipse(CX, 412, 96, 92), SHIRT), line('M240 452 Q300 470 360 452', 5)],
     'arm-l': arm((214, 372), (194, 448), SHIRT),
     'arm-r': arm((mx(214), 372), (mx(194), 448), SHIRT),
+    'hand-l': hand((194, 448)),
+    'hand-r': hand((mx(194), 448)),
+    'ear-l': ear(156, 270, SKIN),
+    'ear-r': ear(mx(156), 270, SKIN),
     'head': [fill(ellipse(CX, 236, 150, 140), SKIN)],
     'eyes': [fill(ellipse(250, 262, 17, 25), INK, False), fill(ellipse(mx(250), 262, 17, 25), INK, False)],
     'face': [fill(ellipse(222, 310, 22, 12), CHEEK, False), fill(ellipse(mx(222), 310, 22, 12), CHEEK, False),
@@ -60,6 +75,7 @@ P = {
 JOINTS = {
     'rig': (CX, 520), 'footL': (255, 500), 'footR': (mx(255), 500), 'body': (CX, 500),
     'armL': (214, 372), 'armR': (mx(214), 372), 'head': (CX, 350), 'eyes': (CX, 262),
+    'handL': (194, 448), 'handR': (mx(194), 448), 'earL': (156, 270), 'earR': (mx(156), 270),
 }
 
 # ---- up: back to the camera -------------------------------------------------------
@@ -69,6 +85,11 @@ U = {
     'u-foot-r': [fill(ellipse(mx(255), 494, 40, 26), BOOT_DARK)],
     'u-arm-l': arm((214, 372), (194, 448), SHIRT_DARK),
     'u-arm-r': arm((mx(214), 372), (mx(194), 448), SHIRT_DARK),
+    'u-hand-l': hand((194, 448)),
+    'u-hand-r': hand((mx(194), 448)),
+    # From behind, the ears' roots are hidden by the back of the head.
+    'u-ear-l': ear(156, 270, SKIN, inner=False),
+    'u-ear-r': ear(mx(156), 270, SKIN, inner=False),
     'u-body': [fill(ellipse(CX, 412, 96, 92), SHIRT)],
     'u-head': [fill(ellipse(CX, 236, 150, 140), HAIR)],
     'u-hat': [fill(CAP_TOP, HAT), fill('M236 300 L364 300 L352 330 L248 330 Z', HAT_DARK)],
@@ -76,6 +97,7 @@ U = {
 JOINTS.update({
     'uRig': (CX, 520), 'uFootL': (255, 494), 'uFootR': (mx(255), 494), 'uBody': (CX, 500),
     'uArmL': (214, 372), 'uArmR': (mx(214), 372), 'uHead': (CX, 350),
+    'uHandL': (194, 448), 'uHandR': (mx(194), 448), 'uEarL': (156, 270), 'uEarR': (mx(156), 270),
 })
 
 # ---- side: facing right ----------------------------------------------------------------
@@ -83,18 +105,25 @@ S = {
     's-shadow': [shadow(100)],
     's-foot-f': [fill(ellipse(282, 494, 44, 24), BOOT_DARK)],
     's-arm-f': arm((292, 372), (300, 448), SHIRT_DARK),
+    's-hand-f': hand((300, 448)),
     's-body': [fill(ellipse(CX, 412, 82, 92), SHIRT)],
     's-head': [fill(ellipse(310, 236, 140, 136), SKIN), fill('M180 236 C180 300 200 330 236 350 C210 300 214 260 236 236 Z', HAIR, False)],
+    # The near ear sits on the side of the head (the far one is hidden behind it).
+    # Small, set back and drawn as a curl rather than a ring, so at game size
+    # it doesn't read as a second eye.
+    's-ear-n': [fill(ellipse(246, 284, 18, 25), SKIN), line('M252 270 Q238 284 252 298', 4)],
     's-eyes': [fill(ellipse(388, 258, 15, 24), INK, False)],
     's-face': [fill(ellipse(400, 310, 20, 11), CHEEK, False), line('M396 330 Q414 338 430 326', 5)],
     's-hat': [fill('M170 236 C170 126 240 84 312 84 C384 84 450 130 450 236 C390 210 240 210 170 236 Z', HAT),
               fill('M400 214 C440 206 486 210 500 226 C470 238 430 236 400 230 Z', HAT_DARK)],
     's-arm-n': arm((300, 372), (308, 448), SHIRT),
+    's-hand-n': hand((308, 448)),
     's-foot-n': [fill(ellipse(322, 502, 46, 26), BOOT)],
 }
 JOINTS.update({
     'sRig': (CX, 520), 'sFootN': (322, 502), 'sFootF': (282, 494), 'sBody': (CX, 500),
     'sArmN': (300, 372), 'sArmF': (292, 372), 'sHead': (CX, 350), 'sEyes': (388, 258),
+    'sHandN': (308, 448), 'sHandF': (300, 448), 'sEarN': (246, 284),
 })
 
 # ---- the rig -------------------------------------------------------------------------------

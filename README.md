@@ -86,7 +86,7 @@ ch = Character('bean', box=(100, 120), scale=112 / 840, feet=(50, 116), stroke_s
 ch.view('front', biped.front(P, JOINTS), feet=(350, 950), reference='reference-front.png')
 ch.view('side', biped.side(S, SIDE_JOINTS), feet=(350, 950), reference='reference-side.png')
 ch.group('mouth', biped.groups()['mouth'])
-ch.run()  # --preview, --parts, --out PATH
+ch.run()  # --preview, --parts, --turn, --out PATH
 ```
 
 You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the reference image. The character is then mapped into its **box** in rig units, which is how big the app places it: `scale` is rig units per stage pixel, and each view's `feet` stage point lands on the box's feet point.
@@ -106,8 +106,12 @@ You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the r
 **Top-down characters** are seen from above at a slant, the way most 2D games show them. `rigkit.topdown` (Python) builds three views: `down` (facing the camera), `up` (its back) and `side` (facing right). The `topdown` preset adds:
 
 - **A `facing` input that picks the view, whatever the state:** 0 down, 1 up, 2 right, 3 left (the side view mirrored). Every state plays in every direction, so there's no `walk-up`, `walk-down`.
-- **States:** idle, walk, run, action (the right arm winds up and swings), hurt and cheer.
+- **States:** idle, walk, run, action (the right arm winds up and swings), hurt, cheer and ride.
 - **A centre anchor and room on all four sides.** The box's centre is the character's place, and the Rive artboard has margin all round.
+
+- **Depth from behind:** in the up view the arms are drawn behind the body, so a swinging arm or one reaching forward for the reins is hidden by the back instead of hanging over it (`topdown.up(U, J, arms='front')` puts them back on top). Hands are art of their own (`hand-l`, `u-hand-l`, `s-hand-n`, ...), in parts the poses can hide; `hands=False` hides the up view's hands at rest. `u-coat` is a rear coat or cloak layer drawn over the arms and the body.
+- **Ears** (`ear-l`/`-r`, `u-ear-l`/`-r`, `s-ear-n`, `s-ear-f`) sit in the head part behind the skull, with the hat and scarf over them: draw each ear's root well inside the head, so only the part that sticks out shows. In the side view the far ear goes behind the head and the near ear on it.
+- **`ride`**: a seated state with both hands forward on the reins, after the six above.
 
 Start one with `rigkit init <name> --topdown`. `examples/scout` is the same drawing. The art and joint names are listed at the top of `python/rigkit/topdown.py`. The shadow stays on the ground; bobs and squashes move the body, which carries the head and arms, while the feet stay planted.
 
@@ -202,6 +206,8 @@ The container sets the width, and the character stands on its bottom edge; squas
 
 ### The editor
 
+**Turn sheet:** `python3 draw.py --turn` writes `preview-turn.png`. It shows every view, with the side views also mirrored, at the stage size and at the size the game shows them (one rig unit = one pixel, plus an enlarged copy), open and blinking. Ears, eyes or hands that pop as the character turns show up there before export.
+
 ```bash
 python3 characters/bean/draw.py --parts   # parts/<part>.svg + layout.json
 rigkit editor                             # http://127.0.0.1:8791
@@ -209,6 +215,7 @@ rigkit editor                             # http://127.0.0.1:8791
 
 It shows every part over the reference, with menus for each view and each expression:
 - **Moving parts:** drag to move, the wheel to scale, Shift+wheel to rotate, `[` `]` to restack, Ctrl/⌘+S to save `parts/layout.json`.
+- **Hide** (H) hides the selected part until you press Show hidden, so you can see what it covers (an arm behind the back, an ear behind the head). It isn't saved. Parts are listed in the order they're drawn: a part whose art goes both under and over its children (a head with ears behind it and a nose in front) comes out as `head`, `head-2`, ….
 - **Edit shapes…** splits a part into pieces, recolours it, edits its points, or draws new shapes; this saves the part's SVG and keeps the original as `.orig.svg`.
 - **Undo:** Ctrl/⌘+Z undoes. In the layout, Shift+Ctrl/⌘+Z redoes, and undoing a shape Save also writes that part's SVG back as it was. In Edit shapes, Undo takes back pen points one at a time while drawing. Each part keeps its own history for the page session, so after you Save and reopen it, Undo can still step back to the earlier shapes (Save writes them back). If there's nothing left to undo, the editor says so.
 

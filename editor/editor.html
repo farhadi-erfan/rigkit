@@ -67,6 +67,7 @@
     <button data-k="KeyF">Mirror</button><button data-k="KeyR">No rotation</button>
     <button data-k="BracketLeft">Back</button><button data-k="BracketRight">Front</button>
     <button id="undo">Undo</button><button id="redo">Redo</button>
+    <button id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button id="showAll">Show hidden</button>
   </div>
   <button id="editShapes">Edit shapes…</button>
   <h2>Keys</h2>
@@ -74,6 +75,7 @@
     <b>Drag</b> move · <b>Wheel</b> scale · <b>Shift+wheel</b> rotate<br>
     <b>Arrows</b> nudge (Shift ×10) · <b>F</b> mirror · <b>R</b> no rotation<br>
     <b>[ ]</b> back / front · <b>Tab</b> next part · <b>Ctrl/⌘ S</b> save<br>
+    <b>H</b> hide the part (for checking what it covers; not saved)<br>
     <b>Ctrl/⌘ Z</b> undo · <b>Shift+Ctrl/⌘ Z</b> or <b>Ctrl Y</b> redo<br>
     <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part
   </div>
@@ -114,7 +116,9 @@ const file = (e) => e[0].split('|').pop();
 const option = (e) => (e[0].includes('|') ? e[0].split('|')[0] : null);
 const group = (e) => e[5] || '';
 const scl = (e) => (Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1]);
-const visible = (e) => !group(e) || shown[group(e)] === option(e);
+const hidden = new Set(); // parts hidden for a look behind them (H); not saved
+// e[6]: the view of an option from another group (the side view's mouths).
+const visible = (e) => (!group(e) || shown[group(e)] === option(e)) && (!e[6] || !('view' in shown) || shown.view === e[6]) && !hidden.has(e[0]);
 
 function load(src) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
@@ -136,7 +140,7 @@ async function open(name) {
   }));
   shown = {};
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
-  buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
+  hidden.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
 }
 
 function buildGroups() {
@@ -266,6 +270,7 @@ addEventListener('keydown', (ev) => {
   }
   if (sel < 0) return;
   if (ev.code === 'KeyE' && !ev.metaKey && !ev.ctrlKey) return openShapes();
+  if (ev.code === 'KeyH' && !ev.metaKey && !ev.ctrlKey) return hidePart();
   act(ev.code, ev.shiftKey, ev);
 });
 
@@ -285,6 +290,12 @@ function act(code, shift, ev) {
   changed();
 }
 document.querySelectorAll('.tools button[data-k]').forEach((b) => (b.onclick = () => act(b.dataset.k, false)));
+function hidePart() {
+  if (sel < 0) return status('Select a part first.');
+  hidden.add(layout[sel][0]); status(`Hid ${layout[sel][0]} (Show hidden brings it back)`); sel = -1; draw();
+}
+$('hide').onclick = hidePart;
+$('showAll').onclick = () => { const n = hidden.size; hidden.clear(); status(n ? `Showing ${n} hidden part${n > 1 ? 's' : ''} again` : 'Nothing is hidden'); draw(); };
 $('undo').onclick = () => undo(false);
 $('redo').onclick = () => undo(true);
 
@@ -320,7 +331,7 @@ function changed() { dirty = true; status('Unsaved changes'); draw(); }
 function status(t) { $('status').textContent = t; }
 
 async function save() {
-  const out = layout.map((e) => [e[0], +e[1].toFixed(1), +e[2].toFixed(1), e[3], e[4], e[5]]);
+  const out = layout.map((e) => [e[0], +e[1].toFixed(1), +e[2].toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]);
   const r = await fetch(`/save/${encodeURIComponent(ch)}`, { method: 'POST', body: JSON.stringify(out) });
   if (r.ok) { dirty = false; status('Saved to ' + ch + '/parts/layout.json'); } else status('Save failed: ' + r.status);
 }
