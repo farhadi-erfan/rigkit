@@ -5,6 +5,7 @@
 //   const topdown = require('rigkit/presets/topdown');
 //   module.exports = { ...topdown, characters: [...] };
 //
+// States: idle, walk, run, action, hurt, cheer, ride (seated, hands on the reins).
 // Inputs:
 //   facing   0 down (towards the camera), 1 up, 2 right, 3 left
 // Character options: stride (how far the feet step, rig units; default 3),
@@ -45,6 +46,7 @@ const states = {
   action: {}, // use, swing or throw something with the right arm
   hurt: {},
   cheer: {},
+  ride: {}, // seated (on a mount, a cart, a bench), both hands forward on the reins
 };
 
 function poses(o = {}) {
@@ -95,6 +97,17 @@ function poses(o = {}) {
     all({ body: { y: swing(1, 0, -5), sy: swing(1, 0.94, 1.04) } }),
     both({ armL: { rot: swing(2, 120, 132) }, armR: { rot: swing(2, -120, -132) } }),
     { sArmN: { rot: -165 }, sArmF: { rot: -150 } }
+  ));
+
+  // Seated, reaching forward to hold reins, with a small bob from the mount.
+  // Down: the arms come in and towards the camera (foreshortened); up: they
+  // reach away, behind the back, so the hands are hidden; side: forwards.
+  def('ride', 40, true, merge(
+    all({ body: { y: swing(2, 0, -1) } }),
+    both({ footL: { x: -st * 2, y: -st }, footR: { x: st * 2, y: -st } }),
+    { armL: { rot: -20, sy: 0.85 }, armR: { rot: 20, sy: 0.85 } },
+    { uArmL: { rot: -15, sy: 0.7 }, uArmR: { rot: 15, sy: 0.7 }, uHandL: { opacity: 0 }, uHandR: { opacity: 0 } },
+    { sArmN: { rot: -60 }, sArmF: { rot: -55 }, sFootN: { x: st, y: -st }, sFootF: { x: st, y: -st } }
   ));
   return P;
 }

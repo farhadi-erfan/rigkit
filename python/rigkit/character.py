@@ -209,6 +209,71 @@ class Character:
         walk(root)
         return out
 
+    def _svg(self, root, blink=(), squash=0.1):
+        """Like _visible, as one SVG string, with the parts named in `blink`
+        squashed vertically about their pivots (a closed-eye frame)."""
+        first = {n for opts in self.groups.values() for n in list(opts.values())[0]}
+        others = {n for opts in self.groups.values() for o in list(opts.values())[1:] for n in o}
+
+        def walk(p):
+            if p.name in others or (p.opacity == 0 and p.name not in first):
+                return ''
+            body = ''.join(c if isinstance(c, str) else walk(c) for c in p.children if isinstance(c, (str, Part)))
+            if p.name in blink and body:
+                x, y = p.pivot
+                body = f'<g transform="translate({x} {y}) scale(1 {squash}) translate({-x} {-y})">{body}</g>'
+            return body
+
+        return walk(root)
+
+    def turnaround(self, out=None, views=None, blink=('eyes', 'sEyes'), zoom=4, background='#C9D3B8'):
+        """preview-turn.png: every view side by side (the side views also
+        mirrored), at the stage size and at the size the game shows them (one
+        rig unit = one pixel), open and blinking - so ears, eyes and hands that
+        change abruptly as the character turns are easy to spot before export.
+        The game-size rows are also shown enlarged (zoom, pixelated).
+        views: [(view, mirrored), ...]; default: every view, and every view
+        with 'side' in its name again mirrored."""
+        from PIL import Image, ImageDraw
+        from .preview import render
+        views = views or [(v, False) for v in self.views] + [(v, True) for v in self.views if 'side' in v]
+        sw, sh = self.stage
+        big = 220 / sh  # the stage row's scale
+        game = (max(1, round(sw * self.scale)), max(1, round(sh * self.scale)))
+        cw = max(round(sw * big), game[0] * zoom) + 16
+        rows = [('stage', round(sh * big)), ('game, open', game[1]), ('game, blink', game[1]),
+                (f'x{zoom}, open', game[1] * zoom), (f'x{zoom}, blink', game[1] * zoom)]
+        top, lw = 22, 86
+        sheet = Image.new('RGB', (lw + cw * len(views), top + sum(h + 12 for _, h in rows)), background)
+        dr = ImageDraw.Draw(sheet)
+        for i, (v, mirrored) in enumerate(views):
+            d = self.views[v]
+            x0 = lw + i * cw
+            dr.text((x0 + 4, 4), v + (' (mirrored)' if mirrored else ''), fill='#222')
+            imgs = {}
+            for closed in (False, True):
+                body = self._svg(d['root'], blink if closed else ())
+                if mirrored:
+                    body = f'<g transform="translate({2 * d["feet"][0]} 0) scale(-1 1)">{body}</g>'
+                imgs[closed] = render(body, self.stage)
+            y = top
+            for label, h in rows:
+                if i == 0:
+                    dr.text((4, y + h // 2 - 6), label, fill='#222')
+                closed = 'blink' in label
+                if label == 'stage':
+                    im = imgs[False].resize((round(sw * big), h), Image.LANCZOS)
+                else:
+                    im = imgs[closed].resize(game, Image.LANCZOS)
+                    if label.startswith('x'):
+                        im = im.resize((game[0] * zoom, game[1] * zoom), Image.NEAREST)
+                sheet.paste(im, (x0 + (cw - im.width) // 2, y), im)
+                y += h + 12
+        out = out or os.path.join(self.here, 'preview-turn.png')
+        sheet.save(out)
+        print('wrote', os.path.relpath(out))
+        return out
+
     def preview(self, size=None):
         """preview-<view>.png: the reference (if any) and the drawing side by
         side, at stage size. Needs `pip install pymupdf pillow`."""
@@ -219,8 +284,40 @@ class Character:
             side_by_side(''.join(self._visible(name, d['root'])), out, ref, size or self.stage)
             print('wrote', os.path.relpath(out))
 
+    @staticmethod
+    def _runs(root):
+        """(part, file name, art) in drawing order. A part whose art is split
+        by child parts (art, then arms, then more art over them) gives one
+        entry per run - <name>, <name>-2, ... - so the editor stacks them as
+        the runtime draws them."""
+        out = []
+
+        def walk(p):
+            run, k = [], 0
+
+            def flush():
+                nonlocal k
+                if run:
+                    k += 1
+                    out.append((p, p.name if k == 1 else f'{p.name}-{k}', list(run)))
+                    run.clear()
+
+            for c in p.children:
+                if isinstance(c, str):
+                    run.append(c)
+                elif isinstance(c, Part):
+                    flush()
+                    walk(c)
+            flush()
+
+        walk(root)
+        return out
+
     def parts(self, folder=None):
         """One SVG per part plus layout.json, for the editor (rigkit editor).
+        Entries: [name, left, top, scale, rotate, group] plus, for an option
+        of a group other than the views in a character with several views,
+        the view it belongs to.
         Each part's SVG has its stage box as viewBox, so the layout places it
         at its box corner, unscaled."""
         folder = folder or os.path.join(self.here, 'parts')
@@ -228,20 +325,23 @@ class Character:
         option_of = {n: (g, o) for g, opts in self.groups.items() for o, ns in opts.items() for n in ns}
         layout = []
         for vname, d in self.views.items():
-            for p in d['root'].parts():
-                art = p.art()
-                if not art:
-                    continue
+            for p, name, art in self._runs(d['root']):
                 x0, y0, x1, y1 = bbox(art)
                 w, h = x1 - x0, y1 - y0
                 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.1f}" height="{h:.1f}" '
                        f'viewBox="{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}">' + ''.join(art) + '</svg>')
-                with open(os.path.join(folder, p.name + '.svg'), 'w') as f:
+                with open(os.path.join(folder, name + '.svg'), 'w') as f:
                     f.write(svg)
                 g, o = option_of.get(p.name, ('', None))
-                if not g and len(self.views) > 1:
-                    g, o = 'view', vname  # views are alternatives too
-                layout.append([f'{o}|{p.name}' if o else p.name, round(x0, 1), round(y0, 1), 1, 0, g])
+                entry = [None, round(x0, 1), round(y0, 1), 1, 0, g]
+                if len(self.views) > 1:
+                    if not g:
+                        g, o = 'view', vname  # views are alternatives too
+                        entry[5] = g
+                    else:
+                        entry.append(vname)  # an option of another group (a mouth): shown in its own view only
+                entry[0] = f'{o}|{name}' if o else name
+                layout.append(entry)
         with open(os.path.join(folder, 'layout.json'), 'w') as f:
             json.dump(layout, f, indent=0)
         refs = [d['reference'] for d in self.views.values() if d['reference'] and os.path.exists(os.path.join(self.here, d['reference']))]
@@ -257,6 +357,7 @@ class Character:
            (no flags)   write <name>.rig.json
            --preview    also preview-<view>.png beside each reference
            --parts      also parts/<part>.svg + layout.json for the editor
+           --turn       also preview-turn.png: every view at stage and game size
            --out PATH   where to write the .rig.json
         """
         argv = sys.argv[1:] if argv is None else argv
@@ -266,3 +367,5 @@ class Character:
             self.preview()
         if '--parts' in argv:
             self.parts()
+        if '--turn' in argv:
+            self.turnaround()

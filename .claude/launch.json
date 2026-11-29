@@ -4,8 +4,25 @@
     {
       "name": "rigkit-editor",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["bin/rigkit.js", "editor", "examples", "--port", "8792"],
+      "runtimeArgs": [
+        "bin/rigkit.js",
+        "editor",
+        "examples",
+        "--port",
+        "8792"
+      ],
       "port": 8792
+    },
+    {
+      "name": "rigkit-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "bin/rigkit.js",
+        "demo",
+        "--port",
+        "8794"
+      ],
+      "port": 8794
     }
   ]
 }
