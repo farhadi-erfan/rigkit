@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source artwork</title>
+<style>
+  :root { --bg: #f4ecdd; --panel: #fffaf0; --ink: #3b2a20; --line: #d9c7a7; --accent: #e07a3a; --muted: #6b5a4c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
+  header { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  header a { color: var(--accent); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; padding: 12px 16px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
+  p.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  button, select, input, textarea { font: inherit; }
+  button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=number] { width: 70px; }
+  textarea { width: 100%; min-height: 70px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  #drop { border: 2px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted); }
+  #drop.over { border-color: var(--accent); background: #fff3e8; }
+  video, .media img { width: 100%; max-height: 360px; background: #222; border-radius: 6px; display: block; object-fit: contain; }
+  input[type=range] { width: 100%; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .thumb { border: 2px solid transparent; border-radius: 8px; padding: 3px; background: #fff; cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); }
+  .thumb img { width: 100%; aspect-ratio: 7 / 10; object-fit: contain; background: #eee; border-radius: 5px; display: block; }
+  .thumb.on { border-color: var(--accent); color: var(--ink); font-weight: 700; }
+  .gen { margin-top: 10px; }
+  .gen b { font-weight: 600; }
+  #base img { width: 100%; max-height: 420px; object-fit: contain; background: #eee; border-radius: 6px; }
+  #status { min-height: 1.4em; color: var(--muted); }
+  #status.err { color: #b3261e; }
+  code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Source artwork</h1>
+  <select id="dir" aria-label="Character folder"></select>
+  <span id="status" role="status"></span>
+  <span style="flex:1"></span>
+  <a href="/">Parts editor</a>
+</header>
+<main>
+  <section>
+    <h2>1 · Image or video</h2>
+    <div id="drop">Drop an image or a video here, or <input id="file" type="file" accept="image/*,video/*" aria-label="Image or video file"></div>
+    <div class="media" id="media"></div>
+    <div id="scrub" hidden>
+      <input id="seek" type="range" min="0" value="0" step="1" aria-label="Frame">
+      <div class="row">
+        <button id="prev" title="Previous frame (←)">◀</button><button id="next" title="Next frame (→)">▶</button>
+        <span>frame <input id="idx" type="number" min="0" aria-label="Frame index"></span>
+        <span id="time"></span>
+        <button class="primary" id="pick">Use this frame</button>
+      </div>
+      <p class="hint">Same as <code id="cliFrame"></code> on the command line.</p>
+    </div>
+    <div id="framesWrap" hidden><h2 style="margin-top:12px">Picked frames</h2><div class="thumbs" id="frames"></div></div>
+  </section>
+
+  <section>
+    <h2>2 · Generate (optional)</h2>
+    <p class="hint" id="genHint"></p>
+    <textarea id="prompt" placeholder="A round blue bean character, front view, flat colours, bold even outline, plain background"></textarea>
+    <div class="row">
+      <label>alternatives <input id="count" type="number" min="1" max="8" value="4"></label>
+      <label for="useRef"><input id="useRef" type="checkbox" aria-label="Start from the chosen image"> start from the chosen image</label>
+      <button class="primary" id="gen">Generate</button>
+    </div>
+    <div id="gens"></div>
+  </section>
+
+  <section>
+    <h2>3 · Draw from it</h2>
+    <div id="base"><p class="hint">Choose an image: the imported image, a picked frame or a generated alternative.</p></div>
+    <div class="row">
+      <label>view <input id="view" value="front" size="8"></label>
+      <label>stage <input id="sw" type="number" value="700"> × <input id="sh" type="number" value="1000"></label>
+      <button class="primary" id="use" disabled>Make reference-front.png</button>
+    </div>
+    <p class="hint">Fits the chosen image onto the stage, standing on the bottom margin, as <code>reference-&lt;view&gt;.png</code> beside <code>draw.py</code>. Then draw over it (<code>draw.py --preview</code>) and open its parts in the parts editor. Everything here is kept in <code>source/source.json</code>, so you can come back and choose again; the <code>rigkit source</code> commands read and write the same record.</p>
+    <div id="uses"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let dir = '', S = null;
+const url = (f) => `/${dir}/${f}`.replace(/\/+/g, '/') + `?t=${Date.now()}`;
+function say(t, err) { $('status').textContent = t; $('status').classList.toggle('err', !!err); }
+
+async function call(step, body, raw) {
+  say(step === 'generate' ? 'Generating…' : step === 'import' ? 'Importing…' : 'Working…');
+  const r = await fetch(`/source/${encodeURIComponent(dir)}/${step}${raw ? '?name=' + encodeURIComponent(raw) : ''}`,
+    { method: 'POST', body: raw ? body : JSON.stringify(body) });
+  if (!r.ok) { say(await r.text(), true); return false; }
+  S = await r.json(); say(''); render(); return true;
+}
+
+async function load(d) {
+  dir = d; history.replaceState(null, '', '#' + d);
+  const r = await fetch(`/source/${encodeURIComponent(d)}`);
+  S = await r.json(); say(''); render(true);
+}
+
+function render(fresh) {
+  const m = S.media, cmd = `rigkit source`;
+  // Media
+  if (fresh || !$('media').dataset.file || $('media').dataset.file !== (m && m.file)) {
+    $('media').dataset.file = m ? m.file : '';
+    $('media').innerHTML = !m ? '' : m.kind === 'video'
+      ? `<video id="video" src="${url(m.file)}" muted playsinline preload="auto"></video>`
+      : `<img src="${url(m.file)}" alt="Imported image">`;
+    $('scrub').hidden = !(m && m.kind === 'video');
+    if (m && m.kind === 'video') setupVideo(m);
+  }
+  // Frames
+  const fr = S.frames || [];
+  $('framesWrap').hidden = !fr.length;
+  $('frames').innerHTML = '';
+  for (const f of fr) $('frames').append(thumb(f.file, `frame ${f.index} · ${f.time}s`, S.base && S.base.from === 'frame' && S.base.index === f.index, () => call('choose', { pick: `frame:${f.index}` })));
+  // Generations
+  $('genHint').innerHTML = S.generator
+    ? 'Runs the generator set in <code>rigkit.config.js</code> (<code>generate</code>) or <code>RIGKIT_IMAGE_COMMAND</code>, as <code>' + cmd + ' generate</code> does.'
+    : 'No generator is set. Add <code>generate: \'command\'</code> to <code>rigkit.config.js</code> (or set <code>RIGKIT_IMAGE_COMMAND</code>) and restart <code>rigkit editor</code>; rigkit\'s <code>templates/generate-placeholder.py</code> shows what the command gets and must write.';
+  $('gen').disabled = !S.generator;
+  $('gens').innerHTML = '';
+  for (const g of [...(S.generations || [])].reverse()) {
+    const box = document.createElement('div'); box.className = 'gen';
+    box.innerHTML = `<div><b>${g.id}</b> · ${esc(g.prompt)}${g.reference ? ` · from <code>${esc(g.reference)}</code>` : ''}</div>`;
+    const t = document.createElement('div'); t.className = 'thumbs';
+    g.files.forEach((f, i) => t.append(thumb(f, `${g.id}:${i + 1}`, S.base && S.base.generation === g.id && S.base.n === i + 1, () => call('choose', { pick: `${g.id}:${i + 1}` }))));
+    box.append(t); $('gens').append(box);
+  }
+  // Base
+  if (m && m.kind === 'image') {
+    const t = thumb(m.file, 'the image', S.base && S.base.from === 'image', () => call('choose', { pick: 'image' }));
+    $('frames').append(t); $('framesWrap').hidden = false; $('framesWrap').querySelector('h2').textContent = 'Imported image';
+  } else $('framesWrap').querySelector('h2').textContent = 'Picked frames';
+  $('base').innerHTML = S.base
+    ? `<img src="${url(S.base.file)}" alt="Chosen image"><p class="hint">Chosen: <code>${esc(S.base.file)}</code> (${S.base.from === 'frame' ? `frame ${S.base.index}, ${S.base.time}s` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'})</p>`
+    : '<p class="hint">Choose an image: the imported image, a picked frame or a generated alternative.</p>';
+  $('use').disabled = !S.base; viewLabel();
+  $('uses').innerHTML = Object.entries(S.uses || {}).map(([v, u]) => `<p class="hint"><code>${esc(u.file)}</code> (${u.stage.join(' × ')}) from <code>${esc(u.base.file)}</code></p>`).join('');
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function thumb(file, label, on, onclick) {
+  const b = document.createElement('button'); b.className = 'thumb' + (on ? ' on' : ''); b.title = 'Choose ' + label;
+  b.innerHTML = `<img src="${url(file)}" alt="">${esc(label)}`; b.onclick = onclick; return b;
+}
+
+// Video: scrub by frame; the server extracts the exact frame with ffmpeg.
+function setupVideo(m) {
+  const v = $('video'), fps = m.fps || 25, last = Math.max(0, (m.frames || Math.round(m.duration * fps)) - 1);
+  $('seek').max = last; $('idx').max = last;
+  const show = (i) => {
+    i = Math.max(0, Math.min(last, Math.round(i)));
+    $('seek').value = i; $('idx').value = i;
+    $('time').textContent = `${(i / fps).toFixed(3)}s`;
+    $('cliFrame').textContent = `rigkit source frame ${dir} --frame ${i}   (or --time ${(i / fps).toFixed(3)})`;
+    v.currentTime = Math.min(m.duration - 0.001, (i + 0.5) / fps); // the middle of the frame
+  };
+  window.frameAt = () => +$('idx').value;
+  $('seek').oninput = () => show(+$('seek').value);
+  $('idx').onchange = () => show(+$('idx').value);
+  $('prev').onclick = () => show(frameAt() - 1);
+  $('next').onclick = () => show(frameAt() + 1);
+  const start = S.base && S.base.from === 'frame' ? S.base.index : 0;
+  v.addEventListener('loadedmetadata', () => show(start), { once: true });
+  show(start);
+}
+addEventListener('keydown', (e) => {
+  if ($('scrub').hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); $('prev').click(); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); $('next').click(); }
+});
+
+// Import: the file is sent as is.
+async function upload(f) { if (f) await call('import', await f.arrayBuffer(), f.name); }
+$('file').onchange = () => upload($('file').files[0]);
+const drop = $('drop');
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files[0]); };
+
+$('gen').onclick = async () => {
+  if (!$('prompt').value.trim()) return say('Write a prompt first.', true);
+  if ($('useRef').checked && !S.base) return say('Choose an image to start from, or untick that box.', true);
+  $('gen').disabled = true;
+  if (await call('generate', { prompt: $('prompt').value.trim(), count: +$('count').value, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one below.');
+  $('gen').disabled = !S.generator;
+};
+
+const viewLabel = () => ($('use').textContent = `Make reference-${$('view').value || 'front'}.png`);
+$('view').oninput = viewLabel;
+$('use').onclick = async () => {
+  const view = $('view').value.trim() || 'front';
+  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value] })) say(`Wrote reference-${view}.png`);
+};
+$('pick').onclick = async () => {
+  if (await call('frame', { index: frameAt() })) say(`Picked frame ${frameAt()}; it's the chosen image now.`);
+};
+
+$('dir').onchange = () => load($('dir').value);
+addEventListener('hashchange', () => { const d = decodeURIComponent(location.hash.slice(1)); if (d && d !== dir && [...$('dir').options].some((o) => o.value === d)) { $('dir').value = d; load(d); } });
+(async () => {
+  const list = await (await fetch('/source-dirs')).json();
+  for (const d of list) $('dir').add(new Option(d, d));
+  if (!list.length) return say('No character folders (with a draw.py) here yet: run rigkit init first.', true);
+  const want = decodeURIComponent(location.hash.slice(1));
+  $('dir').value = list.includes(want) ? want : list[0];
+  load($('dir').value);
+})();
+</script>
+</body>
+</html>

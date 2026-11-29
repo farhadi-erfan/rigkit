@@ -40,6 +40,11 @@ Ask the user for a **turnaround**: the character in a **front view** and a **sid
 
 An image generator does this well. The user makes the image, unless they've given you a tool and asked you to. Scale each view onto the stage canvas (700 × 1000 by default, feet near y = 950) and save them beside `draw.py` as `reference-front.png` and `reference-side.png`.
 
+`rigkit source` (or the editor's Source page) records where the reference came from, in `<character>/source/source.json`:
+- `import <dir> <image|video> [--time T | --frame N]` and `frame` bring in an image or a video frame.
+- `generate --prompt ... [--reference base]` runs the user's own image generator, if they've set `generate` in `rigkit.config.js`. Never set one up with credentials yourself.
+- `choose` picks the base, and `use --view front --stage WxH` writes the fitted `reference-<view>.png`.
+
 **Draw over the reference; don't trace it.** Auto-tracing generated art gives lumpy outlines and parts that don't separate at the joints, so they tear when posed.
 
 ## 2. Draw the parts in code
