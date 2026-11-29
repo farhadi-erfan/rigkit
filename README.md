@@ -101,6 +101,24 @@ You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the r
 
 **Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states rests "parked" out of the way, and those states move its holder back. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
 
+### Eyes that match across views
+
+A character can have the right number of eyes in every view and still look like someone else when it turns: different ellipse proportions, pupil sizes, line weights or fills between the front and the side or three-quarter drawing. `rigkit.eyes.Eye` is one eye design that every view draws from. It's opt-in: a character whose profile is meant to look different keeps its hand-drawn eyes.
+
+```python
+from rigkit.eyes import Eye
+
+EYE = Eye(30, 44, pupil=(0.45, 0.45), pupil_at=(0.2, 0.15), shine=0.35)   # radii, pupil size and place, highlight
+l, r = EYE.at(240, 240), EYE.at(360, 240)                    # front: {'white': [...], 'pupil': [...]}
+P['eye-white-l'], P['pupil-l'] = l['white'], l['pupil']
+near = EYE.at(330, 240)                                      # a turned head's near eye keeps the front design
+far = EYE.far(262, 236, foreshorten=0.55, occlude=[NOSE])    # the far eye: narrower, cut where the nose covers it
+```
+
+The outline width doesn't change with `foreshorten`, so line weights match. `Eye(..., white=None)` is a solid eye (the scout's). `Eye.art(eye)` gives one list of elements.
+
+`draw.py --turn` shows the views side by side at game size, open and blinking, with views named `*side*` or `*quarter*` also mirrored. It also reports any eye that the art drawn over it (a hat brim, a fringe, a nose) hides by more than a fifth (`Character.eye_cover()`).
+
 ### Top-down characters and props
 
 **Top-down characters** are seen from above at a slant, the way most 2D games show them. `rigkit.topdown` (Python) builds three views: `down` (facing the camera), `up` (its back) and `side` (facing right). The `topdown` preset adds:
