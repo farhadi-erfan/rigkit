@@ -1,0 +1,622 @@
+// The studio's Behavior tab: each character's behavior (and the project's
+// multi-character ones) as a state machine graph, edited in place, checked as
+// you go, previewed with rigkit's behavior runner on the real characters, and
+// saved to the behavior file (<character>/behavior.json, or behavior.files in
+// rigkit.config.js). Uses the studio's globals: $, esc, say, cur, AI.
+(function () {
+'use strict';
+const BV = {
+  data: null, // /studio/behavior: files, actions, events, vars, states
+  id: null, // the open file's id
+  doc: null, // the open behavior (edited)
+  saved: '', // its JSON as last saved / loaded
+  past: [], future: [],
+  sel: null, // {node} | {edge: index}
+  view: { x: 0, y: 0, k: 1 },
+  connecting: false,
+  prop: null, // the assistant's proposal being shown
+  run: null, // the preview runner
+  live: null, fired: null,
+  arts: {}, // actor -> art (for the preview)
+  chats: {},
+};
+const NW = 150, NH = 48;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const shown = () => BV.prop || BV.doc;
+
+async function behaviorTab() {
+  say('');
+  if (!BV.data) await bLoad();
+  if (!BV.data) return;
+  // Follow the studio's character: its own behavior, unless a project file is open.
+  const mine = BV.data.files.find((f) => f.id === (cur && cur.name));
+  if (mine && (!BV.id || (!BV.id.startsWith('project:') && BV.id !== mine.id))) bOpen(mine.id);
+  else if (!BV.id) bOpen(BV.data.files[0] && BV.data.files[0].id);
+  bRender();
+}
+async function bLoad() {
+  const r = await fetch('/studio/behavior');
+  if (!r.ok) { say(await r.text(), true); return; }
+  BV.data = await r.json();
+  const sel = $('bFile'); sel.innerHTML = '';
+  for (const f of BV.data.files) sel.add(new Option(`${f.project ? 'project: ' : ''}${f.name}${f.exists ? '' : ' (new)'}`, f.id));
+}
+function bFileInfo() { return BV.data.files.find((f) => f.id === BV.id); }
+function bOpen(id) {
+  if (BV.doc && JSON.stringify(BV.doc) !== BV.saved && !confirm('Discard the unsaved changes to this behavior?')) { $('bFile').value = BV.id; return; }
+  bStop();
+  const f = BV.data.files.find((x) => x.id === id);
+  if (!f) return;
+  BV.id = id; $('bFile').value = id;
+  BV.doc = clone(f.doc || { 'rigkit-behavior': 1, actors: f.actors.slice(0, 1), nodes: {}, edges: [] });
+  BV.past = []; BV.future = []; BV.sel = null; BV.prop = null;
+  layout(BV.doc, false);
+  BV.saved = f.exists ? JSON.stringify(BV.doc) : ''; // laid out: positions alone don't count as a change
+  $('bWhere').textContent = `${f.file}${f.exists ? '' : ' (not saved yet)'}${f.error ? ' · ' + f.error : ''}`;
+  requestAnimationFrame(() => { fit(); bRender(); });
+}
+$('bFile').onchange = () => { bOpen($('bFile').value); bRender(); };
+
+// ---- editing, undo ------------------------------------------------------------------
+function edit(fn, { keepSel = true } = {}) {
+  if (BV.prop) return say('Apply or Discard the assistant\'s proposal first.', true);
+  BV.past.push(JSON.stringify(BV.doc)); if (BV.past.length > 300) BV.past.shift();
+  BV.future = [];
+  fn(BV.doc);
+  if (!keepSel) BV.sel = null;
+  bRender();
+}
+function bUndo(redo) {
+  const from = redo ? BV.future : BV.past, to = redo ? BV.past : BV.future;
+  if (!from.length) return say(redo ? 'Nothing to redo.' : 'Nothing to undo.');
+  to.push(JSON.stringify(BV.doc));
+  BV.doc = JSON.parse(from.pop());
+  if (BV.sel && BV.sel.node && !BV.doc.nodes[BV.sel.node]) BV.sel = null;
+  if (BV.sel && BV.sel.edge != null && !BV.doc.edges[BV.sel.edge]) BV.sel = null;
+  bRender();
+}
+$('bUndo').onclick = () => bUndo(false);
+$('bRedo').onclick = () => bUndo(true);
+async function bSave() {
+  if (BV.prop) return say('Apply or Discard the assistant\'s proposal first.', true);
+  const r = await fetch('/studio/behavior/save', { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc }) });
+  if (!r.ok) return say(await r.text(), true);
+  const a = await r.json();
+  BV.saved = JSON.stringify(BV.doc);
+  const f = bFileInfo(); f.exists = true; f.doc = clone(BV.doc);
+  $('bFile').selectedOptions[0].textContent = `${f.project ? 'project: ' : ''}${f.name}`;
+  $('bWhere').textContent = f.file;
+  say(`Saved to ${a.saved}${a.problems.errors.length ? ` (with ${a.problems.errors.length} problem${a.problems.errors.length > 1 ? 's' : ''}: rigkit check will fail until they're fixed)` : ''}. Build writes it for the app.`, !!a.problems.errors.length);
+  bRender();
+}
+$('bSave').onclick = bSave;
+addEventListener('keydown', (ev) => {
+  if (!$('tab-behavior').classList.contains('on')) return;
+  const typing = /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName);
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); return bSave(); }
+  if (typing) return;
+  if ((ev.metaKey || ev.ctrlKey) && (ev.code === 'KeyZ' || ev.code === 'KeyY')) { ev.preventDefault(); return bUndo(ev.code === 'KeyY' || ev.shiftKey); }
+  if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); return bDelete(); }
+  if (ev.code === 'KeyC' && !ev.metaKey && !ev.ctrlKey) return bConnectStart();
+  if (ev.key === 'Escape') { BV.connecting = false; BV.sel = null; bRender(); }
+});
+
+// ---- layout ------------------------------------------------------------------------
+// Nodes without a position get one: layers by distance from the start.
+function layout(doc, all) {
+  const names = Object.keys(doc.nodes || {});
+  const depth = {};
+  const start = doc.start && doc.nodes[doc.start] ? doc.start : names[0];
+  if (start) {
+    depth[start] = 0;
+    const q = [start];
+    for (const e of doc.edges || []) if (e.from === '*' && doc.nodes[e.to] && depth[e.to] == null) { depth[e.to] = 1; q.push(e.to); }
+    while (q.length) { const n = q.shift(); for (const e of doc.edges || []) if (e.from === n && doc.nodes[e.to] && depth[e.to] == null) { depth[e.to] = depth[n] + 1; q.push(e.to); } }
+  }
+  let maxD = Math.max(0, ...Object.values(depth));
+  for (const n of names) if (depth[n] == null) depth[n] = ++maxD;
+  const rows = {};
+  for (const n of names) {
+    const d = depth[n]; rows[d] = (rows[d] || 0) + 1;
+    if (all || !doc.nodes[n].pos) doc.nodes[n].pos = [60 + d * (NW + 130), 60 + (rows[d] - 1) * (NH + 70)];
+  }
+  doc.layout = doc.layout || {};
+  if (all || !doc.layout['*']) doc.layout['*'] = [60, -40];
+}
+$('bTidy').onclick = () => { edit((d) => layout(d, true)); fit(); bRender(); };
+function fit() {
+  const d = shown(); if (!d) return;
+  const box = $('bGraph').getBoundingClientRect();
+  const ps = Object.values(d.nodes || {}).map((n) => n.pos).filter(Boolean).concat([(d.layout || {})['*'] || [60, -40]]);
+  if (!ps.length || !box.width) { BV.view = { x: 0, y: 0, k: 1 }; return; }
+  const x0 = Math.min(...ps.map((p) => p[0])) - 40, y0 = Math.min(...ps.map((p) => p[1])) - 40;
+  const x1 = Math.max(...ps.map((p) => p[0])) + NW + 40, y1 = Math.max(...ps.map((p) => p[1])) + NH + 40;
+  const k = Math.min(1.4, box.width / (x1 - x0), box.height / (y1 - y0));
+  BV.view = { k, x: (box.width - (x1 - x0) * k) / 2 - x0 * k, y: (box.height - (y1 - y0) * k) / 2 - y0 * k };
+}
+
+// ---- drawing the graph -----------------------------------------------------------------
+const trig = (e) => {
+  const ms = (v) => (Array.isArray(v) ? `${fmtMs(v[0])}–${fmtMs(v[1])}` : fmtMs(v));
+  let t = e.on === 'event' ? `⚡ ${e.event || '?'}` : e.on === 'timer' ? `⏱ ${ms(e.ms)}` : e.on === 'idle' ? `idle ${ms(e.ms)}` : 'done';
+  if (e.when && e.when.length) t += ` if ${e.when.map((c) => `${c.var}${c.op || '=='}${JSON.stringify(c.value)}`).join(' & ')}`;
+  if (e.chance != null && e.chance < 1) t += ` ${Math.round(e.chance * 100)}%`;
+  if (e.weight != null && e.weight !== 1) t += ` ×${e.weight}`;
+  return t;
+};
+const fmtMs = (v) => (v == null ? '?' : v >= 1000 ? `${+(v / 1000).toFixed(1)}s` : `${v}ms`);
+const stepText = (s) => s.do === 'state' ? `${s.actor || '?'} ▸ ${s.state || '?'}` : s.do === 'wait' ? `wait ${Array.isArray(s.ms) ? s.ms.map(fmtMs).join('–') : fmtMs(s.ms)}` : s.do === 'action' ? `${s.actor ? s.actor + '.' : ''}${s.action || '?'}${s.wait === false ? ' ↷' : ''}` : s.do === 'set' ? `${s.var} ${s.add != null ? '+= ' + s.add : '= ' + JSON.stringify(s.value)}` : s.do === 'together' ? `together (${(s.branches || []).length})` : s.do;
+
+function problemsOf(d) {
+  if (!d) return { errors: [], warnings: [] };
+  const ctx = { states: BV.data.states, actions: BV.data.actions, events: BV.data.events, vars: BV.data.vars };
+  const r = rigkit.behavior.validate(d, ctx);
+  for (const a of d.actors || []) if (!BV.data.states[a]) r.errors.unshift(`actors: no character "${a}" in rigkit.config.js`);
+  return r;
+}
+
+function bRender() {
+  if (!BV.doc) return;
+  const d = shown();
+  const svg = $('bGraph'); svg.innerHTML = '';
+  svg.classList.toggle('connecting', BV.connecting);
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('transform', `translate(${BV.view.x} ${BV.view.y}) scale(${BV.view.k})`);
+  svg.append(g);
+  const defs = document.createElementNS(NS, 'defs');
+  defs.innerHTML = '<marker id="bArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a7a6c"/></marker><marker id="bArrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e07a3a"/></marker>';
+  svg.prepend(defs);
+  const pr = problemsOf(d);
+  const badNodes = new Set();
+  for (const m of pr.errors) { const x = m.match(/^node (\S+)/); if (x) badNodes.add(x[1]); }
+  const changed = new Set(BV.prop ? Object.keys(d.nodes).filter((k) => JSON.stringify({ ...d.nodes[k], pos: 0 }) !== JSON.stringify({ ...(BV.doc.nodes[k] || {}), pos: 0 })) : []);
+  const anyPos = (d.layout || {})['*'] || [60, -40];
+  const posOf = (n) => (n === '*' ? anyPos : (d.nodes[n] && d.nodes[n].pos) || [0, 0]);
+  const center = (n) => { const p = posOf(n); return n === '*' ? [p[0] + 40, p[1] + 16] : [p[0] + NW / 2, p[1] + NH / 2]; };
+  const half = (n) => (n === '*' ? [40, 16] : [NW / 2, NH / 2]);
+  // Where the segment from a's centre towards b leaves a's box.
+  const exitPt = (n, to) => { const [cx, cy] = center(n), [hw, hh] = half(n), dx = to[0] - cx, dy = to[1] - cy; const t = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9)); return [cx + dx * Math.min(t, 1), cy + dy * Math.min(t, 1)]; };
+  // Edges (several between the same two nodes bend apart).
+  const pairCount = {};
+  (d.edges || []).forEach((e, i) => {
+    if (e.from !== '*' && !d.nodes[e.from]) return;
+    if (!d.nodes[e.to]) return;
+    const key = [e.from, e.to].sort().join('|');
+    const k = (pairCount[key] = (pairCount[key] || 0) + 1) - 1;
+    const eg = document.createElementNS(NS, 'g');
+    eg.setAttribute('class', `be${e.from === '*' ? ' any' : ''}${BV.sel && BV.sel.edge === i ? ' sel' : ''}${BV.fired === i ? ' fired' : ''}`);
+    let dPath, lx, ly;
+    if (e.from === e.to) {
+      const p = posOf(e.from), x = p[0] + NW * 0.7, y = p[1];
+      dPath = `M${x - 14} ${y} C${x - 30} ${y - 50 - k * 16} ${x + 40} ${y - 50 - k * 16} ${x + 14} ${y}`;
+      lx = x; ly = y - 40 - k * 16;
+    } else {
+      const a = center(e.from), b = center(e.to);
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+      const sign = e.from < e.to ? 1 : -1;
+      const bend = (k * 28 + 16) * sign;
+      const mx = (a[0] + b[0]) / 2 - (dy / len) * bend, my = (a[1] + b[1]) / 2 + (dx / len) * bend;
+      const s = exitPt(e.from, [mx, my]), t = exitPt(e.to, [mx, my]);
+      dPath = `M${s[0]} ${s[1]} Q${mx} ${my} ${t[0]} ${t[1]}`;
+      lx = (s[0] + 2 * mx + t[0]) / 4; ly = (s[1] + 2 * my + t[1]) / 4;
+    }
+    eg.innerHTML = `<path class="hit" d="${dPath}"/><path class="l" d="${dPath}" marker-end="url(#${BV.sel && BV.sel.edge === i ? 'bArrS' : 'bArr'})"/><text x="${lx}" y="${ly}" text-anchor="middle">${esc(trig(e))}</text>`;
+    eg.onpointerdown = (ev) => { ev.stopPropagation(); if (BV.prop) return; BV.sel = { edge: i }; BV.connecting = false; bRender(); };
+    g.append(eg);
+  });
+  // The "any node" source, if used.
+  if ((d.edges || []).some((e) => e.from === '*')) {
+    const ag = document.createElementNS(NS, 'g'); ag.setAttribute('class', 'bn');
+    ag.innerHTML = `<rect x="${anyPos[0]}" y="${anyPos[1]}" width="80" height="32" rx="16" style="stroke-dasharray:5 3"/><text class="t" x="${anyPos[0] + 40}" y="${anyPos[1] + 21}" text-anchor="middle">any ✱</text>`;
+    ag.onpointerdown = (ev) => startDrag(ev, '*');
+    g.append(ag);
+  }
+  for (const [name, n] of Object.entries(d.nodes || {})) {
+    const p = n.pos || [0, 0];
+    const ng = document.createElementNS(NS, 'g');
+    ng.setAttribute('class', `bn${name === (d.start || Object.keys(d.nodes)[0]) ? ' start' : ''}${BV.sel && BV.sel.node === name ? ' sel' : ''}${BV.live === name ? ' live' : ''}${badNodes.has(name) ? ' bad' : ''}${changed.has(name) ? ' changed' : ''}`);
+    const steps = n.steps || [];
+    const sub = `${n.priority ? `p${n.priority} · ` : ''}${steps.length ? steps.slice(0, 2).map(stepText).join(', ') + (steps.length > 2 ? ` +${steps.length - 2}` : '') : 'waits'}`;
+    ng.innerHTML = `<rect x="${p[0]}" y="${p[1]}" width="${NW}" height="${NH}" rx="9"/>${n.group ? `<rect x="${p[0]}" y="${p[1]}" width="6" height="${NH}" rx="3" style="fill:${hue(n.group)};stroke:none"/>` : ''}<text class="t" x="${p[0] + 12}" y="${p[1] + 19}">${esc(name)}</text><text class="s" x="${p[0] + 12}" y="${p[1] + 37}">${esc(sub.length > 26 ? sub.slice(0, 25) + '…' : sub)}</text><title>${esc(steps.map(stepText).join('\n') || 'no steps')}</title>`;
+    ng.onpointerdown = (ev) => startDrag(ev, name);
+    ng.ondblclick = (ev) => { ev.stopPropagation(); const i = $('bIns').querySelector('input'); if (i) i.focus(); };
+    g.append(ng);
+  }
+  // Banner, inspector, problems, preview controls.
+  const ban = $('bBanner');
+  ban.hidden = !BV.prop && !BV.connecting;
+  ban.textContent = BV.prop ? 'The assistant\'s proposal (changed nodes are tinted): Apply or Discard it in the assistant panel.' : 'Click the node to connect to (Esc cancels).';
+  $('bUndo').disabled = !BV.past.length; $('bRedo').disabled = !BV.future.length;
+  const dirty = JSON.stringify(BV.doc) !== BV.saved;
+  $('bSave').textContent = dirty ? 'Save •' : 'Save';
+  inspector();
+  const pb = $('bProblems');
+  pb.innerHTML = !pr.errors.length && !pr.warnings.length ? '<div class="hint">No problems.</div>' : pr.errors.map((m) => `<div class="err">✕ ${esc(m)}</div>`).join('') + pr.warnings.map((m) => `<div class="wrn">! ${esc(m)}</div>`).join('');
+  previewControls();
+}
+const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 60%)`; };
+
+// ---- graph interaction ---------------------------------------------------------------
+const toGraph = (ev) => { const r = $('bGraph').getBoundingClientRect(); return [(ev.clientX - r.left - BV.view.x) / BV.view.k, (ev.clientY - r.top - BV.view.y) / BV.view.k]; };
+let drag = null;
+function startDrag(ev, name) {
+  ev.stopPropagation();
+  if (BV.prop) return;
+  if (BV.connecting && name !== '*') {
+    const from = BV.sel && BV.sel.node;
+    BV.connecting = false;
+    if (from) { edit((d) => d.edges.push({ from, to: name, on: 'done' })); BV.sel = { edge: BV.doc.edges.length - 1 }; bRender(); }
+    return;
+  }
+  if (name !== '*') BV.sel = { node: name };
+  const d = BV.doc, p = name === '*' ? (d.layout['*'] = d.layout['*'] || [60, -40]) : d.nodes[name].pos;
+  drag = { name, start: toGraph(ev), orig: p.slice(), snap: JSON.stringify(d), moved: false };
+  $('bGraph').setPointerCapture(ev.pointerId);
+  bRender();
+}
+$('bGraph').addEventListener('pointerdown', (ev) => {
+  if (BV.connecting) { BV.connecting = false; bRender(); return; }
+  if (!BV.prop && BV.sel) { BV.sel = null; bRender(); }
+  drag = { pan: true, x: ev.clientX, y: ev.clientY, v: { ...BV.view } };
+  $('bGraph').setPointerCapture(ev.pointerId);
+});
+$('bGraph').addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  if (drag.pan) { BV.view.x = drag.v.x + ev.clientX - drag.x; BV.view.y = drag.v.y + ev.clientY - drag.y; return bRender(); }
+  const q = toGraph(ev), dx = q[0] - drag.start[0], dy = q[1] - drag.start[1];
+  if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+  drag.moved = true;
+  const p = drag.name === '*' ? BV.doc.layout['*'] : BV.doc.nodes[drag.name].pos;
+  p[0] = Math.round(drag.orig[0] + dx); p[1] = Math.round(drag.orig[1] + dy);
+  bRender();
+});
+$('bGraph').addEventListener('pointerup', () => {
+  if (drag && drag.moved && !drag.pan) { BV.past.push(drag.snap); BV.future = []; bRender(); }
+  drag = null;
+});
+$('bGraph').addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const r = $('bGraph').getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const f = Math.exp(-ev.deltaY * 0.0015), k = Math.min(3, Math.max(0.2, BV.view.k * f));
+  BV.view.x = mx - (mx - BV.view.x) * (k / BV.view.k); BV.view.y = my - (my - BV.view.y) * (k / BV.view.k); BV.view.k = k;
+  bRender();
+}, { passive: false });
+$('bGraph').addEventListener('dblclick', (ev) => { if (!BV.prop) addNode(toGraph(ev)); });
+
+function freshName(base = 'node') { let i = 1; while (BV.doc.nodes[`${base}${i}`]) i++; return `${base}${i}`; }
+function addNode(at) {
+  const name = freshName();
+  const box = $('bGraph').getBoundingClientRect();
+  const p = at || [(box.width / 2 - BV.view.x) / BV.view.k - NW / 2, (box.height / 2 - BV.view.y) / BV.view.k - NH / 2];
+  edit((d) => { d.nodes[name] = { priority: 0, steps: [], pos: [Math.round(p[0]), Math.round(p[1])] }; if (!d.start) d.start = name; });
+  BV.sel = { node: name }; bRender();
+  const i = $('bIns').querySelector('input'); if (i) { i.focus(); i.select(); }
+}
+$('bAddNode').onclick = () => addNode();
+function bConnectStart() {
+  if (!BV.sel || !BV.sel.node) return say('Select the node the edge starts from, then Connect.', true);
+  BV.connecting = true; bRender();
+}
+$('bConnect').onclick = bConnectStart;
+function bDelete() {
+  if (!BV.sel) return;
+  if (BV.sel.node) {
+    const n = BV.sel.node;
+    edit((d) => { delete d.nodes[n]; d.edges = d.edges.filter((e) => e.from !== n && e.to !== n); if (d.start === n) d.start = Object.keys(d.nodes)[0] || ''; }, { keepSel: false });
+  } else if (BV.sel.edge != null) { const i = BV.sel.edge; edit((d) => d.edges.splice(i, 1), { keepSel: false }); }
+}
+$('bDelete').onclick = bDelete;
+
+// ---- the inspector -----------------------------------------------------------------------
+function el(tag, attrs = {}, kids = []) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) e[k] = v; else if (k === 'text') e.textContent = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v); }
+  for (const c of [].concat(kids)) if (c != null) e.append(c);
+  return e;
+}
+const sel = (options, value, onchange, title) => { const s = el('select', { title }); for (const o of options) s.add(new Option(Array.isArray(o) ? o[1] : o, Array.isArray(o) ? o[0] : o)); s.value = value == null ? '' : value; s.onchange = () => onchange(s.value); return s; };
+const inp = (value, onchange, attrs = {}) => { const i = el('input', { value: value == null ? '' : value, ...attrs }); i.onchange = () => onchange(i.value); return i; };
+const num = (v) => (v === '' || v == null || isNaN(+v) ? null : +v);
+const parseVal = (t) => { try { return JSON.parse(t); } catch (e) { return t; } };
+const msInputs = (ms, set) => {
+  const lo = Array.isArray(ms) ? ms[0] : ms, hi = Array.isArray(ms) ? ms[1] : '';
+  const a = inp(lo, (v) => set(hi === '' ? num(v) ?? 0 : [num(v) ?? 0, hi]), { type: 'number', min: 0, step: 100, title: 'ms' });
+  const b = inp(hi, (v) => set(num(v) == null ? lo : [lo, num(v)]), { type: 'number', min: 0, step: 100, title: 'to ms (random between)', placeholder: 'to' });
+  return [a, el('span', { class: 'hint', text: '–' }), b, el('span', { class: 'hint', text: 'ms' })];
+};
+
+function inspector() {
+  const box = $('bIns'); box.innerHTML = '';
+  const d = shown(), ro = !!BV.prop;
+  if (BV.sel && BV.sel.node && d.nodes[BV.sel.node]) return nodeInspector(box, BV.sel.node, ro);
+  if (BV.sel && BV.sel.edge != null && d.edges[BV.sel.edge]) return edgeInspector(box, BV.sel.edge, ro);
+  // The behavior as a whole.
+  box.append(el('h2', { text: 'Behavior' }));
+  const chars = BV.data.characters;
+  box.append(el('div', { class: 'hint', text: 'Actors (the characters it drives):' }));
+  const ar = el('div', { class: 'row' });
+  for (const c of chars) {
+    const cb = el('input', { type: 'checkbox', checked: (d.actors || []).includes(c), disabled: ro });
+    cb.onchange = () => edit((x) => { x.actors = chars.filter((n) => (n === c ? cb.checked : (x.actors || []).includes(n))); });
+    ar.append(el('label', { class: 'tick' }, [cb, c]));
+  }
+  box.append(ar);
+  box.append(el('label', { class: 'inp' }, ['start', sel(Object.keys(d.nodes), d.start, (v) => edit((x) => (x.start = v)))]));
+  const vt = el('textarea', { rows: 3, style: 'width:100%;font:12px ui-monospace,monospace', title: 'The behavior\'s own vars and their starting values (JSON)' });
+  vt.value = JSON.stringify(d.vars || {}); vt.disabled = ro;
+  vt.onchange = () => { try { const v = JSON.parse(vt.value || '{}'); edit((x) => (x.vars = v)); } catch (e) { say('vars: not JSON', true); } };
+  box.append(el('div', { class: 'hint', text: 'Vars (JSON, with starting values):' }), vt);
+  const acts = Object.entries(BV.data.actions);
+  box.append(el('h2', { text: 'The project\'s actions' }));
+  box.append(acts.length ? el('div', { class: 'hint' }, acts.map(([n, a]) => el('div', { text: `${n}${a.actor ? ' (actor)' : ''}(${Object.entries(a.params).map(([k, p]) => `${k}: ${p.type === 'enum' ? p.values.join('|') : p.type}`).join(', ')})${a.doc ? ' — ' + a.doc : ''}` })))
+    : el('div', { class: 'hint', html: '' }, ['None declared: add ', el('code', { text: 'behavior.actions' }), ' to rigkit.config.js (see the README).']));
+  box.append(el('p', { class: 'hint', text: 'Click a node or an edge to edit it. Double-click the graph for a new node; select a node and press Connect (C) to add an edge. Drag nodes to arrange them; Tidy lays them out again.' }));
+}
+
+function nodeInspector(box, name, ro) {
+  const d = shown(), n = d.nodes[name];
+  box.append(el('h2', { text: 'Node' }));
+  const nameIn = inp(name, (v) => {
+    v = v.trim();
+    if (!/^[\w-]{1,40}$/.test(v)) return say('Node names are letters, digits, - and _.', true), bRender();
+    if (v !== name && d.nodes[v]) return say(`There is a node "${v}" already.`, true), bRender();
+    edit((x) => {
+      const nodes = {};
+      for (const [k, val] of Object.entries(x.nodes)) nodes[k === name ? v : k] = val; // keeps the order
+      x.nodes = nodes;
+      for (const e of x.edges) { if (e.from === name) e.from = v; if (e.to === name) e.to = v; }
+      if (x.start === name) x.start = v;
+    });
+    BV.sel = { node: v }; bRender();
+  }, { disabled: ro, 'aria-label': 'Node name' });
+  box.append(el('label', { class: 'inp' }, ['name', nameIn]));
+  box.append(el('label', { class: 'inp' }, ['priority', inp(n.priority || 0, (v) => edit((x) => (x.nodes[name].priority = num(v) || 0)), { type: 'number', step: 0.5, style: 'width:70px', disabled: ro, title: 'Edges from "any" only interrupt a node of lower priority' })]));
+  box.append(el('label', { class: 'inp' }, ['group', inp(n.group || '', (v) => edit((x) => { if (v) x.nodes[name].group = v; else delete x.nodes[name].group; }), { disabled: ro, placeholder: 'routine label', list: 'bGroups' })]));
+  const st = el('input', { type: 'checkbox', checked: (d.start || Object.keys(d.nodes)[0]) === name, disabled: ro });
+  st.onchange = () => edit((x) => (x.start = name));
+  box.append(el('label', { class: 'tick' }, [st, 'the start node']));
+  box.append(el('h2', { text: 'Steps' }), stepsEditor(['nodes', name, 'steps'], n.steps || [], ro));
+  box.append(el('h2', { text: 'On exit' }), el('div', { class: 'hint', text: 'Run (not awaited) whenever the node is left, finished or interrupted: for tidying up.' }), stepsEditor(['nodes', name, 'exit'], n.exit || [], ro));
+  const outs = d.edges.map((e, i) => [e, i]).filter(([e]) => e.from === name || e.to === name);
+  box.append(el('h2', { text: 'Edges' }));
+  for (const [e, i] of outs) box.append(el('div', { class: 'row', style: 'margin:2px 0' }, [el('button', { class: 'b', text: `${e.from === name ? '→ ' + e.to : '← ' + e.from}: ${trig(e)}`, onclick: () => { BV.sel = { edge: i }; bRender(); } })]));
+  if (!ro) box.append(el('div', { class: 'row' }, [el('button', { class: 'b', text: 'Connect → …', onclick: bConnectStart }), el('button', { class: 'b', text: 'Delete node', onclick: bDelete })]));
+}
+
+// Path into the doc: ['nodes', name, 'steps', 0, 'branches', 1] ...
+const at = (d, pth) => pth.reduce((o, k) => o[k], d);
+function setAt(pth, val) { edit((x) => { const parent = at(x, pth.slice(0, -1)); parent[pth[pth.length - 1]] = val; }); }
+
+function stepsEditor(pth, steps, ro) {
+  const wrap = el('div', { class: 'steps' });
+  const d = shown();
+  const actors = d.actors || [];
+  steps.forEach((s, i) => {
+    const sp = [...pth, i];
+    const row = el('div', { class: 'step' });
+    const head = el('div', { class: 'row' });
+    head.append(sel(rigkit.behavior.STEPS, s.do, (v) => setAt(sp, v === 'wait' ? { do: 'wait', ms: 500 } : v === 'state' ? { do: 'state', actor: actors[0], state: '' } : v === 'together' ? { do: 'together', branches: [[], []] } : v === 'set' ? { do: 'set', var: '', value: 0 } : { do: v }), 'step'));
+    const fields = [];
+    const upd = (k, v) => edit((x) => { const o = at(x, sp); if (v === undefined || v === '') delete o[k]; else o[k] = v; });
+    if (s.do === 'state') {
+      fields.push(sel(actors, s.actor, (v) => upd('actor', v), 'actor'));
+      fields.push(sel(['', ...((BV.data.states[s.actor] || []))], s.state, (v) => upd('state', v), 'state'));
+    } else if (s.do === 'wait') fields.push(...msInputs(s.ms, (v) => upd('ms', v)));
+    else if (s.do === 'action') {
+      const acts = Object.keys(BV.data.actions);
+      const spec = BV.data.actions[s.action];
+      fields.push(sel(['', ...acts, ...(s.action && !acts.includes(s.action) ? [s.action] : [])], s.action, (v) => edit((x) => { const o = at(x, sp); o.action = v; delete o.args; if (!(BV.data.actions[v] || {}).actor) delete o.actor; else if (!o.actor) o.actor = actors[0]; }), 'action'));
+      if (spec ? spec.actor : s.actor) fields.push(sel(['', ...actors], s.actor, (v) => upd('actor', v), 'actor'));
+      if (spec) for (const [k, p] of Object.entries(spec.params)) {
+        const v = (s.args || {})[k];
+        const setArg = (val) => edit((x) => { const o = at(x, sp); o.args = o.args || {}; if (val === undefined || val === '') delete o.args[k]; else o.args[k] = val; if (!Object.keys(o.args).length) delete o.args; });
+        const lab = el('label', { class: 'tick', title: p.doc || '' }, [k]);
+        if (p.type === 'enum') lab.append(sel(['', ...p.values], v, (x) => setArg(x || undefined)));
+        else if (p.type === 'boolean') { const c = el('input', { type: 'checkbox', checked: !!v }); c.onchange = () => setArg(c.checked); lab.append(c); }
+        else if (p.type === 'number') lab.append(inp(v, (x) => setArg(num(x) ?? undefined), { type: 'number', step: 'any', placeholder: p.default != null ? String(p.default) : '', style: 'width:64px' }));
+        else lab.append(inp(typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v), (x) => setArg(p.type === 'string' ? x : parseVal(x)), { placeholder: p.default != null ? String(p.default) : '', style: 'width:90px' }));
+        fields.push(lab);
+      }
+      const w = el('input', { type: 'checkbox', checked: s.wait !== false, title: 'Wait for it to finish (off: run it on; a join waits for it)' });
+      w.onchange = () => upd('wait', w.checked ? undefined : false);
+      fields.push(el('label', { class: 'tick' }, [w, 'wait']));
+      fields.push(el('label', { class: 'tick' }, ['as', inp(s.as || '', (v) => upd('as', v.trim() || undefined), { placeholder: 'var', style: 'width:60px', title: 'Keep its result in this var' })]));
+    } else if (s.do === 'set') {
+      fields.push(inp(s.var || '', (v) => upd('var', v.trim()), { placeholder: 'var', style: 'width:70px' }));
+      const mode = s.add != null ? 'add' : 'value';
+      fields.push(sel([['value', '='], ['add', '+=']], mode, (v) => edit((x) => { const o = at(x, sp); if (v === 'add') { delete o.value; o.add = 1; } else { delete o.add; o.value = 0; } })));
+      fields.push(mode === 'add' ? inp(s.add, (v) => upd('add', num(v) ?? 0), { type: 'number', style: 'width:60px' }) : inp(JSON.stringify(s.value), (v) => upd('value', parseVal(v)), { style: 'width:70px', title: 'JSON: 1, true, "text"' }));
+    }
+    head.append(...fields);
+    if (!ro) {
+      const tools = el('span', { class: 'x' }, [
+        el('button', { class: 'b', text: '↑', title: 'Earlier', disabled: i === 0, onclick: () => edit((x) => { const l = at(x, pth); [l[i - 1], l[i]] = [l[i], l[i - 1]]; }) }),
+        el('button', { class: 'b', text: '↓', title: 'Later', disabled: i === steps.length - 1, onclick: () => edit((x) => { const l = at(x, pth); [l[i + 1], l[i]] = [l[i], l[i + 1]]; }) }),
+        el('button', { class: 'b', text: '✕', title: 'Remove this step', onclick: () => edit((x) => at(x, pth).splice(i, 1)) }),
+      ]);
+      head.append(tools);
+    }
+    row.append(head);
+    if (s.do === 'together') {
+      (s.branches || []).forEach((b, j) => {
+        row.append(el('div', { class: 'hint', text: `branch ${j + 1}` }), stepsEditor([...sp, 'branches', j], b, ro));
+      });
+      if (!ro) row.append(el('button', { class: 'b', text: '+ branch', onclick: () => edit((x) => { const o = at(x, sp); (o.branches = o.branches || []).push([]); }) }));
+    }
+    if (ro) row.querySelectorAll('input,select,button').forEach((e) => (e.disabled = true));
+    wrap.append(row);
+  });
+  if (!ro) wrap.append(el('button', { class: 'b', text: '+ step', onclick: () => edit((x) => { let o = x; for (let k = 0; k < pth.length - 1; k++) o = o[pth[k]]; const key = pth[pth.length - 1]; (o[key] = o[key] || []).push({ do: 'state', actor: actors[0], state: '' }); }) }));
+  return wrap;
+}
+
+function edgeInspector(box, i, ro) {
+  const d = shown(), e = d.edges[i];
+  const upd = (k, v) => edit((x) => { const o = x.edges[i]; if (v === undefined || v === '' || v === null) delete o[k]; else o[k] = v; });
+  const names = Object.keys(d.nodes);
+  box.append(el('h2', { text: 'Edge' }));
+  box.append(el('label', { class: 'inp' }, ['from', sel([['*', '✱ any node'], ...names], e.from, (v) => upd('from', v))]));
+  box.append(el('label', { class: 'inp' }, ['to', sel(names, e.to, (v) => upd('to', v))]));
+  box.append(el('label', { class: 'inp' }, ['when', sel([['done', 'its steps are done'], ['event', 'an event comes'], ['timer', 'a time has passed'], ['idle', 'no event for a time']], e.on, (v) => edit((x) => { const o = x.edges[i]; o.on = v; if (v !== 'event') delete o.event; if (v !== 'timer' && v !== 'idle') delete o.ms; else if (o.ms == null) o.ms = 1000; }))]));
+  if (e.on === 'event') {
+    const evs = [...new Set([...(BV.data.events || []), ...d.edges.filter((x) => x.event).map((x) => x.event)])];
+    const dl = el('datalist', { id: 'bEvList' }, evs.map((v) => el('option', { value: v })));
+    box.append(dl, el('label', { class: 'inp' }, ['event', inp(e.event || '', (v) => upd('event', v.trim()), { list: 'bEvList', placeholder: 'name' })]));
+    if (BV.data.eventDocs && BV.data.eventDocs[e.event]) box.append(el('div', { class: 'hint', text: BV.data.eventDocs[e.event] }));
+  }
+  if (e.on === 'timer' || e.on === 'idle') box.append(el('label', { class: 'inp' }, ['after', el('span', {}, msInputs(e.ms, (v) => upd('ms', v)))]));
+  box.append(el('div', { class: 'hint', text: 'Only if (all must hold):' }));
+  const vars = [...new Set([...Object.keys(d.vars || {}), ...(BV.data.vars || []), 'result', 'event', 'error'])];
+  box.append(el('datalist', { id: 'bVarList' }, vars.map((v) => el('option', { value: v }))));
+  (e.when || []).forEach((c, j) => {
+    const setC = (k, v) => edit((x) => (x.edges[i].when[j][k] = v));
+    box.append(el('div', { class: 'cond' }, [
+      inp(c.var, (v) => setC('var', v.trim()), { list: 'bVarList', placeholder: 'var' }),
+      sel(rigkit.behavior.OPS, c.op || '==', (v) => setC('op', v)),
+      inp(JSON.stringify(c.value), (v) => setC('value', parseVal(v)), { placeholder: 'value', title: 'JSON: 1, true, "text"' }),
+      el('button', { class: 'b', text: '✕', onclick: () => edit((x) => { x.edges[i].when.splice(j, 1); if (!x.edges[i].when.length) delete x.edges[i].when; }) }),
+    ]));
+  });
+  box.append(el('button', { class: 'b', text: '+ condition', onclick: () => edit((x) => (x.edges[i].when = [...(x.edges[i].when || []), { var: '', op: '==', value: true }])) }));
+  box.append(el('label', { class: 'inp', title: 'Among edges that pass at the same moment, one is picked by weight' }, ['weight', inp(e.weight ?? 1, (v) => upd('weight', num(v) == null || num(v) === 1 ? undefined : num(v)), { type: 'number', min: 0, step: 0.5, style: 'width:70px' })]));
+  box.append(el('label', { class: 'inp', title: 'The chance (0..1) the edge is taken when it could be' }, ['chance', inp(e.chance ?? 1, (v) => upd('chance', num(v) == null || num(v) >= 1 ? undefined : Math.max(0, num(v))), { type: 'number', min: 0, max: 1, step: 0.05, style: 'width:70px' })]));
+  if (e.from === '*') box.append(el('p', { class: 'hint', text: `From any node: it only interrupts a node of lower priority than ${e.to} (${(d.nodes[e.to] || {}).priority || 0}).` }));
+  if (!ro) box.append(el('div', { class: 'row' }, [el('button', { class: 'b', text: 'Delete edge', onclick: bDelete })]));
+  if (ro) box.querySelectorAll('input,select,button').forEach((x) => (x.disabled = true));
+}
+
+// ---- preview: the runner on the characters, actions stubbed ---------------------------------
+function previewControls() {
+  const d = shown();
+  const evs = [...new Set([...(BV.data.events || []), ...(d.edges || []).filter((e) => e.on === 'event' && e.event).map((e) => e.event)])];
+  const eb = $('bEvents'); eb.innerHTML = '';
+  for (const ev of evs) eb.append(el('button', { class: 'b', text: ev, title: (BV.data.eventDocs || {})[ev] || 'fire this event', disabled: !BV.run, onclick: () => { const ok = BV.run.event(ev); blog(`event ${ev}${ok ? '' : ' (nothing takes it here)'}`); } }));
+  if (!evs.length) eb.append(el('span', { class: 'hint', text: 'none' }));
+  const vb = $('bVars'); vb.innerHTML = '';
+  const names = [...new Set([...(BV.data.vars || []), ...Object.keys(d.vars || {})])];
+  for (const k of names) {
+    const v = BV.run ? BV.run.get(k) : (d.vars || {})[k];
+    const input = typeof v === 'boolean' || (BV.data.vars || []).includes(k) && v == null ? el('input', { type: 'checkbox', checked: !!v }) : el('input', { value: v == null ? '' : JSON.stringify(v), style: 'width:70px' });
+    input.onchange = () => { const val = input.type === 'checkbox' ? input.checked : parseVal(input.value); if (BV.run) BV.run.set(k, val); BV.pvars = { ...(BV.pvars || {}), [k]: val }; };
+    vb.append(el('label', { class: 'inp' }, [k, input]));
+  }
+  if (!names.length) vb.append(el('span', { class: 'hint', text: 'none' }));
+  $('bRun').disabled = !!BV.run; $('bStop').disabled = !BV.run;
+  $('bNow').textContent = BV.run ? `in ${BV.live || '—'}` : '';
+}
+function blog(t, cls) {
+  const l = $('bLog'); const line = el('div', { class: cls || '', text: `${(performance.now() / 1000).toFixed(1).padStart(6)}  ${t}` });
+  l.append(line); while (l.childNodes.length > 300) l.firstChild.remove(); l.scrollTop = l.scrollHeight;
+}
+async function artOf(name) {
+  if (BV.arts[name]) return BV.arts[name];
+  const r = await fetch(`/studio/${encodeURIComponent(name)}`);
+  if (!r.ok) throw new Error(await r.text());
+  return (BV.arts[name] = (await r.json()).art);
+}
+let pvN = 0;
+async function bRunStart() {
+  const d = shown();
+  const pr = problemsOf(d);
+  if (pr.errors.length && !confirm(`This behavior has ${pr.errors.length} problem(s); run it anyway?`)) return;
+  const stage = $('bStage'); stage.innerHTML = '';
+  const bubble = el('div', { class: 'bubble' }); stage.append(bubble);
+  const actors = {};
+  for (const a of d.actors || []) {
+    const box = el('div', {}, [el('div', { class: 'pp', style: 'width:100%' }), a]);
+    stage.append(box);
+    try {
+      const art = await artOf(a);
+      const p = rigkit.puppet(box.firstChild, { ...art, meta: { ...art.meta, name: `${art.meta.name}#b${++pvN}` } }, { blendMs: 110 });
+      actors[a] = { setState: (s) => p.setState(s), puppet: p };
+    } catch (e) { box.firstChild.textContent = '(not built)'; actors[a] = { setState() {} }; }
+  }
+  const wait = () => +$('bStubMs').value || 0, ret = () => $('bStubRet').value === 'true';
+  const actions = {};
+  for (const name of new Set([...Object.keys(BV.data.actions), ...usedActions(d)])) {
+    actions[name] = (args, ctx) => new Promise((ok) => {
+      blog(`${ctx.actorName ? ctx.actorName + '.' : ''}${name}(${Object.keys(args).length ? JSON.stringify(args) : ''})`);
+      if (name === 'say' && args.text) { bubble.textContent = `${ctx.actorName || ''}: “${args.text}”`; setTimeout(() => (bubble.textContent = ''), args.ms || 1500); }
+      const t = setTimeout(() => ok(ret()), wait());
+      if (ctx.signal && ctx.signal.addEventListener) ctx.signal.addEventListener('abort', () => { clearTimeout(t); ok(false); });
+    });
+  }
+  BV.run = rigkit.behavior(clone(d), { actors, actions, vars: BV.pvars || {} });
+  const docEdges = shown().edges || [];
+  BV.run.on('node', (n, from, via) => {
+    BV.live = n;
+    const k = via ? JSON.stringify(via) : null;
+    BV.fired = k ? docEdges.findIndex((e) => JSON.stringify(e) === k) : null; // the runner has its own copy
+    blog(`→ ${n}${via ? `  (${trig(via)})` : ''}`, 'n'); bRender();
+  });
+  BV.run.on('step', (s) => { if (s.do === 'state') blog(`${s.actor} ▸ ${s.state}`); });
+  BV.run.on('error', (e) => blog(String(e.message || e), 'e'));
+  $('bLog').innerHTML = '';
+  blog('preview started: actions are stubbed', 'n');
+  BV.run.start();
+  previewControls();
+}
+function usedActions(d) {
+  const out = new Set();
+  const walk = (l) => (l || []).forEach((s) => { if (s.do === 'action' && s.action) out.add(s.action); if (s.do === 'together') (s.branches || []).forEach(walk); });
+  for (const n of Object.values(d.nodes || {})) { walk(n.steps); walk(n.exit); }
+  return out;
+}
+function bStop() { if (BV.run) { BV.run.stop(); blog('stopped', 'n'); } BV.run = null; BV.live = null; BV.fired = null; if (BV.doc) bRender(); }
+$('bRun').onclick = bRunStart;
+$('bStop').onclick = bStop;
+
+// ---- the assistant -----------------------------------------------------------------------------
+function bChatHeader() {
+  const c = AI && AI.chat;
+  $('bChatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
+    : c.kind === 'command' ? 'Uses your project\'s chat command.'
+    : c.ready ? `${esc(c.label)}: it sees this behavior, the actors' states and the project's actions and events, and proposes a revised behavior. Each message is one paid request; nothing changes until you Apply.`
+    : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
+  $('bChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
+  const log = $('bChatLog'); log.innerHTML = '';
+  for (const m of BV.chats[BV.id] || []) {
+    const dv = el('div', { class: 'msg ' + m.role, text: m.text });
+    if (m.summary) dv.append(el('div', { class: 'prop', style: 'white-space:pre-wrap', text: m.summary.join('\n') + (m.notes && m.notes.length ? `\n(${m.notes.join('; ')})` : '') + (m.problems && m.problems.errors.length ? `\nProblems: ${m.problems.errors.join('; ')}` : '') }));
+    if (m.live) dv.append(el('div', { class: 'row' }, [el('button', { class: 'b primary', text: 'Apply', onclick: () => bApply(m) }), el('button', { class: 'b', text: 'Discard', onclick: () => bDiscard(m) })]));
+    else if (m.applied) dv.append(el('div', { class: 'row' }, [el('span', { class: 'hint', text: 'Applied (Undo takes it back; Save keeps it).' })]));
+    log.append(dv);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+// The chat takes the inspector's place while it's open (its proposals list their own problems).
+$('bChatOpen').onclick = () => { $('bchat').hidden = false; $('bSide').hidden = true; bChatHeader(); $('bChatIn').focus(); };
+$('bChatClose').onclick = () => { $('bchat').hidden = true; $('bSide').hidden = false; };
+$('bChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('bChatSend').click(); };
+$('bChatSend').onclick = async () => {
+  const text = $('bChatIn').value.trim(); if (!text) return;
+  const c = AI.chat;
+  if ($('bChatAsk').checked && c.kind === 'provider' && !confirm(`Send this to ${c.label}? It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`)) return;
+  const log = (BV.chats[BV.id] = BV.chats[BV.id] || []);
+  const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
+  log.push({ role: 'you', text }); $('bChatIn').value = ''; bChatHeader();
+  $('bChatSend').disabled = true; say(`Asking ${c.label}…`);
+  try {
+    const r = await fetch('/studio/behavior/assist', { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc, message: text, history }) });
+    if (!r.ok) throw new Error(await r.text());
+    const a = await r.json();
+    for (const m of log) m.live = false;
+    const msg = { role: 'ai', text: a.reply || '(no reply)', summary: a.doc ? (a.summary.length ? a.summary : ['no changes']) : null, notes: a.notes, problems: a.problems, live: !!a.doc, doc: a.doc };
+    log.push(msg);
+    bStop();
+    BV.prop = a.doc ? a.doc : null;
+    if (BV.prop) { layout(BV.prop, false); BV.sel = null; say('Showing the proposal: Apply or Discard it.'); } else say('');
+    bRender();
+  } catch (e) { log.push({ role: 'err', text: String(e.message || e) }); say('The assistant failed: see its panel.', true); }
+  $('bChatSend').disabled = false; bChatHeader();
+};
+function bApply(m) {
+  const doc = m.doc; m.live = false; m.applied = true; BV.prop = null;
+  edit((x) => { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, clone(doc)); });
+  bChatHeader(); say('Applied: Save writes it to the behavior file.');
+}
+function bDiscard(m) { m.live = false; BV.prop = null; bRender(); bChatHeader(); say('Discarded.'); }
+addEventListener('resize', () => { if ($('tab-behavior').classList.contains('on')) bRender(); });
+window.behaviorTab = behaviorTab;
+window.BV = BV; // for debugging
+})();

@@ -1,0 +1,244 @@
+{
+ "rigkit-behavior": 1,
+ "actors": [
+  "cat",
+  "mouse"
+ ],
+ "start": "offstage",
+ "nodes": {
+  "offstage": {
+   "priority": 0,
+   "steps": []
+  },
+  "chase": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "action",
+     "action": "sfx",
+     "args": {
+      "sound": "squeak"
+     }
+    },
+    {
+     "do": "together",
+     "branches": [
+      [
+       {
+        "do": "action",
+        "action": "enter",
+        "actor": "mouse",
+        "args": {
+         "side": "left"
+        }
+       },
+       {
+        "do": "state",
+        "actor": "mouse",
+        "state": "run"
+       }
+      ],
+      [
+       {
+        "do": "wait",
+        "ms": 400
+       },
+       {
+        "do": "action",
+        "action": "enter",
+        "actor": "cat",
+        "args": {
+         "side": "left"
+        }
+       },
+       {
+        "do": "state",
+        "actor": "cat",
+        "state": "run"
+       }
+      ]
+     ]
+    },
+    {
+     "do": "action",
+     "action": "reachPointer",
+     "actor": "mouse",
+     "as": "there"
+    }
+   ],
+   "exit": [
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "idle"
+    }
+   ]
+  },
+  "taunt": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "state",
+     "actor": "mouse",
+     "state": "taunt"
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "crouch"
+    },
+    {
+     "do": "wait",
+     "ms": 420
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "pounce"
+    },
+    {
+     "do": "action",
+     "action": "sfx",
+     "args": {
+      "sound": "boing"
+     }
+    },
+    {
+     "do": "action",
+     "action": "exit",
+     "actor": "mouse",
+     "args": {
+      "side": "right"
+     },
+     "wait": false
+    },
+    {
+     "do": "wait",
+     "ms": 600
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "confused"
+    },
+    {
+     "do": "action",
+     "action": "say",
+     "actor": "cat",
+     "args": {
+      "text": "?",
+      "ms": 1100
+     }
+    },
+    {
+     "do": "join"
+    }
+   ]
+  },
+  "giveUp": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "state",
+     "actor": "mouse",
+     "state": "look"
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "confused"
+    },
+    {
+     "do": "wait",
+     "ms": 1600
+    }
+   ]
+  },
+  "leave": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "together",
+     "branches": [
+      [
+       {
+        "do": "action",
+        "action": "exit",
+        "actor": "cat",
+        "args": {
+         "side": "right"
+        }
+       }
+      ],
+      [
+       {
+        "do": "action",
+        "action": "exit",
+        "actor": "mouse",
+        "args": {
+         "side": "right"
+        }
+       }
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ "edges": [
+  {
+   "from": "offstage",
+   "to": "chase",
+   "on": "timer",
+   "ms": [
+    3000,
+    6000
+   ],
+   "when": [
+    {
+     "var": "cursorSeen",
+     "op": "==",
+     "value": true
+    }
+   ]
+  },
+  {
+   "from": "offstage",
+   "to": "chase",
+   "on": "event",
+   "event": "back"
+  },
+  {
+   "from": "chase",
+   "to": "taunt",
+   "on": "done",
+   "when": [
+    {
+     "var": "there",
+     "op": "==",
+     "value": true
+    }
+   ]
+  },
+  {
+   "from": "chase",
+   "to": "giveUp",
+   "on": "done"
+  },
+  {
+   "from": "taunt",
+   "to": "leave",
+   "on": "done"
+  },
+  {
+   "from": "giveUp",
+   "to": "leave",
+   "on": "done"
+  },
+  {
+   "from": "leave",
+   "to": "offstage",
+   "on": "done"
+  }
+ ]
+}

@@ -1,0 +1,256 @@
+{
+ "rigkit-behavior": 1,
+ "actors": [
+  "cat"
+ ],
+ "start": "offstage",
+ "vars": {
+  "visits": 0
+ },
+ "nodes": {
+  "offstage": {
+   "priority": 0,
+   "steps": [],
+   "pos": [
+    60,
+    60
+   ]
+  },
+  "visit": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "set",
+     "var": "visits",
+     "add": 1
+    },
+    {
+     "do": "action",
+     "action": "enter",
+     "actor": "cat",
+     "args": {
+      "side": "left"
+     }
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "walk"
+    },
+    {
+     "do": "action",
+     "action": "runTo",
+     "actor": "cat",
+     "args": {
+      "x": 0.5
+     }
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "idle"
+    },
+    {
+     "do": "wait",
+     "ms": [
+      800,
+      1600
+     ]
+    }
+   ],
+   "pos": [
+    300,
+    60
+   ]
+  },
+  "hello": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "wave"
+    },
+    {
+     "do": "action",
+     "action": "say",
+     "actor": "cat",
+     "args": {
+      "text": "Hi!"
+     }
+    },
+    {
+     "do": "wait",
+     "ms": 1200
+    }
+   ],
+   "pos": [
+    540,
+    60
+   ]
+  },
+  "nap": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "sleep"
+    },
+    {
+     "do": "wait",
+     "ms": [
+      4000,
+      8000
+     ]
+    }
+   ],
+   "pos": [
+    540,
+    168
+   ]
+  },
+  "leave": {
+   "priority": 1,
+   "steps": [
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "walk"
+    },
+    {
+     "do": "action",
+     "action": "exit",
+     "actor": "cat",
+     "args": {
+      "side": "right"
+     }
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "idle"
+    }
+   ],
+   "pos": [
+    540,
+    276
+   ]
+  },
+  "scared": {
+   "priority": 2,
+   "steps": [
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "startled"
+    },
+    {
+     "do": "action",
+     "action": "sfx",
+     "args": {
+      "sound": "squeak"
+     }
+    },
+    {
+     "do": "wait",
+     "ms": 560
+    },
+    {
+     "do": "state",
+     "actor": "cat",
+     "state": "scared"
+    },
+    {
+     "do": "wait",
+     "ms": 1300
+    },
+    {
+     "do": "action",
+     "action": "exit",
+     "actor": "cat",
+     "args": {
+      "side": "left"
+     }
+    }
+   ],
+   "pos": [
+    300,
+    168
+   ]
+  }
+ },
+ "edges": [
+  {
+   "from": "offstage",
+   "to": "visit",
+   "on": "timer",
+   "ms": [
+    2000,
+    5000
+   ]
+  },
+  {
+   "from": "visit",
+   "to": "hello",
+   "on": "done",
+   "when": [
+    {
+     "var": "visits",
+     "op": "==",
+     "value": 1
+    }
+   ]
+  },
+  {
+   "from": "visit",
+   "to": "nap",
+   "on": "done",
+   "weight": 1
+  },
+  {
+   "from": "visit",
+   "to": "leave",
+   "on": "done",
+   "weight": 2
+  },
+  {
+   "from": "hello",
+   "to": "leave",
+   "on": "done"
+  },
+  {
+   "from": "nap",
+   "to": "leave",
+   "on": "done"
+  },
+  {
+   "from": "nap",
+   "to": "hello",
+   "on": "event",
+   "event": "click"
+  },
+  {
+   "from": "leave",
+   "to": "offstage",
+   "on": "done"
+  },
+  {
+   "from": "*",
+   "to": "scared",
+   "on": "event",
+   "event": "shake"
+  },
+  {
+   "from": "scared",
+   "to": "offstage",
+   "on": "done"
+  }
+ ],
+ "layout": {
+  "*": [
+   60,
+   -40
+  ]
+ }
+}

@@ -278,6 +278,118 @@ The container sets the width, and the character stands on its bottom edge; squas
   - **`strict: true`** (development and tests): a missing Rive runtime, a load error, a load slower than `strictTimeout` (default 8000 ms), or a `.riv` whose stamp doesn't match the art becomes an error: a `console.error`, `onError(error)` and a red marker over the character.
   - **Without `strict`**, the same problems keep the SVG, with a `console.warn`.
 
+### Behavior: what the characters do, as a state machine
+
+A **behavior file** says what a character does in an app, and when: a state machine of routines that rigkit's behavior runner plays. The app supplies what only it can do (run to a spot, climb, play a sound, show a bubble) as named **actions**; rigkit runs the graph, the timing, the priorities and the states.
+
+- `<character folder>/behavior.json` is that character's own behavior.
+- Routines with several characters (the mouse taunts, the cat chases) go in project files listed in `rigkit.config.js` under `behavior.files`.
+
+```jsonc
+{
+  "rigkit-behavior": 1,
+  "actors": ["cat", "mouse"],          // the characters it drives (default: the file's character)
+  "start": "offstage",
+  "vars": { "visits": 0 },             // its own vars, with starting values
+  "nodes": {
+    "offstage": { "priority": 0, "steps": [] },
+    "chase": { "priority": 1, "group": "chase", "steps": [
+      { "do": "action", "action": "sfx", "args": { "sound": "squeak" } },
+      { "do": "together", "branches": [
+        [{ "do": "action", "action": "enter", "actor": "mouse", "args": { "side": "left" } }],
+        [{ "do": "wait", "ms": 400 }, { "do": "action", "action": "enter", "actor": "cat", "args": { "side": "left" } }] ] },
+      { "do": "action", "action": "reachPointer", "actor": "mouse", "as": "there" } ],
+      "exit": [{ "do": "state", "actor": "cat", "state": "idle" }] },
+    "taunt": { "priority": 1, "steps": [
+      { "do": "state", "actor": "mouse", "state": "taunt" },
+      { "do": "wait", "ms": [300, 600] },
+      { "do": "action", "action": "exit", "actor": "mouse", "wait": false },
+      { "do": "state", "actor": "cat", "state": "pounce" },
+      { "do": "join" } ] },
+    "scared": { "priority": 2, "steps": [ ... ] }
+  },
+  "edges": [
+    { "from": "offstage", "to": "chase", "on": "timer", "ms": [60000, 180000] },
+    { "from": "chase", "to": "taunt", "on": "done", "when": [{ "var": "there", "op": "==", "value": true }] },
+    { "from": "chase", "to": "offstage", "on": "done" },
+    { "from": "*", "to": "scared", "on": "event", "event": "shake" }
+  ]
+}
+```
+
+**Nodes.** Each node runs its steps in order, then waits for an edge to take it on.
+- `state {actor, state}` sets an actor's animation state.
+- `wait {ms}` waits a fixed time, or a random time with `[min, max]`.
+- `action {action, actor?, args?, wait?, as?}` calls the app's action.
+  - It waits for the action to finish, unless `"wait": false` (a later `join` waits for it).
+  - `as` keeps its result in a var.
+  - An argument may be `{ "var": "name" }`, the var's value.
+- `join` waits for the actions that ran on.
+- `set {var, value | add}` sets or adds to a var.
+- `together {branches}` runs step lists at the same time.
+- `exit` steps run (not awaited) whenever the node is left, finished or interrupted: for tidying up.
+
+**Vars.** The last waited-for action's result is `result`, an event's data is `event`, and the message of an action that threw is `error`.
+
+**Edges.**
+- **Triggers** (`on`):
+  - `done`: the node's steps finished.
+  - `event`: the app reported `event`.
+  - `timer`: `ms` after the node started.
+  - `idle`: `ms` since the last event.
+- **Conditions** (`when`): all must hold. Each is `var op value`, with `op` one of `== != < <= > >=`.
+- **`chance`** (0..1) and **`weight`** pick among several edges.
+  - Of the edges that pass at once, those with conditions win over those without, like an if before its else.
+  - Among those, one is picked by weight.
+- **Interrupts.** A node's own edges may cut its steps short. `"from": "*"` (any node) only moves into a node of **higher priority** than the current one, so priorities decide what may interrupt what (a scare beats a visit, a break beats a scare).
+
+**The project's actions** are declared in `rigkit.config.js`. The studio lists them in its pickers, and `rigkit check` checks every step's arguments against them:
+
+```js
+behavior: {
+  files: ['behavior/pair.json'],                            // multi-character behaviors
+  actions: {
+    runTo: { actor: true, params: { x: { type: 'number', min: 0, max: 1, required: true }, speed: 'number' }, doc: 'run to x' },
+    sfx:   { params: { sound: { type: 'enum', values: ['boing', 'pop', 'squeak'], required: true } } },
+    say:   { actor: true, params: { text: 'string', ms: 'number' } },
+    reachPointer: { actor: true, doc: 'get within a leap of the pointer; true if it got there' },
+  },
+  events: { shake: 'the pointer was shaken', back: 'the user came back' },   // or a list of names
+  vars: { cursorSeen: 'boolean' },                          // values the app sets
+  out: 'src/content/behaviors.js',                          // optional: rigkit build writes them all here
+},
+```
+
+- **Parameter types:** `number` (with `min` and `max`), `string`, `boolean`, `enum` (with `values`) or `any`.
+- **Other fields:** `required` makes an argument required, and `actor: true` means the action needs an actor.
+
+**Running it in the app.** The runner is `js/runtime/behavior.js` (`require('rigkit/behavior')` in Node). `rigkit build` copies it beside `runtime:` as `rigkit-behavior.js`, and writes `behavior.out` (`rigkit.behaviors[name]`, also a CommonJS module):
+
+```js
+const b = rigkit.behavior(rigkit.behaviors.pair, {
+  actors: { cat: catPuppet, mouse: mousePuppet },      // setState(state) is called on these
+  actions: {                                            // async handlers; their return value is the step's result
+    runTo: async ({ x, speed }, ctx) => { await loco.run(ctx.actor, x * innerWidth, { speed, signal: ctx.signal }); return true; },
+    sfx: ({ sound }) => sfx.play(sound),
+    reachPointer: (args, ctx) => approachPointer(ctx.actor),
+  },
+  vars: { cursorSeen: false },
+  // setState: (actor, state) => ...                    // instead of actors[actor].setState
+});
+b.on('node', (name, from, edge) => console.log(from, '->', name));   // also 'step', 'error', 'stop'
+b.start();                       // from doc.start (or b.start('node'))
+b.event('shake', { x, y });      // -> true if an edge took it
+b.set('cursorSeen', true);  b.get('visits');  b.node;  b.busy;  b.goto('nap');  b.stop();
+```
+
+- An action's `ctx` has the following:
+  - `actor` (the object from `actors`) and `actorName`;
+  - `signal`, an AbortSignal that aborts when the node is interrupted, so long moves can stop early;
+  - `node` and `behavior`.
+- A thrown action ends the node's steps: `error` is set, `result` is false, and its `done` edges decide.
+
+**`rigkit check`** fails on errors in a behavior file: an unknown state, action or node; a wrong argument; a bad edge or timer. It notes warnings: unreachable nodes, conditions on vars nothing sets, events the project doesn't declare, and loops of `done` edges that never wait. `rigkit build` refuses to write `behavior.out` while there are errors.
+
 ### Using rigkit correctly
 
 This section is for AI assistants (and people) working in a project that uses rigkit.
@@ -340,7 +452,7 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 rigkit editor                             # http://127.0.0.1:8791, for the project in this folder
 ```
 
-It opens with one character picker (the characters in `rigkit.config.js`), a toolbar, and three tabs.
+It opens with one character picker (the characters in `rigkit.config.js`), a toolbar, and its tabs.
 
 **The toolbar runs the project's steps**, so nothing needs a terminal. They run in the studio's server, one of rigkit's own steps at a time (it never runs anything the page asks for), with the output in a log panel:
 - **Chips:** every character's status (✓ up to date, or ● needs Build), from `rigkit check`, kept current.
@@ -381,6 +493,24 @@ The tabs:
     - The chat keeps its history per character for the page session.
 
   Saved to `edits/poses.json` and `edits/inputs.json`. Rive isn't previewed here: **Export Rive…** in the toolbar makes the optional `.riv`.
+
+- **Behavior:** each character's behavior file (see *Behavior* above) as a graph you edit, plus the project's multi-character ones.
+  - **The graph:** nodes are routines; the start node has a heavy outline. Edges are labelled with their trigger, and edges from *any* are dashed.
+    - Drag nodes to arrange them, drag the background to pan, and use the wheel to zoom. **Tidy** lays the graph out again.
+    - Double-click the graph or press **+ Node** for a new node. Select a node and press **Connect →** (C), then click the target, for an edge. Delete removes the selection.
+  - **The inspector:**
+    - For a node: its name (renaming updates the edges), priority, group, start, and its steps and exit steps. Steps are a list with pickers for actors, states, the project's actions and their typed arguments; ↑ ↓ reorder them.
+    - For an edge: from, to, trigger, event, time, conditions, weight and chance.
+    - With nothing selected: the actors, the start node, the vars, and the project's actions.
+  - **Problems** are checked as you edit (unknown states and actions, bad arguments, unreachable nodes) and shown under the inspector; nodes with errors have a dashed red outline.
+  - **Preview** runs the behavior with rigkit's runner on the real characters.
+    - Actions are stubbed: they're logged, wait a moment and return true (or false, to try the other branches).
+    - Buttons fire the events, and the project's vars can be set.
+    - The current node is green, and the edge just taken is highlighted.
+  - **Undo / Redo** (⌘Z / ⇧⌘Z) and **Save** (⌘S) write the behavior file. Node positions are saved too; `rigkit build` leaves them out of the app's copy.
+  - **✦ Assistant:** ask it to change the behavior ("when the pointer is shaken, hide behind the left edge", "add a nap that a click interrupts"). It answers with a whole revised behavior, checked against the states and actions.
+    - The graph shows the proposal with its changed nodes tinted. **Apply** takes it (Undo takes it back), and **Discard** drops it.
+    - Each message is one paid request.
 
 **Where studio edits go.** `draw.py` (or a `rig.json` from elsewhere) stays the source of the shapes, and the studio never writes to it. Edits are small data files in an `edits/` folder next to the character's `rig.json`. `rigkit build` and `rigkit check` merge them on top, so `check` reports the art as stale until you rebuild. Commit them with the character.
 

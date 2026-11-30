@@ -374,6 +374,42 @@ async function studio(req, res, p, configFile, root) {
       env: (ENV_FILES || []).map((f) => (f.startsWith(root + path.sep) ? rel(f) : f.replace(require('os').homedir(), '~'))), // where the keys come from (file names only)
     });
   }
+  // ---- Behavior: the project's behavior files (state machines), the tab's data ----
+  if (p === '/studio/behavior' || p === '/studio/behavior/save' || p === '/studio/behavior/assist') {
+    const BH = require('./behavior');
+    const ctx = BH.context(cfg);
+    const sp = BH.spec(cfg);
+    const entries = BH.files(cfg);
+    if (p === '/studio/behavior') {
+      return json({
+        files: entries.map((e) => {
+          let doc = null, error = null;
+          try { doc = e.exists ? BH.read(e) : BH.blank(e); } catch (err) { error = err.message; }
+          return { id: e.id, name: e.name, project: e.project, exists: e.exists, file: rel(e.file), actors: e.actors, doc, error, problems: doc ? BH.validate(doc, ctx) : null };
+        }),
+        actions: sp.actions, events: sp.events, eventDocs: sp.eventDocs, vars: sp.vars, states: ctx.states,
+        characters: cfg.characters.map((c) => c.name),
+      });
+    }
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const e = entries.find((x) => x.id === a.id);
+    if (!e) throw new Error('no such behavior file');
+    if (p === '/studio/behavior/save') {
+      const doc = a.doc;
+      if (!doc || typeof doc !== 'object' || doc['rigkit-behavior'] !== 1 || typeof doc.nodes !== 'object') throw new Error('not a behavior (rigkit-behavior 1 with nodes)');
+      fs.mkdirSync(path.dirname(e.file), { recursive: true });
+      fs.writeFileSync(e.file, JSON.stringify(doc, null, 1) + '\n');
+      return json({ saved: rel(e.file), problems: BH.validate(doc, ctx) });
+    }
+    const A = require('./assistant');
+    const BA = require('./behaviorassist');
+    const set = A.settings(cfg.chat);
+    const doc = a.doc || BH.read(e);
+    const answer = await A.ask(set, BA.prompt(ctx, doc, String(a.message || '').slice(0, 2000), (a.history || []).slice(-8)), BA.schema(), 'rigkit_behavior');
+    const norm = BA.normalize(answer, doc, ctx);
+    return json({ ...norm, by: set.label });
+  }
   const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
