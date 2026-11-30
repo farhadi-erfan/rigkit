@@ -47,6 +47,7 @@ const HELP = `rigkit - vector characters drawn in code, rigged and animated in R
                                  pick a frame by index or time (12.5, 0:12.5)
       generate <dir> --prompt "..." [--count 2] [--reference base|<file>]
                [--provider openai|gemini|placeholder] [--model M]
+               [--quality low|medium|high] [--shape square|landscape|portrait]
                [--turnaround [biped|topdown]]
                                  AI alternatives. Providers use YOUR key from
                                  the environment or a git-ignored .env
@@ -72,7 +73,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column'];
+const VALUED = ['--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -239,7 +240,7 @@ async function source() {
     const ti = args.indexOf('--turnaround');
     if (turn && ['biped', 'topdown'].includes(args[ti + 1])) turn = args[ti + 1];
     const count = +opt('--count', 2);
-    const g = await S.generate(dir, { prompt: opt('--prompt'), count, reference: opt('--reference', null), provider: opt('--provider'), model: opt('--model'), turnaround: turn });
+    const g = await S.generate(dir, { prompt: opt('--prompt'), count, reference: opt('--reference', null), provider: opt('--provider'), model: opt('--model'), turnaround: turn, quality: opt('--quality'), shape: opt('--shape') });
     console.log(`${g.id}: ${g.files.length} alternative(s) from ${g.provider}${g.model ? ' ' + g.model : ''}` + (g.reference ? `, starting from ${g.reference}` : ''));
     g.files.forEach((f, i) => console.log(`  ${g.id}:${i + 1}  ${r(f)}`));
     console.log(`choose one: rigkit source choose ${dirArg} ${g.id}:1`);

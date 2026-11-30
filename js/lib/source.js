@@ -121,7 +121,7 @@ function parseTime(t) {
 // turnaround: 'biped' | 'topdown' wraps the prompt (a description) into the
 // turnaround request rigkit draws from best. model: the provider's model, if
 // not its default. Returns the generation record; keys are never part of it.
-async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, command, cwd } = {}) {
+async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, quality, shape, command, cwd } = {}) {
   const G = require('./generate');
   if (!prompt) throw new Error('give a prompt');
   const conf = generator(cwd || dir);
@@ -147,7 +147,7 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
   let used;
   try {
     if (use.builtin) {
-      const r = await G.RUN[use.builtin]({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, out, shape: turnaround ? 'landscape' : 'square', model });
+      const r = await G.RUN[use.builtin]({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, out, shape: shape || (turnaround ? 'landscape' : 'square'), model, quality });
       used = { provider: use.builtin, model: r.model };
     } else {
       const r = spawnSync(use.command, {
@@ -234,8 +234,28 @@ from PIL import ImageChops
 src, out, w, h, m, trim = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5]), sys.argv[6] == '1'
 im = Image.open(src).convert('RGBA')
 ci, cn = int(sys.argv[7]), int(sys.argv[8])
-if cn > 1:  # one view of a sheet
-    im = im.crop((round(im.width * (ci - 1) / cn), 0, round(im.width * ci / cn), im.height))
+if cn > 1:  # one view of a sheet: cut at the widest blank gaps between the views
+    corner = im.getpixel((0, 0))
+    ink = ImageChops.difference(im, Image.new('RGBA', im.size, corner)).convert('L').point(lambda v: 255 if v > 24 else 0)
+    cols = [sum(1 for y in range(0, im.height, 2) if ink.getpixel((x, y))) for x in range(im.width)]
+    thin = max(3, im.height // 2 // 50)  # a ground line or a thin rule doesn't count as a view
+    blank = [c <= thin for c in cols]
+    gaps, x = [], 0
+    while x < im.width:
+        if blank[x]:
+            s = x
+            while x < im.width and blank[x]:
+                x += 1
+            if s > 0 and x < im.width:
+                gaps.append((x - s, (s + x) // 2))
+        else:
+            x += 1
+    if len(gaps) >= cn - 1:
+        cuts = sorted(c for _, c in sorted(gaps, reverse=True)[:cn - 1])
+    else:  # no clear gaps: equal columns
+        cuts = [round(im.width * k / cn) for k in range(1, cn)]
+    edges = [0] + cuts + [im.width]
+    im = im.crop((edges[ci - 1], 0, edges[ci], im.height))
 if trim:  # crop to what differs from the corner colour (a plain background)
     bg = Image.new('RGBA', im.size, im.getpixel((0, 0)))
     box = ImageChops.difference(im, bg).convert('L').point(lambda v: 255 if v > 24 else 0).getbbox()
