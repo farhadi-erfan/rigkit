@@ -110,7 +110,13 @@
   #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #d0021b; z-index: 4; pointer-events: none; }
   #chat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
   #chat[hidden] { display: none; }
-  #chatLog { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+  #pchat { width: 320px; display: flex; flex-direction: column; gap: 6px; flex: none; }
+  #pchat[hidden] { display: none; }
+  #pPreview { position: absolute; inset: 0; background: rgba(255, 250, 240, .97); border: 2px solid #c77700; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  #pPreview[hidden] { display: none; }
+  #pPrevArt { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #pPrevArt svg { max-width: 100%; max-height: 100%; background: #fffdf8; border-radius: 6px; }
+  #chatLog, .chatlog { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
   .msg { border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
   .msg.you { background: #ffe6d6; align-self: flex-end; max-width: 90%; }
   .msg.ai { background: #fff; border: 1px solid var(--line); }
@@ -150,7 +156,21 @@
 <main>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
-  <section class="tab" id="tab-parts"><div class="col"><div class="work" style="padding-top:8px"><iframe id="partsFrame" title="Parts: layout, shapes and expressions"></iframe></div></div></section>
+  <section class="tab" id="tab-parts"><div class="work" style="padding-top:8px">
+    <div class="acol" style="position:relative">
+      <iframe id="partsFrame" title="Parts: layout, shapes and expressions"></iframe>
+      <div id="pPreview" hidden><div class="row" style="justify-content:space-between"><b id="pPrevTitle">The assistant's proposal</b><span class="hint">Apply or Discard it in the assistant panel.</span></div><div id="pPrevArt"></div></div>
+      <button class="b" id="pChatOpen" style="position:absolute;left:10px;top:10px;z-index:4" title="Ask the assistant to change or add parts and expressions">✦ Assistant</button>
+    </div>
+    <aside id="pchat" hidden aria-label="Parts assistant">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Parts assistant</h2><button class="b" id="pChatClose" aria-label="Close the parts assistant">✕</button></div>
+      <label class="inp">view <select id="pView" aria-label="View to work on"></select></label>
+      <p class="hint" id="pChatWho"></p>
+      <div id="pChatLog" class="chatlog"></div>
+      <textarea id="pChatIn" rows="3" placeholder="Make the ears bigger and rounder · Recolour the scarf red · Add a frowning mouth · Add a winking eye set"></textarea>
+      <div class="row"><label class="tick"><input type="checkbox" id="pChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="pChatSend">Send</button></div>
+    </aside>
+  </div></section>
 
   <section class="tab" id="tab-rig"><div class="work">
       <div class="stage"><div class="holder" id="jHold"></div></div>
@@ -192,6 +212,7 @@
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">State</h2><button class="b" id="chatOpen" title="Ask the assistant to change the animation">✦ Assistant</button></div>
       <div id="states"></div>
       <div class="row"><button class="b" id="aNew">New state…</button><button class="b" id="aRevertState" hidden>Revert this state's edits</button></div>
+      <div id="aExpr" aria-label="Expressions in this state"></div>
       <div id="aForm"></div>
       <h2>Selected key</h2>
       <div id="aKey"><p class="hint">Click a ◆ on the timeline (Shift-click for more). Drag to move it, Delete to remove it, right-click for its easing.</p></div>
@@ -455,6 +476,7 @@ function applyAll() {
   A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
   for (const b of $('states').children) b.classList.toggle('on', b.textContent === A.state);
   $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
+  exprPickers();
   timeline();
   requestAnimationFrame(() => { seek(A.t); if (A.playing) play(); else pause(); });
 }
@@ -846,6 +868,121 @@ async function applyProposal(m) {
   if (ok) say('Applied. Undo takes it back; Build puts it in the app.');
 }
 async function discardProposal(m) { m.live = false; await reloadAnim(); say('Discarded.'); }
+
+// ---- the Parts assistant ----------------------------------------------------------
+const PCHATS = {}; // per character, this page session
+const PHIST = {}; // per character: snapshots of the parts edits before each Apply
+let PPROP = null;
+async function pOpen() {
+  if (!D) await loadChar();
+  if (!D) return;
+  $('pchat').hidden = false;
+  const keep = $('pView').value;
+  $('pView').innerHTML = ''; for (const v of D.views) $('pView').add(new Option(v, v));
+  if (D.views.includes(keep)) $('pView').value = keep;
+  const c = AI && AI.chat;
+  $('pChatWho').innerHTML = !c ? '' : c.kind === 'command' ? 'Uses your project\'s chat command.'
+    : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as parts edits, never to draw.py.`
+    : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
+  $('pChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
+  pLog();
+}
+function pLog() {
+  const log = $('pChatLog'); log.innerHTML = '';
+  for (const m of PCHATS[cur.name] || []) {
+    const d = document.createElement('div'); d.className = 'msg ' + m.role; d.textContent = m.text;
+    if (m.summary) { const p = document.createElement('div'); p.className = 'prop'; p.style.whiteSpace = 'pre-wrap'; p.textContent = m.summary.join('\n') + (m.notes && m.notes.length ? `\n(${m.notes.join('; ')})` : ''); d.append(p); }
+    if (m.live) {
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<button class="b primary">Apply</button><button class="b">Discard</button>';
+      row.children[0].onclick = () => pApply(m); row.children[1].onclick = () => pDiscard(m); d.append(row);
+    } else if (m.applied) { const u = document.createElement('div'); u.className = 'row'; u.innerHTML = '<span class="hint">Applied.</span><button class="b">Undo</button>'; u.children[1].onclick = pUndo; d.append(u); }
+    log.append(d);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+// The proposal drawn as the parts editor places parts, over the reference.
+async function pDraw(prop) {
+  const id = encodeURIComponent(cur.dir);
+  let ref = null;
+  try { ref = await (await fetch(`/edit/${id}/reference.json`)).json(); } catch (e) { /* none */ }
+  const [W, H] = (ref && ref.stage) || [700, 1000];
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
+  if (ref && ref.image) svg += `<image href="/edit/${id}/${encodeURI(ref.image)}" x="${(ref.offset || [0, 0])[0]}" y="${(ref.offset || [0, 0])[1]}" opacity="0.3"/>`;
+  for (const e of prop.preview.entries) {
+    const f = e[0].split('|').pop(), [w, h] = prop.preview.sizes[f] || [0, 0];
+    if (!w) continue;
+    const [sx, sy] = Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1];
+    const href = prop.preview.svgs[f] ? 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(prop.preview.svgs[f]))) : `/edit/${id}/${f}.svg?t=${Date.now()}`;
+    const changed = !!prop.preview.svgs[f] || prop.set.parts.parts[f];
+    svg += `<g transform="translate(${e[1] + w / 2} ${e[2]}) scale(${sx} ${sy}) rotate(${e[4] || 0}) translate(${-w / 2} 0)"><image href="${href}" width="${w}" height="${h}"/>${changed ? `<rect width="${w}" height="${h}" fill="none" stroke="#e07a3a" stroke-dasharray="6 4" stroke-width="2"/>` : ''}</g>`;
+  }
+  $('pPrevArt').innerHTML = svg + '</svg>';
+  $('pPrevTitle').textContent = `The assistant's proposal (${prop.view} view; changed parts are outlined)`;
+  $('pPreview').hidden = false;
+}
+$('pChatOpen').onclick = pOpen;
+$('pChatClose').onclick = () => ($('pchat').hidden = true);
+$('pChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('pChatSend').click(); };
+$('pChatSend').onclick = async () => {
+  const text = $('pChatIn').value.trim(); if (!text) return;
+  const c = AI.chat;
+  if ($('pChatAsk').checked && c.kind === 'provider' && !confirm(`Send this to ${c.label}? It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`)) return;
+  const log = (PCHATS[cur.name] = PCHATS[cur.name] || []);
+  const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
+  log.push({ role: 'you', text }); $('pChatIn').value = ''; pLog();
+  $('pChatSend').disabled = true; say(`Asking ${c.label}…`);
+  try {
+    const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/parts-assist`, { method: 'POST', body: JSON.stringify({ message: text, view: $('pView').value, history }) });
+    if (!r.ok) throw new Error(await r.text());
+    const a = await r.json();
+    for (const m of log) m.live = false;
+    const has = a.summary && a.summary.length;
+    const msg = { role: 'ai', text: a.reply || '(no reply)', summary: has ? a.summary : null, notes: a.notes, live: !!has, prop: a };
+    log.push(msg); PPROP = has ? a : null;
+    if (has) { await pDraw(a); say('Previewing the proposal: Apply or Discard it.'); } else say('');
+  } catch (e) { log.push({ role: 'err', text: String(e.message || e) }); say('The assistant failed: see the panel.', true); }
+  $('pChatSend').disabled = false; pLog();
+};
+async function pApply(m) {
+  const id = encodeURIComponent(cur.name);
+  const before = await (await fetch(`/studio/${id}/partset`)).json();
+  const r = await fetch(`/studio/${id}/partset`, { method: 'POST', body: JSON.stringify({ set: m.prop.set }) });
+  if (!r.ok) return say(await r.text(), true);
+  (PHIST[cur.name] = PHIST[cur.name] || []).push(before);
+  m.live = false; m.applied = true; PPROP = null; $('pPreview').hidden = true;
+  $('partsFrame').contentWindow.location.reload(); D = null; refreshStatus(); pLog();
+  say('Applied to the parts edits. Build puts it in the app.');
+}
+async function pUndo() {
+  const h = PHIST[cur.name] || [];
+  if (!h.length) return say('Nothing to undo.');
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/partset`, { method: 'POST', body: JSON.stringify({ set: h.pop(), replace: true }) });
+  if (!r.ok) return say(await r.text(), true);
+  for (const m of PCHATS[cur.name] || []) if (m.applied) m.applied = false;
+  $('partsFrame').contentWindow.location.reload(); D = null; refreshStatus(); pLog(); say('Undone.');
+}
+function pDiscard(m) { m.live = false; PPROP = null; $('pPreview').hidden = true; pLog(); say('Discarded.'); }
+
+// Expressions per state (Animate): which option of each group the state shows.
+function exprPickers() {
+  const box = $('aExpr'); if (!box) return;
+  box.innerHTML = '';
+  for (const g of D.switches || []) {
+    const l = document.createElement('label'); l.className = 'inp'; l.textContent = g.name;
+    const sel = document.createElement('select'); sel.setAttribute('aria-label', `${g.name} in ${A.state}`);
+    for (const o of g.options) sel.add(new Option(o, o));
+    sel.value = g.byState[A.state] || g.options[0];
+    sel.disabled = !!D.preview;
+    sel.onchange = async () => {
+      const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
+      const e = (poses[A.state] = poses[A.state] || {});
+      e.switches = { ...(e.switches || {}), [g.name]: sel.value };
+      await saveEdits({ poses, inputs: D.edits.inputs });
+    };
+    l.append(sel); box.append(l);
+  }
+}
 
 // ---- the toolbar: rigkit's project steps, run by the studio's server ------------
 let STATUS = {};

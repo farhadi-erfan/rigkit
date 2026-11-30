@@ -52,11 +52,11 @@ async function post(url, headers, body) {
 }
 
 // -> the JSON answer (an object matching `schema`).
-async function ask(set, prompt, schema, name = 'rigkit_change') {
+async function ask(set, prompt, schema, name = 'rigkit_change', image = null) {
   if (set.kind === 'command') {
     const { spawnSync } = require('child_process');
     const f = path.join(os.tmpdir(), `rigkit-chat-${process.pid}-${Date.now()}.json`);
-    fs.writeFileSync(f, JSON.stringify({ prompt, schema }));
+    fs.writeFileSync(f, JSON.stringify({ prompt, schema, ...(image ? { image: `data:${image.mime};base64,${image.data}` } : {}) }));
     try {
       const r = spawnSync(set.command, { shell: true, encoding: 'utf8', timeout: 5 * 60 * 1000, env: { ...process.env, RIGKIT_CHAT_REQUEST: f } });
       if (r.status !== 0) throw new Error(`the chat command failed (${r.status ?? r.signal}): ${redact((r.stderr || '').trim().slice(-300))}`);
@@ -68,7 +68,7 @@ async function ask(set, prompt, schema, name = 'rigkit_change') {
   if (set.provider === 'openai') {
     const base = (process.env.RIGKIT_OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
     const r = await post(`${base}/responses`, { Authorization: `Bearer ${key}` }, {
-      model: set.model, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
+      model: set.model, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, ...(image ? [{ type: 'input_image', image_url: `data:${image.mime};base64,${image.data}` }] : [])] }],
       text: { format: { type: 'json_schema', name, schema, strict: true } },
     });
     if (r.status === 'incomplete') throw new Error(`OpenAI stopped early (${(r.incomplete_details && r.incomplete_details.reason) || 'incomplete'})`);
@@ -83,7 +83,7 @@ async function ask(set, prompt, schema, name = 'rigkit_change') {
   }
   const base = (process.env.RIGKIT_GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
   const r = await post(`${base}/interactions`, { 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' }, {
-    model: set.model, input: [{ type: 'text', text: prompt }], response_format: { type: 'text', mime_type: 'application/json', schema },
+    model: set.model, input: [{ type: 'text', text: prompt }, ...(image ? [{ type: 'image', data: image.data, mime_type: image.mime }] : [])], response_format: { type: 'text', mime_type: 'application/json', schema },
   });
   const found = [];
   const walk = (v) => {
@@ -116,12 +116,12 @@ function animSchema() {
             name: { type: 'string' },
             existing: { type: 'boolean', description: 'true to change an existing state (only the channels you give are replaced), false to make a new one' },
             view: { type: 'string', description: 'for a new state: the view it shows ("" if the character picks views by an input)' },
-            mouth: { type: 'string', description: 'mouth option for the state, or "" to leave it' },
+            expressions: { type: 'array', description: 'expression options the state shows (any of the groups listed), or [] to leave them', items: { type: 'object', properties: { group: { type: 'string' }, option: { type: 'string' } }, required: ['group', 'option'], additionalProperties: false } },
             frames: { type: 'integer', description: 'length at 60 frames a second; 0 keeps the existing length' },
             loop: { type: 'boolean' },
             channels: { type: 'array', items: channel },
           },
-          required: ['name', 'existing', 'view', 'mouth', 'frames', 'loop', 'channels'],
+          required: ['name', 'existing', 'view', 'expressions', 'frames', 'loop', 'channels'],
           additionalProperties: false,
         },
       },
@@ -168,7 +168,7 @@ ${JSON.stringify(st.parts)}
 
 ${history.length ? 'Earlier in this conversation:\n' + history.map((h) => `${h.role}: ${h.text}`).join('\n') + '\n\n' : ''}The user asks: ${message}
 
-Answer with the changes only: for the state being edited, "existing": true and just the channels that change (give whole key lists); for a new state, "existing": false with a short lowercase name and every channel it needs, its view, frames (20-120 for an action) and loop. Keep motion readable and cartoony (anticipation, overshoot, settle), within the joints' natural range, and keep the first and last keys equal for a looping state. Add an input only if asked. Use only the part names listed. If the request is unclear, change nothing and ask in "reply".`;
+Answer with the changes only: for the state being edited, "existing": true and just the channels that change (give whole key lists); for a new state, "existing": false with a short lowercase name and every channel it needs, its view, frames (20-120 for an action) and loop. Set a state's expressions (a mouth, eyes...) from the groups listed when the request calls for it. Keep motion readable and cartoony (anticipation, overshoot, settle), within the joints' natural range, and keep the first and last keys equal for a looping state. Add an input only if asked. Use only the part names listed. If the request is unclear, change nothing and ask in "reply".`;
 }
 
 const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : d);
@@ -203,8 +203,11 @@ function animNormalize(raw, ctx) {
     if (isNew || st.frames) e.frames = Math.round(num(st.frames, 6, 900, isNew ? 60 : known.get(name).frames));
     if (isNew || st.loop !== known.get(name).loop) e.loop = !!st.loop;
     if (isNew && st.view && ctx.views.includes(st.view)) e.view = st.view;
-    const mouth = ctx.switches.find((s) => s.name === 'mouth');
-    if (st.mouth && mouth && mouth.options.includes(st.mouth)) e.switches = { mouth: st.mouth };
+    for (const x of st.expressions || []) {
+      const g = ctx.switches.find((s) => s.name === x.group);
+      if (g && g.options.includes(x.option)) e.switches = { ...(e.switches || {}), [x.group]: x.option };
+      else notes.push(`no expression ${x.group}: ${x.option}; skipped`);
+    }
     poses[name] = e;
   }
   const inputs = {};
@@ -226,4 +229,125 @@ function animNormalize(raw, ctx) {
   return { reply: String(raw.reply || '').slice(0, 600), poses, inputs, notes };
 }
 
-module.exports = { settings, ask, animSchema, animPrompt, animNormalize, DEFAULTS };
+// ---- parts: schema, prompt, checking ------------------------------------------------
+function partsSchema() {
+  const pathT = { type: 'object', properties: { d: { type: 'string', description: 'absolute path data: M, L, C, Q and Z only, stage pixels' }, fill: { type: 'string', description: '#rrggbb or "none"' }, stroke: { type: 'string', description: '#rrggbb or "none"' }, stroke_width: { type: 'number' } }, required: ['d', 'fill', 'stroke', 'stroke_width'], additionalProperties: false };
+  return {
+    type: 'object',
+    properties: {
+      reply: { type: 'string', description: 'One or two sentences to the user: what you changed, or a question if the request is unclear.' },
+      transforms: { type: 'array', items: { type: 'object', properties: { part: { type: 'string' }, dx: { type: 'number' }, dy: { type: 'number' }, scale_x: { type: 'number' }, scale_y: { type: 'number' }, rotate: { type: 'number', description: 'degrees clockwise about the part\'s top centre' } }, required: ['part', 'dx', 'dy', 'scale_x', 'scale_y', 'rotate'], additionalProperties: false } },
+      restyles: { type: 'array', items: { type: 'object', properties: { part: { type: 'string' }, fill_from: { type: 'string', description: 'a colour the part uses now, or ""' }, fill_to: { type: 'string', description: '#rrggbb, or "" to keep' }, stroke_width: { type: 'number', description: 'new outline width in stage pixels, or 0 to keep' } }, required: ['part', 'fill_from', 'fill_to', 'stroke_width'], additionalProperties: false } },
+      shapes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            part: { type: 'string', description: 'an existing part to redraw, or a new part\'s name' },
+            new: { type: 'boolean' },
+            parent: { type: 'string', description: 'new part: the part it hangs on (its joint)' },
+            group: { type: 'string', description: 'new part: the expression group it is an option of (mouth, eyes...), or ""' },
+            option: { type: 'string', description: 'new part in a group: the option\'s name (frown, wink...), or ""' },
+            base_part: { type: 'string', description: 'only for a NEW group: the existing part that is the group\'s default look, or ""' },
+            base_option: { type: 'string', description: 'only for a NEW group: the default option\'s name (open, normal...), or ""' },
+            paths: { type: 'array', items: pathT },
+          },
+          required: ['part', 'new', 'parent', 'group', 'option', 'base_part', 'base_option', 'paths'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['reply', 'transforms', 'restyles', 'shapes'],
+    additionalProperties: false,
+  };
+}
+
+function partsPrompt(ctx, message, history) {
+  const lines = ctx.parts.map((p) => `- ${p.name}${p.group ? ` [${p.group}: ${p.option}${p.shown ? ', shown' : ''}]` : ''} on ${p.parent || '(root)'}: box ${p.box.map((v) => Math.round(v)).join(' ')}; ${p.paints}${p.d ? `\n    paths: ${p.d}` : ''}`);
+  return `You redraw and add parts of "${ctx.name}", a 2D vector character in rigkit, ${ctx.view} view. Coordinates are stage pixels (the stage is ${ctx.stage[0]} x ${ctx.stage[1]}, y down)${ctx.hasImage ? '; the attached image is the reference the character was drawn from' : ''}.
+
+The style: flat colours, outlines in ${ctx.ink} about ${ctx.line} px wide, round joins. Keep new shapes in that style: same outline colour and width, colours from the palette below where they fit.
+Palette in use: ${ctx.palette.join(', ')}.
+
+Parts, back to front (box = x y width height; paths given for small parts):
+${lines.join('\n')}
+
+Expression groups (a state shows one option): ${ctx.groups.map((g) => `${g.name}: ${g.options.join(', ')}`).join('; ') || 'none'}.
+
+${history.length ? 'Earlier in this conversation:\n' + history.map((h) => `${h.role}: ${h.text}`).join('\n') + '\n\n' : ''}The user asks: ${message}
+
+Answer with changes only:
+- transforms: move (dx, dy), scale (scale_x, scale_y, 1 = same) and rotate parts, relative to where they are now.
+- restyles: recolour (fill_from -> fill_to, applied to fills and outlines of that colour) or change outline width.
+- shapes: redraw an existing part (new false, all its paths), or add a new part (new true) with a short camelCase name, the part it hangs on (parent), and for an expression option its group and option. A new option of an existing group (a frowning mouth) goes on the same parent as the group's other options and sits where they sit. For a NEW group (e.g. eyes: open / wink) give base_part (the existing part that is the default) and base_option.
+Paths: absolute M, L, C, Q and Z only, at most 200 points per path, inside the stage. Fill "none" for an open stroke.
+If the request is unclear, change nothing and ask in "reply".`;
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$|^#[0-9a-fA-F]{3}$/;
+// Path data the assistant may use: absolute M L C Q Z, numbers near the stage.
+function checkPath(d, stage) {
+  const s = String(d || '').trim();
+  if (!s || s.length > 20000) return 'empty or too long';
+  if (/[^MLCQZ0-9eE.,\s+-]/.test(s)) return 'only absolute M, L, C, Q and Z are allowed';
+  if (!/^M/.test(s)) return 'must start with M';
+  const nums = s.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+  if (nums.length > 1200) return 'too many points';
+  if (nums.length % 2) return 'an odd number of coordinates';
+  for (let i = 0; i < nums.length; i += 2) {
+    const x = +nums[i], y = +nums[i + 1];
+    if (!(x >= -0.25 * stage[0] && x <= 1.25 * stage[0] && y >= -0.25 * stage[1] && y <= 1.25 * stage[1])) return 'a point is far outside the stage';
+  }
+  return null;
+}
+
+// The answer -> {reply, transforms, restyles, shapes (checked), notes}
+function partsNormalize(raw, ctx) {
+  const notes = [];
+  const have = new Set(ctx.parts.map((p) => p.name));
+  const allNames = new Set(ctx.allParts);
+  const transforms = [];
+  for (const t of (raw.transforms || []).slice(0, 30)) {
+    if (!have.has(t.part)) { notes.push(`no part "${t.part}" in this view; skipped`); continue; }
+    transforms.push({ part: t.part, dx: num(t.dx, -ctx.stage[0] / 2, ctx.stage[0] / 2, 0), dy: num(t.dy, -ctx.stage[1] / 2, ctx.stage[1] / 2, 0), sx: num(t.scale_x, 0.2, 4, 1) || 1, sy: num(t.scale_y, 0.2, 4, 1) || 1, rot: num(t.rotate, -180, 180, 0) });
+  }
+  const restyles = [];
+  for (const r of (raw.restyles || []).slice(0, 30)) {
+    if (!have.has(r.part)) { notes.push(`no part "${r.part}" to restyle; skipped`); continue; }
+    const to = HEX.test(r.fill_to || '') ? r.fill_to : '';
+    const from = HEX.test(r.fill_from || '') ? r.fill_from : '';
+    const w = num(r.stroke_width, 0, 40, 0);
+    if (!to && !w) continue;
+    restyles.push({ part: r.part, from, to, width: w });
+  }
+  const shapes = [];
+  for (const s of (raw.shapes || []).slice(0, 8)) {
+    const name = String(s.part || '');
+    const isNew = !!s.new;
+    if (isNew) {
+      if (!/^[a-zA-Z][\w-]{0,30}$/.test(name) || allNames.has(name)) { notes.push(`new part "${name}": bad or taken name; skipped`); continue; }
+      if (!allNames.has(s.parent)) { notes.push(`new part "${name}": no parent "${s.parent}"; skipped`); continue; }
+    } else if (!have.has(name)) { notes.push(`no part "${name}" to redraw; skipped`); continue; }
+    const paths = [];
+    for (const p of (s.paths || []).slice(0, 24)) {
+      const bad = checkPath(p.d, ctx.stage);
+      if (bad) { notes.push(`${name}: a path skipped (${bad})`); continue; }
+      const fill = p.fill === 'none' || HEX.test(p.fill || '') ? p.fill : 'none';
+      const stroke = p.stroke === 'none' || HEX.test(p.stroke || '') ? p.stroke : 'none';
+      if (fill === 'none' && stroke === 'none') { notes.push(`${name}: an invisible path skipped`); continue; }
+      paths.push({ d: String(p.d).trim().replace(/\s+/g, ' '), fill, stroke, width: stroke === 'none' ? 0 : num(p.stroke_width, 0.5, 40, ctx.line) });
+    }
+    if (!paths.length) { notes.push(`${name}: no usable paths; skipped`); continue; }
+    const group = /^\w+$/.test(s.group || '') ? s.group : '';
+    const option = group && /^[\w-]+$/.test(s.option || '') ? s.option : '';
+    const out = { part: name, new: isNew, parent: isNew ? s.parent : null, group: isNew ? group : '', option: isNew ? option : '', paths };
+    if (isNew && group && !ctx.groups.some((g) => g.name === group)) {
+      if (!have.has(s.base_part)) { notes.push(`new group "${group}" needs base_part (the existing look); skipped`); continue; }
+      out.basePart = s.base_part; out.baseOption = /^[\w-]+$/.test(s.base_option || '') ? s.base_option : 'normal';
+    }
+    shapes.push(out);
+  }
+  return { reply: String(raw.reply || '').slice(0, 600), transforms, restyles, shapes, notes };
+}
+
+module.exports = { settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };

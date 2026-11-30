@@ -43,7 +43,7 @@ function read(ch, kind) {
 }
 
 function write(ch, kind, data) {
-  if (!['pivots', 'poses', 'inputs'].includes(kind)) throw new Error('edits are pivots, poses or inputs');
+  if (!['pivots', 'poses', 'inputs', 'expressions'].includes(kind)) throw new Error('edits are pivots, poses, inputs or expressions');
   validate(kind, data);
   fs.mkdirSync(dirOf(ch), { recursive: true });
   const f = fileOf(ch, kind);
@@ -59,6 +59,17 @@ const isKeys = (v) => Array.isArray(v) && v.length > 0 && v.every((k) => k && ty
 const CHANNELS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 function validate(kind, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${kind}: expected an object`);
+  if (kind === 'expressions') {
+    for (const [group, g] of Object.entries(data)) {
+      if (!/^\w+$/.test(group)) throw new Error(`expressions: bad group name "${group}"`);
+      if (!g || typeof g.options !== 'object') throw new Error(`expressions.${group}.options: {option: [part names]}`);
+      for (const [opt, parts] of Object.entries(g.options)) {
+        if (!/^[\w-]+$/.test(opt)) throw new Error(`expressions.${group}: bad option name "${opt}"`);
+        if (!Array.isArray(parts) || !parts.every((p) => typeof p === 'string')) throw new Error(`expressions.${group}.options.${opt}: a list of part names`);
+      }
+    }
+    return;
+  }
   if (kind === 'inputs') {
     const pose = (p, where) => {
       for (const [part, chs] of Object.entries(p || {})) for (const [ch, v] of Object.entries(chs)) {
@@ -140,4 +151,21 @@ function applyInputs(setup, inputs) {
   return { ...setup, inputs: (o) => ({ ...(typeof base === 'function' ? base(o) : base || {}), ...inputs }) };
 }
 
-module.exports = { dirOf, fileOf, read, write, applyPivots, applyPoses, applyInputs, validate };
+// The setup with new expression options (edits/expressions.json): an option
+// added to a switch group the project has (mouth), or a new group:
+//   { "mouth": { "options": { "frown": ["mFrown"] } },
+//     "eyes":  { "default": "open", "options": { "open": ["eyes"], "wink": ["eWink"] } } }
+// The parts are the character's own or ones added in the Parts tab (edits/parts.json).
+function applyExpressions(setup, ex) {
+  if (!ex || !Object.keys(ex).length) return setup;
+  const switches = { ...(setup.switches || {}) };
+  for (const [group, g] of Object.entries(ex)) {
+    const was = switches[group];
+    switches[group] = was
+      ? { ...was, options: { ...was.options, ...g.options } }
+      : { default: g.default || Object.keys(g.options)[0], options: { ...g.options } };
+  }
+  return { ...setup, switches };
+}
+
+module.exports = { dirOf, fileOf, read, write, applyPivots, applyPoses, applyInputs, applyExpressions, validate };
