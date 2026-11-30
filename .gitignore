@@ -9,3 +9,6 @@ examples/*/parts/
 examples/*/preview-*.png
 # reference images are often generated or downloaded: keep them out unless you own them
 examples/*/reference-*.png
+
+# API keys (rigkit source generate)
+.env

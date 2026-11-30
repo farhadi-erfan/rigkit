@@ -45,15 +45,23 @@ const HELP = `rigkit - vector characters drawn in code, rigged and animated in R
         [--frame N | --time T]   ... and pick a frame of it right away
       frame <dir> --frame N | --time T
                                  pick a frame by index or time (12.5, 0:12.5)
-      generate <dir> --prompt "..." [--count 4] [--reference base|<file>]
-                                 AI alternatives from the generator command
-                                 (\`generate\` in rigkit.config.js, or
-                                 RIGKIT_IMAGE_COMMAND); see the README
+      generate <dir> --prompt "..." [--count 2] [--reference base|<file>]
+               [--provider openai|gemini|placeholder] [--model M]
+               [--turnaround [biped|topdown]]
+                                 AI alternatives. Providers use YOUR key from
+                                 the environment or a git-ignored .env
+                                 (OPENAI_API_KEY, GEMINI_API_KEY); each image is
+                                 a paid request. Default provider: \`generate\`
+                                 in rigkit.config.js (a provider or a command).
+                                 --turnaround: the prompt is a description, sent
+                                 as a front + side (or top-down) model sheet
+      providers [dir]            which providers are ready (keys set?)
       choose <dir> image | frame:<N> | <generation>:<n>
                                  the image to draw from (e.g. g1:2)
-      use <dir> [--view front] [--stage 700x1000] [--no-trim]
+      use <dir> [--view front] [--stage 700x1000] [--no-trim] [--column i/n]
                                  fit it onto the stage as reference-<view>.png
-                                 (a plain background round it is trimmed first)
+                                 (a plain background round it is trimmed first;
+                                 --column 2/2: just the right half of a sheet)
       status <dir>               what's recorded
   rigkit skill [dir]         install the Claude Code skill in <dir>/.claude/skills
                              (default: this project)
@@ -64,8 +72,8 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage'];
-const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])));
+const VALUED = ['--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column'];
+const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
   return (
@@ -171,6 +179,13 @@ function init() {
   const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel);
   fs.writeFileSync(path.join(charDir, 'draw.py'), starter);
   console.log(`wrote characters/${name}/draw.py`);
+  // A key for the image providers may go in .env: keep it out of git.
+  const gi = path.resolve('.gitignore');
+  const ignore = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
+  if (!/^\.env$/m.test(ignore)) {
+    fs.writeFileSync(gi, ignore + (ignore && !ignore.endsWith('\n') ? '\n' : '') + '# API keys for rigkit source generate (never commit them)\n.env\n');
+    console.log(`${ignore ? 'added .env to' : 'wrote'} .gitignore`);
+  }
   const preset = top ? 'topdown' : 'biped';
   const presetAbs = path.join(KIT, 'js', 'presets', preset);
   const presetRel = path.relative(process.cwd(), presetAbs).split(path.sep).join('/');
@@ -184,16 +199,26 @@ function init() {
       `// rigkit project: which characters to build and how they move (see rigkit's README).\n` +
         `let preset;\ntry {\n  preset = require('rigkit/presets/${preset}');\n} catch (e) {\n  preset = require(${JSON.stringify(presetPath)}); // rigkit not installed: use its folder\n}\n\n` +
         `// The .riv files are the product: \`rigkit build\` publishes them (it needs your\n// own \`rive login\`) and \`rigkit check\` fails while any is missing or stale.\n// The SVG it also writes is only an emergency fallback.\n` +
-        `module.exports = {\n  ...preset, // ${top ? 'states, poses, the facing input (0 down, 1 up, 2 right, 3 left), centre anchor' : 'states, poses, mouth switch, inputs (lookX, lookY, dir, holding)'}\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n};\n`,
+        `//\n// Reference images from AI (rigkit source generate, the editor's Source page):\n// uncomment \`generate\` and put your key in your shell or in .env (git-ignored):\n// OPENAI_API_KEY for 'openai', GEMINI_API_KEY for 'gemini'. rigkit never stores it.\n` +
+        `module.exports = {\n  ...preset, // ${top ? 'states, poses, the facing input (0 down, 1 up, 2 right, 3 left), centre anchor' : 'states, poses, mouth switch, inputs (lookX, lookY, dir, holding)'}\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n  // generate: 'openai', // or 'gemini', 'placeholder', or a command of your own\n};\n`,
     );
     console.log('wrote rigkit.config.js');
   }
-  console.log(`\nNext:\n  rive login                                     # once, yourself: publishing the .riv needs it (only you can sign in)\n  python3 characters/${name}/draw.py --preview   # draw; look at preview-*.png\n  rigkit build                                   # publish ${name}.riv (fails until \`rive login\`)\n  rigkit demo                                    # every state, played from the .riv\n  rigkit check                                   # must pass before the art is done\n\nRive is the product. The SVG rigkit also writes is only an emergency fallback: don't test on it.`);
+  console.log(`\nNext:\n  rive login                                     # once, yourself: publishing the .riv needs it (only you can sign in)\n  rigkit source generate characters/${name} --provider openai --turnaround --prompt "your character"\n                                                 # optional: a reference image from AI (your OPENAI_API_KEY or\n                                                 # GEMINI_API_KEY in your shell or .env; each image is billed to you)\n  python3 characters/${name}/draw.py --preview   # draw; look at preview-*.png\n  rigkit build                                   # publish ${name}.riv (fails until \`rive login\`)\n  rigkit demo                                    # every state, played from the .riv\n  rigkit check                                   # must pass before the art is done\n\nRive is the product. The SVG rigkit also writes is only an emergency fallback: don't test on it.`);
 }
 
-function source() {
+async function source() {
   const S = require('../js/lib/source');
   const [step, dirArg, fileArg] = positional();
+  if (step === 'providers') {
+    const G = require('../js/lib/generate');
+    const conf = S.generator(path.resolve(dirArg || '.'));
+    const env = G.loadEnv(conf.root);
+    for (const p of G.available()) console.log(`${p.ready ? 'ready  ' : 'no key '} ${p.name.padEnd(12)} ${p.label}${p.needs ? `  (${p.needs}${p.ready ? ' set' : ' not set'}; model ${p.model})` : ''}`);
+    console.log(`configured: ${conf.command || '(none: pass --provider)'}` + (env ? `; read ${path.relative(process.cwd(), env)}` : ''));
+    if (env && !G.envIgnored(conf.root)) console.log('WARNING: .env is not git-ignored: add .env to .gitignore so a key is never committed.');
+    return;
+  }
   if (!step || !dirArg) return console.log(HELP);
   const dir = path.resolve(dirArg);
   if (!fs.existsSync(dir)) throw new Error(`no folder ${dirArg}`);
@@ -210,8 +235,12 @@ function source() {
     if (!frameOpts()) throw new Error('give --frame <index> or --time <seconds | mm:ss.ms>');
     showFrame(S.pickFrame(dir, frameOpts()));
   } else if (step === 'generate') {
-    const g = S.generate(dir, { prompt: opt('--prompt'), count: +opt('--count', 4), reference: opt('--reference', null) });
-    console.log(`${g.id}: ${g.files.length} alternative(s)` + (g.reference ? ` from ${g.reference}` : ''));
+    let turn = flag('--turnaround') ? 'biped' : null;
+    const ti = args.indexOf('--turnaround');
+    if (turn && ['biped', 'topdown'].includes(args[ti + 1])) turn = args[ti + 1];
+    const count = +opt('--count', 2);
+    const g = await S.generate(dir, { prompt: opt('--prompt'), count, reference: opt('--reference', null), provider: opt('--provider'), model: opt('--model'), turnaround: turn });
+    console.log(`${g.id}: ${g.files.length} alternative(s) from ${g.provider}${g.model ? ' ' + g.model : ''}` + (g.reference ? `, starting from ${g.reference}` : ''));
     g.files.forEach((f, i) => console.log(`  ${g.id}:${i + 1}  ${r(f)}`));
     console.log(`choose one: rigkit source choose ${dirArg} ${g.id}:1`);
   } else if (step === 'choose') {
@@ -220,13 +249,14 @@ function source() {
   } else if (step === 'use') {
     const stage = opt('--stage', '700x1000').split('x').map(Number);
     if (stage.length !== 2 || stage.some((n) => !(n > 0))) throw new Error('--stage is WIDTHxHEIGHT, e.g. 600x600');
-    const u = S.use(dir, { view: opt('--view', 'front'), stage, trim: !flag('--no-trim') });
+    const col = opt('--column') ? opt('--column').split('/').map(Number) : null;
+    const u = S.use(dir, { view: opt('--view', 'front'), stage, trim: !flag('--no-trim'), column: col });
     console.log(`wrote ${r(u.file)} (${stage.join('x')}) from ${u.base.file}`);
   } else if (step === 'status') {
     const s = S.read(dir);
     if (s.media) console.log(`media: ${s.media.kind} ${s.media.file}`);
     for (const f of s.frames || []) console.log(`frame:${f.index}  ${f.time}s  ${f.file}`);
-    for (const g of s.generations || []) console.log(`${g.id}: "${g.prompt}"${g.reference ? ` (reference ${g.reference})` : ''}\n` + g.files.map((f, i) => `  ${g.id}:${i + 1}  ${f}`).join('\n'));
+    for (const g of s.generations || []) console.log(`${g.id}: ${g.provider ? '[' + g.provider + '] ' : ''}"${g.description || g.prompt}"${g.reference ? ` (reference ${g.reference})` : ''}\n` + g.files.map((f, i) => `  ${g.id}:${i + 1}  ${f}`).join('\n'));
     console.log(`base: ${s.base ? s.base.file : '(none chosen)'}`);
     for (const [v, u] of Object.entries(s.uses || {})) console.log(`reference-${v}: ${u.file} from ${u.base.file}`);
   } else throw new Error(`unknown step "${step}" (import, frame, generate, choose, use, status)`);
@@ -244,7 +274,7 @@ try {
   else if (cmd === 'check') check();
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
-  else if (cmd === 'source') source();
+  else if (cmd === 'source') source().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   else if (cmd === 'demo') {
     let out = path.resolve('rigkit-build');
     let root = process.cwd();

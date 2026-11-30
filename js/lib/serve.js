@@ -89,7 +89,14 @@ function serve({ root, out, port, page }) {
     const d = inside(root, decodeURIComponent(id));
     return d && d !== root && fs.existsSync(d) && fs.statSync(d).isDirectory() ? d : null;
   };
-  const state = (d) => ({ ...source.read(d), generator: !!source.generator(d).command });
+  // The page sees which providers are ready, never a key.
+  const state = (d) => {
+    const G = require('./generate');
+    const conf = source.generator(d);
+    G.loadEnv(conf.root);
+    const configured = conf.command ? (G.PROVIDERS[conf.command] ? conf.command : 'command') : null;
+    return { ...source.read(d), generator: !!conf.command, configured, providers: G.available() };
+  };
   const partsDir = (id) => {
     const d = inside(root, decodeURIComponent(id));
     return d && fs.existsSync(path.join(d, 'parts', 'layout.json')) ? path.join(d, 'parts') : null;
@@ -139,9 +146,12 @@ function serve({ root, out, port, page }) {
           } else {
             const a = JSON.parse((await body(req)) || '{}');
             if (m[2] === 'frame') source.pickFrame(d, { index: a.index, time: a.time });
-            if (m[2] === 'generate') source.generate(d, { prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 4)), reference: a.reference || null });
+            if (m[2] === 'generate') {
+              const provider = a.provider && a.provider !== 'command' ? String(a.provider) : undefined;
+              await source.generate(d, { prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
+            }
             if (m[2] === 'choose') source.choose(d, a.pick);
-            if (m[2] === 'use') source.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000] });
+            if (m[2] === 'use') source.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });
           }
           return send(res, 200, JSON.stringify(state(d)), 'application/json');
         } catch (e) {

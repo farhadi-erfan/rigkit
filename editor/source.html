@@ -66,10 +66,16 @@
 
   <section>
     <h2>2 · Generate (optional)</h2>
-    <p class="hint" id="genHint"></p>
-    <textarea id="prompt" placeholder="A round blue bean character, front view, flat colours, bold even outline, plain background"></textarea>
     <div class="row">
-      <label>alternatives <input id="count" type="number" min="1" max="8" value="4"></label>
+      <label>provider <select id="provider" aria-label="Image provider"></select></label>
+      <label>turnaround <select id="turn" aria-label="Turnaround request">
+        <option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: send my prompt as is</option>
+      </select></label>
+    </div>
+    <p class="hint" id="genHint"></p>
+    <textarea id="prompt" placeholder="Describe the character: a round blue bean with tiny feet and a leaf on its head"></textarea>
+    <div class="row">
+      <label>alternatives <input id="count" type="number" min="1" max="8" value="2"></label>
       <label for="useRef"><input id="useRef" type="checkbox" aria-label="Start from the chosen image"> start from the chosen image</label>
       <button class="primary" id="gen">Generate</button>
     </div>
@@ -82,6 +88,10 @@
     <div class="row">
       <label>view <input id="view" value="front" size="8"></label>
       <label>stage <input id="sw" type="number" value="700"> × <input id="sh" type="number" value="1000"></label>
+      <label>from <select id="col" aria-label="Part of the image">
+        <option value="">the whole image</option><option value="1/2">left half (front)</option><option value="2/2">right half (side)</option>
+        <option value="1/3">left third (down)</option><option value="2/3">middle third (up)</option><option value="3/3">right third (side)</option>
+      </select></label>
       <button class="primary" id="use" disabled>Make reference-front.png</button>
     </div>
     <p class="hint">Fits the chosen image onto the stage, standing on the bottom margin, as <code>reference-&lt;view&gt;.png</code> beside <code>draw.py</code>. Then draw over it (<code>draw.py --preview</code>) and open its parts in the parts editor. Everything here is kept in <code>source/source.json</code>, so you can come back and choose again; the <code>rigkit source</code> commands read and write the same record.</p>
@@ -125,14 +135,11 @@ function render(fresh) {
   $('frames').innerHTML = '';
   for (const f of fr) $('frames').append(thumb(f.file, `frame ${f.index} · ${f.time}s`, S.base && S.base.from === 'frame' && S.base.index === f.index, () => call('choose', { pick: `frame:${f.index}` })));
   // Generations
-  $('genHint').innerHTML = S.generator
-    ? 'Runs the generator set in <code>rigkit.config.js</code> (<code>generate</code>) or <code>RIGKIT_IMAGE_COMMAND</code>, as <code>' + cmd + ' generate</code> does.'
-    : 'No generator is set. Add <code>generate: \'command\'</code> to <code>rigkit.config.js</code> (or set <code>RIGKIT_IMAGE_COMMAND</code>) and restart <code>rigkit editor</code>; rigkit\'s <code>templates/generate-placeholder.py</code> shows what the command gets and must write.';
-  $('gen').disabled = !S.generator;
+  providerPicker();
   $('gens').innerHTML = '';
   for (const g of [...(S.generations || [])].reverse()) {
     const box = document.createElement('div'); box.className = 'gen';
-    box.innerHTML = `<div><b>${g.id}</b> · ${esc(g.prompt)}${g.reference ? ` · from <code>${esc(g.reference)}</code>` : ''}</div>`;
+    box.innerHTML = `<div><b>${g.id}</b>${g.provider ? ` · ${esc(g.provider)}${g.model ? ' ' + esc(g.model) : ''}` : ''} · ${esc(g.description || g.prompt)}${g.turnaround ? ` (${esc(g.turnaround)} turnaround)` : ''}${g.reference ? ` · from <code>${esc(g.reference)}</code>` : ''}</div>`;
     const t = document.createElement('div'); t.className = 'thumbs';
     g.files.forEach((f, i) => t.append(thumb(f, `${g.id}:${i + 1}`, S.base && S.base.generation === g.id && S.base.n === i + 1, () => call('choose', { pick: `${g.id}:${i + 1}` }))));
     box.append(t); $('gens').append(box);
@@ -189,19 +196,46 @@ drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files[0]); };
 
+// Providers: the server says which are ready (their key is set); the page
+// never sees a key. Generation runs on the localhost server.
+function providerPicker() {
+  const sel = $('provider'), keep = sel.value;
+  sel.innerHTML = '';
+  const list = (S.providers || []).slice();
+  if (S.configured === 'command') sel.add(new Option('the command in rigkit.config.js', 'command'));
+  for (const p of list) sel.add(new Option(p.label + (p.ready ? '' : ` (needs ${p.needs})`), p.name));
+  sel.value = keep && [...sel.options].some((o) => o.value === keep) ? keep
+    : S.configured || (list.find((p) => p.ready && p.paid) || list.find((p) => p.ready) || {}).name || '';
+  providerHint();
+}
+function providerHint() {
+  const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name);
+  let h;
+  if (name === 'command') h = 'Runs the command set as <code>generate</code> in <code>rigkit.config.js</code>.';
+  else if (!p) h = '';
+  else if (!p.ready) h = `<b>${esc(p.needs)} isn't set.</b> Set it yourself, in the shell you start <code>rigkit editor</code> from, or in a <code>.env</code> file next to <code>rigkit.config.js</code> that git ignores; then reload. rigkit never stores keys, and this page never sees them.`;
+  else h = `${esc(p.label)}, model <code>${esc(p.model)}</code>.` + (p.paid ? ' Each alternative is one paid image on your account.' : '');
+  $('genHint').innerHTML = h + ' Same as <code>rigkit source generate</code>.';
+  $('gen').disabled = !name || (p && !p.ready);
+}
+$('provider').onchange = providerHint;
+
 $('gen').onclick = async () => {
   if (!$('prompt').value.trim()) return say('Write a prompt first.', true);
   if ($('useRef').checked && !S.base) return say('Choose an image to start from, or untick that box.', true);
+  const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name), n = +$('count').value;
+  if (p && p.paid && n > 2 && !confirm(`Make ${n} images with ${p.label}? Each one is billed to your account.`)) return;
   $('gen').disabled = true;
-  if (await call('generate', { prompt: $('prompt').value.trim(), count: +$('count').value, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one below.');
-  $('gen').disabled = !S.generator;
+  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one below.');
+  providerHint();
 };
 
 const viewLabel = () => ($('use').textContent = `Make reference-${$('view').value || 'front'}.png`);
 $('view').oninput = viewLabel;
 $('use').onclick = async () => {
   const view = $('view').value.trim() || 'front';
-  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value] })) say(`Wrote reference-${view}.png`);
+  const column = $('col').value ? $('col').value.split('/').map(Number) : null;
+  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value], column })) say(`Wrote reference-${view}.png`);
 };
 $('pick').onclick = async () => {
   if (await call('frame', { index: frameAt() })) say(`Picked frame ${frameAt()}; it's the chosen image now.`);
