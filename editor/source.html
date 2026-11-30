@@ -36,6 +36,15 @@
   #status { min-height: 1.4em; color: var(--muted); }
   #status.err { color: #b3261e; }
   code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
+  /* Inside the studio (an iframe): the studio has the character picker. */
+  body.embedded header h1, body.embedded header select, body.embedded header a { display: none; }
+  body.embedded header { padding: 4px 16px; min-height: 0; }
+  .thumbs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .thumb { position: relative; }
+  .zoom { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); border-radius: 5px; background: #fffc; padding: 0 5px; font-size: 12px; cursor: zoom-in; }
+  #lightbox { position: fixed; inset: 0; background: rgba(30, 20, 10, .8); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
+  #lightbox[hidden] { display: none; }
+  #lightbox img { max-width: 94vw; max-height: 90vh; background: #fff; border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -46,6 +55,7 @@
   <span style="flex:1"></span>
   <a href="/">Parts editor</a>
 </header>
+<div id="lightbox" hidden role="dialog" aria-label="Large preview"><img alt=""></div>
 <main>
   <section>
     <h2>1 · Image or video</h2>
@@ -158,9 +168,16 @@ function render(fresh) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function thumb(file, label, on, onclick) {
-  const b = document.createElement('button'); b.className = 'thumb' + (on ? ' on' : ''); b.title = 'Choose ' + label;
-  b.innerHTML = `<img src="${url(file)}" alt="">${esc(label)}`; b.onclick = onclick; return b;
+  const d = document.createElement('div'); d.className = 'thumb' + (on ? ' on' : '');
+  const b = document.createElement('button'); b.title = 'Choose ' + label; b.style.cssText = 'all:unset;cursor:pointer;display:block';
+  b.innerHTML = `<img src="${url(file)}" alt="">${esc(label)}`; b.onclick = onclick;
+  const z = document.createElement('button'); z.className = 'zoom'; z.textContent = '⤢'; z.title = 'Look closer'; z.setAttribute('aria-label', 'Look closer at ' + label);
+  z.onclick = (e) => { e.stopPropagation(); $('lightbox').querySelector('img').src = url(file); $('lightbox').hidden = false; };
+  d.append(b, z); return d;
 }
+$('lightbox').onclick = () => ($('lightbox').hidden = true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lightbox').hidden = true; });
+if (window.top !== window) document.body.classList.add('embedded');
 
 // Video: scrub by frame; the server extracts the exact frame with ffmpeg.
 function setupVideo(m) {

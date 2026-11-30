@@ -26,6 +26,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const E = require('./edits');
 
 const DEFAULTS = {
   out: 'rigkit-build',
@@ -73,18 +74,20 @@ function load(file) {
 
 // The animation setup for one character: the project's, with whatever the
 // character sets itself on top.
-function setupFor(cfg, ch) {
+// The character's studio edits (edits/poses.json beside its rig) go on top.
+function setupFor(cfg, ch, { edits = true } = {}) {
   const s = { ...cfg };
   for (const k of OWN) if (ch[k] !== undefined) s[k] = ch[k];
   s.margin = { ...DEFAULTS.margin, ...(cfg.margin || {}), ...(ch.margin || {}) };
-  return s;
+  return edits ? E.applyPoses(s, E.read(ch, 'poses')) : s;
 }
 
-function readRig(ch) {
+function readRig(ch, { edits = true } = {}) {
   if (!fs.existsSync(ch.rig)) throw new Error(`${ch.rig} not found: run the character's draw script first`);
   const rig = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
   if (rig.rigkit !== 1) throw new Error(`${ch.rig} is not a rigkit rig (expected "rigkit": 1)`);
-  return { ...rig, name: ch.name };
+  // The character's studio edits (edits/pivots.json beside its rig) go on top.
+  return { ...(edits ? E.applyPivots(rig, E.read(ch, 'pivots')) : rig), name: ch.name };
 }
 
 module.exports = { load, readRig, setupFor, DEFAULTS };

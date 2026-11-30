@@ -15,7 +15,7 @@ rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), wh
 - **Drawing** (Python): helpers for shapes that bend cleanly at the joints, a `Character` made of named parts and pivots, and previews beside your reference image.
 - **Building** (Node): the character plus a pose table become an animated SVG with CSS keyframes. With `--rive`, the same resolved poses also become Rive markup, which the Rive CLI checks and publishes as a stamped `.riv`, so the two can't drift apart. `rigkit check` tells you when an output is behind its rig or config.
 - **Runtime** (browser): `rigkit.puppet(el, art)` plays the SVG behind one API, `setState` and `set`, easing each state change the way Rive cross-fades. Pass `{ riv }` to play the Rive export instead.
-- **Editor**: a browser tool to look at parts over the reference, move them and edit their points.
+- **Studio** (`rigkit editor`): Generate (reference images, video frames, AI), Rig (joints and parts) and Animate (play, scrub and edit poses, new states). Its edits are small files that the build merges on top of `draw.py`.
 - **Claude Code skill**: the whole process, from a generated reference image to an animated character, written down so Claude can do it in any project (`rigkit skill`).
 
 ## Quick start
@@ -313,13 +313,51 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 - **Your own command:** set `generate: 'python3 tools/gen.py'` in `rigkit.config.js` (it runs from the config's folder), or set `RIGKIT_IMAGE_COMMAND`. The command gets `RIGKIT_PROMPT`, `RIGKIT_COUNT`, `RIGKIT_OUT` (a folder) and `RIGKIT_REFERENCE` (an image path, or empty) in its environment. It writes PNG, JPEG or WebP files into `RIGKIT_OUT`; `templates/generate-placeholder.py` is an example.
 - **Without an API:** make the image in any tool you like (ChatGPT, an image app, a drawing), then `rigkit source import` it.
 
-### The editor
+### The studio (`rigkit editor`)
+
+```bash
+rigkit editor                             # http://127.0.0.1:8791, for the project in this folder
+```
+
+It opens with one character picker (the characters in `rigkit.config.js`) and three tabs:
+
+- **Generate:** where a character starts. Import an image or a video and pick a frame, or make alternatives with your own OpenAI or Gemini key (see *Source artwork*). Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
+- **Rig:** the parts over the reference.
+  - **Joints:** the built character at rest, with a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check that its joint looks clean when it moves. Saved to `edits/pivots.json`.
+  - **Parts layout:** the parts editor below, for characters made with `draw.py --parts`.
+- **Animate:** the character playing through the SVG runtime.
+  - Pick a state; play, pause and scrub it.
+  - Every part's keyframes are listed per channel. Click one to edit it, add a key at the scrub time, or animate another part; the change shows live.
+  - **New state…** starts a new state from a copy of another.
+  - Controls for every input (gaze, `dir`, `holding`, top-down `facing`).
+  - If the character has a `.riv`, the Rive export plays beside the SVG.
+
+  Saved to `edits/poses.json`.
+
+**Where studio edits go.** `draw.py` (or a `rig.json` from elsewhere) stays the source of the shapes, and the studio never writes to it. Edits are small data files in an `edits/` folder next to the character's `rig.json`. `rigkit build` and `rigkit check` merge them on top, so `check` reports the art as stale until you rebuild. Commit them with the character.
+
+```jsonc
+// edits/pivots.json: joint overrides, in rig units (the same units as rig.json)
+{ "foreR": [79.61, 87.62] }
+
+// edits/poses.json: per-state overrides (channel by channel) and new states
+{
+  "wave":  { "parts": { "armR": { "rot": [{ "t": 0, "v": -110 }, { "t": 0.5, "v": -160 }, { "t": 1, "v": -110 }] } } },
+  "dance": { "frames": 60, "loop": true, "view": "front",
+             "parts": { "torso": { "rot": [{ "t": 0, "v": -8 }, { "t": 0.5, "v": 8 }, { "t": 1, "v": -8 }] } } }
+}
+```
+
+- A channel is a number (held for the whole state) or keys `{t, v, ease?}`, with `t` from 0 to 1 and `ease` one of `inout` (the default), `in`, `out`, `linear` or `hold`. Channels are `rot`, `x`, `y`, `sx`, `sy` and `opacity`.
+- A state that exists has the channels you give replaced (and `frames`/`loop` if given).
+- A new name becomes a new state, added after the project's states, with `view` for characters whose states pick their view.
 
 **Turn sheet:** `python3 draw.py --turn` writes `preview-turn.png`. It shows every view, with the side views also mirrored, at the stage size and at the size the game shows them (one rig unit = one pixel, plus an enlarged copy), open and blinking. Ears, eyes or hands that pop as the character turns show up there before export.
 
+#### The parts layout
+
 ```bash
-python3 characters/bean/draw.py --parts   # parts/<part>.svg + layout.json
-rigkit editor                             # http://127.0.0.1:8791
+python3 characters/bean/draw.py --parts   # parts/<part>.svg + layout.json, for the Parts layout tab
 ```
 
 It shows every part over the reference, with menus for each view and each expression:
@@ -328,7 +366,7 @@ It shows every part over the reference, with menus for each view and each expres
 - **Edit shapes…** splits a part into pieces, recolours it, edits its points, or draws new shapes; this saves the part's SVG and keeps the original as `.orig.svg`.
 - **Undo:** Ctrl/⌘+Z undoes. In the layout, Shift+Ctrl/⌘+Z redoes, and undoing a shape Save also writes that part's SVG back as it was. In Edit shapes, Undo takes back pen points one at a time while drawing. Each part keeps its own history for the page session, so after you Save and reopen it, Undo can still step back to the earlier shapes (Save writes them back). If there's nothing left to undo, the editor says so.
 
-The editor works on `parts/`. Carry the changes you want to keep back into `draw.py`, which stays the source.
+The parts layout works on `parts/`. Carry the changes you want to keep back into `draw.py`, which stays the source.
 
 ### The Claude Code skill
 

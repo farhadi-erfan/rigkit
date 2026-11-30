@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rigkit studio</title>
+<style>
+  :root { --bg: #f4ecdd; --panel: #fffaf0; --ink: #3b2a20; --line: #d9c7a7; --accent: #e07a3a; --muted: #6b5a4c; --edit: #2f7d6b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 6px 0 0; }
+  nav { display: flex; gap: 2px; }
+  nav button, .sub button { font: inherit; padding: 6px 14px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  nav button:first-child, .sub button:first-child { border-radius: 8px 0 0 8px; }
+  nav button:last-child, .sub button:last-child { border-radius: 0 8px 8px 0; }
+  nav button.on, .sub button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  #status { color: var(--muted); min-height: 1.2em; }
+  #status.err { color: #b3261e; }
+  main { flex: 1; min-height: 0; display: flex; }
+  .tab { flex: 1; min-height: 0; display: none; }
+  .tab.on { display: flex; }
+  iframe { border: 0; flex: 1; width: 100%; height: 100%; background: var(--bg); }
+  .col { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .sub { display: flex; gap: 2px; padding: 8px 14px 0; }
+  .work { flex: 1; display: flex; min-height: 0; gap: 12px; padding: 10px 14px 14px; }
+  .work[hidden] { display: none; }
+  .stage { flex: 1; min-width: 0; background: #fffdf8; border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+  .holder { position: relative; width: 92%; }
+  .holder > svg.overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+  aside { width: 330px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-y: auto; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 6px; }
+  aside h2:first-child { margin-top: 0; }
+  button.b, select, input { font: inherit; }
+  button.b { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button.b:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .list { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: 12px ui-monospace, monospace; }
+  .list div { padding: 2px 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+  .list div:hover { background: #fff3e8; }
+  .list div.on { background: #ffd9cc; }
+  .list .ed { color: var(--edit); font-weight: 700; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .pv { fill: #fff; stroke: var(--accent); cursor: grab; }
+  .pv.ed { stroke: var(--edit); }
+  .pv.on { fill: var(--accent); }
+  .pv:active { cursor: grabbing; }
+  .pvl { font: 2px system-ui, sans-serif; fill: var(--ink); pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: .5px; }
+  #states { display: flex; flex-wrap: wrap; gap: 4px; }
+  #states button { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer; }
+  #states button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #states button.ed { border-color: var(--edit); }
+  .keys { font: 12px ui-monospace, monospace; }
+  .keys .part { margin-top: 6px; font-weight: 700; }
+  .keys .chrow { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin: 2px 0 2px 8px; }
+  .keys .ch { width: 52px; color: var(--muted); }
+  .keys .chrow.ed .ch { color: var(--edit); font-weight: 700; }
+  .k { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: #fff; cursor: pointer; }
+  .k:hover { border-color: var(--accent); }
+  label.inp { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 3px 0; }
+  input[type=range] { accent-color: var(--accent); }
+  .pair { display: flex; gap: 16px; align-items: flex-end; justify-content: center; width: 100%; }
+  .pair > div { text-align: center; color: var(--muted); font-size: 12px; }
+  .empty { color: var(--muted); padding: 20px; text-align: center; }
+  code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>rigkit studio</h1>
+  <select id="char" aria-label="Character"></select>
+  <nav>
+    <button data-tab="generate">Generate</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button>
+  </nav>
+  <span id="status" role="status"></span>
+</header>
+<main>
+  <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
+
+  <section class="tab" id="tab-rig"><div class="col">
+    <div class="sub"><button data-sub="joints" class="on">Joints</button><button data-sub="parts">Parts layout</button></div>
+    <div class="work" id="sub-joints">
+      <div class="stage"><div class="holder" id="jHold"></div></div>
+      <aside>
+        <h2>View</h2>
+        <select id="jView" aria-label="View"></select>
+        <h2>Joints</h2>
+        <p class="hint">Drag a joint's handle to move the pivot its part turns about. Bend a part to check its joint looks clean when it moves. Edited joints are green.</p>
+        <div class="list" id="jList"></div>
+        <div id="jSel" style="margin-top:8px"></div>
+        <div class="row"><button class="b primary" id="jSave" disabled>Save joints</button><button class="b" id="jRevert" disabled>Discard changes</button></div>
+        <p class="hint" id="jWhere"></p>
+      </aside>
+    </div>
+    <div class="work" id="sub-parts" hidden><iframe id="partsFrame" title="Parts layout"></iframe></div>
+  </div></section>
+
+  <section class="tab" id="tab-animate"><div class="work">
+    <div class="stage" style="flex-direction:column;gap:8px">
+      <div class="pair" id="aPair"></div>
+      <div class="row" style="width:min(640px,94%)">
+        <button class="b" id="aPlay" aria-label="Play or pause">⏸</button>
+        <input type="range" id="aScrub" min="0" max="1000" value="0" style="flex:1" aria-label="Time in the state">
+        <span id="aTime" class="hint" style="width:90px"></span>
+      </div>
+    </div>
+    <aside>
+      <h2>State</h2>
+      <div id="states"></div>
+      <div class="row"><button class="b" id="aNew">New state…</button><button class="b" id="aRevertState" hidden>Revert this state's edits</button></div>
+      <h2>Inputs</h2>
+      <div id="aInputs"></div>
+      <div id="aForm"></div>
+      <h2>Keyframes</h2>
+      <p class="hint">Channels per part for this state: a number is held; keys are <code>t:value</code> (t from 0 to 1). Click one to edit it; edits show live and save to the character's <code>edits/poses.json</code>.</p>
+      <div class="keys" id="aKeys"></div>
+    </aside>
+  </div></section>
+</main>
+<script src="/rigkit/js/runtime/rigkit.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NS = 'http://www.w3.org/2000/svg';
+let chars = [], cur = null, D = null, tab = 'generate', version = 0;
+function say(t, err) { $('status').textContent = t || ''; $('status').classList.toggle('err', !!err); }
+
+// ---- characters and tabs ------------------------------------------------------
+async function boot() {
+  const r = await fetch('/studio/characters');
+  if (r.ok) chars = await r.json();
+  else say(await r.text(), true);
+  // Folders with a draw.py or a source record, for Generate, even without a config.
+  const extra = await (await fetch('/source-dirs')).json();
+  for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
+  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (no config entry)` : c.name, c.dir));
+  if (!chars.length) return say('No characters here: run rigkit init, or start rigkit editor in a project folder.', true);
+  const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
+  const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
+  $('char').value = c.dir;
+  tab = ['generate', 'rig', 'animate'].includes(wantTab) ? wantTab : 'generate';
+  await pick(c);
+}
+async function pick(c) {
+  cur = c; D = null;
+  history.replaceState(null, '', `#${c.dir}@${tab}`);
+  $('genFrame').src = `/source#${c.dir}`;
+  $('partsFrame').src = c.parts ? `/parts#${c.dir}` : 'about:blank';
+  await show(tab);
+}
+$('char').onchange = () => pick(chars.find((c) => c.dir === $('char').value));
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
+document.querySelectorAll('.sub button').forEach((b) => (b.onclick = () => sub(b.dataset.sub)));
+function sub(name) {
+  document.querySelectorAll('.sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === name));
+  $('sub-joints').hidden = name !== 'joints'; $('sub-parts').hidden = name !== 'parts';
+  if (name === 'parts' && !cur.parts) $('sub-parts').innerHTML = `<p class="empty">No parts for this character yet: run <code>python3 ${esc(cur.dir)}/draw.py --parts</code>, then reload.</p>`;
+}
+async function show(name) {
+  tab = name;
+  history.replaceState(null, '', `#${cur.dir}@${tab}`);
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + name));
+  if (name === 'generate') return say('');
+  if (cur.noConfig) { say(`${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
+  if (!D) await loadChar();
+  if (D && name === 'rig') joints();
+  if (D && name === 'animate') animate();
+}
+async function loadChar() {
+  say('Loading…');
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}`);
+  if (!r.ok) { D = null; return say(await r.text(), true); }
+  D = await r.json(); version++;
+  say('');
+}
+
+// A puppet of the art the server built (with the edits). Each rebuild gets its
+// own style element, and the old one goes.
+function puppet(el, opts = {}) {
+  const art = { ...D.art, meta: { ...D.art.meta, name: `${D.art.meta.name}#${++version}` } }; // its own style element
+  const before = new Set(document.querySelectorAll('style'));
+  el.innerHTML = '';
+  const p = rigkit.puppet(el, art, { blendMs: 0, ...opts });
+  const added = [...document.querySelectorAll('style')].filter((s) => !before.has(s));
+  for (const s of added) s.dataset.rk = D.name;
+  for (const s of document.querySelectorAll(`style[data-rk="${CSS.escape(D.name)}"]`)) if (!added.includes(s) && !s.dataset.keep) s.remove();
+  return p;
+}
+const viewInput = () => Object.entries(D.art.meta.inputs).find(([, d]) => d.views);
+
+// ---- Rig: joints ----------------------------------------------------------------
+let J = null; // {puppet, pivots (working copy), sel, bend}
+// Fit a character's box (w x h rig units, plus room for raised arms) in a stage.
+function fit(el, room = 1.25) {
+  const [w, h] = D.art.meta.box, st = el.closest('.stage').getBoundingClientRect();
+  const k = Math.min((st.width * 0.9) / w, (st.height * 0.9) / (h * room));
+  el.style.width = Math.max(80, w * k) + 'px';
+}
+function joints() {
+  const hold = $('jHold');
+  fit(hold);
+  const p = puppet(hold);
+  p.svg.dataset.state = '__rest'; // no state's rules: every part at rest
+  J = { p, pivots: JSON.parse(JSON.stringify(D.pivots)), sel: null, dirty: false, view: J && D.views.includes(J.view) ? J.view : D.views[0] };
+  $('jView').innerHTML = '';
+  for (const v of D.views) $('jView').add(new Option(v, v));
+  $('jView').value = J.view;
+  $('jView').onchange = () => { J.view = $('jView').value; J.sel = null; showView(); };
+  $('jWhere').innerHTML = `Saved to <code>${esc(D.edits.dir)}/pivots.json</code>, which <code>rigkit build</code> merges on top of the rig; <code>draw.py</code> isn't changed.`;
+  const ov = document.createElementNS(NS, 'svg');
+  ov.setAttribute('class', 'overlay');
+  ov.setAttribute('viewBox', p.svg.getAttribute('viewBox'));
+  hold.append(ov);
+  J.ov = ov;
+  showView();
+}
+function showView() {
+  const vi = viewInput();
+  if (vi) J.p.set(vi[0], vi[1].views.findIndex((v) => v.view === J.view && !v.mirror));
+  else for (const v of D.views) { const g = J.p.svg.querySelector('.p-' + CSS.escape(v)); if (g) g.style.opacity = v === J.view ? 1 : 0; }
+  for (const el of J.p.svg.querySelectorAll('g[class^="p-"]')) { el.style.rotate = ''; el.style.filter = ''; }
+  for (const [name, pv] of Object.entries(J.pivots)) origin(name, pv);
+  drawHandles(); list(); selPanel();
+}
+const partsInView = () => (D.tree[J.view] || []).filter((n) => n.depth > 0);
+const edited = (name) => { const a = J.pivots[name], b = D.drawnPivots[name]; return a && b && (Math.abs(a[0] - b[0]) > 1e-6 || Math.abs(a[1] - b[1]) > 1e-6); };
+function origin(name, pv) {
+  for (const el of J.p.svg.querySelectorAll(`.p-${CSS.escape(name)}, .b-${CSS.escape(name)}`)) el.style.transformOrigin = `${pv[0]}px ${pv[1]}px`;
+}
+function drawHandles() {
+  const ov = J.ov; ov.innerHTML = '';
+  const r = D.art.meta.box[0] / 70;
+  for (const n of partsInView()) {
+    const pv = J.pivots[n.name]; if (!pv) continue;
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', pv[0]); c.setAttribute('cy', pv[1]); c.setAttribute('r', n.name === J.sel ? r * 1.4 : r);
+    c.setAttribute('stroke-width', r / 2.5);
+    c.setAttribute('class', 'pv' + (edited(n.name) ? ' ed' : '') + (n.name === J.sel ? ' on' : ''));
+    c.dataset.part = n.name;
+    const t = document.createElementNS(NS, 'title'); t.textContent = n.name; c.append(t);
+    ov.append(c);
+    if (n.name === J.sel) {
+      const l = document.createElementNS(NS, 'text'); l.setAttribute('x', pv[0] + r * 2); l.setAttribute('y', pv[1] - r * 1.5); l.setAttribute('class', 'pvl');
+      l.style.fontSize = r * 2.2 + 'px'; l.textContent = n.name; ov.append(l);
+    }
+  }
+}
+function list() {
+  $('jList').innerHTML = '';
+  for (const n of partsInView()) {
+    const d = document.createElement('div');
+    d.className = n.name === J.sel ? 'on' : '';
+    d.innerHTML = `<span>${'·'.repeat(n.depth - 1)} ${esc(n.name)}</span>${edited(n.name) ? '<span class="ed">edited</span>' : ''}`;
+    d.onclick = () => select(n.name);
+    d.setAttribute('role', 'button'); d.tabIndex = 0; d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.name); } };
+    $('jList').append(d);
+  }
+  $('jSave').disabled = !J.dirty; $('jRevert').disabled = !J.dirty;
+}
+function select(name) {
+  if (J.sel && J.sel !== name) bend(J.sel, 0);
+  J.sel = name;
+  for (const el of J.p.svg.querySelectorAll('g[class^="p-"]')) el.style.filter = '';
+  const g = J.p.svg.querySelector('.p-' + CSS.escape(name));
+  if (g) g.style.filter = 'drop-shadow(0 0 1.2px #e07a3a) drop-shadow(0 0 .6px #e07a3a)';
+  drawHandles(); list(); selPanel();
+}
+function bend(name, deg) { const g = J.p.svg.querySelector('.p-' + CSS.escape(name)); if (g) g.style.rotate = deg ? `${deg}deg` : ''; }
+function selPanel() {
+  const n = J.sel;
+  if (!n) return ($('jSel').innerHTML = '<p class="hint">Pick a joint: click its handle or its name.</p>');
+  const pv = J.pivots[n], dv = D.drawnPivots[n];
+  $('jSel').innerHTML = `<b>${esc(n)}</b> pivot <code>${pv.map((v) => v.toFixed(2)).join(', ')}</code>${edited(n) ? ` (drawn at <code>${dv.map((v) => v.toFixed(2)).join(', ')}</code>)` : ''}
+    <label class="inp">bend <input type="range" id="jBend" min="-120" max="120" value="0" style="flex:1" aria-label="Bend ${esc(n)}"> <span id="jDeg">0°</span></label>
+    <div class="row"><button class="b" id="jWiggle">Wiggle</button><button class="b" id="jReset" ${edited(n) ? '' : 'disabled'}>Back to drawn pivot</button></div>`;
+  $('jBend').oninput = () => { bend(n, +$('jBend').value); $('jDeg').textContent = $('jBend').value + '°'; };
+  $('jWiggle').onclick = () => {
+    const g = J.p.svg.querySelector('.p-' + CSS.escape(n));
+    g.animate([{ rotate: '0deg' }, { rotate: '-35deg' }, { rotate: '35deg' }, { rotate: '0deg' }], { duration: 1200, easing: 'ease-in-out' });
+  };
+  $('jReset').onclick = () => { J.pivots[n] = dv.slice(); origin(n, dv); J.dirty = true; drawHandles(); list(); selPanel(); };
+}
+// Dragging a handle moves the pivot (in rig units: the SVG's own coordinates).
+let drag = null;
+document.addEventListener('pointerdown', (ev) => {
+  const c = ev.target.closest && ev.target.closest('.pv');
+  if (!c || !J) return;
+  select(c.dataset.part);
+  drag = { name: c.dataset.part, m: J.ov.getScreenCTM().inverse() };
+  ev.preventDefault();
+});
+document.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(drag.m);
+  const pv = [+pt.x.toFixed(2), +pt.y.toFixed(2)];
+  J.pivots[drag.name] = pv; origin(drag.name, pv); J.dirty = true;
+  drawHandles();
+  $('jSel').querySelector('code').textContent = pv.map((v) => v.toFixed(2)).join(', ');
+});
+document.addEventListener('pointerup', () => { if (drag) { drag = null; list(); selPanel(); } });
+$('jSave').onclick = async () => {
+  const out = {};
+  for (const n of Object.keys(J.pivots)) if (edited(n)) out[n] = J.pivots[n];
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/edits/pivots`, { method: 'POST', body: JSON.stringify(out) });
+  if (!r.ok) return say(await r.text(), true);
+  const sel = J.sel;
+  await loadChar(); joints(); if (sel) select(sel);
+  say(`Saved ${Object.keys(out).length} joint edit(s). Run rigkit build to update the built art.`);
+};
+$('jRevert').onclick = () => { joints(); say('Discarded unsaved joint changes.'); };
+
+// ---- Animate ----------------------------------------------------------------------
+let A = { state: null, playing: true, t: 0, inputs: {} };
+function animate() {
+  const pair = $('aPair'); pair.innerHTML = '';
+  const slot = (label) => {
+    const d = document.createElement('div'); d.innerHTML = `<div></div>${label}`; pair.append(d);
+    const [w, h] = D.art.meta.box, st = pair.closest('.stage').getBoundingClientRect(), n = D.riv ? 2 : 1;
+    d.firstChild.style.width = Math.max(80, Math.min((st.width * 0.85) / n / w, (st.height - 90) / (h * 1.3)) * w) + 'px';
+    return d.firstChild;
+  };
+  A.p = puppet(slot('SVG'));
+  A.r = null;
+  if (D.riv) {
+    const go = () => { A.r = rigkit.puppet(slot('Rive export'), { ...D.art, meta: { ...D.art.meta, rive: { ...D.art.meta.rive, scene: D.scene } } }, { riv: D.riv }); A.r.svg && A.r.fallback && (A.r.fallback.svg.dataset.keep = 1); applyAll(); };
+    if (window.rive) go(); else { const s = document.createElement('script'); s.src = 'https://unpkg.com/@rive-app/canvas-single@2.51.0/rive.js'; s.onload = go; s.onerror = () => say('Could not load the Rive runtime for the .riv preview.', true); document.head.append(s); }
+  }
+  if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
+  // States
+  $('states').innerHTML = '';
+  for (const s of D.art.meta.states) {
+    const b = document.createElement('button'); b.textContent = s;
+    b.classList.toggle('ed', !!D.edits.poses[s]);
+    b.title = D.edits.poses[s] ? 'has edits' : '';
+    b.onclick = () => { A.state = s; A.t = 0; applyAll(); };
+    $('states').append(b);
+  }
+  // Inputs
+  $('aInputs').innerHTML = '';
+  for (const [name, def] of Object.entries(D.art.meta.inputs)) {
+    const l = document.createElement('label'); l.className = 'inp'; l.textContent = name;
+    let input;
+    if (def.views) {
+      input = document.createElement('select');
+      def.views.forEach((v, i) => input.add(new Option(v.view + (v.mirror ? ' (mirrored)' : ''), i)));
+      input.onchange = () => setInput(name, +input.value);
+    } else if (def.type === 'boolean') { input = document.createElement('input'); input.type = 'checkbox'; input.onchange = () => setInput(name, input.checked); }
+    else if (def.blend) { input = document.createElement('input'); input.type = 'range'; input.min = def.blend.from; input.max = def.blend.to; input.oninput = () => setInput(name, +input.value); }
+    else { input = document.createElement('input'); input.type = 'checkbox'; const [op, v] = def.toggle.when; const on = op === 'lessThan' ? v - 1 : op === 'greaterThan' ? v + 1 : v; input.onchange = () => setInput(name, input.checked ? on : def.default); }
+    const v = name in A.inputs ? A.inputs[name] : def.default;
+    if (input.type === 'checkbox') input.checked = def.type === 'boolean' ? !!v : v !== def.default; else input.value = v;
+    l.append(input); $('aInputs').append(l);
+  }
+  applyAll();
+}
+function setInput(name, v) { A.inputs[name] = v; A.p.set(name, v); if (A.r) try { A.r.set(name, v); } catch (e) {} }
+function applyAll() {
+  for (const [k, v] of Object.entries(A.inputs)) if (A.p.art.meta.inputs[k]) A.p.set(k, v);
+  A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
+  if (A.r) { try { A.r.setState(A.state); for (const [k, v] of Object.entries(A.inputs)) A.r.set(k, v); } catch (e) {} }
+  for (const b of $('states').children) b.classList.toggle('on', b.textContent === A.state);
+  $('aRevertState').hidden = !D.edits.poses[A.state];
+  keysPanel();
+  requestAnimationFrame(() => { seek(A.t); if (A.playing) play(); else pause(); });
+}
+const stateOf = () => D.states.find((s) => s.name === A.state);
+const durMs = () => (stateOf().frames / 60) * 1000;
+const anims = () => A.p.svg.getAnimations({ subtree: true }).filter((a) => a.animationName);
+function seek(t) { A.t = t; for (const a of anims()) a.currentTime = t * durMs(); $('aScrub').value = Math.round(t * 1000); tick(); }
+function play() { A.playing = true; for (const a of anims()) a.play(); $('aPlay').textContent = '⏸'; loop(); }
+function pause() { A.playing = false; for (const a of anims()) a.pause(); $('aPlay').textContent = '▶'; tick(); }
+function tick() {
+  const a = anims()[0], st = stateOf();
+  if (a && A.playing) { const ms = (a.currentTime || 0) % durMs(); A.t = st.loop ? ms / durMs() : Math.min(1, (a.currentTime || 0) / durMs()); $('aScrub').value = Math.round(A.t * 1000); }
+  $('aTime').textContent = `${(A.t * st.frames).toFixed(0)} / ${st.frames} fr`;
+}
+function loop() { if (!A.playing || tab !== 'animate') return; tick(); requestAnimationFrame(loop); }
+$('aPlay').onclick = () => (A.playing ? pause() : play());
+$('aScrub').oninput = () => { pause(); seek(+$('aScrub').value / 1000); };
+
+// Keyframes: the state's channels per part, editable.
+const fmt = (v) => (Math.round(v * 100) / 100).toString();
+function keysPanel() {
+  const st = stateOf(), ed = (D.edits.poses[A.state] || {}).parts || {};
+  const box = $('aKeys'); box.innerHTML = '';
+  const parts = Object.entries(st.parts);
+  if (!parts.length) box.innerHTML = '<p class="hint">This state keeps every part at rest.</p>';
+  for (const [part, chs] of parts) {
+    const pd = document.createElement('div'); pd.className = 'part'; pd.textContent = part; box.append(pd);
+    for (const [ch, v] of Object.entries(chs)) {
+      const row = document.createElement('div'); row.className = 'chrow' + (ed[part] && ch in ed[part] ? ' ed' : '');
+      row.innerHTML = `<span class="ch">${ch}</span>`;
+      if (typeof v === 'number') {
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'k'; k.textContent = fmt(v); k.title = 'held for the whole state'; k.setAttribute('aria-label', `${part} ${ch} ${fmt(v)}, held`);
+        k.onclick = () => editValue(part, ch, null); row.append(k);
+      } else v.forEach((key, i) => {
+        const k = document.createElement('button'); k.type = 'button'; k.className = 'k'; k.textContent = `${fmt(key.t)}:${fmt(key.v)}`;
+        k.title = `t ${key.t}, value ${key.v}, ease ${key.ease || 'inout'}: click to edit`; k.setAttribute('aria-label', `${part} ${ch} key ${i + 1}: ${fmt(key.t)}:${fmt(key.v)}`);
+        k.onclick = () => editValue(part, ch, i); row.append(k);
+      });
+      if (ed[part] && ch in ed[part]) { const x = document.createElement('button'); x.className = 'b'; x.textContent = 'revert'; x.style.padding = '0 6px'; x.onclick = () => revertChannel(part, ch); row.append(x); }
+      box.append(row);
+    }
+  }
+  const add = document.createElement('div'); add.className = 'row';
+  add.innerHTML = '<button class="b" id="aAddCh">Animate another part…</button>'; box.append(add);
+  $('aAddCh').onclick = addChannel;
+}
+async function savePoses(poses) {
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/edits/poses`, { method: 'POST', body: JSON.stringify(poses) });
+  if (!r.ok) { say(await r.text(), true); return false; }
+  const t = A.t, playing = A.playing;
+  await loadChar(); A.t = t; A.playing = playing; animate();
+  say(`Saved to ${D.edits.dir}/poses.json. Run rigkit build to update the built art.`);
+  return true;
+}
+function editedPoses() { return JSON.parse(JSON.stringify(D.edits.poses || {})); }
+function setChannel(poses, part, ch, value) {
+  const e = (poses[A.state] = poses[A.state] || {});
+  ((e.parts = e.parts || {})[part] = e.parts[part] || {})[ch] = value;
+}
+// A small form in the side panel (instead of browser dialogs).
+function form(title, fields, onOk, extra = '') {
+  const f = $('aForm');
+  f.innerHTML = `<h2>${esc(title)}</h2>` + fields.map((x) => `<label class="inp">${esc(x.label)} ${x.options
+    ? `<select data-k="${x.k}">${x.options.map((o) => `<option ${o === x.value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+    : `<input data-k="${x.k}" value="${esc(x.value ?? '')}" style="width:${x.w || 150}px" aria-label="${esc(x.label)}">`}</label>`).join('') +
+    `<div class="row"><button class="b primary" id="fOk">Apply</button><button class="b" id="fCancel">Cancel</button>${extra}</div>`;
+  const val = () => Object.fromEntries([...f.querySelectorAll('[data-k]')].map((e) => [e.dataset.k, e.value.trim()]));
+  $('fOk').onclick = async () => { if ((await onOk(val())) !== false) f.innerHTML = ''; };
+  $('fCancel').onclick = () => (f.innerHTML = '');
+  const first = f.querySelector('input,select'); if (first) first.focus();
+  f.onkeydown = (e) => { if (e.key === 'Enter') $('fOk').click(); if (e.key === 'Escape') $('fCancel').click(); };
+}
+const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
+function editValue(part, ch, i) {
+  const v = stateOf().parts[part][ch];
+  if (i == null) {
+    return form(`${part} · ${ch} (held)`, [{ k: 'v', label: 'value, or keys like 0:0, 0.5:-40, 1:0', value: fmt(v), w: 150 }], async ({ v: s }) => {
+      const next = parseValue(s); if (next === undefined) { say('Not a number or keys.', true); return false; }
+      const poses = editedPoses(); setChannel(poses, part, ch, next); return savePoses(poses);
+    });
+  }
+  const key = v[i];
+  form(`${part} · ${ch} · key ${i + 1} of ${v.length}`, [
+    { k: 't', label: 't (0 to 1)', value: fmt(key.t), w: 70 },
+    { k: 'v', label: 'value', value: fmt(key.v), w: 70 },
+    { k: 'ease', label: 'ease to the next key', value: key.ease || 'inout', options: EASES },
+  ], async ({ t, v: val, ease }) => {
+    const k = parseKey(`${t}:${val}:${ease}`); if (!k) { say('t is 0 to 1, value a number.', true); return false; }
+    if (k.ease === 'inout') delete k.ease;
+    const next = v.map((x) => ({ ...x })); next[i] = k; next.sort((a, b) => a.t - b.t);
+    const poses = editedPoses(); setChannel(poses, part, ch, next); return savePoses(poses);
+  }, `<button class="b" id="fDel" ${v.length < 2 ? 'disabled' : ''}>Delete key</button><button class="b" id="fAdd">Add key at ${fmt(A.t)}</button>`);
+  $('fDel').onclick = async () => { const next = v.map((x) => ({ ...x })); next.splice(i, 1); const poses = editedPoses(); setChannel(poses, part, ch, next); $('aForm').innerHTML = ''; await savePoses(poses); };
+  $('fAdd').onclick = async () => {
+    const t = +A.t.toFixed(3); const next = v.map((x) => ({ ...x }));
+    next.push({ t, v: +valueAt(v, t).toFixed(3) }); next.sort((a, b) => a.t - b.t);
+    const poses = editedPoses(); setChannel(poses, part, ch, next); $('aForm').innerHTML = ''; await savePoses(poses);
+  };
+}
+// A channel's value at t, as the build samples it (eases approximated by smoothstep).
+function valueAt(ks, t) {
+  if (t <= ks[0].t) return ks[0].v;
+  for (let i = 0; i < ks.length - 1; i++) {
+    const a = ks[i], b = ks[i + 1]; if (t > b.t) continue;
+    if (a.ease === 'hold') return a.v;
+    const u = (t - a.t) / (b.t - a.t || 1), e = a.ease === 'linear' ? u : u * u * (3 - 2 * u);
+    return a.v + (b.v - a.v) * e;
+  }
+  return ks[ks.length - 1].v;
+}
+function parseKey(s) {
+  const [t, v, ease] = s.split(':').map((x) => x.trim());
+  if (!(+t >= 0 && +t <= 1) || !Number.isFinite(+v) || t === '' || v === '') return null;
+  const k = { t: +t, v: +v };
+  if (ease) { if (!['inout', 'in', 'out', 'linear', 'hold'].includes(ease)) return null; k.ease = ease; }
+  return k;
+}
+function parseValue(s) {
+  if (/^\s*-?[\d.]+\s*$/.test(s)) return +s;
+  const ks = s.split(',').map(parseKey);
+  return ks.length && ks.every(Boolean) ? ks.sort((a, b) => a.t - b.t) : undefined;
+}
+async function revertChannel(part, ch) {
+  const poses = editedPoses(); const e = poses[A.state];
+  delete e.parts[part][ch];
+  if (!Object.keys(e.parts[part]).length) delete e.parts[part];
+  if (!Object.keys(e.parts).length && D.art.meta.states.includes(A.state) && !isNew(A.state)) delete poses[A.state];
+  await savePoses(poses);
+}
+const isNew = (s) => (D.newStates || []).includes(s);
+function addChannel() {
+  const names = Object.keys(D.pivots).filter((n) => !D.views.includes(n) && !n.endsWith('Flip')).sort();
+  form('Animate another part', [
+    { k: 'part', label: 'part', value: names[0], options: names },
+    { k: 'ch', label: 'channel', value: 'rot', options: ['rot', 'x', 'y', 'sx', 'sy', 'opacity'] },
+    { k: 'v', label: 'value or keys', value: '0:0, 0.5:20, 1:0', w: 150 },
+  ], async ({ part, ch, v: s }) => {
+    const v = parseValue(s); if (v === undefined) { say('Not a number or keys.', true); return false; }
+    const poses = editedPoses(); setChannel(poses, part, ch, v); return savePoses(poses);
+  });
+}
+$('aRevertState').onclick = async () => {
+  if (!confirm(`Remove every edit to "${A.state}"${isNew(A.state) ? ' (it is a new state: it goes too)' : ''}?`)) return;
+  const poses = editedPoses(); delete poses[A.state];
+  if (isNew(A.state)) A.state = null;
+  await savePoses(poses);
+};
+$('aNew').onclick = () => {
+  const from = stateOf();
+  form('New state', [{ k: 'name', label: 'name', value: '', w: 120 }, { k: 'from', label: 'start from', value: from.name, options: D.states.map((x) => x.name) }], async ({ name, from: fromName }) => {
+    if (!/^[\w-]+$/.test(name)) { say('Use letters, digits and -.', true); return false; }
+    if (D.art.meta.states.includes(name)) { say(`"${name}" exists already.`, true); return false; }
+    const src = D.states.find((x) => x.name === fromName);
+    const poses = editedPoses();
+    poses[name] = { frames: src.frames, loop: src.loop, ...(src.view ? { view: src.view } : {}), parts: JSON.parse(JSON.stringify(src.parts)) };
+    A.state = name;
+    const ok = await savePoses(poses);
+    if (ok) say(`Made "${name}" from "${src.name}": edit its keys. Saved in ${D.edits.dir}/poses.json.`);
+    return ok;
+  });
+};
+
+boot();
+</script>
+</body>
+</html>

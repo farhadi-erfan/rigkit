@@ -7,7 +7,7 @@
       "runtimeArgs": [
         "bin/rigkit.js",
         "editor",
-        "examples",
+        ".",
         "--port",
         "8792"
       ],
