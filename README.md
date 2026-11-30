@@ -470,6 +470,19 @@ The tabs:
   - Or make alternatives with your own OpenAI or Gemini key (see *Source artwork*).
   - Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
 - **Parts:** what each piece looks like, for characters made with `draw.py --parts`. Moving, scaling, rotating, mirroring and restacking parts, editing their points, recolouring, and splitting parts all go into the build: saved to `edits/parts.json` and `edits/parts/`.
+  - **Layers** lists the view's parts as a tree, like a design tool's: front at the top, nested by parent, with ▸/▾ to collapse.
+    - Click a row to select the part, and selecting on the stage highlights its row.
+    - 👁 hides a part and its children, like Hide; 🔒 locks it so it can't be clicked or moved on the stage. Neither is saved.
+    - Drag a row onto a sibling to restack it in front of or behind that part. This is the same as Back/Front, saved with **Save layout**. Moving a part to another parent isn't supported.
+    - Expression options carry a tag with their option; ● marks the one shown.
+    - A part drawn in more than one run (head, head-2, …) is one row.
+  - **Rename** a part by double-clicking its row, or with F2. The new name must be a valid id (a letter, then letters, digits, - or _) that no other part or view uses. Undo/Redo take renames back.
+    - **draw.py's parts** keep their name in `draw.py`. The rename is stored in `edits/names.json` (`{"head": "skull"}`), and the build uses the new name everywhere: the rig, the SVG classes (`.p-skull`) and the Rive bones.
+      - The project's poses, switches and inputs (presets, `rigkit.config.js`) still say `head`; they're translated on the way in, so they follow.
+    - **Parts made in the studio** (split off or added) are renamed in place: their `edits/parts.json` entry and their `edits/parts/<name>.svg`.
+    - **The studio's other edits are rewritten:** `pivots.json`, `poses.json`, `inputs.json` and `expressions.json`, and parts added under the renamed part keep it as their parent.
+    - **What can't follow** is code outside rigkit that uses the old name, such as an app's CSS or Rive bone lookups, or a config's own logic. The editor says so after each rename, and points out when `rigkit.config.js` mentions the old name.
+    - Behavior files name states and actions, not parts, so they're unaffected.
   - **The selected part's name** is shown as a heading in the *Selected* panel, with its view or expression option under it.
   - **Split…** (or S) separates things drawn together in one part, like a brow and whiskers inside the side head. Click the shapes that go to the new part, press *Split off as new part*, name it, and Save. The shapes keep their exact drawing. The new part goes inside the original part, right where its shapes were drawn, and turns about the middle of its own shapes, so it follows the part and can also move on its own (Rig and Animate list it as a joint).
   - **Expressions** are groups of alternatives a state picks one of, like the mouths (smile, flat, open…) or a set of eyes. The parts editor's *Showing* menus switch between them.
@@ -540,6 +553,7 @@ The tabs:
 }
 ```
 
+- **Renames** (`edits/names.json`): `{"<draw.py's name>": "<new name>"}`, applied after the parts edits and before the pivots. `rigkit check` fails when a renamed part is gone from the drawing, or when a new name is invalid, taken twice or a view's.
 - **Split parts** (`"split": "<part>"`, shapes in `edits/parts/<name>.svg`) go inside the part they came from, right after its shapes, turning about `pivot` (stage pixels; the middle of their shapes if missing). Splits saved by rigkit 0.9 or earlier sat beside the part instead and didn't follow it; from 0.10 they go inside it too.
 - **Added parts** (`"add": {parent, after?, pivot, opacity?}` in `edits/parts.json`, shapes in `edits/parts/<name>.svg`, stage pixels) hang on `parent` with their own pivot. With `group`/`option` they're an expression option, at rest opacity 0.
 - **`edits/expressions.json`** adds options to a switch group, or makes a new group. A state picks an option with `"switches"` in `edits/poses.json`; a pick of an option that no longer exists falls back to the group's default, with a warning.

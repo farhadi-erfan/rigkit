@@ -30,7 +30,8 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              exit 1 if any character's art (<name>.rigkit.js) is
                              missing or older than its rig.json / config, and, where
                              the Rive export is on, its .riv; also that behavior files
-                             are valid (states, actions, edges); for tests and CI
+                             are valid (states, actions, edges) and part renames
+                             (edits/names.json) still match the drawing; for tests and CI
   rigkit demo [--port 8790]  page with every built character and every state
   rigkit editor [--port 8791] [dir] [--config f] [--env file] [--provider p] [--model m]
                [--chat-provider p] [--chat-model m]
@@ -222,6 +223,9 @@ function check() {
     if (fs.existsSync(draw) && fs.existsSync(ch.rig) && fs.statSync(draw).mtimeMs > fs.statSync(ch.rig).mtimeMs + 1000) console.log(`note  ${ch.name}: ${rel(draw)} is newer than ${rel(ch.rig)}: run it first?`);
   }
   const nStamp = rows.length;
+  // Part renames (edits/names.json): each names a part draw.py still makes, uniquely.
+  const N = require('../js/lib/names');
+  for (const ch of cfg.characters) if (fs.existsSync(ch.rig)) for (const m of N.check(ch)) rows.push({ name: `${ch.name} renames`, riv: path.join(path.dirname(ch.rig), 'edits', 'names.json'), problem: m });
   // Behavior files: valid against the states and the project's actions, and the app's copy current.
   const BH = require('../js/lib/behavior');
   for (const r of BH.checkAll(cfg)) {

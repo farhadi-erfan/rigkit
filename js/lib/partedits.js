@@ -271,6 +271,7 @@ function apply(rig, charDir, warn = () => {}) {
     taken.add(file);
   }
   // Added parts (new expression options, a hat): a new node under their parent.
+  const unnamed = require('./names').inverse(require('./names').read(charDir));
   const nodes = new Map();
   for (const [view, root] of Object.entries(out.views)) {
     const walk = (n, parent) => { if (n.kind !== 'part') return; nodes.set(n.name, { node: n, parent, view }); n.children.forEach((c) => walk(c, n)); };
@@ -279,7 +280,8 @@ function apply(rig, charDir, warn = () => {}) {
   for (const [file, edit] of Object.entries(pe.parts)) {
     if (!edit.add) continue;
     if (nodes.has(file)) { warn(`edits/parts.json: "${file}" is already a part of this rig; the added one is skipped`); continue; }
-    const par = nodes.get(edit.add.parent);
+    // The parent by draw.py's name, or by the name a rename gave it (edits/names.json).
+    const par = nodes.get(edit.add.parent) || nodes.get(unnamed[edit.add.parent]);
     if (!par) { warn(`edits/parts.json: "${file}" goes under "${edit.add.parent}", which isn't in this rig; skipped`); continue; }
     let shapes = shapesFor(file, par.view);
     if (!shapes) { warn(`edits/parts.json: "${file}" has no shapes (edits/parts/${file}.svg); skipped`); continue; }
@@ -291,7 +293,7 @@ function apply(rig, charDir, warn = () => {}) {
     const node = { kind: 'part', name: file, pivot: R(edit.add.pivot), children: shapes };
     if (edit.add.opacity != null && edit.add.opacity !== 1) node.opacity = edit.add.opacity;
     const kids = par.node.children;
-    const after = edit.add.after ? kids.findIndex((c) => c.name === edit.add.after) : -1;
+    const after = edit.add.after ? kids.findIndex((c) => c.name === edit.add.after || c.name === unnamed[edit.add.after]) : -1;
     kids.splice(after >= 0 ? after + 1 : kids.length, 0, node);
     nodes.set(file, { node, parent: par.node, view: par.view });
   }

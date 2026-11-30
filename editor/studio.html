@@ -1014,6 +1014,12 @@ async function pDraw(prop) {
   $('pPreview').hidden = false;
 }
 $('pChatOpen').onclick = pOpen;
+// A part renamed in the Parts tab's Layers: the other tabs reload the character.
+addEventListener('message', (ev) => {
+  if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'parts-renamed') return;
+  D = null; refreshStatus();
+  say(`Renamed ${ev.data.from} to ${ev.data.to}; Build puts it in the app.`);
+});
 // The parts editor's "Ask the assistant about this part": open the panel, on
 // the part's view, with the part named in the message box.
 addEventListener('message', async (ev) => {

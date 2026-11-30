@@ -25,6 +25,20 @@
   body.embedded #askPart { display: block; }
   #sel { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; }
   #status { margin-top: 6px; min-height: 1.4em; }
+  #layers { max-height: 300px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; user-select: none; }
+  .ly { display: flex; align-items: center; gap: 2px; padding: 1px 4px 1px 0; cursor: pointer; border-top: 2px solid transparent; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .ly:hover { background: #fff3e8; }
+  .ly.on { background: #ffd9cc; }
+  .ly.dim .nm { color: #a89a8c; }
+  .ly.drop-above { border-top-color: var(--accent); }
+  .ly.drop-below { border-bottom-color: var(--accent); }
+  .ly .tw, .ly .ic { width: 16px; flex: none; text-align: center; color: #8a7a6c; font-size: 11px; }
+  .ly .ic { cursor: pointer; opacity: .35; }
+  .ly .ic.set { opacity: 1; color: var(--ink); }
+  .ly .nm { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 40px; }
+  .ly .tag { font-size: 10px; color: #8a5a00; background: #fff4e0; border-radius: 4px; padding: 0 3px; flex: none; }
+  .ly input { width: 100%; font: inherit; padding: 0 2px; margin: 0; }
+  #layersHint { font-size: 11px; color: #8a7a6c; margin-top: 2px; }
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
   .keys { font-size: 12px; color: #6b5a4c; }
   #vedit { position: fixed; inset: 0; background: rgba(40, 30, 20, .55); display: flex; align-items: stretch; justify-content: center; padding: 12px; z-index: 10; }
@@ -70,6 +84,9 @@
   <label><input id="refTop" type="checkbox"> Reference on top</label>
   <h2>Showing</h2>
   <div id="groups"></div>
+  <h2>Layers</h2>
+  <div id="layers" role="tree" aria-label="Layers: the view's parts, front at the top"></div>
+  <div id="layersHint">Front at the top. Click to select · 👁 hide · 🔒 lock · drag to restack among siblings · double-click or F2 to rename.</div>
   <h2>Selected</h2>
   <div id="selName" class="none">Click a part to select it.</div>
   <div id="sel"></div>
@@ -130,6 +147,7 @@ const option = (e) => (e[0].includes('|') ? e[0].split('|')[0] : null);
 const group = (e) => e[5] || '';
 const scl = (e) => (Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1]);
 const hidden = new Set(); // parts hidden for a look behind them (H); not saved
+const locked = new Set(); // parts that can't be clicked or dragged on the stage (the Layers lock); not saved
 // e[6]: the view of an option from another group (the side view's mouths).
 const visible = (e) => (!group(e) || shown[group(e)] === option(e)) && (!e[6] || !('view' in shown) || shown.view === e[6]) && !hidden.has(e[0]);
 
@@ -155,7 +173,8 @@ async function open(name) {
   }));
   shown = {};
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
-  hidden.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
+  hidden.clear(); locked.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
+  loadLayers();
   if (warn) status('Some edits no longer match draw.py\'s parts: ' + warn);
 }
 
@@ -168,7 +187,7 @@ function buildGroups() {
     const l = document.createElement('label'); l.textContent = g;
     const s = document.createElement('select');
     for (const o of set) s.add(new Option(o, o, false, o === shown[g]));
-    s.onchange = () => { s.blur(); shown[g] = s.value; if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); };
+    s.onchange = () => { s.blur(); shown[g] = s.value; if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); renderLayers(); };
     l.append(s); box.append(l);
   }
 }
@@ -218,6 +237,7 @@ function draw() {
 }
 
 function showSel() {
+  renderLayers();
   const nm = $('selName');
   if (sel < 0) { nm.className = 'none'; nm.textContent = 'Click a part to select it.'; $('sel').textContent = ''; return; }
   const e = layout[sel], [sx, sy] = scl(e);
@@ -235,7 +255,7 @@ const toStage = (ev) => {
 function hit(p) {
   for (let n = layout.length - 1; n >= 0; n--) {
     const e = layout[n];
-    if (!visible(e)) continue;
+    if (!visible(e) || locked.has(e[0])) continue;
     const m = new DOMMatrix(); const c = { translate: (x, y) => m.translateSelf(x, y), scale: (x, y) => m.scaleSelf(x, y), rotate: (r) => m.rotateSelf((r * 180) / Math.PI) };
     transform(c, e);
     const q = m.inverse().transformPoint(new DOMPoint(p.x, p.y));
@@ -251,6 +271,7 @@ cv.addEventListener('pointerdown', (ev) => {
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   const p = toStage(ev); sel = hit(p);
   if (sel >= 0) { drag = { p, l: layout[sel][1], t: layout[sel][2], moved: false }; cv.setPointerCapture(ev.pointerId); }
+  revealSel();
   draw();
 });
 cv.addEventListener('pointermove', (ev) => {
@@ -261,7 +282,7 @@ cv.addEventListener('pointermove', (ev) => {
 });
 cv.addEventListener('pointerup', () => (drag = null));
 cv.addEventListener('wheel', (ev) => {
-  if (sel < 0) return;
+  if (sel < 0 || locked.has(layout[sel][0])) return;
   ev.preventDefault();
   snapshot('wheel' + sel + (ev.shiftKey ? 'r' : 's'));
   const e = layout[sel];
@@ -291,11 +312,13 @@ addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyE' && !ev.metaKey && !ev.ctrlKey) return openShapes();
   if (ev.code === 'KeyS' && !ev.metaKey && !ev.ctrlKey) return openShapes({ split: true });
   if (ev.code === 'KeyH' && !ev.metaKey && !ev.ctrlKey) return hidePart();
+  if (ev.key === 'F2') { ev.preventDefault(); return renameStart(); }
   act(ev.code, ev.shiftKey, ev);
 });
 
 function act(code, shift, ev) {
   if (sel < 0) return;
+  if (locked.has(layout[sel][0])) return status(`${layout[sel][0]} is locked (unlock it in Layers)`);
   const known = ['KeyF', 'KeyR', 'BracketLeft', 'BracketRight', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
   if (!known.includes(code)) return;
   snapshot(code.startsWith('Arrow') ? 'nudge' + sel : '');
@@ -336,6 +359,12 @@ async function undo(redo = false) {
   const from = redo ? future : past, to = redo ? past : future;
   if (!from.length) return status(redo ? 'Nothing to redo' : 'Nothing to undo');
   const step = from[from.length - 1];
+  if (step.rename) {
+    const [a, b] = redo ? [step.rename.from, step.rename.to] : [step.rename.to, step.rename.from];
+    try { await doRename(a, b); } catch (e) { return status((redo ? 'Redo' : 'Undo') + ' failed: ' + e.message); }
+    from.pop(); to.push(step);
+    return status(`${redo ? 'Redid' : 'Undid'} the rename: ${a} → ${b}`);
+  }
   if (step.svg) {
     try { await vrestore(step.svg, redo); } catch (e) { return status((redo ? 'Redo' : 'Undo') + ' failed: ' + e.message); }
   }
@@ -356,6 +385,197 @@ async function save() {
   if (r.ok) { dirty = false; status((await r.text()).replace(/^saved/, 'Saved') + '. rigkit build (or Build in the studio) puts it in the app.'); } else status('Save failed: ' + r.status);
 }
 
+
+
+// ---- Layers: the view's parts as a tree (front at the top) --------------------
+// From /edit/<id>/layers.json (needs the character in rigkit.config.js):
+// {views: {view: node}}, node = {name (after renames), orig (draw.py's),
+// files (this editor's entries for it), studio, expr?, children}. Without a
+// config entry the panel lists the layout's entries flat.
+const LY = { tree: null, open: new Set(), collapsed: new Set(), dragging: null, editing: null };
+async function loadLayers() {
+  LY.tree = null;
+  try { const r = await fetch(`${base()}/layers.json`); if (r.ok) LY.tree = await r.json(); else LY.note = await r.text(); } catch (e) { LY.note = e.message; }
+  renderLayers();
+}
+const curView = () => {
+  if (!LY.tree) return null;
+  const vs = Object.keys(LY.tree.views);
+  return 'view' in shown && vs.includes(shown.view) ? shown.view : vs[0];
+};
+// The editor's entries (indices) for a file name.
+const entriesOf = (files) => layout.map((e, i) => (files.includes(file(e)) ? i : -1)).filter((i) => i >= 0);
+const subtreeFiles = (n) => [...n.files, ...n.children.flatMap(subtreeFiles)];
+function renderLayers() {
+  const box = $('layers'); if (!box || LY.editing) return;
+  const keepScroll = box.scrollTop;
+  box.innerHTML = '';
+  const selFile = sel >= 0 ? file(layout[sel]) : null;
+  if (!LY.tree) {
+    // Flat: the layout's entries, front first.
+    for (let i = layout.length - 1; i >= 0; i--) {
+      const e = layout[i];
+      if (e[6] && 'view' in shown && shown.view !== e[6]) continue;
+      if (group(e) === 'view' && option(e) !== shown.view) continue;
+      box.append(layerRow({ name: file(e), files: [file(e)], children: [], flat: true }, 0, selFile));
+    }
+    $('layersHint').textContent = 'Front at the top. ' + (LY.note ? `(${LY.note}; renaming needs that.)` : '');
+    return;
+  }
+  const root = LY.tree.views[curView()];
+  const walk = (n, depth) => {
+    box.append(layerRow(n, depth, selFile));
+    if (!LY.collapsed.has(n.name)) [...n.children].reverse().forEach((c) => walk(c, depth + 1)); // later children draw in front
+  };
+  if (root) walk(root, 0);
+  box.scrollTop = keepScroll;
+}
+function layerRow(n, depth, selFile) {
+  const r = document.createElement('div');
+  r.className = 'ly'; r.setAttribute('role', 'treeitem'); r.dataset.name = n.name;
+  r.style.paddingLeft = depth * 12 + 'px';
+  const ents = entriesOf(subtreeFiles(n));
+  const own = entriesOf(n.files);
+  if (selFile && n.files.includes(selFile)) r.classList.add('on');
+  // An expression option that isn't the one shown is drawn dim.
+  const optHidden = own.length && own.every((i) => !visible(layout[i]) && !hidden.has(layout[i][0]));
+  if (optHidden) r.classList.add('dim');
+  const tw = document.createElement('span'); tw.className = 'tw';
+  tw.textContent = n.children.length ? (LY.collapsed.has(n.name) ? '▸' : '▾') : '';
+  tw.onclick = (ev) => { ev.stopPropagation(); LY.collapsed.has(n.name) ? LY.collapsed.delete(n.name) : LY.collapsed.add(n.name); renderLayers(); };
+  const allHidden = ents.length && ents.every((i) => hidden.has(layout[i][0]));
+  const eye = document.createElement('span'); eye.className = 'ic' + (allHidden ? ' set' : ''); eye.textContent = allHidden ? '⊘' : '👁'; eye.title = allHidden ? 'Show' : 'Hide (not saved)';
+  eye.onclick = (ev) => { ev.stopPropagation(); for (const i of ents) allHidden ? hidden.delete(layout[i][0]) : hidden.add(layout[i][0]); if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); };
+  const allLocked = ents.length && ents.every((i) => locked.has(layout[i][0]));
+  const lk = document.createElement('span'); lk.className = 'ic' + (allLocked ? ' set' : ''); lk.textContent = '🔒'; lk.title = allLocked ? 'Unlock' : 'Lock: no clicking or dragging it on the stage';
+  lk.onclick = (ev) => { ev.stopPropagation(); for (const i of ents) allLocked ? locked.delete(layout[i][0]) : locked.add(layout[i][0]); renderLayers(); };
+  const nm = document.createElement('span'); nm.className = 'nm';
+  nm.textContent = n.name + (n.files.length > 1 ? ` (${n.files.length} runs)` : '');
+  nm.title = [n.orig && n.orig !== n.name ? `draw.py: ${n.orig}` : '', n.studio ? 'made in the studio' : '', n.files.length ? `files: ${n.files.join(', ')}` : 'no art of its own (only its children)'].filter(Boolean).join('\n');
+  r.append(tw, eye, lk, nm);
+  if (n.expr) {
+    const t = document.createElement('span'); t.className = 'tag';
+    const on = shown[n.expr.group] ? layout.some((e) => n.files.includes(file(e)) && option(e) === shown[n.expr.group]) : n.expr.option === n.expr.def;
+    t.textContent = `${n.expr.option}${on ? ' ●' : ''}`; t.title = `${n.expr.group}: ${n.expr.option}` + (on ? ' (the option shown)' : ' (an expression option: Showing picks which)');
+    r.append(t);
+  }
+  r.onclick = () => {
+    const vis = own.filter((i) => visible(layout[i]));
+    if (vis.length) { sel = vis[0]; draw(); renderLayers(); }
+    else if (own.length) status(`${n.name} isn't shown now (an expression option or hidden): pick it under Showing`);
+    else status(`${n.name} has no art of its own; its children do`);
+  };
+  r.ondblclick = (ev) => { ev.stopPropagation(); if (!n.flat) renameStart(n.name); };
+  // Drag to restack among siblings.
+  r.draggable = !n.flat || true;
+  r.ondragstart = (ev) => { LY.dragging = n; ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', n.name); };
+  r.ondragover = (ev) => {
+    if (!LY.dragging || LY.dragging === n) return;
+    ev.preventDefault();
+    const b = r.getBoundingClientRect(), above = ev.clientY < b.top + b.height / 2;
+    r.classList.toggle('drop-above', above); r.classList.toggle('drop-below', !above);
+  };
+  r.ondragleave = () => r.classList.remove('drop-above', 'drop-below');
+  r.ondrop = (ev) => {
+    ev.preventDefault();
+    const above = r.classList.contains('drop-above');
+    r.classList.remove('drop-above', 'drop-below');
+    const a = LY.dragging; LY.dragging = null;
+    if (a && a !== n) restack(a, n, above);
+  };
+  return r;
+}
+// The node that holds n (its parent in the tree), for the siblings rule.
+function parentOf(target) {
+  if (!LY.tree) return null;
+  let found = null;
+  const walk = (p) => { for (const c of p.children) { if (c === target) found = p; else walk(c); } };
+  walk(LY.tree.views[curView()]);
+  return found;
+}
+// Move a's entries in front of (above) or behind b's, in the layout order.
+function restack(a, b, above) {
+  if (!a.flat && parentOf(a) !== parentOf(b)) return status(`${a.name} and ${b.name} have different parents: drag among siblings (moving a part to another parent isn't supported here)`);
+  const af = subtreeFiles(a), bf = subtreeFiles(b);
+  const moving = layout.filter((e) => af.includes(file(e)));
+  if (!moving.length) return status(`${a.name} has nothing to restack`);
+  snapshot();
+  const selName = sel >= 0 ? layout[sel][0] : null;
+  const rest = layout.filter((e) => !af.includes(file(e)));
+  const idx = rest.map((e, i) => (bf.includes(file(e)) ? i : -1)).filter((i) => i >= 0);
+  const at = idx.length ? (above ? idx[idx.length - 1] + 1 : idx[0]) : rest.length;
+  rest.splice(at, 0, ...moving);
+  layout = rest;
+  sel = selName ? layout.findIndex((e) => e[0] === selName) : -1;
+  changed();
+  status(`${a.name} is now ${above ? 'in front of' : 'behind'} ${b.name}. Save layout keeps it.`);
+}
+function revealSel() {
+  if (sel < 0 || !LY.tree) return renderLayers();
+  // Open the collapsed branches on the way to the selected part.
+  const f = file(layout[sel]);
+  const path = [];
+  const walk = (n, trail) => { if (n.files.includes(f)) { path.push(...trail); return true; } return n.children.some((c) => walk(c, [...trail, n.name])); };
+  walk(LY.tree.views[curView()], []);
+  for (const p of path) LY.collapsed.delete(p);
+  renderLayers();
+  const row = $('layers').querySelector('.ly.on'); if (row) row.scrollIntoView({ block: 'nearest' });
+}
+// ---- renaming ------------------------------------------------------------------
+function renameStart(name) {
+  if (!LY.tree) return status('Renaming needs this character in rigkit.config.js.');
+  if (!name) {
+    if (sel < 0) return status('Select a part first.');
+    const f = file(layout[sel]);
+    let found = null;
+    const walk = (n) => { if (n.files.includes(f)) found = n; n.children.forEach(walk); };
+    Object.values(LY.tree.views).forEach(walk);
+    if (!found) return;
+    name = found.name;
+  }
+  const row = [...$('layers').querySelectorAll('.ly')].find((r) => r.dataset.name === name);
+  if (!row) return;
+  const nm = row.querySelector('.nm');
+  const input = document.createElement('input'); input.value = name; input.setAttribute('aria-label', `New name for ${name}`);
+  nm.replaceWith(input); input.focus(); input.select();
+  LY.editing = true;
+  let done = false;
+  const finish = async (ok) => {
+    if (done) return; done = true; LY.editing = false;
+    const to = input.value.trim();
+    if (!ok || !to || to === name) return renderLayers();
+    try {
+      const r = await doRename(name, to);
+      past.push({ layout: JSON.stringify(layout), rename: { from: name, to } }); future = [];
+      status(`Renamed ${name} to ${to}${r.changed.length ? ` (updated ${r.changed.join(', ')})` : ''}. Build puts it in the app.${r.warnings.length ? ' Note: ' + r.warnings.join('; ') + '.' : ''}`);
+    } catch (e) { status('Rename refused: ' + e.message); renderLayers(); }
+  };
+  input.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); };
+  input.onblur = () => finish(true);
+}
+// Rename on the server; parts made in the studio also change file name here.
+async function doRename(from, to) {
+  if (!LY.tree) await loadLayers();
+  let node = null;
+  const walk = (n) => { if (n.name === from) node = n; n.children.forEach(walk); };
+  Object.values(LY.tree.views).forEach(walk);
+  const r = await fetch(`${base()}/rename`, { method: 'POST', body: JSON.stringify({ from, to }) });
+  if (!r.ok) throw new Error(await r.text());
+  const res = await r.json();
+  if (node && node.studio) renameFile(node.orig, to);
+  await loadLayers();
+  if (window.top !== window) window.parent.postMessage({ rigkit: 'parts-renamed', from, to }, location.origin);
+  return res;
+}
+// A studio-made part's file is renamed: the layout, the pictures and the undo history follow.
+function renameFile(a, b) {
+  const fix = (e) => { if (file(e) === a) e[0] = e[0].replace(/[^|]+$/, b); };
+  layout.forEach(fix);
+  for (const k of ['imgs', 'alpha']) { const o = k === 'imgs' ? imgs : alpha; if (o[a]) { o[b] = o[a]; delete o[a]; } }
+  for (const set of [hidden, locked]) for (const n of [...set]) if (n.split('|').pop() === a) { set.delete(n); set.add(n.replace(/[^|]+$/, b)); }
+  for (const st of [...past, ...future]) { const l = JSON.parse(st.layout); l.forEach(fix); st.layout = JSON.stringify(l); }
+  draw();
+}
 
 // ---- Shape editor: edit the paths inside one part's SVG ---------------------
 // Works on the part's file; Save writes it (and any split-off parts) through
