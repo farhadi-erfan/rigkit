@@ -1,7 +1,8 @@
 // Built-in image generators for `rigkit source generate` and the editor's
 // Source page. Each takes {prompt, count, reference (an image path or null),
-// out (a folder), shape ('portrait' | 'landscape' | 'square')} and writes PNG
-// files into `out`, the same contract as a custom command (see source.js).
+// out (a folder), shape ('portrait' | 'landscape' | 'square')} and writes image
+// files into `out` (PNG from OpenAI, JPEG from Gemini), the same contract as a
+// custom command (see source.js).
 //
 //   openai   OpenAI's image API (GPT Image models).    key: OPENAI_API_KEY
 //   gemini   Google's Gemini image models (Nano Banana). key: GEMINI_API_KEY
