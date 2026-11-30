@@ -11,7 +11,10 @@
 //
 // Per character: rig (required; path from the config file), artboard (Rive
 // artboard name, default the capitalised name), options (handed to poses() and
-// inputs()), riv (optional: where `rigkit build --publish` copies the .riv).
+// inputs()), art (optional: where `rigkit build` also copies <name>.rigkit.js,
+// e.g. into the app's source), riv (optional: where `rigkit build --rive` copies
+// the .riv). Top level: runtime (optional: where `rigkit build` copies
+// runtime/rigkit.js, the player the app loads).
 //
 // A character can also bring its own animation setup, replacing the
 // project's: states, poses, switches, inputs, plus margin, anchor,
@@ -27,6 +30,7 @@
 const fs = require('fs');
 const path = require('path');
 const E = require('./edits');
+const WARNED = new Set();
 
 const DEFAULTS = {
   out: 'rigkit-build',
@@ -49,6 +53,7 @@ function load(file) {
   const dir = path.dirname(abs);
   const cfg = { ...DEFAULTS, ...raw, margin: { ...DEFAULTS.margin, ...(raw.margin || {}) } };
   cfg.out = path.resolve(dir, cfg.out);
+  cfg.runtime = raw.runtime ? path.resolve(dir, raw.runtime) : null; // where rigkit build also copies runtime/rigkit.js
   cfg.characters = (raw.characters || []).map((c) => {
     if (!c.rig) throw new Error('config: every character needs `rig`, the path of its .rig.json');
     const rigPath = path.resolve(dir, c.rig);
@@ -60,6 +65,7 @@ function load(file) {
       artboard: c.artboard || name[0].toUpperCase() + name.slice(1),
       options: c.options || {},
       riv: c.riv ? path.resolve(dir, c.riv) : null,
+      art: c.art ? path.resolve(dir, c.art) : null, // where rigkit build also copies <name>.rigkit.js
     };
   });
   for (const c of cfg.characters) {
@@ -87,7 +93,11 @@ function readRig(ch, { edits = true } = {}) {
   const rig = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
   if (rig.rigkit !== 1) throw new Error(`${ch.rig} is not a rigkit rig (expected "rigkit": 1)`);
   // The character's studio edits (edits/pivots.json beside its rig) go on top.
-  return { ...(edits ? E.applyPivots(rig, E.read(ch, 'pivots')) : rig), name: ch.name };
+  if (!edits) return { ...rig, name: ch.name };
+  // Parts-layout edits (edits/parts.json, edited shapes), then pivot overrides.
+  const warn = (m) => { if (!WARNED.has(m)) { WARNED.add(m); console.warn(`rigkit: ${ch.name}: ${m}`); } };
+  const withParts = require('./partedits').apply(rig, path.dirname(ch.rig), warn);
+  return { ...E.applyPivots(withParts, E.read(ch, 'pivots')), name: ch.name };
 }
 
 module.exports = { load, readRig, setupFor, DEFAULTS };

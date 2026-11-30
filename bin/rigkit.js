@@ -142,6 +142,11 @@ function build() {
     const file = path.join(cfg.out, `${ch.name}.rigkit.js`);
     fs.writeFileSync(file, artModule(ch.name, art));
     console.log(`${ch.name}: ${rel(file)} (animated SVG + metadata, ${fs.statSync(file).size} bytes)`);
+    if (ch.art) {
+      fs.mkdirSync(path.dirname(ch.art), { recursive: true });
+      fs.copyFileSync(file, ch.art);
+      console.log(`${ch.name}: copied to ${rel(ch.art)}`);
+    }
     if (r.riv) {
       const dest = path.join(cfg.out, `${ch.name}.riv`);
       fs.copyFileSync(r.riv, dest);
@@ -154,6 +159,11 @@ function build() {
         console.log(`${ch.name}: copied to ${rel(ch.riv)} (+ stamp)`);
       }
     }
+  }
+  if (cfg.runtime) {
+    fs.mkdirSync(path.dirname(cfg.runtime), { recursive: true });
+    fs.copyFileSync(path.join(KIT, 'js', 'runtime', 'rigkit.js'), cfg.runtime);
+    console.log(`runtime: copied to ${rel(cfg.runtime)}`);
   }
   if (rivers.length && !publish) {
     const bad = stale(cfg).filter((r) => r.rive && rivers.some((c) => c.name === r.name));

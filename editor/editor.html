@@ -50,7 +50,7 @@
   #vhelp { padding: 4px 8px; font-size: 12px; color: #6b5a4c; border-top: 1px solid var(--line); }
   .keys b { color: var(--ink); }
   /* Inside the studio (an iframe): the studio has the character picker. */
-  body.embedded aside > h2:first-child, body.embedded #char, body.embedded #sourceLink { display: none; }
+  body.embedded aside > h2:first-child, body.embedded #char, body.embedded #sourceLink { display: none !important; }
 </style>
 </head>
 <body>
@@ -129,7 +129,9 @@ function load(src) {
 
 async function open(name) {
   ch = name;
-  layout = await (await fetch(`${base()}/layout.json`)).json();
+  const lr = await fetch(`${base()}/layout.json`);
+  layout = await lr.json();
+  const warn = decodeURIComponent(lr.headers.get('X-Rigkit-Warnings') || '');
   layout.forEach((e) => { while (e.length < 6) e.push(e.length === 3 ? 1 : e.length === 4 ? 0 : ''); });
   try { ref = await (await fetch(`${base()}/reference.json`)).json(); if (ref.stage) [STAGE.w, STAGE.h] = ref.stage; if (!ref.image) throw new Error('no reference image'); refImg = await load(`${base()}/${ref.image}`); if (!ref.crop) ref.crop = [0, 0, refImg.naturalWidth, refImg.naturalHeight]; }
   catch (e) { ref = null; refImg = null; }
@@ -144,6 +146,7 @@ async function open(name) {
   shown = {};
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
   hidden.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
+  if (warn) status('Some edits no longer match draw.py\'s parts: ' + warn);
 }
 
 function buildGroups() {
@@ -336,7 +339,7 @@ function status(t) { $('status').textContent = t; }
 async function save() {
   const out = layout.map((e) => [e[0], +e[1].toFixed(1), +e[2].toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]);
   const r = await fetch(`/save/${encodeURIComponent(ch)}`, { method: 'POST', body: JSON.stringify(out) });
-  if (r.ok) { dirty = false; status('Saved to ' + ch + '/parts/layout.json'); } else status('Save failed: ' + r.status);
+  if (r.ok) { dirty = false; status((await r.text()).replace(/^saved/, 'Saved') + '. rigkit build (or Build in the studio) puts it in the app.'); } else status('Save failed: ' + r.status);
 }
 
 
@@ -479,11 +482,11 @@ $('vRecolor').onclick = () => {
 $('vUndo').onclick = vundo;
 $('vCancel').onclick = () => { if (!V.touched || confirm('Discard shape edits?')) $('vedit').hidden = true; };
 
-async function vpost(name, svg) {
+async function vpost(name, svg, from = null) {
   let body = svg.replace(/ class="[^"]*"/g, '');
   body = body.slice(body.indexOf('<svg'));
   if (!body.includes('xmlns=')) body = body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-  const r = await fetch(`/svg/${encodeURIComponent(ch)}/${name}`, { method: 'POST', body });
+  const r = await fetch(`/svg/${encodeURIComponent(ch)}/${name}${from ? '?from=' + encodeURIComponent(from) : ''}`, { method: 'POST', body });
   if (!r.ok) throw new Error(name + ': ' + r.status);
   return body; // exactly what the server wrote
 }
@@ -499,7 +502,7 @@ $('vSave').onclick = async () => {
   try {
     vmode(null);
     written = await vpost(V.file, vclean().outerHTML);
-    for (const p of V.pending) await vpost(p.name, p.svg);
+    for (const p of V.pending) await vpost(p.name, p.svg, V.file); // split off V.file
   } catch (e) { return alert('Save failed: ' + e.message); }
   // Keep the history for the next time this part is opened. Split-off parts
   // are files of their own now, so older steps no longer re-create them.

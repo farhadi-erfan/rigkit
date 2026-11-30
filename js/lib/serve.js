@@ -4,13 +4,18 @@
 //   GET  /rigkit/...            rigkit's own files (runtime, demo, editor)
 //   GET  /characters            editor: folders under the project with parts/layout.json
 //   GET  /edit/<id>/<file>      editor: <project>/<id>/parts/<file>
-//   POST /save/<id>             editor: write <id>/parts/layout.json
-//   POST /svg/<id>/<part>       editor: write <id>/parts/<part>.svg (first save keeps .orig.svg)
+//   GET  /edit/<id>/layout.json editor: draw.py's parts/layout.json with <id>/edits/parts.json on top
+//   POST /save/<id>             editor: the layout's changes -> <id>/edits/parts.json (parts/ untouched)
+//   POST /svg/<id>/<part>       editor: a part's edited shapes -> <id>/edits/parts/<part>.svg (?from=<part> for a split)
 //   GET  /parts                 studio: the parts layout editor (editor/editor.html)
 //   GET  /studio/characters     studio: the config's characters
 //   GET  /studio/<name>         studio: the character's art (built in memory, with
 //                               its edits), pivots, poses, edits, and its .riv if any
 //   POST /studio/<name>/edits/<pivots|poses>   studio: write <char>/edits/<kind>.json
+//   GET  /studio/status         studio: every character's outputs up to date? (rigkit check)
+//   POST /studio/run            studio: run one of rigkit's steps (build, rive, draw, init; nothing else)
+//   GET  /studio/job/<n>        studio: that run's log and exit code
+//   GET  /studio/rive-status    studio: is the Rive CLI installed and signed in?
 //   GET  /source                editor: the Source page (reference artwork)
 //   GET  /source-dirs           editor: folders under the project with a draw.py or source/
 //   GET  /source/<id>           editor: <id>/source/source.json (+ whether a generator is set)
@@ -24,6 +29,19 @@ const http = require('http');
 const path = require('path');
 
 const source = require('./source');
+const PE = require('./partedits');
+
+// A part SVG's box size (viewBox w, h), as draw.py --parts wrote it.
+function sizeOf(partsDir, file) {
+  try {
+    const t = fs.readFileSync(path.join(partsDir, file + '.svg'), 'utf8');
+    const vb = (t.match(/viewBox="([^"]+)"/) || [])[1].split(/[\s,]+/).map(Number);
+    return [vb[2], vb[3]];
+  } catch (e) {
+    return [0, 0];
+  }
+}
+const norm = (s) => s.replace(/\s+/g, ' ').replace(/ class="[^"]*"/g, '').trim();
 
 const KIT = path.join(__dirname, '..', '..');
 const TYPES = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4', '.webp': 'image/webp', '.gif': 'image/gif', '.jpeg': 'image/jpeg', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.riv': 'application/octet-stream', '.css': 'text/css', '.wasm': 'application/wasm' };
@@ -124,8 +142,13 @@ function serve({ root, out, port, page, config }) {
         } catch (e) {
           return send(res, 400, 'expected a JSON list');
         }
-        fs.writeFileSync(path.join(d, 'layout.json'), JSON.stringify(layout, null, 0));
-        return send(res, 200, 'saved');
+        // parts/layout.json stays what draw.py --parts wrote; the editor's
+        // changes go to edits/parts.json, which rigkit build merges in.
+        const charDir = path.dirname(d);
+        const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
+        const pe = PE.record(fresh, layout, PE.read(charDir), (f) => sizeOf(d, f));
+        const out = PE.write(charDir, pe);
+        return send(res, 200, out ? `saved to ${path.relative(root, out)}` : 'saved (no changes from draw.py)');
       }
       m = p.match(/^\/svg\/([^/]+)\/([a-zA-Z0-9_-]+)$/);
       if (m) {
@@ -133,10 +156,32 @@ function serve({ root, out, port, page, config }) {
         if (!d) return send(res, 404, 'no such character');
         const svg = await body(req);
         if (!svg.trimStart().startsWith('<svg') || /<script/i.test(svg)) return send(res, 400, 'expected an SVG document');
-        const f = path.join(d, m[2] + '.svg');
-        const orig = path.join(d, m[2] + '.orig.svg');
-        if (fs.existsSync(f) && !fs.existsSync(orig)) fs.renameSync(f, orig);
-        fs.writeFileSync(f, svg);
+        // The part's edited shapes go to edits/parts/<part>.svg (parts/ keeps
+        // draw.py's); the same shapes as draw.py's mean no edit.
+        const charDir = path.dirname(d);
+        const pe = PE.read(charDir);
+        const file = m[2];
+        const drawn = path.join(d, file + '.svg');
+        const f = PE.svgOf(charDir, file);
+        const same = fs.existsSync(drawn) && norm(fs.readFileSync(drawn, 'utf8')) === norm(svg);
+        if (same) {
+          fs.rmSync(f, { force: true });
+          if (pe.parts[file]) { delete pe.parts[file].shapes; if (!pe.parts[file].layout && !pe.parts[file].split) delete pe.parts[file]; }
+        } else {
+          fs.mkdirSync(path.dirname(f), { recursive: true });
+          fs.writeFileSync(f, svg);
+          const from = url.searchParams.get('from');
+          const e = (pe.parts[file] = pe.parts[file] || {});
+          e.shapes = true;
+          if (!fs.existsSync(drawn) && from && !e.split) {
+            // Split off another part: same parent, same pivot, placed where that part is.
+            const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
+            const o = fresh.find((x) => x[0].split('|').pop() === from);
+            e.split = from;
+            if (o) e.base = [o[1], o[2], ...sizeOf(d, from)];
+          }
+        }
+        PE.write(charDir, pe);
         return send(res, 200, 'saved');
       }
       if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
@@ -183,7 +228,18 @@ function serve({ root, out, port, page, config }) {
     let m = p.match(/^\/edit\/([^/]+)\/(.+)$/);
     if (m) {
       const d = inside(root, decodeURIComponent(m[1]));
-      return file(res, d && inside(path.join(d, 'parts'), decodeURIComponent(m[2])));
+      const partsD = d && path.join(d, 'parts');
+      const name = decodeURIComponent(m[2]);
+      // The editor sees draw.py's parts with the edits on top.
+      if (d && name === 'layout.json' && fs.existsSync(path.join(partsD, 'layout.json'))) {
+        const fresh = JSON.parse(fs.readFileSync(path.join(partsD, 'layout.json'), 'utf8'));
+        const { layout, warnings } = PE.merge(fresh, PE.read(d));
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Rigkit-Warnings': encodeURIComponent(warnings.join('\n')) });
+        return res.end(JSON.stringify(layout));
+      }
+      const svgM = name.match(/^([a-zA-Z0-9_-]+)\.svg$/);
+      if (d && svgM && fs.existsSync(PE.svgOf(d, svgM[1]))) return file(res, PE.svgOf(d, svgM[1]));
+      return file(res, d && inside(partsD, name));
     }
     if (p === '/built') {
       const names = fs.existsSync(out) ? fs.readdirSync(out).filter((f) => f.endsWith('.rigkit.js')).map((f) => f.replace(/\.rigkit\.js$/, '')) : [];
@@ -199,6 +255,8 @@ function serve({ root, out, port, page, config }) {
 }
 
 // ---- the studio: characters from rigkit.config.js -------------------------
+const JOBS = new Map();
+let JOB_ID = 0;
 async function studio(req, res, p, configFile, root) {
   const { load, readRig, setupFor } = require('./config');
   const E = require('./edits');
@@ -209,10 +267,78 @@ async function studio(req, res, p, configFile, root) {
   if (!configFile || !fs.existsSync(configFile)) throw new Error('no rigkit.config.js in this folder: the Rig joints and Animate tabs need one (rigkit init makes it)');
   const cfg = load(configFile);
   const rel = (f) => path.relative(root, f).split(path.sep).join('/');
+  // ---- project steps, as buttons: an allow-list of rigkit's own commands ----
+  if (p === '/studio/status') {
+    const stamp = require('./stamp');
+    const rows = stamp.check(cfg);
+    const per = {};
+    for (const r of rows) {
+      const k = r.name;
+      (per[k] = per[k] || { ok: true, problems: [], notes: [] });
+      if (r.problem) { per[k].ok = false; per[k].problems.push(`${rel(r.riv)}: ${r.problem}`); }
+      if (r.note) per[k].notes.push(`${rel(r.riv)}: ${r.note}`);
+    }
+    return json({ characters: per, running: [...JOBS.values()].filter((j) => !j.done).map((j) => j.label) });
+  }
+  if (p === '/studio/rive-status') return json(rive.status());
+  let jm = p.match(/^\/studio\/job\/(\d+)$/);
+  if (jm) {
+    const j = JOBS.get(+jm[1]);
+    if (!j) throw new Error('no such job');
+    return json({ label: j.label, done: j.done, code: j.code, log: j.log.join('') });
+  }
+  if (p === '/studio/run') {
+    if (req.method !== 'POST') throw new Error('POST a step');
+    const a = JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}');
+    const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
+    const cfgDir = path.dirname(configFile);
+    const char = a.character && cfg.characters.find((c) => c.name === a.character);
+    if (a.character && !char) throw new Error('no such character');
+    const drawPy = char && path.join(path.dirname(char.rig), 'draw.py');
+    let cmd, args, label;
+    if (a.step === 'build') { cmd = process.execPath; args = [kit, 'build', '--config', configFile, ...(char ? ['--only', char.name] : [])]; label = `Build ${char ? char.name : 'all'}`; }
+    else if (a.step === 'rive') { cmd = process.execPath; args = [kit, 'build', '--rive', '--config', configFile, ...(char ? ['--only', char.name] : [])]; label = `Export Rive ${char ? char.name : 'all'}`; }
+    else if (a.step === 'draw') {
+      if (!char || !fs.existsSync(drawPy)) throw new Error('this character has no draw.py next to its rig.json');
+      const flags = (a.flags || []).filter((f) => ['--parts', '--preview', '--turn'].includes(f));
+      cmd = 'python3'; args = [drawPy, ...flags]; label = `draw.py ${flags.join(' ')}`.trim() + ` (${char.name})`;
+    } else if (a.step === 'init') {
+      const name = String(a.name || '').toLowerCase();
+      if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error('a name of lowercase letters, digits and -');
+      if (fs.existsSync(path.join(cfgDir, 'characters', name))) throw new Error(`characters/${name} exists already`);
+      cmd = process.execPath; args = [kit, 'init', name, ...(a.topdown ? ['--topdown'] : [])]; label = `New character ${name}`;
+    } else throw new Error('unknown step (build, rive, draw, init)');
+    const id = ++JOB_ID;
+    const shown = cmd === process.execPath ? ['rigkit', ...args.slice(1)] : [path.basename(cmd), ...args];
+    const job = { label, log: [`$ ${shown.map((x) => (x.includes(path.sep) ? path.relative(cfgDir, x) : x)).join(' ')}\n`], done: false, code: null };
+    JOBS.set(id, job);
+    const { spawn } = require('child_process');
+    const child = spawn(cmd, args, { cwd: cfgDir, env: { ...process.env, FORCE_COLOR: '0' } });
+    child.stdout.on('data', (d) => job.log.push(d.toString()));
+    child.stderr.on('data', (d) => job.log.push(d.toString()));
+    child.on('error', (e) => { job.log.push(`\n${e.message}\n`); job.done = true; job.code = -1; });
+    child.on('close', (code) => {
+      job.done = true; job.code = code;
+      // A new character gets its first rig, so the studio can show it.
+      if (a.step === 'init' && code === 0) {
+        const py = path.join(cfgDir, 'characters', String(a.name).toLowerCase(), 'draw.py');
+        const r = require('child_process').spawnSync('python3', [py, '--parts'], { cwd: cfgDir, encoding: 'utf8' });
+        job.log.push(r.stdout || '', r.stderr || '');
+      }
+    });
+    return json({ job: id, label });
+  }
+  if (p.startsWith('/studio/previews/')) {
+    const char = cfg.characters.find((c) => c.name === p.split('/').pop());
+    if (!char) throw new Error('no such character');
+    const dir = path.dirname(char.rig);
+    const pngs = fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort();
+    return json(pngs.map((f) => ({ name: f, url: '/' + rel(path.join(dir, f)), at: fs.statSync(path.join(dir, f)).mtimeMs })));
+  }
   if (p === '/studio/characters') {
     return json(cfg.characters.map((ch) => {
       const dir = path.dirname(ch.rig);
-      return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')) };
+      return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')) };
     }));
   }
   const m = p.match(/^\/studio\/([\w-]+)(?:\/edits\/(pivots|poses))?$/);

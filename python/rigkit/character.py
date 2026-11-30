@@ -178,6 +178,11 @@ class Character:
             'box': list(self.box),
             'feet': list(self.feet),
             'views': {v: self._node(d['root'], self._to_rig(d['feet'], d['at'])) for v, d in self.views.items()},
+            # How each view's stage pixels map to rig units: rig = (stage - feet) * scale + at,
+            # outline widths * scale * stroke_scale. The studio's parts edits (drawn in
+            # stage pixels) are merged into the rig with it.
+            'views_meta': {v: {'feet': list(d['feet']), 'at': list(d['at']), 'scale': self.scale,
+                               'stroke_scale': self.stroke_scale, 'stage': list(self.stage)} for v, d in self.views.items()},
             'groups': self.groups,
         }
 
