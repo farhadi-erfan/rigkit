@@ -102,7 +102,7 @@ For a creature that isn't a biped (a snake, a bird), build the tree yourself wit
 - `python3 draw.py --preview` writes `preview-front.png` and `preview-side.png`, each with the reference beside the drawing. Look at them with Read and compare silhouette, proportions and where the joints sit.
 - `python3 draw.py --turn` writes `preview-turn.png`: every view (side views also mirrored) at the stage size and at game size, open and blinking. Check it for things that change abruptly as the character turns: ears, eyes, hands, hats.
 - For eyes that should match across views, draw them all from one `rigkit.eyes.Eye` design (`EYE.at(x, y)` for front and near eyes, `EYE.far(x, y, foreshorten=, occlude=[...])` for a three-quarter head's far eye) instead of separate ellipses per view. `--turn` warns when an eye is mostly covered by a hat or nose.
-- `python3 draw.py --parts` plus `rigkit editor` lets you look at parts over the reference in the browser, nudge them and edit points. Its edits go to `parts/` only; carry any change you want to keep back into `draw.py`.
+- `rigkit editor` opens the studio. Its Rig tab shows every joint's pivot (drag to move, bend to test). Its Animate tab plays, scrubs and edits each state's keys and makes new states. Its edits go to `<character>/edits/pivots.json` and `edits/poses.json`, which `rigkit build` merges on top. Use them for joint and pose tweaks; change shapes in `draw.py`. With `draw.py --parts`, its Parts layout tab moves parts and edits their points over the reference; carry those changes back into `draw.py`.
 
 Repeat until it looks right.
 

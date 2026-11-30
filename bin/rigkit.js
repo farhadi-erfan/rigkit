@@ -31,8 +31,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              missing or older than its rig.json / config, and, where
                              the Rive export is on, its .riv; for tests and CI
   rigkit demo [--port 8790]  page with every built character and every state
-  rigkit editor [--port 8791] [dir]
-                             the parts editor, for folders made by draw.py --parts
+  rigkit editor [--port 8791] [dir] [--config f]
+                             the studio, for the project in [dir]: Generate (images,
+                             video frames, AI), Rig (joints, parts layout), Animate
+                             (play, scrub, edit poses); edits go to <char>/edits/
   rigkit source <step> <dir> ...
                              reference artwork for the character in <dir>,
                              recorded in <dir>/source/source.json (the editor's
@@ -298,7 +300,9 @@ try {
     }
     serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html' });
   } else if (cmd === 'editor') {
-    serve({ root: path.resolve(positional()[0] || '.'), out: '', port: +opt('--port', 8791), page: 'editor/editor.html' });
+    const root = path.resolve(positional()[0] || '.');
+    const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
+    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config });
   } else console.log(HELP);
 } catch (e) {
   console.error('rigkit:', e.message);

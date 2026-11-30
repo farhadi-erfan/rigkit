@@ -6,6 +6,11 @@
 //   GET  /edit/<id>/<file>      editor: <project>/<id>/parts/<file>
 //   POST /save/<id>             editor: write <id>/parts/layout.json
 //   POST /svg/<id>/<part>       editor: write <id>/parts/<part>.svg (first save keeps .orig.svg)
+//   GET  /parts                 studio: the parts layout editor (editor/editor.html)
+//   GET  /studio/characters     studio: the config's characters
+//   GET  /studio/<name>         studio: the character's art (built in memory, with
+//                               its edits), pivots, poses, edits, and its .riv if any
+//   POST /studio/<name>/edits/<pivots|poses>   studio: write <char>/edits/<kind>.json
 //   GET  /source                editor: the Source page (reference artwork)
 //   GET  /source-dirs           editor: folders under the project with a draw.py or source/
 //   GET  /source/<id>           editor: <id>/source/source.json (+ whether a generator is set)
@@ -51,7 +56,9 @@ function findSources(root) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!e.isDirectory() || e.name.startsWith('.') || ['node_modules', 'parts', 'source', 'build', 'rigkit-build'].includes(e.name)) continue;
       const d = path.join(dir, e.name);
-      if (fs.existsSync(path.join(d, 'draw.py')) || fs.existsSync(path.join(d, 'source', 'source.json'))) out.push(path.relative(root, d).split(path.sep).join('/'));
+      const draw = path.join(d, 'draw.py');
+      const template = fs.existsSync(draw) && fs.readFileSync(draw, 'utf8').includes('__NAME__'); // rigkit's own starter templates
+      if ((fs.existsSync(draw) && !template) || fs.existsSync(path.join(d, 'source', 'source.json'))) out.push(path.relative(root, d).split(path.sep).join('/'));
       walk(d, depth + 1);
     }
   };
@@ -59,7 +66,7 @@ function findSources(root) {
   return out;
 }
 
-function serve({ root, out, port, page }) {
+function serve({ root, out, port, page, config }) {
   const send = (res, code, body, type = 'text/plain') => {
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     res.end(body);
@@ -132,6 +139,7 @@ function serve({ root, out, port, page }) {
         fs.writeFileSync(f, svg);
         return send(res, 200, 'saved');
       }
+      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
       m = p.match(/^\/source\/([^/]+)\/(import|frame|generate|choose|use)$/);
       if (m) {
         const d = sourceDir(m[1]);
@@ -162,6 +170,8 @@ function serve({ root, out, port, page }) {
     }
     if (p === '/') return file(res, path.join(KIT, page));
     if (p === '/source') return file(res, path.join(KIT, 'editor', 'source.html'));
+    if (p === '/parts') return file(res, path.join(KIT, 'editor', 'editor.html'));
+    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
     if (p === '/source-dirs') return send(res, 200, JSON.stringify(findSources(root)), 'application/json');
     let s = p.match(/^\/source\/([^/]+)$/);
     if (s) {
@@ -186,6 +196,70 @@ function serve({ root, out, port, page }) {
   });
   server.listen(port, '127.0.0.1', () => console.log(`rigkit: http://127.0.0.1:${port}/  (Ctrl+C to stop)`));
   return server;
+}
+
+// ---- the studio: characters from rigkit.config.js -------------------------
+async function studio(req, res, p, configFile, root) {
+  const { load, readRig, setupFor } = require('./config');
+  const E = require('./edits');
+  const rive = require('./rive');
+  const svg = require('./svg');
+  const { resolve, partsOf } = require('./states');
+  const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  if (!configFile || !fs.existsSync(configFile)) throw new Error('no rigkit.config.js in this folder: the Rig joints and Animate tabs need one (rigkit init makes it)');
+  const cfg = load(configFile);
+  const rel = (f) => path.relative(root, f).split(path.sep).join('/');
+  if (p === '/studio/characters') {
+    return json(cfg.characters.map((ch) => {
+      const dir = path.dirname(ch.rig);
+      return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')) };
+    }));
+  }
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/edits\/(pivots|poses))?$/);
+  const ch = m && cfg.characters.find((c) => c.name === m[1]);
+  if (!ch) throw new Error('no such character');
+  if (m[2]) {
+    if (req.method !== 'POST') throw new Error('POST the edits');
+    const body = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+    const f = E.write(ch, m[2], JSON.parse(body || '{}'));
+    return json({ saved: f ? rel(f) : null });
+  }
+  if (!fs.existsSync(ch.rig)) throw new Error(`${rel(ch.rig)} doesn't exist yet: run the character's draw.py`);
+  const rig = readRig(ch);
+  const setup = setupFor(cfg, ch);
+  const { rml, frame } = rive.scene(rig, setup, ch);
+  const art = svg.build(rig, setup, ch, frame, null);
+  const R = resolve(rig, setup, ch.options);
+  const raw = readRig(ch, { edits: false });
+  const pivotsOf = (r) => Object.fromEntries(Object.entries(partsOf(r)).map(([k, v]) => [k, v.pivot]));
+  // Which view each part is in, and the parts tree (for the joints list).
+  const viewOf = {};
+  const tree = {};
+  for (const [v, rootNode] of Object.entries(rig.views)) {
+    const walk = (n, depth) => {
+      if (n.kind !== 'part') return;
+      viewOf[n.name] = v;
+      (tree[v] = tree[v] || []).push({ name: n.name, depth, art: n.children.some((c) => c.kind !== 'part' && !c.maskName) });
+      n.children.forEach((c) => walk(c, depth + 1));
+    };
+    walk(rootNode, 0);
+  }
+  const riv = path.join(cfg.out, `${ch.name}.riv`);
+  const riveUrl = fs.existsSync(riv) && riv.startsWith(root + path.sep) ? '/' + rel(riv) : null;
+  return json({
+    name: ch.name,
+    art,
+    pivots: pivotsOf(rig),
+    drawnPivots: pivotsOf(raw),
+    views: Object.keys(rig.views),
+    viewOf,
+    tree,
+    states: R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts })),
+    edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), dir: rel(E.dirOf(ch)) },
+    newStates: Object.keys(setup.states).filter((s) => !(s in setupFor(cfg, ch, { edits: false }).states)),
+    riv: riveUrl,
+    scene: 'sha256:' + require('crypto').createHash('sha256').update(rml).digest('hex'),
+  });
 }
 
 module.exports = { serve, findParts, findSources };
