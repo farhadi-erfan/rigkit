@@ -265,6 +265,7 @@ This section is for AI assistants (and people) working in a project that uses ri
 - **Test against the `.riv`.** Use the demo page, or your app with `riv` set and `strict: true`. Something that looks right only in the SVG isn't done.
 - **Run `rigkit check` before calling art work finished.** It must pass. When it fails, the `.riv` doesn't match the rig, even if `scene.rml` and the SVG look up to date.
 - **After changing `draw.py`, the poses or the config:** run `python3 draw.py`, then `rigkit build`, then `rigkit check`.
+- **AI reference images cost the user money and need their own key.** Use the configured provider (`rigkit source providers`), and confirm before making many images. Never ask for a key in chat or write one to a file. Without a key, ask the user which provider they want, or have them make the image themselves and `rigkit source import` it.
 - **The SVG fallback is for real emergencies only:** a browser where Rive can't run, or a failed load in production. Never use it in a safe test or dev environment.
 
 ### Source artwork: images, video frames and AI
@@ -275,16 +276,41 @@ The reference you draw over can come from a still image, a frame of a video, or 
 rigkit source import characters/bean sketch.png                    # a still image
 rigkit source import characters/bean walk.mp4 --time 0:02.4        # a video, and a frame of it
 rigkit source frame characters/bean --frame 61                     # another frame, by index (or --time)
-rigkit source generate characters/bean --prompt "..." --count 4 --reference base
+rigkit source generate characters/bean --provider openai --turnaround --prompt "a round blue bean with tiny feet"
+rigkit source generate characters/bean --prompt "the same bean, waving" --reference base   # from the chosen image
 rigkit source choose characters/bean g1:3                          # image | frame:<N> | <generation>:<n>
 rigkit source use characters/bean --view front --stage 700x1000    # → reference-front.png
+rigkit source use characters/bean --view side --column 2/2          # the right half of a turnaround sheet
 rigkit source status characters/bean
 ```
 
 - **Video:** needs `ffmpeg` and `ffprobe`. A frame chosen by index or by time is the same exact frame, and each is kept as `source/frames/frame-<index>.png`.
 - **The Source page** (`rigkit editor`, then *Source artwork…*): drop in a file, scrub the video frame by frame (← →), generate alternatives, click one to choose it, and make the reference.
 - **`use`** trims a plain background, fits the image onto the stage standing on the bottom margin, and saves it as `reference-<view>.png` beside `draw.py`, ready for `draw.py --preview` and the editor. The record keeps the media, every picked frame, every generation (prompt, reference, alternatives) and which image each reference came from, so you can go back and choose again.
-- **AI generation runs a command you choose.** rigkit doesn't bundle a provider or handle API keys. Set `generate: 'python3 tools/gen.py'` in `rigkit.config.js` (run from the config's folder) or `RIGKIT_IMAGE_COMMAND`. The command gets `RIGKIT_PROMPT`, `RIGKIT_COUNT`, `RIGKIT_OUT` (a folder) and `RIGKIT_REFERENCE` (an image path, or empty) in its environment, and writes PNG, JPEG or WebP files into `RIGKIT_OUT`. `templates/generate-placeholder.py` follows this contract and draws placeholder cards, so you can try the workflow without a model. Keep keys in your environment, not the project.
+
+#### AI reference images
+
+rigkit has two image providers built in. Both use **your own API key**, and each image they make is billed to your account:
+
+| Provider | Key (you set it) | Default model | With `--reference` |
+|---|---|---|---|
+| `openai` | `OPENAI_API_KEY` | `gpt-image-2.6-sunburst` | the edit endpoint, with the image as a reference |
+| `gemini` | `GEMINI_API_KEY` | `gemini-nano-banana-2.1` | the image sent along with the prompt |
+| `placeholder` | none | test cards, no AI | the image pasted on the card |
+
+- **Keys:** set the key in the shell you run rigkit from (`export OPENAI_API_KEY=...`), or in a `.env` file next to `rigkit.config.js`. `rigkit init` adds `.env` to `.gitignore`, and rigkit warns if a `.env` isn't ignored. rigkit only reads keys. It never writes them to the config, `source.json`, logs or the editor page, and it takes them out of error messages. Generation runs in the localhost server, so the browser never sees a key. Don't paste a key into a chat with an assistant.
+- **Choosing a provider:** `--provider`, or `generate: 'openai'` (or `'gemini'`) in `rigkit.config.js`. `rigkit source providers` shows which have a key.
+- **Models:** `--model` or `RIGKIT_OPENAI_MODEL` / `RIGKIT_GEMINI_MODEL` pick another model, e.g. a cheaper one or one your account has.
+- **`--turnaround`** (or `--turnaround topdown`) treats the prompt as a description of the character and sends the request rigkit draws from best:
+  - a model sheet with a front view and a side view facing right (top-down: down, up and side), the same proportions in each;
+  - flat colours, a bold even outline, no shading, a plain white background;
+  - the arms a little away from the body;
+  - an original character, not resembling any existing one.
+
+  The record keeps both your description and the full prompt. The editor's Source page has the same provider and turnaround pickers.
+- **Cost:** `--count` defaults to 2 alternatives, and the editor asks before making more than 2 with a paid provider.
+- **Your own command:** set `generate: 'python3 tools/gen.py'` in `rigkit.config.js` (it runs from the config's folder), or set `RIGKIT_IMAGE_COMMAND`. The command gets `RIGKIT_PROMPT`, `RIGKIT_COUNT`, `RIGKIT_OUT` (a folder) and `RIGKIT_REFERENCE` (an image path, or empty) in its environment. It writes PNG, JPEG or WebP files into `RIGKIT_OUT`; `templates/generate-placeholder.py` is an example.
+- **Without an API:** make the image in any tool you like (ChatGPT, an image app, a drawing), then `rigkit source import` it.
 
 ### The editor
 

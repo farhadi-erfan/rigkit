@@ -38,12 +38,24 @@ Find rigkit first. It's either a dependency (`node_modules/rigkit`) or a folder 
 
 Ask the user for a **turnaround**: the character in a **front view** and a **side view facing right**. Both views should have the same proportions, flat colours, a bold even outline and a plain background, with the arms a little away from the body and the legs slightly apart.
 
-An image generator does this well. The user makes the image, unless they've given you a tool and asked you to. Scale each view onto the stage canvas (700 × 1000 by default, feet near y = 950) and save them beside `draw.py` as `reference-front.png` and `reference-side.png`.
+Get the image one of these ways, and record it with `rigkit source` (or the editor's Source page), which keeps everything in `<character>/source/source.json`:
 
-`rigkit source` (or the editor's Source page) records where the reference came from, in `<character>/source/source.json`:
+1. **A configured provider.** Run `rigkit source providers <dir>` to see which providers have a key, and which one `generate` in `rigkit.config.js` names. If one is ready, use it:
+   ```bash
+   rigkit source generate characters/<name> --turnaround --prompt "<the user's description>"            # biped: front + side
+   rigkit source generate characters/<name> --turnaround topdown --prompt "<description>"              # down, up, side
+   rigkit source generate characters/<name> --prompt "<change>" --reference base                     # from the chosen image
+   ```
+   `--turnaround` turns a plain description into the model-sheet request the drawing step needs. Each image is a paid request on the user's account. Keep `--count` at 1 or 2, and ask before making more or before running several rounds.
+2. **No provider ready.** Ask the user which they'd like: `openai` (`OPENAI_API_KEY`), `gemini` (`GEMINI_API_KEY`), or neither. They set the key themselves, in their shell or in a git-ignored `.env` next to `rigkit.config.js`. **Never ask them to paste a key into the chat, never write a key into any file, and never print one.**
+3. **No API at all.** The user makes the image in any tool (ChatGPT, an image app, their own drawing), and you `rigkit source import` it. Or, if you have a browser and the user agrees, drive *their own* signed-in image tool for them. They sign in themselves; you never enter credentials.
+
+Then:
 - `import <dir> <image|video> [--time T | --frame N]` and `frame` bring in an image or a video frame.
-- `generate --prompt ... [--reference base]` runs the user's own image generator, if they've set `generate` in `rigkit.config.js`. Never set one up with credentials yourself.
-- `choose` picks the base, and `use --view front --stage WxH` writes the fitted `reference-<view>.png`.
+- `choose` picks the base (`image`, `frame:N` or `g1:2`).
+- `use --view front --stage WxH` writes the fitted `reference-<view>.png` beside `draw.py`. Make one per view: crop each view out of the turnaround sheet first, or import each view separately.
+
+Characters must be original: describe the user's character, never "like <existing character>". The turnaround prompt already asks for an original design.
 
 **Draw over the reference; don't trace it.** Auto-tracing generated art gives lumpy outlines and parts that don't separate at the joints, so they tear when posed.
 

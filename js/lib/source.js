@@ -14,10 +14,12 @@
 //   uses         reference-<view>.png files made from a base, fitted onto
 //                the stage, with the base they came from
 //
-// AI generation runs a command you choose (rigkit doesn't bundle a provider or
-// handle keys): `generate` in rigkit.config.js, or RIGKIT_IMAGE_COMMAND. It is
-// run by the shell with these in its environment and must write PNG files into
-// RIGKIT_OUT:
+// AI generation uses a built-in provider (generate.js: openai, gemini, with
+// the user's own key from the environment or a git-ignored .env) or a command
+// you choose. Pick one with --provider, or set `generate` in rigkit.config.js
+// to a provider name or a command (RIGKIT_IMAGE_COMMAND overrides it). A
+// command is run by the shell with these in its environment and must write
+// PNG files into RIGKIT_OUT:
 //   RIGKIT_PROMPT      the prompt
 //   RIGKIT_COUNT       how many alternatives to make
 //   RIGKIT_OUT         the folder to write them to
@@ -78,7 +80,7 @@ function importMedia(dir, src, name) {
   if (path.resolve(src) !== path.resolve(dest)) fs.copyFileSync(src, dest);
   s.media = { kind, file: rel(dir, dest), imported: new Date().toISOString() };
   if (kind === 'video') Object.assign(s.media, probe(dest));
-  if (kind === 'image' && !s.base) s.base = { from: 'image', file: s.media.file };
+  if (kind === 'image') s.base = { from: 'image', file: s.media.file }; // a new image is the one to draw from
   return write(dir, s);
 }
 
@@ -113,12 +115,26 @@ function parseTime(t) {
   return parts.reduce((acc, v) => acc * 60 + v, 0);
 }
 
-// Run the configured generator. reference: a path relative to dir, 'frame' /
-// 'base' (the current base), or null. Returns the generation record.
-function generate(dir, { prompt, count = 4, reference = null, command, cwd }) {
-  if (!command) ({ command, cwd } = generator(cwd || dir));
-  if (!command) throw new Error('no image generator: set `generate` in rigkit.config.js or RIGKIT_IMAGE_COMMAND (see README: Source artwork)');
+// Run an image generator. reference: a path relative to dir, 'frame' / 'base'
+// (the current base), or null. provider: a built-in ('openai', 'gemini',
+// 'placeholder') or omitted for the configured one (see generator()).
+// turnaround: 'biped' | 'topdown' wraps the prompt (a description) into the
+// turnaround request rigkit draws from best. model: the provider's model, if
+// not its default. Returns the generation record; keys are never part of it.
+async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, command, cwd } = {}) {
+  const G = require('./generate');
   if (!prompt) throw new Error('give a prompt');
+  const conf = generator(cwd || dir);
+  if (G.loadEnv(conf.root) && !G.envIgnored(conf.root)) console.warn('rigkit: WARNING: .env is not git-ignored; add .env to .gitignore so a key is never committed.');
+  let use = provider ? { builtin: provider } : command ? { command, cwd } : conf;
+  if (use.command && G.PROVIDERS[use.command]) use = { builtin: use.command };
+  if (use.builtin && !G.PROVIDERS[use.builtin]) throw new Error(`unknown provider "${use.builtin}" (built in: ${Object.keys(G.PROVIDERS).join(', ')})`);
+  if (!use.builtin && !use.command) {
+    throw new Error(`no image generator: pass --provider (${Object.keys(G.PROVIDERS).join(', ')}), or set \`generate\` in rigkit.config.js to one of those or to a command (see README: Source artwork)`);
+  }
+  if (turnaround && !['biped', 'topdown'].includes(turnaround)) throw new Error('turnaround is biped or topdown');
+  if (use.builtin && G.PROVIDERS[use.builtin].key) G.keyFor(use.builtin); // a missing key fails before anything is made
+  const full = turnaround ? G.turnaround(prompt, turnaround) : prompt;
   const s = read(dir);
   let ref = null;
   if (reference === 'base' || reference === 'frame') {
@@ -128,32 +144,52 @@ function generate(dir, { prompt, count = 4, reference = null, command, cwd }) {
   const id = 'g' + ((s.generations || []).reduce((m, g) => Math.max(m, +g.id.slice(1) || 0), 0) + 1);
   const out = path.join(dir, 'source', 'gen', id);
   fs.mkdirSync(out, { recursive: true });
-  const r = spawnSync(command, {
-    shell: true, cwd: cwd || dir, encoding: 'utf8', timeout: 10 * 60 * 1000,
-    env: { ...process.env, RIGKIT_PROMPT: prompt, RIGKIT_COUNT: String(count), RIGKIT_OUT: out, RIGKIT_REFERENCE: ref ? path.resolve(dir, ref) : '' },
-  });
-  if (r.status !== 0) throw new Error(`the generator failed (${r.status ?? r.signal}): ${(r.stderr || r.stdout || '').trim().slice(-400)}`);
+  let used;
+  try {
+    if (use.builtin) {
+      const r = await G.RUN[use.builtin]({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, out, shape: turnaround ? 'landscape' : 'square', model });
+      used = { provider: use.builtin, model: r.model };
+    } else {
+      const r = spawnSync(use.command, {
+        shell: true, cwd: use.cwd || dir, encoding: 'utf8', timeout: 10 * 60 * 1000,
+        env: { ...process.env, RIGKIT_PROMPT: full, RIGKIT_COUNT: String(count), RIGKIT_OUT: out, RIGKIT_REFERENCE: ref ? path.resolve(dir, ref) : '' },
+      });
+      if (r.status !== 0) throw new Error(`the generator failed (${r.status ?? r.signal}): ${(r.stderr || r.stdout || '').trim().slice(-400)}`);
+      used = { provider: 'command' };
+    }
+  } catch (e) {
+    fs.rmSync(out, { recursive: true, force: true });
+    throw e;
+  }
   const files = fs.readdirSync(out).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => rel(dir, path.join(out, f)));
-  if (!files.length) throw new Error(`the generator wrote no images to ${rel(dir, out)}`);
-  const g = { id, prompt, count, reference: ref, files, at: new Date().toISOString() };
+  if (!files.length) {
+    fs.rmSync(out, { recursive: true, force: true });
+    throw new Error('the generator returned no images');
+  }
+  const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, files, at: new Date().toISOString() };
   s.generations = (s.generations || []).concat(g);
   write(dir, s);
   return g;
 }
 
-// The generator command: RIGKIT_IMAGE_COMMAND, else `generate` in the nearest
-// rigkit.config.js at or above `from` (run from the config's folder).
+// The configured generator: RIGKIT_IMAGE_COMMAND, else `generate` in the
+// nearest rigkit.config.js at or above `from` (a built-in provider's name or a
+// command, run from the config's folder). root: that folder, whose .env is read.
 function generator(from) {
-  if (process.env.RIGKIT_IMAGE_COMMAND) return { command: process.env.RIGKIT_IMAGE_COMMAND, cwd: process.cwd() };
+  let root = null, command = null, cwd = null;
   for (let d = path.resolve(from); ; d = path.dirname(d)) {
     const f = path.join(d, 'rigkit.config.js');
     if (fs.existsSync(f)) {
+      root = d;
       delete require.cache[f];
       const c = require(f);
-      if (c.generate) return { command: c.generate, cwd: d };
+      if (c.generate) { command = c.generate; cwd = d; }
+      break;
     }
-    if (path.dirname(d) === d) return {};
+    if (path.dirname(d) === d) break;
   }
+  if (process.env.RIGKIT_IMAGE_COMMAND) { command = process.env.RIGKIT_IMAGE_COMMAND; cwd = process.cwd(); }
+  return { command, cwd, root: root || path.resolve(from) };
 }
 
 // Choose the base: 'image', 'frame:<index>', or '<generation id>:<n>' (n from 1).
@@ -183,7 +219,10 @@ function choose(dir, pick) {
 // background round the subject is trimmed first (trim: false keeps the whole
 // image); then it's scaled to fit inside the stage with a margin, centred,
 // standing on the bottom margin.
-function use(dir, { view = 'front', stage = [700, 1000], margin = 0.05, trim = true } = {}) {
+// column: [i, n] takes the i-th of n equal columns first (one view of a
+// turnaround sheet: [1, 2] the front, [2, 2] the side).
+function use(dir, { view = 'front', stage = [700, 1000], margin = 0.05, trim = true, column = null } = {}) {
+  if (column && !(column[1] >= 1 && column[0] >= 1 && column[0] <= column[1])) throw new Error('column is i/n, e.g. 1/2');
   const s = read(dir);
   if (!s.base) throw new Error('choose a base image first');
   if (!/^[\w-]+$/.test(view)) throw new Error('view names use letters, digits, - and _');
@@ -194,6 +233,9 @@ from PIL import Image
 from PIL import ImageChops
 src, out, w, h, m, trim = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5]), sys.argv[6] == '1'
 im = Image.open(src).convert('RGBA')
+ci, cn = int(sys.argv[7]), int(sys.argv[8])
+if cn > 1:  # one view of a sheet
+    im = im.crop((round(im.width * (ci - 1) / cn), 0, round(im.width * ci / cn), im.height))
 if trim:  # crop to what differs from the corner colour (a plain background)
     bg = Image.new('RGBA', im.size, im.getpixel((0, 0)))
     box = ImageChops.difference(im, bg).convert('L').point(lambda v: 255 if v > 24 else 0).getbbox()
@@ -205,10 +247,10 @@ bg = Image.new('RGBA', (w, h), 'white')
 bg.alpha_composite(im, ((w - im.width) // 2, round(h * (1 - m)) - im.height))
 bg.convert('RGB').save(out)
 `;
-  const r = spawnSync('python3', ['-c', py, path.join(dir, s.base.file), out, String(stage[0]), String(stage[1]), String(margin), trim ? '1' : '0'], { encoding: 'utf8' });
+  const r = spawnSync('python3', ['-c', py, path.join(dir, s.base.file), out, String(stage[0]), String(stage[1]), String(margin), trim ? '1' : '0', String(column ? column[0] : 1), String(column ? column[1] : 1)], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error('fitting the image failed (needs python3 with pillow): ' + (r.stderr || '').trim().slice(-300));
   s.uses = s.uses || {};
-  s.uses[view] = { file: rel(dir, out), stage, trim, base: s.base, at: new Date().toISOString() };
+  s.uses[view] = { file: rel(dir, out), stage, trim, ...(column ? { column: column.join('/') } : {}), base: s.base, at: new Date().toISOString() };
   write(dir, s);
   return s.uses[view];
 }

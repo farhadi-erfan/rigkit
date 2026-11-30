@@ -4,8 +4,12 @@
 # workflow without an AI service. It draws numbered cards (with the reference
 # image, if any) instead of artwork.
 #
+# It's also built in: --provider placeholder, or generate: 'placeholder'. The
+# real providers are built in too (openai, gemini: see the README). Use this
+# file as a starting point for a command of your own:
+#
 #   // rigkit.config.js
-#   generate: 'python3 path/to/generate-placeholder.py',
+#   generate: 'python3 path/to/my-generator.py',
 #
 # The contract: rigkit runs the command through the shell with
 #   RIGKIT_PROMPT     the prompt
