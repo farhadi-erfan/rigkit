@@ -222,29 +222,11 @@ function check() {
     const draw = path.join(path.dirname(ch.rig), 'draw.py');
     if (fs.existsSync(draw) && fs.existsSync(ch.rig) && fs.statSync(draw).mtimeMs > fs.statSync(ch.rig).mtimeMs + 1000) console.log(`note  ${ch.name}: ${rel(draw)} is newer than ${rel(ch.rig)}: run it first?`);
   }
-  const nStamp = rows.length;
-  // Part renames (edits/names.json): each names a part draw.py still makes, uniquely.
-  const N = require('../js/lib/names');
-  for (const ch of cfg.characters) if (fs.existsSync(ch.rig)) for (const m of N.check(ch)) rows.push({ name: `${ch.name} renames`, riv: path.join(path.dirname(ch.rig), 'edits', 'names.json'), problem: m });
-  // Behavior files: valid against the states and the project's actions, and the app's copy current.
-  const BH = require('../js/lib/behavior');
-  for (const r of BH.checkAll(cfg)) {
-    for (const e of r.errors) rows.push({ name: `behavior ${r.name}`, riv: r.file, problem: e });
-    for (const w of r.warnings) console.log(`note  behavior ${r.name}: ${w}`);
-    if (!r.errors.length) console.log(`ok    behavior ${r.name}: ${rel(r.file)}`);
+  // Renames, behavior files and the behavior outputs (checks.js, shared with the studio's Build tab).
+  for (const r of require('../js/lib/checks').extraRows(cfg)) {
+    rows.push(r);
+    console.log(`${r.problem ? 'FAIL' : r.note ? 'note' : 'ok  '}  ${r.name}: ${rel(r.riv)}${r.problem ? ': ' + r.problem : r.note ? ': ' + r.note : ''}`);
   }
-  const bSpec = BH.spec(cfg);
-  if (bSpec.out) {
-    const want = BH.moduleText(cfg);
-    const have = fs.existsSync(bSpec.out) ? fs.readFileSync(bSpec.out, 'utf8') : null;
-    if (have !== want) rows.push({ name: 'behaviors', riv: bSpec.out, problem: have == null ? 'missing (rigkit build writes it)' : 'out of date with the behavior files (rigkit build)' });
-  }
-  if (cfg.runtime && (BH.files(cfg).some((e) => e.exists) || cfg.behavior)) {
-    const bf = path.join(path.dirname(cfg.runtime), 'rigkit-behavior.js');
-    const want = fs.readFileSync(path.join(KIT, 'js', 'runtime', 'behavior.js'), 'utf8');
-    if (!fs.existsSync(bf) || fs.readFileSync(bf, 'utf8') !== want) rows.push({ name: 'behavior runner', riv: bf, problem: 'missing or not this rigkit\'s (rigkit build copies it)' });
-  }
-  for (const r of rows.slice(nStamp)) console.log(`FAIL  ${r.name}: ${rel(r.riv)}: ${r.problem}`);
   const bad = rows.filter((r) => r.problem);
   if (bad.length) {
     const rv = bad.some((r) => r.rive);

@@ -452,15 +452,7 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 rigkit editor                             # http://127.0.0.1:8791, for the project in this folder
 ```
 
-It opens with one character picker (the characters in `rigkit.config.js`), a toolbar, and its tabs.
-
-**The toolbar runs the project's steps**, so nothing needs a terminal. They run in the studio's server, one of rigkit's own steps at a time (it never runs anything the page asks for), with the output in a log panel:
-- **Chips:** every character's status (✓ up to date, or ● needs Build), from `rigkit check`, kept current.
-- **Build / Build all:** `rigkit build`, including the copies into your app (`art`, `runtime`).
-- **From drawing:** runs the character's `draw.py` and `draw.py --parts`, after you change the drawing.
-- **Previews:** `draw.py --preview --turn`, shown in the page (the drawing as `draw.py` makes it, before studio edits).
-- **Export Rive…:** the optional `rigkit build --rive`. It first shows whether the Rive CLI is signed in, and reminds you that each export uses your Rive plan's monthly publishes. The studio never signs in for you.
-- **New character…:** `rigkit init` (side-on or top-down), from a form.
+It opens with one character picker (the characters in `rigkit.config.js`, and **+ New character…**), a build status beside it, and its tabs. The status says **✓ built** or **● needs Build** (also when another character or the project's outputs need it); click it for the Build tab.
 
 The tabs:
 
@@ -505,9 +497,11 @@ The tabs:
     - Each message is one paid request on your account (see *Sharing your project's API with the studio*), and by default the studio asks first.
     - The chat keeps its history per character for the page session.
 
-  Saved to `edits/poses.json` and `edits/inputs.json`. Rive isn't previewed here: **Export Rive…** in the toolbar makes the optional `.riv`.
+  Saved to `edits/poses.json` and `edits/inputs.json`. Rive isn't previewed here: **Export Rive…** in the Build tab makes the optional `.riv`.
 
 - **Behavior:** each character's behavior file (see *Behavior* above) as a graph you edit, plus the project's multi-character ones.
+  - It opens on a behavior that exists for the character: its own `behavior.json`, or else the first project behavior it acts in. A character with none of its own gets a **Create one** button, and links to the shared behaviors it's in, rather than an empty graph.
+  - The layout runs left to right from the start node: a routine's nodes sit together, and nodes only an *any* edge reaches (interrupts) get a band below. A graph bigger than the view starts at its left at a readable size; drag to pan.
   - **The graph:** nodes are routines; the start node has a heavy outline. Edges are labelled with their trigger, and edges from *any* are dashed.
     - Drag nodes to arrange them, drag the background to pan, and use the wheel to zoom. **Tidy** lays the graph out again.
     - Double-click the graph or press **+ Node** for a new node. Select a node and press **Connect →** (C), then click the target, for an edge. Delete removes the selection.
@@ -524,6 +518,13 @@ The tabs:
   - **✦ Assistant:** ask it to change the behavior ("when the pointer is shaken, hide behind the left edge", "add a nap that a click interrupts"). It answers with a whole revised behavior, checked against the states and actions.
     - The graph shows the proposal with its changed nodes tinted. **Apply** takes it (Undo takes it back), and **Discard** drops it.
     - Each message is one paid request.
+
+- **Build** (the last tab, the last step: making what the app loads). It shows what `rigkit check` sees, a card per character plus one for the project, with every output and what's wrong with it. It runs rigkit's own steps in the studio's server, one at a time (never anything the page asks for), with the log right there:
+  - **Build \<character\>** / **Build all:** `rigkit build`, including the copies into your app (`art`, `runtime`, the behaviors).
+  - **From drawing:** runs the character's `draw.py` and `draw.py --parts`, after you change the drawing.
+  - **Previews:** `draw.py --preview --turn`, shown in the page (the drawing as `draw.py` makes it, before studio edits).
+  - **Export Rive…:** the optional `rigkit build --rive`. It first shows whether the Rive CLI is signed in, and reminds you that each export uses your Rive plan's monthly publishes. The studio never signs in for you.
+  - **New character…:** `rigkit init` (side-on or top-down), from a form. It's also in the character picker.
 
 **Where studio edits go.** `draw.py` (or a `rig.json` from elsewhere) stays the source of the shapes, and the studio never writes to it. Edits are small data files in an `edits/` folder next to the character's `rig.json`. `rigkit build` and `rigkit check` merge them on top, so `check` reports the art as stale until you rebuild. Commit them with the character.
 

@@ -335,15 +335,23 @@ async function studio(req, res, p, configFile, root) {
   // ---- project steps, as buttons: an allow-list of rigkit's own commands ----
   if (p === '/studio/status') {
     const stamp = require('./stamp');
-    const rows = stamp.check(cfg);
+    // Every output, per character and for the project (as rigkit check sees them).
+    const names = new Set(cfg.characters.map((c) => c.name));
+    const rows = [...stamp.check(cfg), ...require('./checks').extraRows(cfg)];
     const per = {};
+    const project = [];
     for (const r of rows) {
-      const k = r.name;
-      (per[k] = per[k] || { ok: true, problems: [], notes: [] });
+      const k = r.character || (names.has(r.name) ? r.name : null);
+      const c = k && cfg.characters.find((x) => x.name === k);
+      const what = !c ? r.name : r.behavior ? 'behavior' : /renames$/.test(r.name) ? 'renames' : /\.riv$/.test(r.riv) ? (r.riv === c.riv ? 'Rive (app)' : 'Rive export') : r.riv === c.art ? 'app copy' : r.riv === c.rig ? 'rig' : 'art';
+      const row = { what, file: rel(r.riv), problem: r.problem || null, note: r.note || null };
+      if (!k) { project.push(row); continue; }
+      (per[k] = per[k] || { ok: true, problems: [], notes: [], rows: [] });
+      per[k].rows.push(row);
       if (r.problem) { per[k].ok = false; per[k].problems.push(`${rel(r.riv)}: ${r.problem}`); }
       if (r.note) per[k].notes.push(`${rel(r.riv)}: ${r.note}`);
     }
-    return json({ characters: per, running: [...JOBS.values()].filter((j) => !j.done).map((j) => j.label) });
+    return json({ characters: per, project, projectOk: project.every((r) => !r.problem), running: [...JOBS.values()].filter((j) => !j.done).map((j) => j.label) });
   }
   if (p === '/studio/rive-status') return json(rive.status());
   let jm = p.match(/^\/studio\/job\/(\d+)$/);

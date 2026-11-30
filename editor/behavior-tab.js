@@ -28,22 +28,38 @@ async function behaviorTab() {
   say('');
   if (!BV.data) await bLoad();
   if (!BV.data) return;
-  // Follow the studio's character: its own behavior, unless a project file is open.
-  const mine = BV.data.files.find((f) => f.id === (cur && cur.name));
-  if (mine && (!BV.id || (!BV.id.startsWith('project:') && BV.id !== mine.id))) bOpen(mine.id);
-  else if (!BV.id) bOpen(BV.data.files[0] && BV.data.files[0].id);
+  // Follow the studio's character: when it changes (or on first opening), open
+  // a behavior that exists for it.
+  const name = cur && cur.name;
+  if (!BV.id || BV.char !== name) { BV.char = name; bOpen(defaultFor(name)); }
   bRender();
 }
+// The character's own behavior.json if it has one; else the first project
+// behavior it acts in; else its own (not created yet).
+function defaultFor(name) {
+  const fs = BV.data.files;
+  const own = fs.find((f) => f.id === name);
+  if (own && own.exists) return own.id;
+  const shared = fs.find((f) => f.project && f.exists && ((f.doc && f.doc.actors) || f.actors).includes(name));
+  if (shared) return shared.id;
+  return own ? own.id : fs[0] && fs[0].id;
+}
+const actorsOf = (f) => (f.doc && f.doc.actors) || f.actors;
 async function bLoad() {
   const r = await fetch('/studio/behavior');
   if (!r.ok) { say(await r.text(), true); return; }
   BV.data = await r.json();
+  bOptions();
+}
+function bOptions() {
   const sel = $('bFile'); sel.innerHTML = '';
-  for (const f of BV.data.files) sel.add(new Option(`${f.project ? 'project: ' : ''}${f.name}${f.exists ? '' : ' (new)'}`, f.id));
+  for (const f of BV.data.files) sel.add(new Option(f.project ? `project: ${f.name} (${actorsOf(f).join(', ')})` : `${f.name}'s own${f.exists ? '' : ' (none yet)'}`, f.id));
+  if (BV.id) sel.value = BV.id;
 }
 function bFileInfo() { return BV.data.files.find((f) => f.id === BV.id); }
+const bDirty = () => !!BV.doc && !BV.empty && JSON.stringify(BV.doc) !== BV.saved;
 function bOpen(id) {
-  if (BV.doc && JSON.stringify(BV.doc) !== BV.saved && !confirm('Discard the unsaved changes to this behavior?')) { $('bFile').value = BV.id; return; }
+  if (bDirty() && !confirm('Discard the unsaved changes to this behavior?')) { $('bFile').value = BV.id; return; }
   bStop();
   const f = BV.data.files.find((x) => x.id === id);
   if (!f) return;
@@ -51,9 +67,29 @@ function bOpen(id) {
   BV.doc = clone(f.doc || { 'rigkit-behavior': 1, actors: f.actors.slice(0, 1), nodes: {}, edges: [] });
   BV.past = []; BV.future = []; BV.sel = null; BV.prop = null;
   layout(BV.doc, false);
-  BV.saved = f.exists ? JSON.stringify(BV.doc) : ''; // laid out: positions alone don't count as a change
-  $('bWhere').textContent = `${f.file}${f.exists ? '' : ' (not saved yet)'}${f.error ? ' · ' + f.error : ''}`;
+  BV.saved = JSON.stringify(BV.doc); // laid out: positions alone don't count as a change; nor does an untouched new file
+  BV.empty = !f.exists; // a file that doesn't exist yet: offer to create it instead of an empty graph
+  $('bWhere').textContent = `${f.file}${f.exists ? '' : ' (not created yet)'}${f.error ? ' · ' + f.error : ''}`;
+  $('bWhere').title = $('bWhere').textContent;
+  bEmptyState(f);
   requestAnimationFrame(() => { fit(); bRender(); });
+}
+// A character with no behavior of its own: say so, offer to make one, and point at the shared ones it acts in.
+function bEmptyState(f) {
+  const box = $('bEmpty');
+  box.hidden = !BV.empty;
+  for (const b of ['bAddNode', 'bConnect', 'bDelete', 'bTidy', 'bSave', 'bChatOpen', 'bRun']) $(b).disabled = BV.empty;
+  if (!BV.empty) return;
+  const shared = BV.data.files.filter((x) => x.project && x.exists && actorsOf(x).includes(f.name));
+  box.innerHTML = '';
+  box.append(Object.assign(document.createElement('p'), { innerHTML: `<b>${esc(f.name)}</b> has no behavior of its own yet (<code>${esc(f.file)}</code>).` }));
+  const mk = document.createElement('button'); mk.className = 'b primary'; mk.textContent = `Create one for ${f.name}`;
+  mk.onclick = () => { BV.empty = false; BV.saved = ''; bEmptyState(f); fit(); bRender(); say(`A new behavior for ${f.name}: one idle node to start from. Save writes ${f.file}.`); };
+  box.append(mk);
+  if (shared.length) {
+    box.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: `${f.name} acts in ${shared.length === 1 ? 'a project behavior' : 'these project behaviors'}:` }));
+    for (const x of shared) { const b = document.createElement('button'); b.className = 'b'; b.textContent = `Open ${x.name} (${actorsOf(x).join(', ')})`; b.onclick = () => { bOpen(x.id); bRender(); }; box.append(b); }
+  }
 }
 $('bFile').onchange = () => { bOpen($('bFile').value); bRender(); };
 
@@ -84,7 +120,7 @@ async function bSave() {
   const a = await r.json();
   BV.saved = JSON.stringify(BV.doc);
   const f = bFileInfo(); f.exists = true; f.doc = clone(BV.doc);
-  $('bFile').selectedOptions[0].textContent = `${f.project ? 'project: ' : ''}${f.name}`;
+  bOptions();
   $('bWhere').textContent = f.file;
   say(`Saved to ${a.saved}${a.problems.errors.length ? ` (with ${a.problems.errors.length} problem${a.problems.errors.length > 1 ? 's' : ''}: rigkit check will fail until they're fixed)` : ''}. Build writes it for the app.`, !!a.problems.errors.length);
   bRender();
@@ -102,26 +138,52 @@ addEventListener('keydown', (ev) => {
 });
 
 // ---- layout ------------------------------------------------------------------------
-// Nodes without a position get one: layers by distance from the start.
+// Nodes without a position get one (all of them with Tidy): columns left to
+// right by distance from the start along the ordinary edges; within a column,
+// nodes sit near the nodes that lead to them, with a routine's nodes (group)
+// together. Nodes only an "any" edge reaches (interrupts) get a band below.
 function layout(doc, all) {
   const names = Object.keys(doc.nodes || {});
+  const edges = (doc.edges || []).filter((e) => e.from !== '*' && doc.nodes[e.from] && doc.nodes[e.to]);
   const depth = {};
+  const bfs = (from, d0) => {
+    depth[from] = d0; const q = [from];
+    while (q.length) { const n = q.shift(); for (const e of edges) if (e.from === n && depth[e.to] == null) { depth[e.to] = depth[n] + 1; q.push(e.to); } }
+  };
   const start = doc.start && doc.nodes[doc.start] ? doc.start : names[0];
-  if (start) {
-    depth[start] = 0;
-    const q = [start];
-    for (const e of doc.edges || []) if (e.from === '*' && doc.nodes[e.to] && depth[e.to] == null) { depth[e.to] = 1; q.push(e.to); }
-    while (q.length) { const n = q.shift(); for (const e of doc.edges || []) if (e.from === n && doc.nodes[e.to] && depth[e.to] == null) { depth[e.to] = depth[n] + 1; q.push(e.to); } }
-  }
-  let maxD = Math.max(0, ...Object.values(depth));
-  for (const n of names) if (depth[n] == null) depth[n] = ++maxD;
-  const rows = {};
-  for (const n of names) {
-    const d = depth[n]; rows[d] = (rows[d] || 0) + 1;
-    if (all || !doc.nodes[n].pos) doc.nodes[n].pos = [60 + d * (NW + 130), 60 + (rows[d] - 1) * (NH + 70)];
-  }
+  if (start) bfs(start, 0);
+  const main = new Set(Object.keys(depth));
+  // The rest (interrupt targets, orphans): their own columns, in a band below.
+  for (const n of names) if (depth[n] == null) bfs(n, 0);
+  const placeBand = (band, top) => {
+    const cols = {};
+    for (const n of band) (cols[depth[n]] = cols[depth[n]] || []).push(n);
+    const row = {};
+    const ds = Object.keys(cols).map(Number).sort((a, b) => a - b);
+    let maxRows = 0;
+    for (const d of ds) {
+      const col = cols[d];
+      const bary = (n) => { const ps = edges.filter((e) => e.to === n && row[e.from] != null && depth[e.from] < d).map((e) => row[e.from]); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : col.indexOf(n); };
+      const b = Object.fromEntries(col.map((n) => [n, bary(n)]));
+      const gAvg = {};
+      for (const n of col) { const g = doc.nodes[n].group || n; (gAvg[g] = gAvg[g] || []).push(b[n]); }
+      const avg = (g) => gAvg[g].reduce((a, x) => a + x, 0) / gAvg[g].length;
+      col.sort((x, y) => avg(doc.nodes[x].group || x) - avg(doc.nodes[y].group || y) || b[x] - b[y]);
+      col.forEach((n, i) => (row[n] = i));
+      maxRows = Math.max(maxRows, col.length);
+      // Centre short columns against the tallest so far.
+    }
+    for (const n of band) if (all || !doc.nodes[n].pos) {
+      const colLen = cols[depth[n]].length;
+      doc.nodes[n].pos = [40 + depth[n] * (NW + 80), top + (row[n] + (maxRows - colLen) / 2) * (NH + 30)];
+    }
+    return maxRows;
+  };
+  const rows = placeBand(names.filter((n) => main.has(n)), 40);
+  const rest = names.filter((n) => !main.has(n));
+  if (rest.length) placeBand(rest, 40 + (rows + 0.6) * (NH + 30) + 30);
   doc.layout = doc.layout || {};
-  if (all || !doc.layout['*']) doc.layout['*'] = [60, -40];
+  if (all || !doc.layout['*']) doc.layout['*'] = [40, 40 + (rows + 0.6) * (NH + 30) - 10];
 }
 $('bTidy').onclick = () => { edit((d) => layout(d, true)); fit(); bRender(); };
 function fit() {
@@ -131,8 +193,12 @@ function fit() {
   if (!ps.length || !box.width) { BV.view = { x: 0, y: 0, k: 1 }; return; }
   const x0 = Math.min(...ps.map((p) => p[0])) - 40, y0 = Math.min(...ps.map((p) => p[1])) - 40;
   const x1 = Math.max(...ps.map((p) => p[0])) + NW + 40, y1 = Math.max(...ps.map((p) => p[1])) + NH + 40;
-  const k = Math.min(1.4, box.width / (x1 - x0), box.height / (y1 - y0));
-  BV.view = { k, x: (box.width - (x1 - x0) * k) / 2 - x0 * k, y: (box.height - (y1 - y0) * k) / 2 - y0 * k };
+  // Fit, but not smaller than readable: a big graph starts at its left (the start) and pans.
+  const kFit = Math.min(1.4, box.width / (x1 - x0), box.height / (y1 - y0));
+  const k = Math.max(kFit, Math.min(0.7, 1.4));
+  const wide = (x1 - x0) * k > box.width, tall = (y1 - y0) * k > box.height;
+  BV.view = { k, x: wide ? 10 - x0 * k : (box.width - (x1 - x0) * k) / 2 - x0 * k, y: tall ? 10 - y0 * k : (box.height - (y1 - y0) * k) / 2 - y0 * k };
+  if (wide || tall) say('The graph is bigger than the view: drag the background to pan, the wheel zooms.');
 }
 
 // ---- drawing the graph -----------------------------------------------------------------
@@ -227,7 +293,7 @@ function bRender() {
   ban.hidden = !BV.prop && !BV.connecting;
   ban.textContent = BV.prop ? 'The assistant\'s proposal (changed nodes are tinted): Apply or Discard it in the assistant panel.' : 'Click the node to connect to (Esc cancels).';
   $('bUndo').disabled = !BV.past.length; $('bRedo').disabled = !BV.future.length;
-  const dirty = JSON.stringify(BV.doc) !== BV.saved;
+  const dirty = bDirty();
   $('bSave').textContent = dirty ? 'Save •' : 'Save';
   inspector();
   const pb = $('bProblems');
@@ -501,7 +567,8 @@ function previewControls() {
     vb.append(el('label', { class: 'inp' }, [k, input]));
   }
   if (!names.length) vb.append(el('span', { class: 'hint', text: 'none' }));
-  $('bRun').disabled = !!BV.run; $('bStop').disabled = !BV.run;
+  $('bRun').disabled = !!BV.run || !!BV.empty; $('bStop').disabled = !BV.run;
+  $('bPrev').classList.toggle('idle', !BV.run && !BV.ran);
   $('bNow').textContent = BV.run ? `in ${BV.live || '—'}` : '';
 }
 function blog(t, cls) {
@@ -519,6 +586,7 @@ async function bRunStart() {
   const d = shown();
   const pr = problemsOf(d);
   if (pr.errors.length && !confirm(`This behavior has ${pr.errors.length} problem(s); run it anyway?`)) return;
+  BV.ran = true; $('bPrev').classList.remove('idle'); // the preview strip opens up (and stays open) once it has run
   const stage = $('bStage'); stage.innerHTML = '';
   const bubble = el('div', { class: 'bubble' }); stage.append(bubble);
   const actors = {};
