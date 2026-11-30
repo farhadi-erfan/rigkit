@@ -3,8 +3,8 @@
 # and every pose in the biped preset works.
 #
 #   python3 draw.py              write __NAME__.rig.json (then: rigkit build, rigkit check)
-#                                (rigkit build publishes the .riv, the product; it needs
-#                                your own `rive login`. The SVG is only a fallback.)
+#                                (rigkit build writes the animated SVG; --rive also
+#                                exports a .riv, which needs your own `rive login`)
 #   python3 draw.py --preview    also preview-front.png / preview-side.png
 #   python3 draw.py --parts      also parts/ for the editor (rigkit editor)
 #

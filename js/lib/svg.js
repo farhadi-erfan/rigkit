@@ -1,8 +1,9 @@
 // Builds a character's animated SVG: the rig tree as nested <g> groups (one
 // per part, class p-<name>) and CSS that plays the same resolved poses the
 // Rive file plays (keyframes per state, sampled from the same keys and
-// easings). The runtime (runtime/rigkit-svg.js) only sets attributes on the
-// <svg>: data-state, data-<toggle>="on", and --rk-<blend> (0..1).
+// easings). The runtime (runtime/rigkit.js) sets attributes on the <svg>:
+// data-state, data-<toggle>="on", and --rk-<blend> (0..1), and eases each
+// change over meta.blendMs. This is rigkit's main output; Rive is an export.
 'use strict';
 const { resolve, treeOf } = require('./states');
 
@@ -115,9 +116,15 @@ const transformOf = (c) => {
   if (sx !== 1 || sy !== 1) parts.push(`scale(${n(sx)},${n(sy)})`);
   return parts.join(' ') || 'none';
 };
+// Poses use the separate translate / rotate / scale properties (applied in
+// that order, like transformOf): they interpolate as plain numbers, so a
+// state change can ease any rotation smoothly (a matrix of a turn past 90°
+// decomposes with a flip and would jump).
 const declOf = (c) => {
   let s = '';
-  if (['x', 'y', 'rot', 'sx', 'sy'].some((k) => k in c)) s += `transform:${transformOf(c)};`;
+  if (['x', 'y', 'rot', 'sx', 'sy'].some((k) => k in c)) {
+    s += `translate:${n(c.x || 0)}px ${n(c.y || 0)}px;rotate:${n(c.rot || 0)}deg;scale:${n(c.sx == null ? 1 : c.sx)} ${n(c.sy == null ? 1 : c.sy)};`;
+  }
   if ('opacity' in c) s += `opacity:${n(c.opacity)};`;
   return s;
 };
@@ -144,7 +151,7 @@ function sampleTimes(channels, frames) {
 
 // ---- the stylesheet -------------------------------------------------------------
 
-function css(rig, R, prefix, blendParts) {
+function css(rig, R, prefix, blendParts, blendMs = 110) {
   const root = `.${prefix}`;
   const out = [];
   out.push(`${root} { overflow: visible; }`, `${root} g, ${root} polygon { transform-box: view-box; }`);
@@ -222,7 +229,7 @@ function css(rig, R, prefix, blendParts) {
     const sx = expr('sx', '');
     const sy = expr('sy', '');
     if (sx || sy) t.push(`scale(${sx || 1}, ${sy || 1})`);
-    out.push(`${root} .b-${part} { transform: ${t.join(' ')}; }`);
+    out.push(`${root} .b-${part} { transform: ${t.join(' ')}; transition: transform ${blendMs}ms ease-out; }`);
   }
   return out.join('\n');
 }
@@ -252,10 +259,12 @@ function build(rig, setup, ch, frame, scene = null) {
     states: R.names,
     views: R.viewByInput ? null : Object.fromEntries(R.names.map((s) => [s, (setup.states[s] && setup.states[s].view) || Object.keys(rig.views)[0]])),
     anchor: setup.anchor || 'bottom',
+    blendMs: setup.blendMs != null ? setup.blendMs : 110, // how long a state change eases
+    scene, // the hash of the scene it was built from (rigkit check)
     inputs,
     rive: { artboard: ch.artboard, stateMachine: setup.stateMachine, viewModel: setup.viewModel || setup.stateMachine, frame, scene },
   };
-  return { svg, css: css(rig, R, prefix, blendParts), meta };
+  return { svg, css: css(rig, R, prefix, blendParts, meta.blendMs), meta };
 }
 
 module.exports = { build, valueAt };

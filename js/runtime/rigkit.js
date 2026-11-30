@@ -1,22 +1,21 @@
-// rigkit runtime: shows a character built by `rigkit build` in a web page,
-// from its .riv file with the Rive web runtime (@rive-app/canvas, loaded as
-// the global `rive`). Rive is the product. The animated SVG in the art module
-// is an emergency fallback, for a browser where Rive can't run or a failed
-// load in production; don't develop or test on it.
+// rigkit runtime: shows a character built by `rigkit build` in a web page.
+// The animated SVG in the art module is the main output: no dependencies,
+// and state changes ease over meta.blendMs (110 ms by default), the way Rive
+// cross-fades. With the Rive export on (rigkit build --rive) it can play the
+// .riv instead, through the Rive web runtime (@rive-app/canvas, global `rive`).
 //
-//   <script src="https://unpkg.com/@rive-app/canvas@2"></script>
 //   <script src="rigkit.js"></script>
-//   <script src="build/cat.rigkit.js"></script>          <!-- metadata + fallback: rigkit.art.cat -->
-//   const cat = rigkit.puppet(el, rigkit.art.cat, { riv: 'build/cat.riv' });
-//   const cat = rigkit.puppet(el, rigkit.art.cat, { riv: 'build/cat.riv', strict: true });  // dev and tests
+//   <script src="build/cat.rigkit.js"></script>          <!-- the art: rigkit.art.cat -->
+//   const cat = rigkit.puppet(el, rigkit.art.cat);                                   // the SVG
+//   const cat = rigkit.puppet(el, rigkit.art.cat, { riv: 'build/cat.riv', strict: true });  // the Rive export
 //   cat.setState('walk');  cat.set('dir', -1);  cat.set('lookX', 80);  cat.set('holding', true);
 //
-// strict: true (use it in development and tests): no .riv, no Rive runtime, a
-// load error, a load slower than strictTimeout (ms, default 8000) or a .riv
-// whose stamp (<riv>.json, written by rigkit build) doesn't match the art is
-// an error: console.error, opts.onError(error), and a red marker over the
-// character. Without strict, the same things fall back to the SVG with a
-// console.warn.
+// With { riv }, strict: true (use it in development and tests) makes a
+// missing Rive runtime, a load error, a load slower than strictTimeout (ms,
+// default 8000) or a .riv whose stamp (<riv>.json) doesn't match the art an
+// error: console.error, opts.onError(error), and a red marker over the
+// character. Without strict, those fall back to the SVG with a console.warn.
+// opts.blendMs overrides how long state changes ease (0: snap).
 //
 // The container decides the size: the character's box fills its width
 // (height follows the box's proportions). art.meta.anchor says which point of
@@ -92,19 +91,52 @@
       this.svg = el.lastElementChild;
       this.svg.style.cssText = 'display:block;width:100%;height:auto;overflow:visible';
       this.state = art.meta.states[0];
+      this.blendMs = opts.blendMs; // override meta.blendMs (0: snap)
       for (const [name, def] of Object.entries(art.meta.inputs)) if (def.default != null) this.set(name, def.default);
     }
     setState(name) {
       if (!this.art.meta.states.includes(name)) throw new Error(`${this.art.meta.name} has no state "${name}"`);
+      if (name === this.state && this.svg.dataset.state === name) return;
       this.state = name;
-      this.svg.dataset.state = name;
+      this._ease(() => (this.svg.dataset.state = name));
+    }
+    // Make a change (a new state, a toggle, a view) without a snap: note each
+    // part's pose as it is now, make the change, then ease from the noted pose
+    // into whatever the CSS now animates, over meta.blendMs (Rive cross-fades
+    // the same way). The easing animation has only its starting keyframe, so
+    // it ends on the live value of the new animation, not a frozen copy.
+    _ease(change) {
+      const ms = this.blendMs != null ? this.blendMs : this.art.meta.blendMs != null ? this.art.meta.blendMs : 110;
+      const els = ms > 0 && this.svg.isConnected && typeof Element.prototype.animate === 'function' ? this.svg.querySelectorAll('g[class^="p-"]') : [];
+      const before = [];
+      const PROPS = ['translate', 'rotate', 'scale', 'opacity', 'transform'];
+      for (const el of els) {
+        const cs = getComputedStyle(el);
+        before.push([el, PROPS.map((k) => cs[k])]);
+      }
+      for (const a of this._easing || []) a.cancel();
+      this._easing = [];
+      change();
+      for (const [el, was] of before) {
+        const cs = getComputedStyle(el);
+        const from = {};
+        PROPS.forEach((k, i) => {
+          if (cs[k] !== was[i]) from[k] = was[i] === 'none' && k !== 'transform' ? (k === 'scale' ? '1' : k === 'rotate' ? '0deg' : '0px') : was[i];
+        });
+        if (!Object.keys(from).length) continue;
+        this._easing.push(el.animate([{ ...from, offset: 0 }], { duration: ms, easing: 'ease-in-out' }));
+      }
     }
     set(name, value) {
       const def = this.art.meta.inputs[name];
       if (!def) throw new Error(`${this.art.meta.name} has no input "${name}"`);
-      if (def.views) this.svg.setAttribute(`data-${name}`, String(Math.max(0, Math.min(def.views.length - 1, Math.round(value)))));
-      else if (def.toggle) this.svg.setAttribute(`data-${name}`, toggleOn(def.toggle.when, value) ? 'on' : 'off');
-      else if (def.blend) {
+      if (def.views) {
+        const v = String(Math.max(0, Math.min(def.views.length - 1, Math.round(value))));
+        if (this.svg.getAttribute(`data-${name}`) !== v) this._ease(() => this.svg.setAttribute(`data-${name}`, v));
+      } else if (def.toggle) {
+        const v = toggleOn(def.toggle.when, value) ? 'on' : 'off';
+        if (this.svg.getAttribute(`data-${name}`) !== v) this._ease(() => this.svg.setAttribute(`data-${name}`, v));
+      } else if (def.blend) {
         const t = (value - def.blend.from) / (def.blend.to - def.blend.from);
         this.svg.style.setProperty(`--rk-${name}`, String(Math.max(0, Math.min(1, t))));
       }
@@ -237,19 +269,17 @@
     }
   }
 
-  // opts.riv: URL or ArrayBuffer of the .riv (needs the Rive runtime). Always
-  //           pass it: without it you get the SVG fallback.
-  // opts.strict: report a missing or failing Rive loudly (dev and tests).
-  // opts.fallback: true when you mean to show the SVG (a browser where Rive
-  //           can't run): no warning, unless strict.
+  // opts.riv: URL or ArrayBuffer of the .riv (the Rive export; needs the Rive
+  //           runtime). Without it, the animated SVG: rigkit's main output.
+  // opts.strict: with riv, report a missing or failing Rive loudly (dev, tests).
   // opts.onError(error), opts.onLoad(puppet), opts.strictTimeout (ms).
+  // opts.blendMs: how long state changes ease (default meta.blendMs; 0 snaps).
   // opts.styleRoot: where the SVG's <style> goes (a shadow root, say);
   //           defaults to the container's document or shadow root.
   rk.puppet = (el, art, opts = {}) => {
     if (opts.riv && (opts.rive || g.rive)) return new RivePuppet(el, art, opts);
     const p = new SvgPuppet(el, art, opts);
-    if (opts.fallback && !opts.strict) return p; // the SVG on purpose: an emergency path
-    p.error = fail(el, opts, !opts.riv ? `no .riv given for ${art.meta.name}: pass { riv } (the SVG is only a fallback)` : `the Rive runtime (global \`rive\`) isn't loaded, so ${art.meta.name} can't show its .riv`);
+    if (opts.riv) p.error = fail(el, opts, `the Rive runtime (global \`rive\`) isn't loaded, so ${art.meta.name} can't show its .riv`);
     return p;
   };
   rk.SvgPuppet = SvgPuppet;
