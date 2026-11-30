@@ -86,7 +86,10 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   for (const k of OWN) if (ch[k] !== undefined) s[k] = ch[k];
   s.margin = { ...DEFAULTS.margin, ...(cfg.margin || {}), ...(ch.margin || {}) };
   if (!edits) return s;
-  const out = E.applyExpressions(E.applyInputs(E.applyPoses(s, E.read(ch, 'poses')), E.read(ch, 'inputs')), E.read(ch, 'expressions'));
+  // Part renames (edits/names.json): the project's poses still name draw.py's parts.
+  const N = require('./names');
+  const named = N.translateSetup(s, N.read(path.dirname(ch.rig)));
+  const out = E.applyExpressions(E.applyInputs(E.applyPoses(named, E.read(ch, 'poses')), E.read(ch, 'inputs')), E.read(ch, 'expressions'));
   // A state may still pick an expression option whose edit was undone: drop that choice.
   const states = {};
   for (const [name, st] of Object.entries(out.states || {})) {
@@ -113,7 +116,10 @@ function readRig(ch, { edits = true } = {}) {
   // Parts-layout edits (edits/parts.json, edited shapes), then pivot overrides.
   const warn = (m) => { if (!WARNED.has(m)) { WARNED.add(m); console.warn(`rigkit: ${ch.name}: ${m}`); } };
   const withParts = require('./partedits').apply(rig, path.dirname(ch.rig), warn);
-  return { ...E.applyPivots(withParts, E.read(ch, 'pivots')), name: ch.name };
+  // Renames (edits/names.json), then pivots (by the new names).
+  const N = require('./names');
+  const named = N.applyRig(withParts, N.read(path.dirname(ch.rig)));
+  return { ...E.applyPivots(named, E.read(ch, 'pivots')), name: ch.name };
 }
 
 module.exports = { load, readRig, setupFor, DEFAULTS };

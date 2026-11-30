@@ -139,6 +139,49 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     return d && fs.existsSync(path.join(d, 'parts', 'layout.json')) ? path.join(d, 'parts') : null;
   };
 
+  // The Layers panel: the character's parts as a tree per view (final names,
+  // the editor's files for each), and renaming a part. -> handled?
+  async function layersRoute(p, req, res) {
+    const m = p.match(/^\/edit\/([^/]+)\/(layers\.json|rename)$/);
+    if (!m) return false;
+    {
+      // The Layers panel: the character's parts as a tree per view (final
+      // names, the editor's files for each), and renaming a part.
+      const d = inside(root, decodeURIComponent(m[1]));
+      try {
+        const { load, setupFor } = require('./config');
+        const cfg = config && fs.existsSync(config) ? load(config) : null;
+        const ch = cfg && d && cfg.characters.find((c) => path.resolve(path.dirname(c.rig)) === path.resolve(d));
+        if (!ch) { send(res, 404, 'this character isn\'t in rigkit.config.js: add it to rename parts'); return true; }
+        const N = require('./names');
+        if (m[2] === 'rename') {
+          if (req.method !== 'POST') { send(res, 400, 'POST it'); return true; }
+          const a = JSON.parse((await body(req)) || '{}');
+          { send(res, 200, JSON.stringify(N.rename(cfg, ch, String(a.from || ''), a.to)), 'application/json'); return true; }
+        }
+        const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
+        const withParts = PE.apply(raw, d, () => {});
+        const map = N.read(d);
+        const pe = PE.read(d);
+        const runs = PE.runsOf(withParts);
+        const filesOf = {};
+        for (const [f, r] of runs) (filesOf[r.node.name] = filesOf[r.node.name] || []).push(f);
+        const sw = setupFor(cfg, ch).switches || {};
+        const optOf = {};
+        for (const [g, def] of Object.entries(sw)) for (const [o, ps] of Object.entries(def.options || {})) for (const p of ps) optOf[p] = { group: g, option: o, def: def.default };
+        const tree = (n) => n.kind !== 'part' ? null : {
+          name: map[n.name] || n.name, orig: n.name, files: filesOf[n.name] || [],
+          studio: !!(pe.parts[n.name] && (pe.parts[n.name].split || pe.parts[n.name].add)),
+          ...(optOf[map[n.name] || n.name] ? { expr: optOf[map[n.name] || n.name] } : {}),
+          children: n.children.map(tree).filter(Boolean),
+        };
+        const views = {};
+        for (const [v, root2] of Object.entries(withParts.views)) views[v] = tree(root2);
+        { send(res, 200, JSON.stringify({ character: ch.name, views, renamed: map }), 'application/json'); return true; }
+      } catch (e) { { send(res, 400, e.message); return true; } }
+    }
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
@@ -231,6 +274,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
           return send(res, 400, e.message);
         }
       }
+      if (await layersRoute(p, req, res)) return;
       return send(res, 404, 'not found');
     }
     if (p === '/') return file(res, path.join(KIT, page));
@@ -245,6 +289,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     }
     if (p.startsWith('/rigkit/')) return file(res, inside(KIT, p.slice('/rigkit/'.length)));
     if (p === '/characters') return send(res, 200, JSON.stringify(findParts(root)), 'application/json');
+    if (await layersRoute(p, req, res)) return;
     let m = p.match(/^\/edit\/([^/]+)\/(.+)$/);
     if (m) {
       const d = inside(root, decodeURIComponent(m[1]));
