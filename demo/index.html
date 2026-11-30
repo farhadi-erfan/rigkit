@@ -35,16 +35,13 @@
   #banner b { display: block; margin-bottom: 4px; }
   #banner ul { margin: 4px 0; padding-left: 18px; }
   .card.bad { border-color: #d0021b; box-shadow: 0 0 0 2px #d0021b33; }
-  .slot.fallback { opacity: .8; }
-  .slot.fallback .tag { color: #a05a00; }
   .slot .tag { font-weight: 600; }
-  body:not(.show-fallback) .slot.fallback { display: none; }
 </style>
 </head>
 <body>
 <header>
   <h1>rigkit demo</h1>
-  <p>Every built character, from its published <code>.riv</code> in Rive: what your app ships. <label style="display:inline-flex;gap:4px"><input type="checkbox" id="showFallback"> also show the SVG fallback (emergencies only)</label></p>
+  <p>Every built character as its animated SVG, the way your page plays it. Characters with the Rive export (<code>rigkit build --rive</code>) also show their <code>.riv</code> beside it. <label style="display:inline-flex;gap:4px"><input type="checkbox" id="slow"> slow motion (state changes ×10)</label></p>
 </header>
 <div id="banner" role="alert" hidden></div>
 <main>
@@ -68,8 +65,10 @@ let current = null;
   const stage = $('stage');
   stage.textContent = '';
   if (!built.length) { stage.innerHTML = '<p class="empty">Nothing built yet: run <code>rigkit build</code>.</p>'; return; }
-  // Rive is the product, so its runtime always loads here.
-  try { await load('https://unpkg.com/@rive-app/canvas-single@2.51.0/rive.js'); } catch (e) { problem('*', 'the Rive web runtime could not be loaded (offline?)'); }
+  // The Rive web runtime, only when a character has a .riv to show.
+  if (built.some((b) => b.riv)) {
+    try { await load('https://unpkg.com/@rive-app/canvas-single@2.51.0/rive.js'); } catch (e) { problem('*', 'the Rive web runtime could not be loaded (offline?)'); }
+  }
   for (const b of built) {
     await load(b.art + '?t=' + Date.now());
     const art = rigkit.art[b.name];
@@ -79,12 +78,12 @@ let current = null;
     const pair = card.querySelector('.pair');
     const slot = (label, cls) => { const d = document.createElement('div'); d.className = 'slot ' + cls; d.innerHTML = `<div class="pet ${art.meta.anchor === 'center' ? 'center' : ''}"></div><span class="tag">${label}</span>`; pair.append(d); return d.firstChild; };
     const bad = (msg) => { card.classList.add('bad'); problem(b.name, msg); };
-    if (!b.riv) bad('has no .riv');
-    else if (!b.stamp) bad('has a .riv without a stamp (published by hand or before rigkit 0.3)');
-    else if (b.stamp.scene !== art.meta.rive.scene) bad(`has a stale .riv (published ${b.stamp.published}; the rig or config changed since)`);
-    if (b.riv && window.rive) puppets.push(rigkit.puppet(slot('Rive', 'rive'), art, { riv: b.riv, strict: true, onError: (e) => bad(e.message.replace('[rigkit] ', '')) }));
-    else puppets.push(rigkit.puppet(slot('no Rive', 'rive'), art, { strict: true }));
-    puppets.push(rigkit.puppet(slot('SVG fallback', 'fallback'), art, { fallback: true }));
+    puppets.push(rigkit.puppet(slot('SVG', 'svg'), art));
+    if (b.riv) {
+      if (!b.stamp) bad('has a .riv without a stamp (published by hand or before rigkit 0.3)');
+      else if (b.stamp.scene !== (art.meta.scene || art.meta.rive.scene)) bad(`has a stale .riv (published ${b.stamp.published}; the rig or config changed since)`);
+      if (window.rive) puppets.push(rigkit.puppet(slot('Rive export', 'rive'), art, { riv: b.riv, strict: true, onError: (e) => bad(e.message.replace('[rigkit] ', '')) }));
+    }
     stage.append(card);
   }
   // Controls for every state and input any character has; each applies to
@@ -130,10 +129,10 @@ function problem(name, msg) {
   problems.set(name + msg, `<li><b style="display:inline">${name === '*' ? 'Rive' : name}</b> ${msg}</li>`);
   const b = $('banner');
   b.hidden = false;
-  b.innerHTML = `<b>Not testing what ships: these characters aren't shown from an up-to-date .riv.</b><ul>${[...problems.values()].join('')}</ul>` +
-    'Fix: run <code>rive login</code> in a terminal (only you can sign in), then <code>rigkit build</code>, then reload. <code>rigkit check</code> lists what is out of date.';
+  b.innerHTML = `<b>Rive export out of date:</b><ul>${[...problems.values()].join('')}</ul>` +
+    'Fix: <code>rigkit build --rive</code> (it needs <code>rive login</code>, which only you can do), then reload. <code>rigkit check --rive</code> lists what is out of date.';
 }
-$('showFallback').onchange = () => document.body.classList.toggle('show-fallback', $('showFallback').checked);
+$('slow').onchange = () => { for (const p of puppets) if (p.kind === 'svg') p.blendMs = $('slow').checked ? (p.art.meta.blendMs || 110) * 10 : undefined; };
 
 function setState(s) {
   current = s;

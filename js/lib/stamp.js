@@ -1,5 +1,7 @@
-// Keeps a character's .riv honest: after a successful publish, rigkit writes a
-// stamp beside it, <name>.riv.json, recording the scene it was made from:
+// Keeps a character's outputs honest. The art module (<name>.rigkit.js, the
+// animated SVG) carries the hash of the scene it was built from (meta.scene).
+// With the Rive export on, after a successful publish rigkit also writes a
+// stamp beside the .riv, <name>.riv.json, recording the scene it was made from:
 //
 //   {
 //     "rigkit": "0.3.0",            the rigkit version that published it
@@ -53,9 +55,12 @@ function problem(riv, scene) {
   return null;
 }
 
-// Every character's .riv against its current scene: [{name, riv, problem}],
-// for `rigkit check` and the warnings of `rigkit build --no-publish`.
-function check(cfg) {
+// Every character's outputs against its current scene: [{name, riv, problem,
+// rive}], for `rigkit check`. The art module (<name>.rigkit.js, the animated
+// SVG) is always checked. The .riv is checked where the Rive export is on
+// (rive(ch) is true); elsewhere a .riv that exists but is stale is reported
+// as a note (problem: null, note: ...), not a failure.
+function check(cfg, rive = (ch) => (ch.rive != null ? !!ch.rive : !!cfg.rive)) {
   const out = [];
   for (const ch of cfg.characters) {
     let scene;
@@ -65,13 +70,22 @@ function check(cfg) {
       out.push({ name: ch.name, riv: ch.rig, problem: e.message });
       continue;
     }
-    const built = path.join(cfg.out, `${ch.name}.riv`);
-    out.push({ name: ch.name, riv: built, problem: problem(built, scene) });
-    if (ch.riv) out.push({ name: ch.name, riv: ch.riv, problem: problem(ch.riv, scene) });
-    // The art module should carry the same scene, or the SVG fallback is out of date too.
+    // The art module: the animated SVG and the metadata every runtime path uses.
     const art = path.join(cfg.out, `${ch.name}.rigkit.js`);
-    if (!fs.existsSync(art)) out.push({ name: ch.name, riv: art, problem: 'not built' });
-    else if (!fs.readFileSync(art, 'utf8').includes(JSON.stringify(scene))) out.push({ name: ch.name, riv: art, problem: 'out of date: run rigkit build' });
+    if (!fs.existsSync(art)) out.push({ name: ch.name, riv: art, problem: 'not built: run rigkit build' });
+    else if (!fs.readFileSync(art, 'utf8').includes(JSON.stringify(scene))) out.push({ name: ch.name, riv: art, problem: 'out of date: the rig or the config changed since it was built; run rigkit build' });
+    else out.push({ name: ch.name, riv: art, problem: null });
+    const built = path.join(cfg.out, `${ch.name}.riv`);
+    const targets = [built, ...(ch.riv ? [ch.riv] : [])];
+    if (rive(ch)) {
+      for (const t of targets) out.push({ name: ch.name, riv: t, problem: problem(t, scene), rive: true });
+    } else {
+      for (const t of targets) {
+        if (!fs.existsSync(t)) continue;
+        const p = problem(t, scene);
+        if (p) out.push({ name: ch.name, riv: t, problem: null, note: `${p} (the Rive export is off; rigkit build --rive refreshes it)` });
+      }
+    }
   }
   return out;
 }
