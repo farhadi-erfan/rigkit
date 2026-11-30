@@ -157,17 +157,19 @@
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
   <section class="tab" id="tab-parts"><div class="work" style="padding-top:8px">
-    <div class="acol" style="position:relative">
+    <div class="acol">
+      <div class="row" id="pBar"><button class="b primary" id="pChatOpen" title="Ask the assistant to split, change or add parts and expressions">✦ Ask the assistant</button><span class="hint">to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye). You see a preview first.</span></div>
+      <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column">
       <iframe id="partsFrame" title="Parts: layout, shapes and expressions"></iframe>
       <div id="pPreview" hidden><div class="row" style="justify-content:space-between"><b id="pPrevTitle">The assistant's proposal</b><span class="hint">Apply or Discard it in the assistant panel.</span></div><div id="pPrevArt"></div></div>
-      <button class="b" id="pChatOpen" style="position:absolute;left:10px;top:10px;z-index:4" title="Ask the assistant to change or add parts and expressions">✦ Assistant</button>
+      </div>
     </div>
     <aside id="pchat" hidden aria-label="Parts assistant">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Parts assistant</h2><button class="b" id="pChatClose" aria-label="Close the parts assistant">✕</button></div>
       <label class="inp">view <select id="pView" aria-label="View to work on"></select></label>
       <p class="hint" id="pChatWho"></p>
       <div id="pChatLog" class="chatlog"></div>
-      <textarea id="pChatIn" rows="3" placeholder="Make the ears bigger and rounder · Recolour the scarf red · Add a frowning mouth · Add a winking eye set"></textarea>
+      <textarea id="pChatIn" rows="3" placeholder="Split the eyebrow and the whiskers out of the side head · Make the ears bigger · Recolour the scarf red · Add a frowning mouth"></textarea>
       <div class="row"><label class="tick"><input type="checkbox" id="pChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="pChatSend">Send</button></div>
     </aside>
   </div></section>
@@ -882,7 +884,7 @@ async function pOpen() {
   if (D.views.includes(keep)) $('pView').value = keep;
   const c = AI && AI.chat;
   $('pChatWho').innerHTML = !c ? '' : c.kind === 'command' ? 'Uses your project\'s chat command.'
-    : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as parts edits, never to draw.py.`
+    : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, splits (paths moved out of a part, exactly as drawn), redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as parts edits, never to draw.py.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
   $('pChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
   pLog();
@@ -922,6 +924,16 @@ async function pDraw(prop) {
   $('pPreview').hidden = false;
 }
 $('pChatOpen').onclick = pOpen;
+// The parts editor's "Ask the assistant about this part": open the panel, on
+// the part's view, with the part named in the message box.
+addEventListener('message', async (ev) => {
+  if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'ask-part') return;
+  await pOpen();
+  const part = String(ev.data.part || '');
+  if (ev.data.view && [...$('pView').options].some((o) => o.value === ev.data.view)) $('pView').value = ev.data.view;
+  if (part && !$('pChatIn').value.includes(part)) $('pChatIn').value = `${part}: ` + $('pChatIn').value;
+  $('pChatIn').focus();
+});
 $('pChatClose').onclick = () => ($('pchat').hidden = true);
 $('pChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('pChatSend').click(); };
 $('pChatSend').onclick = async () => {

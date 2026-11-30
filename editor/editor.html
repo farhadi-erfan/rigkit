@@ -17,6 +17,12 @@
   select, button, input[type=range] { width: 100%; font: inherit; }
   button { margin-top: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  #selName { font-size: 16px; font-weight: 700; margin: 2px 0 4px; word-break: break-all; }
+  #selName.none { font-size: 13px; font-weight: 400; color: #8a7a6c; }
+  #selName small { display: block; font-size: 11px; font-weight: 400; color: #8a7a6c; }
+  #sel:empty { display: none; }
+  #askPart { display: none; }
+  body.embedded #askPart { display: block; }
   #sel { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; }
   #status { margin-top: 6px; min-height: 1.4em; }
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
@@ -65,14 +71,16 @@
   <h2>Showing</h2>
   <div id="groups"></div>
   <h2>Selected</h2>
-  <div id="sel">Click a part.</div>
+  <div id="selName" class="none">Click a part to select it.</div>
+  <div id="sel"></div>
   <div class="tools">
     <button data-k="KeyF">Mirror</button><button data-k="KeyR">No rotation</button>
     <button data-k="BracketLeft">Back</button><button data-k="BracketRight">Front</button>
     <button id="undo">Undo</button><button id="redo">Redo</button>
     <button id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button id="showAll">Show hidden</button>
   </div>
-  <button id="editShapes">Edit shapes…</button>
+  <div class="tools"><button id="editShapes" title="Edit the selected part's shapes (E)">Edit shapes…</button><button id="splitPart" title="Move some of the selected part's shapes, exactly as drawn, into a new part (S)">Split…</button></div>
+  <button id="askPart" class="primary" title="Open the studio's Parts assistant about this part">✦ Ask the assistant about it</button>
   <h2>Keys</h2>
   <div class="keys">
     <b>Drag</b> move · <b>Wheel</b> scale · <b>Shift+wheel</b> rotate<br>
@@ -80,7 +88,8 @@
     <b>[ ]</b> back / front · <b>Tab</b> next part · <b>Ctrl/⌘ S</b> save<br>
     <b>H</b> hide the part (for checking what it covers; not saved)<br>
     <b>Ctrl/⌘ Z</b> undo · <b>Shift+Ctrl/⌘ Z</b> or <b>Ctrl Y</b> redo<br>
-    <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part
+    <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part<br>
+    <b>S</b> or <b>Split…</b>: click the shapes that go to a new part
   </div>
   <button class="primary" id="save">Save layout</button>
   <div id="status"></div>
@@ -101,6 +110,7 @@
   </div>
   <div id="vbody"><div id="vstage"></div><div id="vlist"></div></div>
   <div id="vhelp">Click a shape to select it (Shift/⌘-click adds or removes). The list on the right shows every shape, top of the stack last, including hidden ones. Delete removes shapes · Split off moves the selection into a new part in the same place · Break into pieces makes one part per separate piece · Recolour sets the fill of the selected shapes.<br>
+  Moving shapes: drag a shape (or the selected ones) · arrow keys nudge them (Shift ×10) · wheel scales · Shift+wheel rotates, about the middle of the selection.<br>
   Edit points: drag the red points and blue handles · Alt-click the outline to add a point · Delete removes the red one. Draw: click for corners, click-and-drag for curves, click the first point (or Enter) to finish · Undo removes the last point · Esc leaves either mode.<br>
   Undo history is kept per part for this page session: after Save, reopening the part and pressing Undo steps back to the shapes from before the save (Save again to write them back).</div>
 </div></div>
@@ -208,9 +218,12 @@ function draw() {
 }
 
 function showSel() {
-  if (sel < 0) return ($('sel').textContent = 'Click a part.');
+  const nm = $('selName');
+  if (sel < 0) { nm.className = 'none'; nm.textContent = 'Click a part to select it.'; $('sel').textContent = ''; return; }
   const e = layout[sel], [sx, sy] = scl(e);
-  $('sel').textContent = `${e[0]}\nleft ${e[1].toFixed(1)}  top ${e[2].toFixed(1)}\nscale ${Math.abs(sx).toFixed(3)}${sx < 0 ? '  mirrored' : ''}\nrotate ${e[4].toFixed(1)}°\nlayer ${sel + 1} of ${layout.length}`;
+  nm.className = ''; nm.textContent = file(e);
+  if (option(e) || group(e)) { const sm = document.createElement('small'); sm.textContent = group(e) === 'view' ? `${option(e)} view` : `${group(e) || 'option'}: ${option(e)}`; nm.append(sm); }
+  $('sel').textContent = `left ${e[1].toFixed(1)}  top ${e[2].toFixed(1)}\nscale ${Math.abs(sx).toFixed(3)}${sx < 0 ? '  mirrored' : ''}\nrotate ${e[4].toFixed(1)}°\nlayer ${sel + 1} of ${layout.length}`;
 }
 
 const toStage = (ev) => {
@@ -276,6 +289,7 @@ addEventListener('keydown', (ev) => {
   }
   if (sel < 0) return;
   if (ev.code === 'KeyE' && !ev.metaKey && !ev.ctrlKey) return openShapes();
+  if (ev.code === 'KeyS' && !ev.metaKey && !ev.ctrlKey) return openShapes({ split: true });
   if (ev.code === 'KeyH' && !ev.metaKey && !ev.ctrlKey) return hidePart();
   act(ev.code, ev.shiftKey, ev);
 });
@@ -364,9 +378,9 @@ async function loadImage(f) {
   alpha[f] = x.getImageData(0, 0, c.width, c.height);
 }
 
-async function openShapes() {
+async function openShapes({ split = false } = {}) {
   if (sel < 0) return status('Select a part first.');
-  V.mode = null; $('vstage').classList.remove('drawing');
+  V.mode = null; V.live = null; V.move = null; $('vstage').classList.remove('drawing');
   V.entry = layout[sel]; V.file = file(V.entry);
   const txt = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
   $('vstage').innerHTML = txt.slice(txt.indexOf('<svg'));
@@ -378,7 +392,10 @@ async function openShapes() {
   vsay(V.hist.length ? `Undo can step back past your last save (${V.hist.length} step${V.hist.length > 1 ? 's' : ''}).` : '');
   $('vtitle').textContent = V.file;
   $('vedit').hidden = false;
+  V.splitting = split;
+  $('vSplit').classList.toggle('on', split);
   vrender();
+  if (split) vsay(vpaths().length < 2 ? `${V.file} is one shape: there is nothing to split off (Edit points or Draw can change it).` : 'Split: click the shapes that go to the new part (Shift/⌘-click for more), then press "Split off as new part" and Save. They keep their exact drawing; the new part goes inside this one and can move on its own.');
 }
 
 function vrender() {
@@ -399,20 +416,22 @@ function vrender() {
 }
 
 function vpick(p, ev) {
-  if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey)) { const had = V.sel.has(p) && V.sel.size === 1; V.sel.clear(); if (had) return vrender(); }
+  if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey || V.splitting)) { const had = V.sel.has(p) && V.sel.size === 1; V.sel.clear(); if (had) return vrender(); }
   V.sel.has(p) ? V.sel.delete(p) : V.sel.add(p);
   vrender();
 }
 $('vstage').addEventListener('click', (ev) => {
   if (V.mode) return;
-  const p = ev.target.closest && ev.target.closest('path');
+  if (V.eatClick) { V.eatClick = false; return; }
+  const p = vhitAt(ev);
   if (p && V.doc && V.doc.contains(p)) vpick(p, ev);
   else if (!(ev.shiftKey || ev.metaKey)) { V.sel.clear(); vrender(); }
 });
 
 const vclean = () => { const c = V.doc.cloneNode(true); c.querySelectorAll('#vh').forEach((g) => g.remove()); return c; };
-const vsnap = () => { V.touched = true; vsay(''); V.hist.push({ svg: vclean().outerHTML, pending: V.pending.slice() }); if (V.hist.length > 200) V.hist.shift(); };
+const vsnap = () => { if (V.live) vbake(); V.touched = true; vsay(''); V.hist.push({ svg: vclean().outerHTML, pending: V.pending.slice() }); if (V.hist.length > 200) V.hist.shift(); };
 function vundo() {
+  clearTimeout(V.wheelT); V.live = null; V.move = null;
   // While drawing, Undo takes back the pen's points one at a time.
   if (V.mode === 'draw' && V.pen && V.pen.nodes.length) {
     V.pen.nodes.pop(); V.pen.dragging = null; vhandles();
@@ -448,11 +467,16 @@ $('vInvert').onclick = () => { vpaths().forEach((p) => (V.sel.has(p) ? V.sel.del
 $('vDelete').onclick = () => { if (!V.sel.size) return; vsnap(); V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender(); };
 $('vSplit').onclick = () => {
   if (!V.sel.size) return;
-  const name = prompt('Name for the new part', vname(V.file));
-  if (!name || !/^[a-z0-9-]+$/.test(name)) return alert('Use lowercase letters, digits and hyphens.');
+  if (V.sel.size === vpaths().length && !confirm(`That is every shape of ${V.file}: it will be left empty (its shapes all go to the new part). Go on?`)) return;
+  const name = prompt('Name for the new part (e.g. brow, whiskers)', vname(V.file));
+  if (name == null) return;
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,40}$/.test(name)) return alert('Start with a letter; use letters, digits, - and _.');
+  if (imgs[name] || V.pending.some((p) => p.name === name)) return alert(`There is already a part called ${name}.`);
   vsnap();
   V.pending.push({ name, svg: vextract([...V.sel]).outerHTML });
   V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender();
+  $('vSplit').classList.remove('on');
+  vsay(`${name} will be a new part; Save to keep it${V.splitting ? ' (or pick more shapes for another part)' : ''}.`);
 };
 $('vBreak').onclick = () => {
   // Shapes whose boxes overlap (or nearly touch) are one piece.
@@ -500,7 +524,7 @@ async function vrestore(rec, redo) {
 $('vSave').onclick = async () => {
   let written;
   try {
-    vmode(null);
+    vmode(null); vbake();
     written = await vpost(V.file, vclean().outerHTML);
     for (const p of V.pending) await vpost(p.name, p.svg, V.file); // split off V.file
   } catch (e) { return alert('Save failed: ' + e.message); }
@@ -524,6 +548,140 @@ $('vSave').onclick = async () => {
   status(`Saved ${V.file}` + (V.pending.length ? ` and ${V.pending.length} new part(s); save the layout to keep them placed` : ''));
   dirty = true; draw();
 };
+
+
+// ---- Moving shapes: the selected paths moved, scaled or rotated as a whole.
+// While dragging (or scrolling) the move shows as a transform; when it ends it
+// is baked into each path's data (curves exact; arcs become curves), so the
+// saved SVG is plain path data the build reads.
+function vlive(m) {
+  if (!V.live) { vsnap(); V.live = { m: new DOMMatrix(), paths: [...V.sel].map((p) => ({ p, t: p.getAttribute('transform') })) }; }
+  if (!m) return;
+  V.live.m = m;
+  for (const { p, t } of V.live.paths) {
+    const own = t ? p.transform.baseVal.consolidate() : null;
+    const base = own ? own.matrix : new DOMMatrix();
+    // the move is in the drawing's coordinates, outside the path's own transform
+    p.setAttribute('transform', DOMMatrix.fromMatrix(m).multiply(DOMMatrix.fromMatrix(base)).toString());
+  }
+}
+function vbake() {
+  clearTimeout(V.wheelT);
+  const L = V.live; V.live = null;
+  if (!L) return;
+  const m = L.m, det = Math.abs(m.a * m.d - m.b * m.c);
+  for (const { p, t } of L.paths) {
+    if (t) { p.setAttribute('transform', t); } else p.removeAttribute('transform');
+    // with its own transform T, the path data moves by T^-1 . m . T
+    const T = t ? DOMMatrix.fromMatrix(p.transform.baseVal.consolidate().matrix) : new DOMMatrix();
+    const k = T.inverse().multiply(m).multiply(T);
+    p.setAttribute('d', vmapD(p.getAttribute('d'), k));
+    const w = p.getAttribute('stroke-width');
+    if (w && Math.abs(det - 1) > 1e-6) p.setAttribute('stroke-width', +(parseFloat(w) * Math.sqrt(det)).toFixed(2));
+  }
+  vrender();
+  vsay(`Moved ${L.paths.length} shape${L.paths.length > 1 ? 's' : ''}; Save keeps it.`);
+}
+function vcentre() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const inv = V.doc.getScreenCTM().inverse();
+  for (const p of V.sel) {
+    const r = p.getBoundingClientRect();
+    for (const [x, y] of [[r.left, r.top], [r.right, r.bottom]]) {
+      const q = new DOMPoint(x, y).matrixTransform(inv);
+      x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
+    }
+  }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
+// The shape under the pointer, or (for thin lines) the topmost one within a
+// few screen pixels of it.
+function vhitAt(ev) {
+  const t = ev.target.closest && ev.target.closest('path');
+  if (t && V.doc.contains(t) && !t.closest('#vh')) return t;
+  const ps = vpaths(), tol = 6 * vunit();
+  for (let i = ps.length - 1; i >= 0; i--) {
+    const p = ps[i], q = vlocal(p, ev), w = p.getAttribute('stroke-width'), had = p.hasAttribute('stroke');
+    p.setAttribute('stroke-width', Math.max(parseFloat(w) || 0, 2 * tol)); if (!had) p.setAttribute('stroke', '#000');
+    const hit = p.isPointInStroke(q);
+    if (w == null) p.removeAttribute('stroke-width'); else p.setAttribute('stroke-width', w);
+    if (!had) p.removeAttribute('stroke');
+    if (hit) return p;
+  }
+  return null;
+}
+function vnudge(dx, dy) { vlive(); vlive(new DOMMatrix().translateSelf(dx, dy)); vbake(); }
+// Path data through a matrix: every command read (arcs as curves), written as
+// absolute M / L / C / Z.
+function vmapD(d, m) {
+  const P = ([x, y]) => { const q = new DOMPoint(x, y).matrixTransform(m); return `${f2(q.x)} ${f2(q.y)}`; };
+  let out = '';
+  for (const sp of vcubics(d)) {
+    out += `M${P(sp.start)}`;
+    for (const g of sp.segs) out += g.c1 ? `C${P(g.c1)} ${P(g.c2)} ${P(g.p)}` : `L${P(g.p)}`;
+    if (sp.closed) out += 'Z';
+  }
+  return out;
+}
+function vcubics(d) {
+  const toks = String(d).match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+  const subs = []; let i = 0, cmd = '', cur = null, x = 0, y = 0, lastC = null, lastQ = null;
+  const num = () => parseFloat(toks[i++]), more = () => i < toks.length && !/[a-zA-Z]/.test(toks[i]);
+  const ensure = () => { if (!cur) { cur = { closed: false, start: [x, y], segs: [] }; subs.push(cur); } };
+  while (i < toks.length) {
+    if (/[a-zA-Z]/.test(toks[i])) cmd = toks[i++];
+    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+    if (C === 'Z') { if (cur) { cur.closed = true; [x, y] = cur.start; } cur = null; lastC = lastQ = null; continue; }
+    if (!more()) { i++; continue; }
+    if (C === 'M') { x = num() + ox; y = num() + oy; cur = { closed: false, start: [x, y], segs: [] }; subs.push(cur); cmd = rel ? 'l' : 'L'; lastC = lastQ = null; continue; }
+    ensure();
+    const line = (nx, ny) => { cur.segs.push({ p: [nx, ny] }); x = nx; y = ny; lastC = lastQ = null; };
+    if (C === 'L') line(num() + ox, num() + oy);
+    else if (C === 'H') line(num() + ox, y);
+    else if (C === 'V') line(x, num() + oy);
+    else if (C === 'C' || C === 'S') {
+      const c1 = C === 'C' ? [num() + ox, num() + oy] : lastC ? [2 * x - lastC[0], 2 * y - lastC[1]] : [x, y];
+      const c2 = [num() + ox, num() + oy], p = [num() + ox, num() + oy];
+      cur.segs.push({ c1, c2, p }); [x, y] = p; lastC = c2; lastQ = null;
+    } else if (C === 'Q' || C === 'T') {
+      const q = C === 'Q' ? [num() + ox, num() + oy] : lastQ ? [2 * x - lastQ[0], 2 * y - lastQ[1]] : [x, y];
+      const p = [num() + ox, num() + oy];
+      cur.segs.push({ c1: [x + (2 / 3) * (q[0] - x), y + (2 / 3) * (q[1] - y)], c2: [p[0] + (2 / 3) * (q[0] - p[0]), p[1] + (2 / 3) * (q[1] - p[1])], p });
+      [x, y] = p; lastQ = q; lastC = null;
+    } else if (C === 'A') {
+      const rx = num(), ry = num(), rot = num(), large = num(), sweep = num(), ex = num() + ox, ey = num() + oy;
+      for (const g of varc(x, y, rx, ry, rot, large, sweep, ex, ey)) cur.segs.push(g);
+      x = ex; y = ey; lastC = lastQ = null;
+    } else i++;
+  }
+  return subs;
+}
+function varc(x1, y1, rx, ry, phiDeg, large, sweep, x2, y2) {
+  if (!rx || !ry) return [{ p: [x2, y2] }];
+  rx = Math.abs(rx); ry = Math.abs(ry);
+  const phi = (phiDeg * Math.PI) / 180, cs = Math.cos(phi), sn = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2, x1p = cs * dx + sn * dy, y1p = -sn * dx + cs * dy;
+  const lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+  if (lam > 1) { rx *= Math.sqrt(lam); ry *= Math.sqrt(lam); }
+  const nm = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+  const co = Math.sqrt(Math.max(0, nm) / (rx * rx * y1p * y1p + ry * ry * x1p * x1p)) * (large === sweep ? -1 : 1);
+  const cxp = (co * rx * y1p) / ry, cyp = (-co * ry * x1p) / rx;
+  const cx = cs * cxp - sn * cyp + (x1 + x2) / 2, cy = sn * cxp + cs * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+  let dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (sweep && dt < 0) dt += 2 * Math.PI;
+  if (!sweep && dt > 0) dt -= 2 * Math.PI;
+  const n = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2) - 1e-9)), h = dt / n, k = (4 / 3) * Math.tan(h / 4);
+  const pt = (a) => [cx + rx * Math.cos(a) * cs - ry * Math.sin(a) * sn, cy + rx * Math.cos(a) * sn + ry * Math.sin(a) * cs];
+  const dpt = (a) => [-rx * Math.sin(a) * cs - ry * Math.cos(a) * sn, -rx * Math.sin(a) * sn + ry * Math.cos(a) * cs];
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const a0 = t1 + h * j, a1 = a0 + h, p0 = pt(a0), p1 = pt(a1), d0 = dpt(a0), d1 = dpt(a1);
+    out.push({ c1: [p0[0] + k * d0[0], p0[1] + k * d0[1]], c2: [p1[0] - k * d1[0], p1[1] - k * d1[1]], p: j === n - 1 ? [x2, y2] : p1 });
+  }
+  return out;
+}
 
 // ---- Points and pen ---------------------------------------------------------
 // A shape's outline as editable nodes: subpaths of {x, y, in, out} where in/out
@@ -630,6 +788,14 @@ $('vDraw').onclick = () => { if (V.mode === 'draw') return vfinishPen(false); vm
 // Dragging points and handles.
 let vdrag = null;
 $('vstage').addEventListener('pointerdown', (ev) => {
+  if (!V.mode && V.doc && ev.button === 0) {
+    const p = vhitAt(ev);
+    if (p && V.doc.contains(p) && !p.closest('#vh')) {
+      if (!V.sel.has(p)) { vpick(p, ev); V.eatClick = true; }
+      if (V.sel.has(p)) { V.move = { start: vlocal(V.doc, ev), moved: false }; $('vstage').setPointerCapture(ev.pointerId); }
+    }
+    return;
+  }
   if (V.mode === 'points') {
     const t = ev.target.closest && ev.target.closest('[data-k]');
     if (t) {
@@ -667,7 +833,27 @@ $('vstage').addEventListener('pointermove', (ev) => {
     vhandles();
   }
 });
-$('vstage').addEventListener('pointerup', () => { vdrag = null; if (V.pen) V.pen.dragging = null; });
+$('vstage').addEventListener('pointerup', () => {
+  vdrag = null; if (V.pen) V.pen.dragging = null;
+  if (V.move) { if (V.move.moved) { vbake(); V.eatClick = true; } V.move = null; }
+});
+$('vstage').addEventListener('pointermove', (ev) => {
+  if (!V.move) return;
+  const p = vlocal(V.doc, ev), dx = p.x - V.move.start.x, dy = p.y - V.move.start.y;
+  if (!V.move.moved) { if (Math.hypot(dx, dy) < 2 * vunit()) return; V.move.moved = true; vlive(); }
+  vlive(new DOMMatrix().translateSelf(dx, dy));
+});
+// Wheel: scale (Shift: rotate) the selected shapes about the selection's middle.
+$('vstage').addEventListener('wheel', (ev) => {
+  if (V.mode || !V.sel.size) return;
+  ev.preventDefault();
+  if (!V.live) vlive();
+  const c = vcentre(), m = new DOMMatrix().translateSelf(c.x, c.y);
+  if (ev.shiftKey) m.rotateSelf(Math.sign(ev.deltaY || ev.deltaX) * 1.5); else { const f = Math.exp(-ev.deltaY * 0.0015); m.scaleSelf(f, f); }
+  m.translateSelf(-c.x, -c.y);
+  vlive(m.multiply(V.live.m));
+  clearTimeout(V.wheelT); V.wheelT = setTimeout(vbake, 350);
+}, { passive: false });
 
 // Alt-click on the outline: add a point where it was clicked (splits the curve).
 function vinsert(p) {
@@ -723,11 +909,23 @@ addEventListener('keydown', (ev) => {
   }
 }, true);
 
-$('editShapes').onclick = openShapes;
+$('editShapes').onclick = () => openShapes();
+$('splitPart').onclick = () => openShapes({ split: true });
+$('askPart').onclick = () => {
+  if (sel < 0) return status('Select a part first.');
+  const e = layout[sel];
+  window.parent.postMessage({ rigkit: 'ask-part', part: file(e), view: group(e) === 'view' ? option(e) : e[6] || '' }, location.origin);
+};
 addEventListener('keydown', (ev) => {
   if ($('vedit').hidden) return;
   if (ev.key === 'Escape') $('vCancel').onclick();
   if ((ev.key === 'Delete' || ev.key === 'Backspace') && ev.target.tagName !== 'INPUT') { ev.preventDefault(); $('vDelete').onclick(); }
+  if (!V.mode && V.sel.size && ev.key.startsWith('Arrow') && ev.target.tagName !== 'INPUT') {
+    ev.preventDefault();
+    const st = ev.shiftKey ? 10 : 1;
+    const d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[ev.key];
+    if (d) vnudge(d[0], d[1]);
+  }
   if ((ev.metaKey || ev.ctrlKey) && ev.code === 'KeyZ') { ev.preventDefault(); ev.stopImmediatePropagation(); vundo(); }
 }, true);
 

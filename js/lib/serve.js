@@ -186,10 +186,13 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
           const e = (pe.parts[file] = pe.parts[file] || {});
           e.shapes = true;
           if (!fs.existsSync(drawn) && from && !e.split) {
-            // Split off another part: same parent, same pivot, placed where that part is.
+            // Split off another part: a child of that part, turning about the
+            // middle of its own shapes, placed where that part is.
             const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
             const o = fresh.find((x) => x[0].split('|').pop() === from);
             e.split = from;
+            const piv = PE.pivotOfPaths(PE.pathTags(svg));
+            if (piv) e.pivot = piv;
             if (o) e.base = [o[1], o[2], ...sizeOf(d, from)];
           }
         }

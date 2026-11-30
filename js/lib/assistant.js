@@ -256,20 +256,25 @@ function partsSchema() {
           additionalProperties: false,
         },
       },
+      splits: {
+        type: 'array',
+        description: 'move some of a part\'s paths, exactly as drawn, into a new part of their own (a child of that part, turning about its own middle)',
+        items: { type: 'object', properties: { part: { type: 'string', description: 'the part to split' }, paths: { type: 'array', items: { type: 'integer' }, description: 'indices of its paths (as listed) that go to the new part' }, name: { type: 'string', description: 'the new part\'s short camelCase name' } }, required: ['part', 'paths', 'name'], additionalProperties: false },
+      },
     },
-    required: ['reply', 'transforms', 'restyles', 'shapes'],
+    required: ['reply', 'transforms', 'restyles', 'shapes', 'splits'],
     additionalProperties: false,
   };
 }
 
 function partsPrompt(ctx, message, history) {
-  const lines = ctx.parts.map((p) => `- ${p.name}${p.group ? ` [${p.group}: ${p.option}${p.shown ? ', shown' : ''}]` : ''} on ${p.parent || '(root)'}: box ${p.box.map((v) => Math.round(v)).join(' ')}; ${p.paints}${p.d ? `\n    paths: ${p.d}` : ''}`);
+  const lines = ctx.parts.map((p) => `- ${p.name}${p.of ? ` (more of ${p.of}, drawn above its children)` : ''}${p.group ? ` [${p.group}: ${p.option}${p.shown ? ', shown' : ''}]` : ''} on ${p.parent || '(root)'}: box ${p.box.map((v) => Math.round(v)).join(' ')}; ${p.paints}${(p.paths || []).length > 1 ? '\n' + p.paths.map((q) => `    path ${q.i}: ${q.paint}, box ${q.box.map((v) => Math.round(v)).join(' ')}${q.d ? `: ${q.d}` : ''}`).join('\n') : p.d ? `\n    paths: ${p.d}` : ''}`);
   return `You redraw and add parts of "${ctx.name}", a 2D vector character in rigkit, ${ctx.view} view. Coordinates are stage pixels (the stage is ${ctx.stage[0]} x ${ctx.stage[1]}, y down)${ctx.hasImage ? '; the attached image is the reference the character was drawn from' : ''}.
 
 The style: flat colours, outlines in ${ctx.ink} about ${ctx.line} px wide, round joins. Keep new shapes in that style: same outline colour and width, colours from the palette below where they fit.
 Palette in use: ${ctx.palette.join(', ')}.
 
-Parts, back to front (box = x y width height; paths given for small parts):
+Parts, back to front (box = x y width height; a part's paths are listed by index, back to front, with their data when short):
 ${lines.join('\n')}
 
 Expression groups (a state shows one option): ${ctx.groups.map((g) => `${g.name}: ${g.options.join(', ')}`).join('; ') || 'none'}.
@@ -280,6 +285,7 @@ Answer with changes only:
 - transforms: move (dx, dy), scale (scale_x, scale_y, 1 = same) and rotate parts, relative to where they are now.
 - restyles: recolour (fill_from -> fill_to, applied to fills and outlines of that colour) or change outline width.
 - shapes: redraw an existing part (new false, all its paths), or add a new part (new true) with a short camelCase name, the part it hangs on (parent), and for an expression option its group and option. A new option of an existing group (a frowning mouth) goes on the same parent as the group's other options and sits where they sit. For a NEW group (e.g. eyes: open / wink) give base_part (the existing part that is the default) and base_option.
+- splits: when things drawn together in one part should move apart (a brow and whiskers inside the head), move their paths (by index) into a new part, exactly as drawn: give the part, the path indices and a new name. Prefer this to redrawing when the user asks to separate or break out a piece. To split several pieces out, give one split per piece (a path goes to one new part only).
 Paths: absolute M, L, C, Q and Z only, at most 200 points per path, inside the stage. Fill "none" for an open stroke.
 If the request is unclear, change nothing and ask in "reply".`;
 }
@@ -347,7 +353,24 @@ function partsNormalize(raw, ctx) {
     }
     shapes.push(out);
   }
-  return { reply: String(raw.reply || '').slice(0, 600), transforms, restyles, shapes, notes };
+  const splits = [];
+  const taken = new Set([...allNames, ...shapes.filter((x) => x.new).map((x) => x.part)]);
+  const used = {}; // part -> path indices already split off
+  for (const sp of (raw.splits || []).slice(0, 12)) {
+    const p = ctx.parts.find((x) => x.name === sp.part);
+    const name = String(sp.name || '');
+    if (!p) { notes.push(`no part "${sp.part}" to split; skipped`); continue; }
+    if (!/^[a-zA-Z][\w-]{0,30}$/.test(name) || taken.has(name)) { notes.push(`split of ${sp.part}: bad or taken name "${name}"; skipped`); continue; }
+    if (shapes.some((x) => x.part === p.name)) { notes.push(`split of ${p.name}: it is also redrawn; skipped`); continue; }
+    const n = (p.paths || []).length;
+    const u = (used[p.name] = used[p.name] || new Set());
+    const idx = [...new Set((sp.paths || []).map((v) => Math.round(+v)))].filter((v) => v >= 0 && v < n && !u.has(v)).sort((a, b) => a - b);
+    if (!idx.length) { notes.push(`split of ${p.name} into ${name}: no usable path indices; skipped`); continue; }
+    idx.forEach((v) => u.add(v));
+    taken.add(name);
+    splits.push({ part: p.name, paths: idx, name });
+  }
+  return { reply: String(raw.reply || '').slice(0, 600), transforms, restyles, shapes, splits, notes };
 }
 
 module.exports = { settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };
