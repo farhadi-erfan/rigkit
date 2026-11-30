@@ -79,18 +79,22 @@ function apiError(name, status, body, key) {
     msg = (j.error && (j.error.message || j.error.status)) || j.message || body;
   } catch (e) { /* not JSON */ }
   msg = String(msg).split(key).join('<key>').slice(0, 500);
-  const hint = status === 401 || status === 403 ? ' (check the key and that it has access to image generation)' : status === 404 ? ' (the model may not exist for this key: set the model with --model)' : status === 429 ? ' (rate limit or quota)' : '';
+  const hint = status === 401 || status === 403 ? ' (check the key and that it has access to image generation)'
+    : status === 404 || (status === 400 && /model/i.test(msg)) ? ' (the model may not exist for this key: set the model with --model)'
+    : status === 429 && /free.?tier|limit: 0/i.test(msg) ? ' (this key is on the free tier, which has no image quota for this model: enable billing for the key, or use another provider)'
+    : status === 429 ? ' (rate limit or quota)' : '';
   return new Error(`${name} image request failed: HTTP ${status}: ${msg}${hint}`);
 }
 
 const SIZES = { openai: { portrait: '1024x1536', landscape: '1536x1024', square: '1024x1024' }, gemini: { portrait: '2:3', landscape: '3:2', square: '1:1' } };
 const mimeOf = (f) => ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[path.extname(f).toLowerCase()] || 'image/png');
 
-async function openai({ prompt, count, reference, out, shape, model }) {
+async function openai({ prompt, count, reference, out, shape, model, quality }) {
   const key = keyFor('openai');
   const base = (process.env.RIGKIT_OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
   model = model || process.env.RIGKIT_OPENAI_MODEL || PROVIDERS.openai.defaultModel;
   const body = { model, prompt, n: Math.min(count, PROVIDERS.openai.max), size: SIZES.openai[shape] || 'auto', output_format: 'png' };
+  if (quality) body.quality = quality; // low is the cheapest
   let url = `${base}/images/generations`;
   if (reference) { // the edit endpoint, with the reference as a data URL
     url = `${base}/images/edits`;
@@ -160,7 +164,7 @@ function turnaround(description, kind = 'biped') {
   return [
     `A character turnaround sheet of ${description.trim().replace(/\.$/, '')}.`,
     `Show ${views}, with exactly the same proportions, colours and details in every view, all standing on the same baseline at the same height.`,
-    'Flat colours with no shading, gradients or texture; a bold, even dark outline round every shape; a plain white background; no text, labels, shadows on the background or props.',
+    'Flat colours with no shading, gradients or texture; a bold, even dark outline round every shape; a plain white background; no ground line, floor, cast shadows, text, labels or props.',
     kind === 'topdown' ? 'Arms hang slightly away from the body; feet slightly apart.' : 'Arms held a little away from the body and legs slightly apart, so every limb is clearly separate.',
     'An original character, not based on or resembling any existing character, brand or franchise.',
   ].join(' ');

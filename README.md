@@ -280,7 +280,7 @@ rigkit source generate characters/bean --provider openai --turnaround --prompt "
 rigkit source generate characters/bean --prompt "the same bean, waving" --reference base   # from the chosen image
 rigkit source choose characters/bean g1:3                          # image | frame:<N> | <generation>:<n>
 rigkit source use characters/bean --view front --stage 700x1000    # → reference-front.png
-rigkit source use characters/bean --view side --column 2/2          # the right half of a turnaround sheet
+rigkit source use characters/bean --view side --column 2/2          # the second view of a turnaround sheet (cut at the gap between views)
 rigkit source status characters/bean
 ```
 
@@ -308,7 +308,8 @@ rigkit has two image providers built in. Both use **your own API key**, and each
   - an original character, not resembling any existing one.
 
   The record keeps both your description and the full prompt. The editor's Source page has the same provider and turnaround pickers.
-- **Cost:** `--count` defaults to 2 alternatives, and the editor asks before making more than 2 with a paid provider.
+- **Cost:** `--count` defaults to 2 alternatives, and the editor asks before making more than 2 with a paid provider. For trials, `--quality low --shape square` is OpenAI's cheapest setting (about a cent an image).
+- **Gemini on the free tier:** Google's free tier gives the image models no quota, so Gemini answers "quota exceeded" until billing is enabled for the key.
 - **Your own command:** set `generate: 'python3 tools/gen.py'` in `rigkit.config.js` (it runs from the config's folder), or set `RIGKIT_IMAGE_COMMAND`. The command gets `RIGKIT_PROMPT`, `RIGKIT_COUNT`, `RIGKIT_OUT` (a folder) and `RIGKIT_REFERENCE` (an image path, or empty) in its environment. It writes PNG, JPEG or WebP files into `RIGKIT_OUT`; `templates/generate-placeholder.py` is an example.
 - **Without an API:** make the image in any tool you like (ChatGPT, an image app, a drawing), then `rigkit source import` it.
 
