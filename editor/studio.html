@@ -65,17 +65,32 @@
   .pair > div { text-align: center; color: var(--muted); font-size: 12px; }
   .empty { color: var(--muted); padding: 20px; text-align: center; }
   code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
-  #bar { display: flex; gap: 6px; align-items: center; padding: 6px 14px; background: #fbf3e6; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  #bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
   .chip { font: 12px system-ui, sans-serif; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
   .chip.ok::before { content: '✓ '; color: #2f7d4f; }
   .chip.stale { border-color: #c77700; background: #fff4e0; }
   .chip.stale::before { content: '● '; color: #c77700; }
   .chip.cur { outline: 2px solid var(--accent); }
   #jobs { color: var(--muted); }
-  #logs { position: fixed; right: 12px; bottom: 10px; width: min(640px, 60vw); background: #241b15; color: #f1e6d8; border-radius: 10px; z-index: 20; box-shadow: 0 4px 18px #0004; }
-  #logs summary { cursor: pointer; padding: 6px 12px; font-weight: 600; }
-  #logs pre { margin: 0; padding: 0 12px 10px; max-height: 40vh; overflow: auto; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+  /* Build */
+  #tab-build .work { flex-direction: column; overflow-y: auto; }
+  .btools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .btools .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+  .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+  .bcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .bcard.cur { outline: 2px solid var(--accent); }
+  .bcard h3 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .bcard h3 button { margin-left: auto; }
+  .badge { font: 600 11px system-ui, sans-serif; padding: 1px 7px; border-radius: 999px; }
+  .badge.ok { background: #e3f4ea; color: #2f7d4f; }
+  .badge.stale { background: #fff4e0; color: #8a5a00; }
+  .brow { display: grid; grid-template-columns: 18px 90px 1fr; gap: 4px; font-size: 12px; padding: 1px 0; align-items: baseline; }
+  .brow .f { font-family: ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere; }
+  .brow .p { grid-column: 3; color: #8a5a00; }
+  .brow .n { grid-column: 3; color: var(--muted); }
+  #log { margin: 0; padding: 8px 12px; min-height: 120px; max-height: 40vh; overflow: auto; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap; background: #241b15; color: #f1e6d8; border-radius: 10px; }
+  #hStatus.stale { border-color: #c77700; background: #fff4e0; }
+  #hStatus.ok::before { content: '✓ '; color: #2f7d4f; }
+  #hStatus.stale::before { content: '● '; color: #c77700; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); max-width: min(720px, 92vw); }
   dialog::backdrop { background: #0005; }
   dialog h2 { margin: 0 0 8px; font-size: 15px; }
@@ -137,6 +152,8 @@
   #bGraph { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
   #bGraph.connecting { cursor: crosshair; }
   #bSide[hidden] { display: none; }
+  #bEmpty { position: absolute; inset: 0; background: #fffdf8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; z-index: 3; }
+  #bEmpty[hidden] { display: none; }
   #bBanner { font-size: 12px; max-width: 90%; text-align: center; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #fff4e0; border: 1px solid #c77700; border-radius: 8px; padding: 4px 10px; font-weight: 600; z-index: 2; }
   .bn rect { fill: #fff; stroke: #b9a68a; stroke-width: 1.5; }
   .bn.start rect { stroke-width: 3; stroke: var(--ink); }
@@ -156,6 +173,10 @@
   .be text { font: 11px system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #fffdf8; stroke-width: 4px; cursor: pointer; }
   .be.sel text { fill: #9a3f10; font-weight: 700; }
   #bPrev { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; gap: 10px; min-height: 150px; max-height: 34vh; }
+  #bPrev.idle { min-height: 0; max-height: 96px; }
+  #bPrev.idle #bStage, #bPrev.idle #bLog { display: none; }
+  #bPrev.idle #bCtl { width: auto; flex: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  #bPrev.idle #bCtl > * { margin: 0; }
   #bStage { flex: 0 0 200px; display: flex; gap: 6px; align-items: flex-end; justify-content: center; background: #fffdf8; border: 1px solid var(--line); border-radius: 8px; padding: 4px; position: relative; }
   #bStage > div { flex: 1; max-width: 130px; text-align: center; font-size: 11px; color: var(--muted); }
   #bStage .bubble { position: absolute; top: 4px; left: 4px; right: 4px; text-align: center; font-weight: 600; color: var(--ink); }
@@ -181,26 +202,15 @@
 <header>
   <h1>rigkit studio</h1>
   <select id="char" aria-label="Character"></select>
+  <button class="chip" id="hStatus" title="Is the app's art up to date? Click for the Build tab" hidden></button>
+  <span id="jobs" role="status"></span>
   <nav>
-    <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button>
+    <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
   <span id="aiWho" class="hint" title="The AI the studio uses: your project's own keys stay on the server"></span>
   <span id="status" role="status"></span>
 </header>
-<div id="bar" role="toolbar" aria-label="Project">
-  <span class="hint">Characters:</span><span id="chips"></span>
-  <span class="sep"></span>
-  <button class="b primary" id="tBuild" title="rigkit build for this character: the animated SVG (and its copy in the app, if the config says where)">Build</button>
-  <button class="b" id="tBuildAll" title="rigkit build for every character">Build all</button>
-  <button class="b" id="tDraw" title="Run this character's draw.py (and --parts), after changing it">From drawing</button>
-  <button class="b" id="tPreview" title="draw.py --preview and --turn: the drawing beside its reference, and every view at game size">Previews</button>
-  <span class="sep"></span>
-  <button class="b" id="tRive" title="Optional: export to Rive (needs your own rive login)">Export Rive…</button>
-  <button class="b" id="tNew" title="rigkit init: a new starter character">New character…</button>
-  <span id="jobs" role="status"></span>
-</div>
 <dialog id="dlg"></dialog>
-<details id="logs"><summary>Log</summary><pre id="log">Nothing run yet.</pre></details>
 <main>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
@@ -286,7 +296,7 @@
         <button class="b primary" id="bSave">Save</button>
         <button class="b" id="bChatOpen" title="Ask the assistant to change the behavior">✦ Assistant</button>
       </div>
-      <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div></div>
+      <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
       <div id="bPrev" aria-label="Preview">
         <div id="bStage"></div>
         <div id="bLog" aria-live="polite"></div>
@@ -311,6 +321,24 @@
       <div class="problems" id="bProblems"></div>
     </aside>
   </div></section>
+
+  <section class="tab" id="tab-build"><div class="work">
+    <div class="btools" role="toolbar" aria-label="Project steps">
+      <button class="b primary" id="tBuild" title="rigkit build for this character: the animated SVG (and its copy in the app, if the config says where)">Build <span id="tBuildName"></span></button>
+      <button class="b" id="tBuildAll" title="rigkit build for every character, the runtime and the behaviors">Build all</button>
+      <span class="sep"></span>
+      <button class="b" id="tDraw" title="Run this character's draw.py (and --parts), after changing it">From drawing</button>
+      <button class="b" id="tPreview" title="draw.py --preview and --turn: the drawing beside its reference, and every view at game size">Previews</button>
+      <span class="sep"></span>
+      <button class="b" id="tRive" title="Optional: export to Rive (needs your own rive login)">Export Rive…</button>
+      <button class="b" id="tNew" title="rigkit init: a new starter character">New character…</button>
+      <span class="hint" id="bJobs"></span>
+    </div>
+    <p class="hint" style="margin:0">What <code>rigkit check</code> sees: each character's art (and its copy in the app), and the project's runtime and behavior outputs. Build brings them up to date.</p>
+    <div class="bcards" id="bCards"></div>
+    <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:4px 0 0">Log</h2>
+    <pre id="log">Nothing run yet.</pre>
+  </div></section>
 </main>
 <script src="/rigkit/js/runtime/rigkit.js"></script>
 <script src="/rigkit/js/runtime/behavior.js"></script>
@@ -331,11 +359,12 @@ async function boot() {
   const extra = await (await fetch('/source-dirs')).json();
   for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
   for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (no config entry)` : c.name, c.dir));
+  $('char').add(new Option('+ New character…', '__new'));
   if (!chars.length) return say('No characters here: run rigkit init, or start rigkit editor in a project folder.', true);
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
   const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
   $('char').value = c.dir;
-  tab = ['generate', 'parts', 'rig', 'animate', 'behavior'].includes(wantTab) ? wantTab : 'generate';
+  tab = ['generate', 'parts', 'rig', 'animate', 'behavior', 'build'].includes(wantTab) ? wantTab : 'generate';
   await pick(c);
 }
 async function pick(c) {
@@ -346,7 +375,10 @@ async function pick(c) {
   $('partsFrame').src = c.parts ? `/parts#${c.dir}` : 'about:blank';
   await show(tab);
 }
-$('char').onchange = () => pick(chars.find((c) => c.dir === $('char').value));
+$('char').onchange = () => {
+  if ($('char').value === '__new') { $('char').value = cur ? cur.dir : ''; return newCharacter(); }
+  pick(chars.find((c) => c.dir === $('char').value));
+};
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
 function partsTab() {
   const f = $('partsFrame');
@@ -355,7 +387,7 @@ function partsTab() {
     let m = $('partsEmpty');
     if (!m) { m = document.createElement('p'); m.id = 'partsEmpty'; m.className = 'empty'; f.after(m); }
     m.hidden = false;
-    m.innerHTML = `No parts for this character yet: press <b>From drawing</b> in the toolbar (it runs <code>draw.py --parts</code>).`;
+    m.innerHTML = `No parts for this character yet: press <b>From drawing</b> in the <a href="#" onclick="show('build');return false">Build tab</a> (it runs <code>draw.py --parts</code>).`;
   } else { f.hidden = false; if ($('partsEmpty')) $('partsEmpty').hidden = true; }
 }
 async function show(name) {
@@ -365,7 +397,8 @@ async function show(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + name));
   if (name === 'generate') return say('');
   if (name === 'parts') { partsTab(); return say(''); }
-  if (name === 'behavior') return window.behaviorTab ? behaviorTab() : addEventListener('load', () => tab === 'behavior' && behaviorTab(), { once: true });
+  if (name === 'build') { buildCards(); refreshStatus(); return say(''); }
+  if (name === 'behavior') return behaviorTab();
   if (cur.noConfig) { say(`${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
   if (!D) await loadChar();
   if (D && name === 'rig') joints();
@@ -1098,41 +1131,76 @@ async function refreshStatus() {
   const r = await fetch('/studio/status');
   if (!r.ok) return;
   const st = await r.json();
-  STATUS = st.characters;
-  const box = $('chips'); box.innerHTML = '';
-  for (const c of chars.filter((x) => !x.noConfig)) {
-    const s = STATUS[c.name] || { ok: true, problems: [] };
-    const b = document.createElement('button');
-    b.className = 'chip ' + (s.ok ? 'ok' : 'stale') + (cur && cur.name === c.name ? ' cur' : '');
-    b.textContent = c.name;
-    b.title = s.ok ? 'up to date' + (s.notes.length ? '\n' + s.notes.join('\n') : '') : 'needs Build:\n' + s.problems.join('\n');
-    b.onclick = () => { $('char').value = c.dir; pick(c); };
-    box.append(b);
+  STATUS = st.characters; PROJECT = st;
+  // The header: this character's art (and the project's outputs) up to date?
+  const h = $('hStatus');
+  const mine = cur && !cur.noConfig ? STATUS[cur.name] || { ok: true, problems: [] } : null;
+  const others = chars.filter((c) => !c.noConfig && c !== cur && STATUS[c.name] && !STATUS[c.name].ok).length + (st.projectOk ? 0 : 1);
+  h.hidden = !mine;
+  if (mine) {
+    const ok = mine.ok && !others;
+    h.className = 'chip ' + (ok ? 'ok' : 'stale');
+    h.textContent = !mine.ok ? 'needs Build' : others ? `${others} other${others > 1 ? 's' : ''} need Build` : 'built';
+    h.title = (!mine.ok ? `${cur.name} needs Build:\n` + mine.problems.join('\n') : `${cur.name} is up to date`) + (others ? `\n${others} other output${others > 1 ? 's' : ''} need Build` : '') + '\nClick for the Build tab';
   }
-  if (STATUS.runtime && !STATUS.runtime.ok) {
-    const b = document.createElement('span'); b.className = 'chip stale'; b.textContent = 'runtime copy'; b.title = STATUS.runtime.problems.join('\n'); box.append(b);
-  }
+  buildCards();
   const has = cur && !cur.noConfig;
   $('tBuild').disabled = !has; $('tRive').disabled = !has;
+  $('tBuildName').textContent = has ? cur.name : '';
   $('tDraw').disabled = !(has && cur.draw); $('tPreview').disabled = !(has && cur.draw);
   $('tDraw').title = has && cur.draw ? 'Run this character\'s draw.py and draw.py --parts' : 'This character has no draw.py next to its rig.json';
+}
+let PROJECT = null;
+$('hStatus').onclick = () => show('build');
+// The Build tab: a card per character and one for the project.
+function buildCards() {
+  const box = $('bCards'); if (!box) return;
+  box.innerHTML = '';
+  const row = (r) => {
+    const d = document.createElement('div'); d.className = 'brow';
+    d.innerHTML = `<span>${r.problem ? '●' : r.note ? '·' : '✓'}</span><span>${esc(r.what)}</span><span class="f">${esc(r.file)}</span>${r.problem ? `<span class="p">${esc(r.problem)}</span>` : ''}${r.note ? `<span class="n">${esc(r.note)}</span>` : ''}`;
+    d.firstChild.style.color = r.problem ? '#c77700' : r.note ? 'var(--muted)' : '#2f7d4f';
+    return d;
+  };
+  const card = (title, ok, rows, c) => {
+    const k = document.createElement('div'); k.className = 'bcard' + (c && cur && c.name === cur.name ? ' cur' : '');
+    const h = document.createElement('h3');
+    h.innerHTML = `${esc(title)} <span class="badge ${ok ? 'ok' : 'stale'}">${ok ? 'up to date' : 'needs Build'}</span>`;
+    if (c) {
+      const b = document.createElement('button'); b.className = 'b'; b.textContent = `Build ${c.name}`;
+      b.onclick = () => run('build', { character: c.name }, reloadChar);
+      h.append(b);
+      h.style.cursor = 'pointer'; h.title = `Switch to ${c.name}`;
+      h.onclick = (ev) => { if (ev.target === b) return; $('char').value = c.dir; pick(c); };
+    }
+    k.append(h);
+    // Problems first, then notes, then what's fine.
+    for (const r of [...rows].sort((a, b) => (b.problem ? 2 : b.note ? 1 : 0) - (a.problem ? 2 : a.note ? 1 : 0))) k.append(row(r));
+    if (!rows.length) k.append(Object.assign(document.createElement('div'), { className: 'hint', textContent: 'Nothing to check.' }));
+    box.append(k);
+  };
+  for (const c of chars.filter((x) => !x.noConfig)) {
+    const s = STATUS[c.name] || { ok: true, rows: [] };
+    card(c.name, s.ok, s.rows || [], c);
+  }
+  if (PROJECT && PROJECT.project.length) card('Project: runtime and behaviors', PROJECT.projectOk, PROJECT.project, null);
 }
 // Run one step; the log shows as it goes, and the page catches up after.
 async function run(step, extra = {}, after) {
   const r = await fetch('/studio/run', { method: 'POST', body: JSON.stringify({ step, ...extra }) });
   if (!r.ok) return say(await r.text(), true);
   const { job, label } = await r.json();
-  $('jobs').textContent = `${label}…`;
-  $('logs').open = true;
+  $('jobs').textContent = `${label}…`; $('bJobs').textContent = `${label}…`;
+  $('log').textContent = `${label}…\n`;
   for (;;) {
     await new Promise((ok) => setTimeout(ok, 400));
     const j = await (await fetch(`/studio/job/${job}`)).json();
     $('log').textContent = j.log; $('log').scrollTop = $('log').scrollHeight;
     if (j.done) {
-      $('jobs').textContent = '';
+      $('jobs').textContent = ''; $('bJobs').textContent = '';
       await refreshStatus();
       if (after && j.code === 0) await after();
-      say(j.code === 0 ? `${label}: done.` : `${label} failed (exit ${j.code}): see the log.`, j.code !== 0);
+      say(j.code === 0 ? `${label}: done.` : `${label} failed (exit ${j.code}): see the log in the Build tab.`, j.code !== 0);
       return j.code === 0;
     }
   }
@@ -1168,7 +1236,8 @@ $('tRive').onclick = async () => {
   $('dOne').onclick = () => { d.close(); run('rive', { character: cur.name }, reloadChar); };
   $('dAll').onclick = () => { d.close(); run('rive', {}, reloadChar); };
 };
-$('tNew').onclick = () => {
+$('tNew').onclick = () => newCharacter();
+function newCharacter() {
   const d = $('dlg');
   d.innerHTML = `<h2>New character</h2>
     <p class="hint">Makes <code>characters/&lt;name&gt;/draw.py</code> from rigkit's starter and adds it to <code>rigkit.config.js</code> (or tells you what to add), like <code>rigkit init</code>.</p>
@@ -1186,10 +1255,11 @@ $('tNew').onclick = () => {
     });
   };
   d.showModal();
-};
+}
 setInterval(refreshStatus, 15000);
 
-boot();
+// After every script on the page has run (the Behavior tab's comes after this one).
+addEventListener('DOMContentLoaded', boot);
 </script>
 <script src="/rigkit/editor/behavior-tab.js"></script>
 </body>
