@@ -31,7 +31,12 @@ const PROVIDERS = {
 // KEY=value lines from <dir>/.env into process.env, for names not already set.
 // Only the file the user made; nothing is ever written back.
 function loadEnv(dir) {
-  const f = dir && path.join(dir, '.env');
+  return loadEnvFile(dir && path.join(dir, '.env'));
+}
+
+// KEY=value lines from one file into process.env (names already set win).
+// Used for a project's .env, `env:` in rigkit.config.js and `rigkit editor --env`.
+function loadEnvFile(f) {
   if (!f || !fs.existsSync(f)) return null;
   for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
@@ -171,4 +176,4 @@ function turnaround(description, kind = 'biped') {
   ].join(' ');
 }
 
-module.exports = { PROVIDERS, RUN, available, loadEnv, envIgnored, turnaround, keyFor };
+module.exports = { PROVIDERS, RUN, available, loadEnv, loadEnvFile, envIgnored, turnaround, keyFor };

@@ -31,10 +31,17 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              missing or older than its rig.json / config, and, where
                              the Rive export is on, its .riv; for tests and CI
   rigkit demo [--port 8790]  page with every built character and every state
-  rigkit editor [--port 8791] [dir] [--config f]
+  rigkit editor [--port 8791] [dir] [--config f] [--env file] [--provider p] [--model m]
+               [--chat-provider p] [--chat-model m]
                              the studio, for the project in [dir]: Generate (images,
-                             video frames, AI), Rig (joints, parts layout), Animate
-                             (play, scrub, edit poses); edits go to <char>/edits/
+                             video frames, links, AI), Parts (layout, shapes), Rig
+                             (joints), Animate (timeline, assistant), and buttons
+                             for build, draw.py, previews, Rive export and new
+                             characters; edits go to <char>/edits/.
+                             Your project's API: keys from its .env, env: in the
+                             config or --env (never sent to the page); --provider /
+                             --model for images, --chat-provider / --chat-model for
+                             the assistant (openai, gemini, or a command)
   rigkit source <step> <dir> ...
                              reference artwork for the character in <dir>,
                              recorded in <dir>/source/source.json (the editor's
@@ -71,7 +78,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
+const VALUED = ['--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -125,6 +132,7 @@ function build() {
   }
   fs.mkdirSync(cfg.out, { recursive: true });
   const rel = (p) => path.relative(process.cwd(), p);
+  const riveFailed = [];
   for (const ch of chars) {
     const rig = readRig(ch);
     const setup = setupFor(cfg, ch);
@@ -132,8 +140,15 @@ function build() {
     let r;
     if (exportRive) {
       const dir = path.join(cfg.out, ch.name);
-      r = rive.build(rig, setup, ch, dir, { check: true, publish });
-      console.log(`${ch.name}: ${rel(path.join(dir, 'scene.rml'))} (Rive export, checked; preview ${rel(path.join(dir, 'build', ch.name + '.png'))})`);
+      try {
+        r = rive.build(rig, setup, ch, dir, { check: true, publish });
+        console.log(`${ch.name}: ${rel(path.join(dir, 'scene.rml'))} (Rive export, checked; preview ${rel(path.join(dir, 'build', ch.name + '.png'))})`);
+      } catch (e) {
+        // The Rive export failed; the SVG art (the main output) still gets built.
+        riveFailed.push(e.message);
+        const { rml, frame } = rive.scene(rig, setup, ch);
+        r = { frame, scene: stamp.sha(rml) };
+      }
     } else {
       const { rml, frame } = rive.scene(rig, setup, ch); // the frame and the scene hash; no Rive CLI
       r = { frame, scene: stamp.sha(rml) };
@@ -165,6 +180,7 @@ function build() {
     fs.copyFileSync(path.join(KIT, 'js', 'runtime', 'rigkit.js'), cfg.runtime);
     console.log(`runtime: copied to ${rel(cfg.runtime)}`);
   }
+  if (riveFailed.length) throw new Error(`the SVG art is built, but the Rive export failed:\n  ${riveFailed.join('\n  ')}`);
   if (rivers.length && !publish) {
     const bad = stale(cfg).filter((r) => r.rive && rivers.some((c) => c.name === r.name));
     loud([
@@ -251,8 +267,10 @@ async function source() {
   const frameOpts = () => (opt('--frame') != null ? { index: +opt('--frame') } : opt('--time') != null ? { time: opt('--time') } : null);
   const showFrame = (f) => console.log(`frame ${f.index} (${f.time}s): ${r(f.file)}`);
   if (step === 'import') {
-    if (!fileArg) throw new Error('rigkit source import <dir> <image or video>');
-    const s = S.importMedia(dir, path.resolve(fileArg));
+    if (!fileArg) throw new Error('rigkit source import <dir> <image, video or link>');
+    let s;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(fileArg)) { const r = await S.importUrl(dir, fileArg); s = r.record; console.log(r.note); }
+    else s = S.importMedia(dir, path.resolve(fileArg));
     const m = s.media;
     console.log(`imported ${m.kind}: ${r(m.file)}` + (m.kind === 'video' ? ` (${m.frames} frames, ${m.fps} fps, ${m.duration.toFixed(2)}s)` : ''));
     if (m.kind === 'video' && frameOpts()) showFrame(S.pickFrame(dir, frameOpts()));
@@ -312,7 +330,8 @@ try {
   } else if (cmd === 'editor') {
     const root = path.resolve(positional()[0] || '.');
     const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
-    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config });
+    const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
+    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model') });
   } else console.log(HELP);
 } catch (e) {
   console.error('rigkit:', e.message);

@@ -197,10 +197,20 @@ function build(rig, setup, ch, dir, { check = true, publish = false } = {}) {
   execFileSync(riveCli(), [dir, '--verify'], { stdio: 'inherit' });
   execFileSync(riveCli(), [dir, '--screenshot', '--advance=1'], { stdio: 'inherit' });
   if (!publish) return { frame, scene: hash };
-  try {
-    execFileSync(riveCli(), [dir, '--publish'], { stdio: 'inherit' }); // the only way the CLI writes a .riv
-  } catch (e) {
-    throw new Error(`the Rive CLI could not publish ${rig.name}. If it isn't signed in, run \`rive login\` yourself (only you can), then \`rigkit build\` again`);
+  // The only way the CLI writes a .riv. Its output is shown, and kept to say why it failed.
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(riveCli(), [dir, '--publish'], { encoding: 'utf8' });
+  process.stdout.write(r.stdout || '');
+  process.stderr.write(r.stderr || '');
+  if (r.status !== 0) {
+    const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+    const allowance = out.match(/allowance used up[^\n]*|(\d+) of \1 publishes[^\n]*/i);
+    if (allowance) {
+      const reset = (out.match(/Resets ([^.\n]+)/) || [])[1];
+      throw new Error(`the Rive CLI won't publish ${rig.name}: your Rive plan's monthly publishes are used up${reset ? ` (they reset ${reset})` : ''}. Nothing is wrong with the character. Export again after the reset, or upgrade the plan.`);
+    }
+    if (/not signed in|login/i.test(out)) throw new Error(`the Rive CLI could not publish ${rig.name}: it isn't signed in. Run \`rive login\` yourself (only you can), then export again.`);
+    throw new Error(`the Rive CLI could not publish ${rig.name} (exit ${r.status}); its output is above.`);
   }
   const riv = path.join(dir, 'build', `${rig.name}.riv`);
   if (!fs.existsSync(riv)) throw new Error(`the Rive CLI did not produce ${riv}`);
