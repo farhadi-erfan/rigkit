@@ -358,9 +358,11 @@ The tabs:
   - Or make alternatives with your own OpenAI or Gemini key (see *Source artwork*).
   - Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
 - **Parts:** what each piece looks like, for characters made with `draw.py --parts`. Moving, scaling, rotating, mirroring and restacking parts, editing their points, recolouring, and splitting parts all go into the build: saved to `edits/parts.json` and `edits/parts/`.
+  - **The selected part's name** is shown as a heading in the *Selected* panel, with its view or expression option under it.
+  - **Split…** (or S) separates things drawn together in one part, like a brow and whiskers inside the side head. Click the shapes that go to the new part, press *Split off as new part*, name it, and Save. The shapes keep their exact drawing. The new part goes inside the original part, right where its shapes were drawn, and turns about the middle of its own shapes, so it follows the part and can also move on its own (Rig and Animate list it as a joint).
   - **Expressions** are groups of alternatives a state picks one of, like the mouths (smile, flat, open…) or a set of eyes. The parts editor's *Showing* menus switch between them.
-  - **✦ Assistant** (Parts) works on one view. It sees the parts' boxes, colours, outline widths and (for small parts) paths, plus the reference image. You can ask it to edit parts ("make the ears bigger", "thicker outline on the tail", "recolour the scarf red") or to create them ("add a frowning mouth", "add a winking eye set", "draw a party hat").
-    - It answers with moves, recolours, redrawn parts and new parts. A new part hangs on a joint (`parent`) and may be a new option in an expression group, or the start of a new group.
+  - **✦ Ask the assistant** (above the Parts layout, or *Ask the assistant about it* for the selected part) works on one view. It sees the parts' boxes, colours, outline widths and each part's paths by number, plus the reference image. You can ask it to split parts ("split the eyebrow and the whiskers out of the side head"), edit them ("make the ears bigger", "thicker outline on the tail", "recolour the scarf red") or create them ("add a frowning mouth", "add a winking eye set", "draw a party hat").
+    - It answers with moves, recolours, splits (path numbers moved, exactly as drawn, into a new part, as Split… does), redrawn parts and new parts. A new part hangs on a joint (`parent`) and may be a new option in an expression group, or the start of a new group.
     - Paths are checked before anything is shown: absolute M, L, C, Q and Z only, capped in size and kept near the stage.
     - The proposal is drawn over the reference with the changed parts outlined. **Apply** saves it as parts edits (never to `draw.py`), **Discard** drops it, and **Undo** restores the parts edits from before.
     - Each message is one paid request; by default the studio asks first.
@@ -389,7 +391,7 @@ The tabs:
   "parts": {
     "earL":   { "base": [168, 26, 148, 218], "layout": [198, 26, [-1, 1], 0] },  // moved 30 px and mirrored
     "torso":  { "shapes": true },                                                // edits/parts/torso.svg replaces its shapes
-    "browL-1": { "split": "browL", "base": [284, 138, 68, 38], "shapes": true }   // split off browL: same parent, same pivot
+    "sBrow":  { "split": "sHead-2", "pivot": [403, 154], "base": [364, 132, 178, 216], "shapes": true }  // split off sHead-2: a child of sHead
   },
   "order": ["front|tail", "front|torso", "..."]                                  // only if parts were restacked
 }
@@ -408,6 +410,7 @@ The tabs:
 }
 ```
 
+- **Split parts** (`"split": "<part>"`, shapes in `edits/parts/<name>.svg`) go inside the part they came from, right after its shapes, turning about `pivot` (stage pixels; the middle of their shapes if missing). Splits saved by rigkit 0.9 or earlier sat beside the part instead and didn't follow it; from 0.10 they go inside it too.
 - **Added parts** (`"add": {parent, after?, pivot, opacity?}` in `edits/parts.json`, shapes in `edits/parts/<name>.svg`, stage pixels) hang on `parent` with their own pivot. With `group`/`option` they're an expression option, at rest opacity 0.
 - **`edits/expressions.json`** adds options to a switch group, or makes a new group. A state picks an option with `"switches"` in `edits/poses.json`; a pick of an option that no longer exists falls back to the group's default, with a warning.
 
@@ -438,6 +441,7 @@ python3 characters/bean/draw.py --parts   # parts/<part>.svg + layout.json, for 
 It shows every part over the reference, with menus for each view and each expression:
 - **Moving parts:** drag to move, the wheel to scale, Shift+wheel to rotate, `[` `]` to restack, Ctrl/⌘+S to save `parts/layout.json`.
 - **Hide** (H) hides the selected part until you press Show hidden, so you can see what it covers (an arm behind the back, an ear behind the head). It isn't saved. Parts are listed in the order they're drawn: a part whose art goes both under and over its children (a head with ears behind it and a nose in front) comes out as `head`, `head-2`, ….
+- **Split…** (S) moves the shapes you click into a new part (see *Parts* above).
 - **Edit shapes…** splits a part into pieces, recolours it, edits its points, or draws new shapes; this saves the part's SVG and keeps the original as `.orig.svg`.
 - **Undo:** Ctrl/⌘+Z undoes. In the layout, Shift+Ctrl/⌘+Z redoes, and undoing a shape Save also writes that part's SVG back as it was. In Edit shapes, Undo takes back pen points one at a time while drawing. Each part keeps its own history for the page session, so after you Save and reopen it, Undo can still step back to the earlier shapes (Save writes them back). If there's nothing left to undo, the editor says so.
 

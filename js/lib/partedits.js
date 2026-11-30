@@ -7,6 +7,7 @@
 //     "parts": {
 //       "earL":   { "base": [x0, y0, w, h], "layout": [left, top, [sx, sy], rotate], "shapes": true },
 //       "earL-1": { "split": "earL", "base": [...], "layout": [...], "shapes": true },
+//       "brow":   { "split": "sHead-2", "pivot": [403, 154], "base": [...], "shapes": true },
 //       "mFrown": { "add": { "parent": "head", "after": "mFlat", "pivot": [352, 300], "opacity": 0 },
 //                   "group": "mouth", "option": "frown", "base": [...], "shapes": true }
 //     },
@@ -19,8 +20,11 @@
 // base: the part as draw.py --parts placed it (its box, stage pixels); layout:
 // where the editor put it (the layout.json entry: left, top, scale, rotation
 // about its top centre; a negative sx mirrors). shapes: its shapes were edited
-// (the SVG above replaces them). split: a new part split off another in the
-// shape editor; it goes in the same parent, with the same pivot. add: a new
+// (the SVG above replaces them). split: a new part split off another (its
+// paths, exactly as drawn, moved out of that part): it goes inside that part,
+// right after the paths it came from, turning about its own `pivot` (stage
+// pixels; the middle of its shapes if not given), so it follows the part and
+// can also move on its own. add: a new
 // part (an expression option, a hat): under `parent`, after `after`, turning
 // about `pivot` (stage pixels), at rest opacity `opacity`; group/option put it
 // in an expression group (see edits/expressions.json). order: the
@@ -31,7 +35,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { shapesOf } = require('./pathdata');
+const { shapesOf, parse } = require('./pathdata');
 
 const dirOf = (charDir) => path.join(charDir, 'edits');
 const fileOf = (charDir) => path.join(dirOf(charDir), 'parts.json');
@@ -130,6 +134,7 @@ function merge(fresh, pe) {
       e[4] = edit.layout[3];
     }
   }
+  const lastSplit = new Map();
   for (const [file, edit] of Object.entries(pe.parts)) {
     if (!edit.split) continue;
     const from = at.get(edit.split);
@@ -137,7 +142,10 @@ function merge(fresh, pe) {
     const [name, group] = edit.entry || [from[0].includes('|') ? `${from[0].split('|')[0]}|${file}` : file, from[5]];
     const lay = edit.layout || [from[1], from[2], from[3], from[4]];
     const entry = [name, lay[0], lay[1], lay[2], lay[3], group || ''];
-    out.splice(out.indexOf(from) + 1, 0, entry);
+    // After the part it came from and any pieces split off it before.
+    const prev = lastSplit.get(edit.split) || from;
+    out.splice(out.indexOf(prev) + 1, 0, entry);
+    lastSplit.set(edit.split, entry);
     at.set(file, entry);
   }
   for (const [file, edit] of Object.entries(pe.parts)) {
@@ -222,6 +230,9 @@ function apply(rig, charDir, warn = () => {}) {
   };
   // Edits to existing parts first (shapes, then the move), then split-off parts.
   const replaced = []; // [run, newShapes], applied from the back so indices hold
+  // What follows each run (a child part, a mask, or the end): split-off
+  // children go right before it, after the run's (remaining) shapes.
+  for (const run of runs.values()) run.next = run.node.children[run.to] || null;
   for (const [file, edit] of Object.entries(pe.parts)) {
     if (edit.split || edit.add) continue;
     const run = runs.get(file);
@@ -235,6 +246,8 @@ function apply(rig, charDir, warn = () => {}) {
   }
   replaced.sort((x, y) => y[0].from - x[0].from);
   for (const [run, shapes] of replaced) run.node.children.splice(run.from, run.to - run.from, ...shapes);
+  const taken = new Set();
+  for (const root of Object.values(out.views)) { const w = (n) => { if (n.kind !== 'part') return; taken.add(n.name); n.children.forEach(w); }; w(root); }
   for (const [file, edit] of Object.entries(pe.parts)) {
     if (!edit.split) continue;
     const origin = runs.get(edit.split);
@@ -245,13 +258,17 @@ function apply(rig, charDir, warn = () => {}) {
       const A = moveOf(edit);
       if (!identity(A)) shapes = xform(shapes, rigMove(A, origin.view), A.a * A.d - A.b * A.c);
     }
-    const node = { kind: 'part', name: file, pivot: origin.node.pivot.slice(), children: shapes };
-    if (origin.node.opacity != null) node.opacity = origin.node.opacity;
-    if (origin.node.clipBy) node.clipBy = origin.node.clipBy;
-    // In the same parent, right above the part it came from (or inside it, for the root).
-    const holder = origin.parent || origin.node;
-    const at = origin.parent ? holder.children.indexOf(origin.node) + 1 : holder.children.length;
-    holder.children.splice(at, 0, node);
+    if (taken.has(file)) { warn(`edits/parts.json: "${file}" is already a part of this rig; the split-off one is skipped`); continue; }
+    // A child of the part it came from, right after that run's shapes, turning
+    // about its own middle (moved with it, if the editor moved it).
+    const piv = edit.pivot || pivotOfPaths(pathTags(fs.readFileSync(svgOf(charDir, file), 'utf8'))) || [0, 0];
+    const A = edit.layout && edit.base ? moveOf(edit) : null;
+    const pivot = A && !identity(A) ? rigMove(A, origin.view)(toRig(origin.view).R(piv)) : toRig(origin.view).R(piv);
+    const node = { kind: 'part', name: file, pivot, children: shapes };
+    const kids = origin.node.children;
+    const at = origin.next ? kids.indexOf(origin.next) : -1;
+    kids.splice(at >= 0 ? at : kids.length, 0, node);
+    taken.add(file);
   }
   // Added parts (new expression options, a hat): a new node under their parent.
   const nodes = new Map();
@@ -293,4 +310,34 @@ function apply(rig, charDir, warn = () => {}) {
   return out;
 }
 
-module.exports = { read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };
+// ---- splitting a part ---------------------------------------------------------
+// A part SVG's <path> elements, in drawing order (as the shape editor lists them).
+const PATH_RE = /<path\b[^>]*?(?:\/>|>[\s\S]*?<\/path>)/g;
+const pathTags = (svg) => String(svg).match(PATH_RE) || [];
+// The box of the given path elements' points (stage pixels; curves by their
+// control points), or null.
+function boxOfPaths(tags) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const t of tags) {
+    const d = (t.match(/\sd="([^"]*)"/) || [])[1];
+    if (!d) continue;
+    for (const sp of parse(d)) for (const p of [sp.start, ...sp.segs.flatMap((g) => (g.c1 ? [g.c1, g.c2, g.p] : [g.p]))]) {
+      x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+    }
+  }
+  return x0 <= x1 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+// Where a split-off piece turns: the middle of its box.
+const pivotOfPaths = (tags) => { const b = boxOfPaths(tags); return b ? [+(b[0] + b[2] / 2).toFixed(1), +(b[1] + b[3] / 2).toFixed(1)] : null; };
+// A part's SVG split in two by path index: {piece, rest} (both keep the
+// document, its box and any defs; only the other paths are dropped).
+function splitSvg(svg, indices) {
+  const keep = new Set(indices);
+  let k = 0;
+  const piece = svg.replace(PATH_RE, (m) => (keep.has(k++) ? m : ''));
+  k = 0;
+  const rest = svg.replace(PATH_RE, (m) => (keep.has(k++) ? '' : m));
+  return { piece, rest };
+}
+
+module.exports = { pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };

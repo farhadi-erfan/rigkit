@@ -59,10 +59,16 @@ function context(charDir, ch, rig, view, setup) {
       if (a.stroke && a.stroke !== 'none') { paint.add(`outline ${a.stroke} ${a['stroke-width'] || 1}px`); strokes[a.stroke] = (strokes[a.stroke] || 0) + 1; widths[a['stroke-width'] || 1] = (widths[a['stroke-width'] || 1] || 0) + 1; }
       d += (d ? ' | ' : '') + (a.d || '');
     }
+    // Each path, for splitting: its paint, its box, and its data when short.
+    const pathList = tags.map((t, i) => {
+      const a = attrs(t), b = PE.boxOfPaths([t]) || [0, 0, 0, 0];
+      const pt = [a.fill && a.fill !== 'none' ? `fill ${a.fill}` : '', a.stroke && a.stroke !== 'none' ? `outline ${a.stroke} ${a['stroke-width'] || 1}px` : ''].filter(Boolean).join(' ') || 'no paint';
+      return { i, paint: pt, box: b.map(fmtN), d: (a.d || '').length <= 240 ? a.d || '' : '' };
+    });
     const o = optionOf[parentOf[file] ? parentOf[file].part : file] || optionOf[file];
     parts.push({
-      name: file, box: [e[1], e[2], w * Math.abs(sx), h * Math.abs(sy)], parent: parentOf[file] ? parentOf[file].parent || '' : '',
-      paints: [...paint].join(', ') || 'no paint', d: d.length <= 700 ? d : '', group: o ? o.group : '', option: o ? o.option : '', shown: o ? o.shown : false,
+      name: file, of: parentOf[file] && parentOf[file].part !== file ? parentOf[file].part : '', box: [e[1], e[2], w * Math.abs(sx), h * Math.abs(sy)], parent: parentOf[file] ? parentOf[file].parent || '' : '',
+      paints: [...paint].join(', ') || 'no paint', d: d.length <= 700 ? d : '', paths: pathList.length <= 60 ? pathList : [], group: o ? o.group : '', option: o ? o.option : '', shown: o ? o.shown : false,
       entry: e, svgBox: [x0, y0, w, h],
     });
   }
@@ -157,6 +163,17 @@ function propose(norm, charDir, st, setup) {
       }
     }
     summary.push(`new part ${s.part} on ${s.parent}${group ? ` (${group}: ${s.option || s.part})` : ''}`);
+  }
+  // Splits: paths moved, exactly as drawn, from a part into a new child part.
+  for (const sp of norm.splits || []) {
+    const src = svgs[sp.part] || svgText(charDir, sp.part);
+    const { piece, rest } = PE.splitSvg(src, sp.paths);
+    svgs[sp.part] = rest;
+    svgs[sp.name] = piece;
+    (pe.parts[sp.part] = pe.parts[sp.part] || {}).shapes = true;
+    const fr = freshOf(sp.part), p = byFile.get(sp.part);
+    pe.parts[sp.name] = { split: sp.part, pivot: PE.pivotOfPaths(PE.pathTags(piece)), ...(fr ? { base: [fr[1], fr[2], p.svgBox[2], p.svgBox[3]] } : {}), shapes: true };
+    summary.push(`split ${sp.name} out of ${sp.part} (path${sp.paths.length > 1 ? 's' : ''} ${sp.paths.join(', ')})`);
   }
   // The preview: the view as the editor would show it, with the new option shown.
   const shownOpt = {};

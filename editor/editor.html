@@ -17,6 +17,12 @@
   select, button, input[type=range] { width: 100%; font: inherit; }
   button { margin-top: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  #selName { font-size: 16px; font-weight: 700; margin: 2px 0 4px; word-break: break-all; }
+  #selName.none { font-size: 13px; font-weight: 400; color: #8a7a6c; }
+  #selName small { display: block; font-size: 11px; font-weight: 400; color: #8a7a6c; }
+  #sel:empty { display: none; }
+  #askPart { display: none; }
+  body.embedded #askPart { display: block; }
   #sel { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; }
   #status { margin-top: 6px; min-height: 1.4em; }
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
@@ -65,14 +71,16 @@
   <h2>Showing</h2>
   <div id="groups"></div>
   <h2>Selected</h2>
-  <div id="sel">Click a part.</div>
+  <div id="selName" class="none">Click a part to select it.</div>
+  <div id="sel"></div>
   <div class="tools">
     <button data-k="KeyF">Mirror</button><button data-k="KeyR">No rotation</button>
     <button data-k="BracketLeft">Back</button><button data-k="BracketRight">Front</button>
     <button id="undo">Undo</button><button id="redo">Redo</button>
     <button id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button id="showAll">Show hidden</button>
   </div>
-  <button id="editShapes">Edit shapes…</button>
+  <div class="tools"><button id="editShapes" title="Edit the selected part's shapes (E)">Edit shapes…</button><button id="splitPart" title="Move some of the selected part's shapes, exactly as drawn, into a new part (S)">Split…</button></div>
+  <button id="askPart" class="primary" title="Open the studio's Parts assistant about this part">✦ Ask the assistant about it</button>
   <h2>Keys</h2>
   <div class="keys">
     <b>Drag</b> move · <b>Wheel</b> scale · <b>Shift+wheel</b> rotate<br>
@@ -80,7 +88,8 @@
     <b>[ ]</b> back / front · <b>Tab</b> next part · <b>Ctrl/⌘ S</b> save<br>
     <b>H</b> hide the part (for checking what it covers; not saved)<br>
     <b>Ctrl/⌘ Z</b> undo · <b>Shift+Ctrl/⌘ Z</b> or <b>Ctrl Y</b> redo<br>
-    <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part
+    <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part<br>
+    <b>S</b> or <b>Split…</b>: click the shapes that go to a new part
   </div>
   <button class="primary" id="save">Save layout</button>
   <div id="status"></div>
@@ -208,9 +217,12 @@ function draw() {
 }
 
 function showSel() {
-  if (sel < 0) return ($('sel').textContent = 'Click a part.');
+  const nm = $('selName');
+  if (sel < 0) { nm.className = 'none'; nm.textContent = 'Click a part to select it.'; $('sel').textContent = ''; return; }
   const e = layout[sel], [sx, sy] = scl(e);
-  $('sel').textContent = `${e[0]}\nleft ${e[1].toFixed(1)}  top ${e[2].toFixed(1)}\nscale ${Math.abs(sx).toFixed(3)}${sx < 0 ? '  mirrored' : ''}\nrotate ${e[4].toFixed(1)}°\nlayer ${sel + 1} of ${layout.length}`;
+  nm.className = ''; nm.textContent = file(e);
+  if (option(e) || group(e)) { const sm = document.createElement('small'); sm.textContent = group(e) === 'view' ? `${option(e)} view` : `${group(e) || 'option'}: ${option(e)}`; nm.append(sm); }
+  $('sel').textContent = `left ${e[1].toFixed(1)}  top ${e[2].toFixed(1)}\nscale ${Math.abs(sx).toFixed(3)}${sx < 0 ? '  mirrored' : ''}\nrotate ${e[4].toFixed(1)}°\nlayer ${sel + 1} of ${layout.length}`;
 }
 
 const toStage = (ev) => {
@@ -276,6 +288,7 @@ addEventListener('keydown', (ev) => {
   }
   if (sel < 0) return;
   if (ev.code === 'KeyE' && !ev.metaKey && !ev.ctrlKey) return openShapes();
+  if (ev.code === 'KeyS' && !ev.metaKey && !ev.ctrlKey) return openShapes({ split: true });
   if (ev.code === 'KeyH' && !ev.metaKey && !ev.ctrlKey) return hidePart();
   act(ev.code, ev.shiftKey, ev);
 });
@@ -364,7 +377,7 @@ async function loadImage(f) {
   alpha[f] = x.getImageData(0, 0, c.width, c.height);
 }
 
-async function openShapes() {
+async function openShapes({ split = false } = {}) {
   if (sel < 0) return status('Select a part first.');
   V.mode = null; $('vstage').classList.remove('drawing');
   V.entry = layout[sel]; V.file = file(V.entry);
@@ -378,7 +391,10 @@ async function openShapes() {
   vsay(V.hist.length ? `Undo can step back past your last save (${V.hist.length} step${V.hist.length > 1 ? 's' : ''}).` : '');
   $('vtitle').textContent = V.file;
   $('vedit').hidden = false;
+  V.splitting = split;
+  $('vSplit').classList.toggle('on', split);
   vrender();
+  if (split) vsay(vpaths().length < 2 ? `${V.file} is one shape: there is nothing to split off (Edit points or Draw can change it).` : 'Split: click the shapes that go to the new part (Shift/⌘-click for more), then press "Split off as new part" and Save. They keep their exact drawing; the new part goes inside this one and can move on its own.');
 }
 
 function vrender() {
@@ -399,7 +415,7 @@ function vrender() {
 }
 
 function vpick(p, ev) {
-  if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey)) { const had = V.sel.has(p) && V.sel.size === 1; V.sel.clear(); if (had) return vrender(); }
+  if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey || V.splitting)) { const had = V.sel.has(p) && V.sel.size === 1; V.sel.clear(); if (had) return vrender(); }
   V.sel.has(p) ? V.sel.delete(p) : V.sel.add(p);
   vrender();
 }
@@ -448,11 +464,16 @@ $('vInvert').onclick = () => { vpaths().forEach((p) => (V.sel.has(p) ? V.sel.del
 $('vDelete').onclick = () => { if (!V.sel.size) return; vsnap(); V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender(); };
 $('vSplit').onclick = () => {
   if (!V.sel.size) return;
-  const name = prompt('Name for the new part', vname(V.file));
-  if (!name || !/^[a-z0-9-]+$/.test(name)) return alert('Use lowercase letters, digits and hyphens.');
+  if (V.sel.size === vpaths().length && !confirm(`That is every shape of ${V.file}: it will be left empty (its shapes all go to the new part). Go on?`)) return;
+  const name = prompt('Name for the new part (e.g. brow, whiskers)', vname(V.file));
+  if (name == null) return;
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,40}$/.test(name)) return alert('Start with a letter; use letters, digits, - and _.');
+  if (imgs[name] || V.pending.some((p) => p.name === name)) return alert(`There is already a part called ${name}.`);
   vsnap();
   V.pending.push({ name, svg: vextract([...V.sel]).outerHTML });
   V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender();
+  $('vSplit').classList.remove('on');
+  vsay(`${name} will be a new part; Save to keep it${V.splitting ? ' (or pick more shapes for another part)' : ''}.`);
 };
 $('vBreak').onclick = () => {
   // Shapes whose boxes overlap (or nearly touch) are one piece.
@@ -723,7 +744,13 @@ addEventListener('keydown', (ev) => {
   }
 }, true);
 
-$('editShapes').onclick = openShapes;
+$('editShapes').onclick = () => openShapes();
+$('splitPart').onclick = () => openShapes({ split: true });
+$('askPart').onclick = () => {
+  if (sel < 0) return status('Select a part first.');
+  const e = layout[sel];
+  window.parent.postMessage({ rigkit: 'ask-part', part: file(e), view: group(e) === 'view' ? option(e) : e[6] || '' }, location.origin);
+};
 addEventListener('keydown', (ev) => {
   if ($('vedit').hidden) return;
   if (ev.key === 'Escape') $('vCancel').onclick();
