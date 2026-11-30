@@ -85,7 +85,23 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   const s = { ...cfg };
   for (const k of OWN) if (ch[k] !== undefined) s[k] = ch[k];
   s.margin = { ...DEFAULTS.margin, ...(cfg.margin || {}), ...(ch.margin || {}) };
-  return edits ? E.applyInputs(E.applyPoses(s, E.read(ch, 'poses')), E.read(ch, 'inputs')) : s;
+  if (!edits) return s;
+  const out = E.applyExpressions(E.applyInputs(E.applyPoses(s, E.read(ch, 'poses')), E.read(ch, 'inputs')), E.read(ch, 'expressions'));
+  // A state may still pick an expression option whose edit was undone: drop that choice.
+  const states = {};
+  for (const [name, st] of Object.entries(out.states || {})) {
+    const keep = { ...st };
+    for (const [k, v] of Object.entries(st)) {
+      const sw = (out.switches || {})[k];
+      if (sw && !sw.options[v]) {
+        delete keep[k];
+        const m = `edits/poses.json: "${name}" picks ${k} "${v}", which doesn't exist (any more); using the default`;
+        if (!WARNED.has(ch.name + m)) { WARNED.add(ch.name + m); console.warn(`rigkit: ${ch.name}: ${m}`); }
+      }
+    }
+    states[name] = keep;
+  }
+  return { ...out, states };
 }
 
 function readRig(ch, { edits = true } = {}) {

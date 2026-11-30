@@ -371,7 +371,7 @@ async function studio(req, res, p, configFile, root) {
       env: (ENV_FILES || []).map((f) => (f.startsWith(root + path.sep) ? rel(f) : f.replace(require('os').homedir(), '~'))), // where the keys come from (file names only)
     });
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -380,6 +380,27 @@ async function studio(req, res, p, configFile, root) {
     return json({ saved: f ? rel(f) : null });
   }
   if (!fs.existsSync(ch.rig)) throw new Error(`${rel(ch.rig)} doesn't exist yet: run the character's draw.py`);
+  // ---- Parts: the assistant, and the whole parts-edit set (apply / undo) ----
+  const PA = require('./partassist');
+  const charDir = path.dirname(ch.rig);
+  if (m[2] === 'partset') {
+    if (req.method !== 'POST') return json(PA.snapshot(charDir));
+    const a = JSON.parse((await readBody()) || '{}');
+    PA.writeSet(charDir, a.set || {}, { replaceSvgs: !!a.replace });
+    return json({ saved: true });
+  }
+  if (m[2] === 'parts-assist') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const A = require('./assistant');
+    const set = A.settings(cfg.chat);
+    const setupNow = setupFor(cfg, ch);
+    const { ctx, image, state } = PA.context(charDir, ch, readRig(ch), a.view, setupNow);
+    const answer = await A.ask(set, A.partsPrompt(ctx, String(a.message || '').slice(0, 2000), (a.history || []).slice(-8)), A.partsSchema(), 'rigkit_parts', image);
+    const norm = A.partsNormalize(answer, ctx);
+    const prop = PA.propose(norm, charDir, state, setupNow);
+    return json({ reply: norm.reply, notes: norm.notes, summary: prop.summary, set: prop.set, preview: prop.preview, view: state.view, by: set.label, image: !!image });
+  }
   // A proposal (poses / inputs edits on top of the saved ones), unsaved: the
   // preview and the assistant's view of the character.
   let proposal = null;

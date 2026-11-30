@@ -6,7 +6,9 @@
 //     "rigkit-parts": 1,
 //     "parts": {
 //       "earL":   { "base": [x0, y0, w, h], "layout": [left, top, [sx, sy], rotate], "shapes": true },
-//       "earL-1": { "split": "earL", "base": [...], "layout": [...], "shapes": true }
+//       "earL-1": { "split": "earL", "base": [...], "layout": [...], "shapes": true },
+//       "mFrown": { "add": { "parent": "head", "after": "mFlat", "pivot": [352, 300], "opacity": 0 },
+//                   "group": "mouth", "option": "frown", "base": [...], "shapes": true }
 //     },
 //     "order": ["front|tail", "front|torso", ...]     (only if parts were restacked)
 //   }
@@ -18,7 +20,10 @@
 // where the editor put it (the layout.json entry: left, top, scale, rotation
 // about its top centre; a negative sx mirrors). shapes: its shapes were edited
 // (the SVG above replaces them). split: a new part split off another in the
-// shape editor; it goes in the same parent, with the same pivot. order: the
+// shape editor; it goes in the same parent, with the same pivot. add: a new
+// part (an expression option, a hat): under `parent`, after `after`, turning
+// about `pivot` (stage pixels), at rest opacity `opacity`; group/option put it
+// in an expression group (see edits/expressions.json). order: the
 // editor's stacking order; it reorders sibling parts.
 //
 // parts/ stays what draw.py --parts wrote, so re-running it never loses these;
@@ -80,7 +85,7 @@ const identity = (m) => !differs(m.a, 1) && !differs(m.b, 0) && !differs(m.c, 0)
 function record(fresh, posted, pe, sizeOf) {
   const byName = new Map(fresh.map((e) => [e[0], e]));
   const parts = {};
-  for (const [name, edit] of Object.entries(pe.parts)) if (edit.shapes || edit.split) parts[name] = { ...edit }; // keep shape and split records
+  for (const [name, edit] of Object.entries(pe.parts)) if (edit.shapes || edit.split || edit.add) parts[name] = { ...edit }; // keep shape, split and added-part records
   posted.forEach((e, i) => {
     const file = fileName(e[0]);
     const was = byName.get(e[0]);
@@ -88,8 +93,8 @@ function record(fresh, posted, pe, sizeOf) {
       const [w, h] = sizeOf(file);
       const moved = differs(e[1], was[1]) || differs(e[2], was[2]) || scl(e[3]).some((v, k) => differs(v, scl(was[3])[k])) || differs(e[4] || 0, was[4] || 0);
       if (moved) parts[file] = { ...(parts[file] || {}), base: [was[1], was[2], w, h], layout: [e[1], e[2], e[3], e[4] || 0] };
-      else if (parts[file]) { delete parts[file].layout; if (!parts[file].shapes && !parts[file].split) delete parts[file]; else parts[file].base = [was[1], was[2], w, h]; }
-    } else if (parts[file] && parts[file].split) {
+      else if (parts[file]) { delete parts[file].layout; if (!parts[file].shapes && !parts[file].split && !parts[file].add) delete parts[file]; else parts[file].base = [was[1], was[2], w, h]; }
+    } else if (parts[file] && (parts[file].split || parts[file].add)) {
       parts[file].layout = [e[1], e[2], e[3], e[4] || 0];
       parts[file].entry = [e[0], e[5] || '']; // its name in the layout (option|name) and group
     } else {
@@ -133,6 +138,15 @@ function merge(fresh, pe) {
     const lay = edit.layout || [from[1], from[2], from[3], from[4]];
     const entry = [name, lay[0], lay[1], lay[2], lay[3], group || ''];
     out.splice(out.indexOf(from) + 1, 0, entry);
+    at.set(file, entry);
+  }
+  for (const [file, edit] of Object.entries(pe.parts)) {
+    if (!edit.add || at.has(file) || !edit.base) continue;
+    const after = edit.add.after && at.get(edit.add.after);
+    const lay = edit.layout || [edit.base[0], edit.base[1], 1, 0];
+    const view = edit.view || (after && after[5] === 'view' ? after[0].split('|')[0] : null);
+    const entry = [edit.option ? `${edit.option}|${file}` : view ? `${view}|${file}` : file, lay[0], lay[1], lay[2], lay[3], edit.group || (view ? 'view' : '')];
+    if (after) out.splice(out.indexOf(after) + 1, 0, entry); else out.push(entry);
     at.set(file, entry);
   }
   if (pe.order) {
@@ -209,7 +223,7 @@ function apply(rig, charDir, warn = () => {}) {
   // Edits to existing parts first (shapes, then the move), then split-off parts.
   const replaced = []; // [run, newShapes], applied from the back so indices hold
   for (const [file, edit] of Object.entries(pe.parts)) {
-    if (edit.split) continue;
+    if (edit.split || edit.add) continue;
     const run = runs.get(file);
     if (!run) { warn(`edits/parts.json: "${file}" isn't a part of this rig any more; skipped`); continue; }
     let shapes = (edit.shapes && shapesFor(file, run.view)) || run.node.children.slice(run.from, run.to);
@@ -238,6 +252,31 @@ function apply(rig, charDir, warn = () => {}) {
     const holder = origin.parent || origin.node;
     const at = origin.parent ? holder.children.indexOf(origin.node) + 1 : holder.children.length;
     holder.children.splice(at, 0, node);
+  }
+  // Added parts (new expression options, a hat): a new node under their parent.
+  const nodes = new Map();
+  for (const [view, root] of Object.entries(out.views)) {
+    const walk = (n, parent) => { if (n.kind !== 'part') return; nodes.set(n.name, { node: n, parent, view }); n.children.forEach((c) => walk(c, n)); };
+    walk(root, null);
+  }
+  for (const [file, edit] of Object.entries(pe.parts)) {
+    if (!edit.add) continue;
+    if (nodes.has(file)) { warn(`edits/parts.json: "${file}" is already a part of this rig; the added one is skipped`); continue; }
+    const par = nodes.get(edit.add.parent);
+    if (!par) { warn(`edits/parts.json: "${file}" goes under "${edit.add.parent}", which isn't in this rig; skipped`); continue; }
+    let shapes = shapesFor(file, par.view);
+    if (!shapes) { warn(`edits/parts.json: "${file}" has no shapes (edits/parts/${file}.svg); skipped`); continue; }
+    if (edit.layout && edit.base) {
+      const A = moveOf(edit);
+      if (!identity(A)) shapes = xform(shapes, rigMove(A, par.view), A.a * A.d - A.b * A.c);
+    }
+    const { R } = toRig(par.view);
+    const node = { kind: 'part', name: file, pivot: R(edit.add.pivot), children: shapes };
+    if (edit.add.opacity != null && edit.add.opacity !== 1) node.opacity = edit.add.opacity;
+    const kids = par.node.children;
+    const after = edit.add.after ? kids.findIndex((c) => c.name === edit.add.after) : -1;
+    kids.splice(after >= 0 ? after + 1 : kids.length, 0, node);
+    nodes.set(file, { node, parent: par.node, view: par.view });
   }
   // Restacking: sibling parts take the editor's order.
   if (pe.order) {

@@ -358,6 +358,13 @@ The tabs:
   - Or make alternatives with your own OpenAI or Gemini key (see *Source artwork*).
   - Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
 - **Parts:** what each piece looks like, for characters made with `draw.py --parts`. Moving, scaling, rotating, mirroring and restacking parts, editing their points, recolouring, and splitting parts all go into the build: saved to `edits/parts.json` and `edits/parts/`.
+  - **Expressions** are groups of alternatives a state picks one of, like the mouths (smile, flat, open…) or a set of eyes. The parts editor's *Showing* menus switch between them.
+  - **✦ Assistant** (Parts) works on one view. It sees the parts' boxes, colours, outline widths and (for small parts) paths, plus the reference image. You can ask it to edit parts ("make the ears bigger", "thicker outline on the tail", "recolour the scarf red") or to create them ("add a frowning mouth", "add a winking eye set", "draw a party hat").
+    - It answers with moves, recolours, redrawn parts and new parts. A new part hangs on a joint (`parent`) and may be a new option in an expression group, or the start of a new group.
+    - Paths are checked before anything is shown: absolute M, L, C, Q and Z only, capped in size and kept near the stage.
+    - The proposal is drawn over the reference with the changed parts outlined. **Apply** saves it as parts edits (never to `draw.py`), **Discard** drops it, and **Undo** restores the parts edits from before.
+    - Each message is one paid request; by default the studio asks first.
+  - **New expression options are usable in Animate.** Each state gets a picker per group ("mouth", "eyes"), and the Animate assistant knows the new options.
 - **Rig:** the joints. The built character at rest has a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check its joint. Saved to `edits/pivots.json`.
 - **Animate:** the character playing through the SVG runtime, with a timeline under it, like a video editor's:
   - **Time:** a ruler in frames and seconds at 60 fps. Click or drag it to scrub, use ← → for a frame at a time, Space to play or pause, and loop on or off. A zoom slider widens the timeline.
@@ -401,6 +408,13 @@ The tabs:
 }
 ```
 
+- **Added parts** (`"add": {parent, after?, pivot, opacity?}` in `edits/parts.json`, shapes in `edits/parts/<name>.svg`, stage pixels) hang on `parent` with their own pivot. With `group`/`option` they're an expression option, at rest opacity 0.
+- **`edits/expressions.json`** adds options to a switch group, or makes a new group. A state picks an option with `"switches"` in `edits/poses.json`; a pick of an option that no longer exists falls back to the group's default, with a warning.
+
+  ```json
+  { "mouth": { "options": { "frown": ["mFrown", "smSmile"] } },
+    "eyes":  { "default": "open", "options": { "open": ["eyes"], "wink": ["eWink"] } } }
+  ```
 - **Parts edits:**
   - `base` is the part's box as `draw.py --parts` placed it (stage pixels).
   - `layout` is the editor's `[left, top, scale, rotation]`: scale is a number or `[sx, sy]` (a negative `sx` mirrors), and rotation turns about the part's top centre.
