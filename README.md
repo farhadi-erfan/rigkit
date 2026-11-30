@@ -295,7 +295,7 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 | Provider | Key (you set it) | Default model | With `--reference` |
 |---|---|---|---|
 | `openai` | `OPENAI_API_KEY` | `gpt-image-2.6-sunburst` | the edit endpoint, with the image as a reference |
-| `gemini` | `GEMINI_API_KEY` | `gemini-nano-banana-2.1` | the image sent along with the prompt |
+| `gemini` | `GEMINI_API_KEY` | `gemini-nano-banana-2.1` | the image sent along with the prompt (it answers with JPEG) |
 | `placeholder` | none | test cards, no AI | the image pasted on the card |
 
 - **Keys:** set the key in the shell you run rigkit from (`export OPENAI_API_KEY=...`), or in a `.env` file next to `rigkit.config.js`. `rigkit init` adds `.env` to `.gitignore`, and rigkit warns if a `.env` isn't ignored. rigkit only reads keys. It never writes them to the config, `source.json`, logs or the editor page, and it takes them out of error messages. Generation runs in the localhost server, so the browser never sees a key. Don't paste a key into a chat with an assistant.
@@ -309,7 +309,7 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 
   The record keeps both your description and the full prompt. The editor's Source page has the same provider and turnaround pickers.
 - **Cost:** `--count` defaults to 2 alternatives, and the editor asks before making more than 2 with a paid provider. For trials, `--quality low --shape square` is OpenAI's cheapest setting (about a cent an image).
-- **Gemini on the free tier:** Google's free tier gives the image models no quota, so Gemini answers "quota exceeded" until billing is enabled for the key.
+- **Gemini on the free tier:** Google's free tier gives no image model any quota, so Gemini answers "quota exceeded" until billing is enabled for the key in Google AI Studio. With billing on, the default model is the cheapest Gemini image model (about $0.034 an image at 1K).
 - **Your own command:** set `generate: 'python3 tools/gen.py'` in `rigkit.config.js` (it runs from the config's folder), or set `RIGKIT_IMAGE_COMMAND`. The command gets `RIGKIT_PROMPT`, `RIGKIT_COUNT`, `RIGKIT_OUT` (a folder) and `RIGKIT_REFERENCE` (an image path, or empty) in its environment. It writes PNG, JPEG or WebP files into `RIGKIT_OUT`; `templates/generate-placeholder.py` is an example.
 - **Without an API:** make the image in any tool you like (ChatGPT, an image app, a drawing), then `rigkit source import` it.
 
