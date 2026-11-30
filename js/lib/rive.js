@@ -164,31 +164,47 @@ function scene(rig, setup, ch) {
 }
 
 function riveCli() {
+  if (process.env.RIGKIT_RIVE_CLI) return process.env.RIGKIT_RIVE_CLI; // another Rive CLI (or a stand-in, for tests)
   const local = path.join(os.homedir(), '.rive', 'bin', 'rive');
   return fs.existsSync(local) ? local : 'rive';
 }
 
+// Is the Rive CLI installed, and signed in? Publishing needs both, and only
+// the user can sign in (`rive login`). Returns {ok, installed, who, error}.
+function status() {
+  const { spawnSync } = require('child_process');
+  const r = spawnSync(riveCli(), ['whoami'], { encoding: 'utf8', timeout: 30000 });
+  if (r.error && r.error.code === 'ENOENT') return { ok: false, installed: false, error: 'the Rive CLI is not installed' };
+  const out = ((r.stdout || '') + (r.stderr || '')).trim();
+  if (r.status !== 0 || /not (signed|logged) in|login required|unauthori[sz]ed/i.test(out) || !out) {
+    return { ok: false, installed: true, error: out.split('\n').pop() || `rive whoami exited with ${r.status}` };
+  }
+  return { ok: true, installed: true, who: out.split('\n')[0] };
+}
+
 // Writes <dir>/scene.rml (+ rive.yaml); with check, verifies it and renders
-// <dir>/build/<name>.png; with publish, writes <dir>/build/<name>.riv and
-// returns its path. publish needs `rive login`.
+// <dir>/build/<name>.png; with publish (the default for `rigkit build`),
+// writes <dir>/build/<name>.riv and returns its path. publish needs the user's
+// own `rive login`.
 function build(rig, setup, ch, dir, { check = true, publish = false } = {}) {
   fs.mkdirSync(dir, { recursive: true });
   const yaml = path.join(dir, 'rive.yaml');
   if (!fs.existsSync(yaml)) fs.writeFileSync(yaml, `name: ${rig.name}\nlogs:\n  file: build/rive.log\n  problems: build/problems.log\n`);
   const { rml, frame } = scene(rig, setup, ch);
   fs.writeFileSync(path.join(dir, 'scene.rml'), rml);
-  if (!check && !publish) return { frame };
+  const hash = 'sha256:' + require('crypto').createHash('sha256').update(rml).digest('hex');
+  if (!check && !publish) return { frame, scene: hash };
   execFileSync(riveCli(), [dir, '--verify'], { stdio: 'inherit' });
   execFileSync(riveCli(), [dir, '--screenshot', '--advance=1'], { stdio: 'inherit' });
-  if (!publish) return { frame };
+  if (!publish) return { frame, scene: hash };
   try {
     execFileSync(riveCli(), [dir, '--publish'], { stdio: 'inherit' }); // the only way the CLI writes a .riv
   } catch (e) {
-    throw new Error(`the Rive CLI could not publish ${rig.name} (is it signed in? run \`rive login\`)`);
+    throw new Error(`the Rive CLI could not publish ${rig.name}. If it isn't signed in, run \`rive login\` yourself (only you can), then \`rigkit build\` again`);
   }
   const riv = path.join(dir, 'build', `${rig.name}.riv`);
   if (!fs.existsSync(riv)) throw new Error(`the Rive CLI did not produce ${riv}`);
-  return { frame, riv };
+  return { frame, riv, scene: hash };
 }
 
-module.exports = { scene, build, frameOf, riveCli };
+module.exports = { scene, build, frameOf, riveCli, status };

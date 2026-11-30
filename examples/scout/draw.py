@@ -3,7 +3,9 @@
 # (its back) and side (facing right; mirrored for left). Replace the shapes
 # with your own; keep the art and joint names (rigkit.topdown lists them).
 #
-#   python3 draw.py              write scout.rig.json (then: rigkit build)
+#   python3 draw.py              write scout.rig.json (then: rigkit build, rigkit check)
+#                                (rigkit build publishes the .riv, the product; it needs
+#                                your own `rive login`. The SVG is only a fallback.)
 #   python3 draw.py --preview    also preview-down.png / -up.png / -side.png
 #   python3 draw.py --parts      also parts/ for the editor (rigkit editor)
 #
