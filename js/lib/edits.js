@@ -15,6 +15,11 @@
 //   A state that exists gets its channels replaced, channel by channel (and
 //   frames / loop if given); a new name becomes a new state, added after the
 //   project's states (with `view` for characters whose states pick the view).
+//   "switches": {"mouth": "open"} picks a state's expression.
+//
+//   <character folder>/edits/inputs.json   new inputs (blend or toggle), as in a
+//     config's inputs: { "wag": { "type": "number", "default": 0, "blend": { "from": 0, "to": 100, "poses": [{}, {"tail": {"rot": 30}}] } } }
+//
 //   Channel values are as in a pose table: a number (held) or keys
 //   [{t, v, ease?}], t from 0 to 1, ease 'inout' (default), 'in', 'out',
 //   'linear' or 'hold'.
@@ -38,7 +43,7 @@ function read(ch, kind) {
 }
 
 function write(ch, kind, data) {
-  if (!['pivots', 'poses'].includes(kind)) throw new Error('edits are pivots or poses');
+  if (!['pivots', 'poses', 'inputs'].includes(kind)) throw new Error('edits are pivots, poses or inputs');
   validate(kind, data);
   fs.mkdirSync(dirOf(ch), { recursive: true });
   const f = fileOf(ch, kind);
@@ -54,6 +59,20 @@ const isKeys = (v) => Array.isArray(v) && v.length > 0 && v.every((k) => k && ty
 const CHANNELS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 function validate(kind, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${kind}: expected an object`);
+  if (kind === 'inputs') {
+    const pose = (p, where) => {
+      for (const [part, chs] of Object.entries(p || {})) for (const [ch, v] of Object.entries(chs)) {
+        if (!CHANNELS.includes(ch) || typeof v !== 'number') throw new Error(`${where}.${part}.${ch}: a channel (rot, x, y, sx, sy, opacity) with a number`);
+      }
+    };
+    for (const [name, d] of Object.entries(data)) {
+      if (!/^\w+$/.test(name)) throw new Error(`inputs: bad name "${name}"`);
+      if (d.blend) { if (!Array.isArray(d.blend.poses) || d.blend.poses.length !== 2) throw new Error(`inputs.${name}.blend.poses: [a, b]`); d.blend.poses.forEach((p, i) => pose(p, `inputs.${name}.blend.poses[${i}]`)); }
+      else if (d.toggle) { if (!Array.isArray(d.toggle.when) || d.toggle.when.length !== 2) throw new Error(`inputs.${name}.toggle.when: [op, value]`); pose(d.toggle.on, `inputs.${name}.toggle.on`); }
+      else throw new Error(`inputs.${name}: a blend or a toggle`);
+    }
+    return;
+  }
   if (kind === 'pivots') {
     for (const [k, v] of Object.entries(data)) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isFinite)) throw new Error(`pivots.${k}: expected [x, y]`);
     return;
@@ -88,7 +107,10 @@ function applyPoses(setup, poses) {
   if (!poses || !Object.keys(poses).length) return setup;
   const base = setup.poses;
   const states = { ...setup.states };
-  for (const [name, e] of Object.entries(poses)) if (!states[name]) states[name] = e.view ? { view: e.view } : {};
+  for (const [name, e] of Object.entries(poses)) {
+    if (!states[name]) states[name] = e.view ? { view: e.view } : {};
+    if (e.switches) states[name] = { ...states[name], ...e.switches }; // e.g. {mouth: 'open'}
+  }
   return {
     ...setup,
     states,
@@ -110,4 +132,12 @@ function applyPoses(setup, poses) {
   };
 }
 
-module.exports = { dirOf, fileOf, read, write, applyPivots, applyPoses, validate };
+// The animation setup with the studio's new inputs added (edits/inputs.json:
+// {name: {type, default, blend: {from, to, poses: [a, b]}} or {..., toggle: {when: [op, v], on}}}).
+function applyInputs(setup, inputs) {
+  if (!inputs || !Object.keys(inputs).length) return setup;
+  const base = setup.inputs;
+  return { ...setup, inputs: (o) => ({ ...(typeof base === 'function' ? base(o) : base || {}), ...inputs }) };
+}
+
+module.exports = { dirOf, fileOf, read, write, applyPivots, applyPoses, applyInputs, validate };

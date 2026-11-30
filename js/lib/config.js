@@ -85,7 +85,7 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   const s = { ...cfg };
   for (const k of OWN) if (ch[k] !== undefined) s[k] = ch[k];
   s.margin = { ...DEFAULTS.margin, ...(cfg.margin || {}), ...(ch.margin || {}) };
-  return edits ? E.applyPoses(s, E.read(ch, 'poses')) : s;
+  return edits ? E.applyInputs(E.applyPoses(s, E.read(ch, 'poses')), E.read(ch, 'inputs')) : s;
 }
 
 function readRig(ch, { edits = true } = {}) {

@@ -168,6 +168,25 @@ module.exports = {
 };
 ```
 
+### Sharing your project's API with the studio
+
+The studio uses your project's own AI keys and settings. They stay in your project and on the studio's server: the page never sees a key, and the studio shows only which provider and model are active.
+
+- **Keys:** `OPENAI_API_KEY` and `GEMINI_API_KEY` come from the `.env` beside `rigkit.config.js` (git-ignored), from `env: '.env.local'` (or a list) in the config, or from `rigkit editor --env path/to/.env`. A key already set in the environment wins.
+- **Images (Generate):** `generate: 'openai'` or `'gemini'`, `{ provider, model }`, or a command of your own (the contract is under *Source artwork*). `rigkit editor --provider gemini --model …` overrides it for one session.
+- **The assistant (Animate):** `chat: 'openai'` or `'gemini'`, `{ provider: 'gemini', model: '…' }`, or a command. `rigkit editor --chat-provider` / `--chat-model` override it.
+  - The default is OpenAI (`gpt-6.2-sol`) when its key is set, else Gemini (`gemini-4-hydrogen`).
+  - A command gets `RIGKIT_CHAT_REQUEST`, the path of a JSON file `{prompt, schema}`, and prints its JSON answer (matching the schema) on stdout.
+
+```js
+// rigkit.config.js
+module.exports = { ...preset, characters: [...], env: '.env', generate: 'openai', chat: { provider: 'openai', model: 'gpt-6.2-sol' } };
+```
+
+```bash
+rigkit editor --env ../shared/.env --chat-provider gemini
+```
+
 **Delivering to the app:** `art: 'src/content/characters/cat.rigkit.js'` on a character makes `rigkit build` also copy its art module there. `runtime: 'src/vendor/rigkit.js'` at the top level copies rigkit's runtime. `rigkit check` fails while a copy differs from the build, so one Build (or the studio's Build button) updates the app.
 
 Each character can override the project's `states`, `poses`, `switches`, `inputs`, `margin`, `anchor`, `stateMachine`, `viewModel` and `blendMs` on its own entry, so characters that move differently can share one project.
@@ -333,18 +352,26 @@ It opens with one character picker (the characters in `rigkit.config.js`), a too
 
 The tabs:
 
-- **Generate:** where a character starts. Import an image or a video and pick a frame, or make alternatives with your own OpenAI or Gemini key (see *Source artwork*). Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
-- **Rig:** the parts over the reference.
-  - **Joints:** the built character at rest, with a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check that its joint looks clean when it moves. Saved to `edits/pivots.json`.
-  - **Parts layout:** the parts editor below, for characters made with `draw.py --parts`. Moving, scaling, rotating, mirroring and restacking parts, editing their points, and splitting parts all go into the build: saved to `edits/parts.json` and `edits/parts/`.
-- **Animate:** the character playing through the SVG runtime.
-  - Pick a state; play, pause and scrub it.
-  - Every part's keyframes are listed per channel. Click one to edit it, add a key at the scrub time, or animate another part; the change shows live.
-  - **New state…** starts a new state from a copy of another.
-  - Controls for every input (gaze, `dir`, `holding`, top-down `facing`).
-  - If the character has a `.riv`, the Rive export plays beside the SVG.
+- **Generate:** where a character starts.
+  - Import an image or a video and pick a frame.
+  - Or drop or paste a **link**. The studio's server downloads it, http(s) only, images and videos up to 200 MB. For a web page it uses the page's `og:video` or `og:image`, and it records the link.
+  - Or make alternatives with your own OpenAI or Gemini key (see *Source artwork*).
+  - Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
+- **Parts:** what each piece looks like, for characters made with `draw.py --parts`. Moving, scaling, rotating, mirroring and restacking parts, editing their points, recolouring, and splitting parts all go into the build: saved to `edits/parts.json` and `edits/parts/`.
+- **Rig:** the joints. The built character at rest has a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check its joint. Saved to `edits/pivots.json`.
+- **Animate:** the character playing through the SVG runtime, with a timeline under it, like a video editor's:
+  - **Time:** a ruler in frames and seconds at 60 fps. Click or drag it to scrub, use ← → for a frame at a time, Space to play or pause, and loop on or off. A zoom slider widens the timeline.
+  - **Tracks:** one row per part (▸ opens it) and one track per channel (`rot`, `x`, `y`, `sx`, `sy`, `opacity`). Each track draws its value curve with the easings as the build plays them; a `hold` shows as a step.
+  - **Keys:** keys are ◆. Click to select (Shift-click for more), drag to move in time, Delete to remove, right-click for the easing (inout, in, out, linear, hold). ◆+ adds a key at the playhead.
+  - **The selected key:** set its value and frame in the side panel, or drag the "value ↔" label. **Undo / Redo** (⌘Z / ⇧⌘Z) step through the edits of this page session.
+  - **States:** **New state…** copies a state under a new name. "+ animate another part" adds a channel.
+  - **Inputs:** controls for every input (gaze, `dir`, `holding`, top-down `facing`, and new ones).
+  - **✦ Assistant** opens a chat beside the sidebar. Ask it to change the animation ("make the wave bigger and faster"), make a new state, or add an input (a blend or a toggle).
+    - It answers with a change set that's checked against the character's parts and clamped to sane ranges. The change plays as a preview; **Apply** saves it, **Discard** drops it, and Undo takes an applied one back.
+    - Each message is one paid request on your account (see *Sharing your project's API with the studio*), and by default the studio asks first.
+    - The chat keeps its history per character for the page session.
 
-  Saved to `edits/poses.json`.
+  Saved to `edits/poses.json` and `edits/inputs.json`. Rive isn't previewed here: **Export Rive…** in the toolbar makes the optional `.riv`.
 
 **Where studio edits go.** `draw.py` (or a `rig.json` from elsewhere) stays the source of the shapes, and the studio never writes to it. Edits are small data files in an `edits/` folder next to the character's `rig.json`. `rigkit build` and `rigkit check` merge them on top, so `check` reports the art as stale until you rebuild. Commit them with the character.
 
@@ -359,6 +386,9 @@ The tabs:
   },
   "order": ["front|tail", "front|torso", "..."]                                  // only if parts were restacked
 }
+
+// edits/inputs.json: new inputs, as in a config's inputs (a blend or a toggle)
+{ "wag": { "type": "number", "default": 0, "blend": { "from": 0, "to": 100, "poses": [{}, { "tail": { "rot": 30 } }] } } }
 
 // edits/pivots.json: joint overrides, in rig units (the same units as rig.json)
 { "foreR": [79.61, 87.62] }
@@ -381,7 +411,7 @@ The tabs:
   - The rig needs `views_meta` (how each view's stage pixels map to rig units), which `draw.py` writes from rigkit 0.7 on.
 - A channel is a number (held for the whole state) or keys `{t, v, ease?}`, with `t` from 0 to 1 and `ease` one of `inout` (the default), `in`, `out`, `linear` or `hold`. Channels are `rot`, `x`, `y`, `sx`, `sy` and `opacity`.
 - A state that exists has the channels you give replaced (and `frames`/`loop` if given).
-- A new name becomes a new state, added after the project's states, with `view` for characters whose states pick their view.
+- A new name becomes a new state, added after the project's states, with `view` for characters whose states pick their view. `"switches": { "mouth": "open" }` picks a state's expression.
 
 **Turn sheet:** `python3 draw.py --turn` writes `preview-turn.png`. It shows every view, with the side views also mirrored, at the stage size and at the size the game shows them (one rig unit = one pixel, plus an enlarged copy), open and blinking. Ears, eyes or hands that pop as the character turns show up there before export.
 

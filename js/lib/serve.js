@@ -84,7 +84,19 @@ function findSources(root) {
   return out;
 }
 
-function serve({ root, out, port, page, config }) {
+let ENV_FILES = [];
+function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel }) {
+  // The project's API for the studio: its .env, `env:` in the config, --env files.
+  const G = require('./generate');
+  const cfgDir = config ? path.dirname(config) : root;
+  let cfgEnv = [];
+  try { if (config && fs.existsSync(config)) { delete require.cache[config]; cfgEnv = [].concat(require(config).env || []).map((e) => path.resolve(cfgDir, e)); } } catch (e) { /* the studio reports config errors itself */ }
+  ENV_FILES = [...env.map((e) => path.resolve(e)), ...cfgEnv, path.join(cfgDir, '.env')].filter((f) => fs.existsSync(f));
+  for (const f of ENV_FILES) G.loadEnvFile(f);
+  if (provider) process.env.RIGKIT_GENERATE = provider;
+  if (model) { const p = G.PROVIDERS[provider || 'openai']; if (p && p.model) process.env[p.model] = model; }
+  if (chatProvider) process.env.RIGKIT_CHAT = chatProvider;
+  if (chatModel) process.env.RIGKIT_CHAT_MODEL = chatModel;
   const send = (res, code, body, type = 'text/plain') => {
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     res.end(body);
@@ -185,11 +197,16 @@ function serve({ root, out, port, page, config }) {
         return send(res, 200, 'saved');
       }
       if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
-      m = p.match(/^\/source\/([^/]+)\/(import|frame|generate|choose|use)$/);
+      m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use)$/);
       if (m) {
         const d = sourceDir(m[1]);
         if (!d) return send(res, 404, 'no such folder');
         try {
+          if (m[2] === 'import-url') {
+            const a = JSON.parse((await body(req)) || '{}');
+            const r = await source.importUrl(d, a.url);
+            return send(res, 200, JSON.stringify({ ...state(d), note: r.note }), 'application/json');
+          }
           if (m[2] === 'import') {
             const name = path.basename(url.searchParams.get('name') || '');
             if (!name) return send(res, 400, 'give ?name=<file name>');
@@ -341,18 +358,45 @@ async function studio(req, res, p, configFile, root) {
       return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')) };
     }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/edits\/(pivots|poses))?$/);
+  const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+  // Which AI the studio uses (never the keys).
+  if (p === '/studio/ai') {
+    const A = require('./assistant');
+    const G = require('./generate');
+    const conf = source.generator(path.dirname(configFile));
+    const gp = conf.command && G.PROVIDERS[conf.command];
+    return json({
+      chat: A.settings(cfg.chat),
+      generate: conf.command ? (gp ? { provider: conf.command, model: (G.available().find((x) => x.name === conf.command) || {}).model, ready: !gp.key || !!process.env[gp.key], needs: gp.key } : { command: true }) : null,
+      env: (ENV_FILES || []).map((f) => (f.startsWith(root + path.sep) ? rel(f) : f.replace(require('os').homedir(), '~'))), // where the keys come from (file names only)
+    });
+  }
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
-  if (m[2]) {
+  if (m[2] && m[2].startsWith('edits/')) {
     if (req.method !== 'POST') throw new Error('POST the edits');
-    const body = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
-    const f = E.write(ch, m[2], JSON.parse(body || '{}'));
+    const f = E.write(ch, m[2].slice(6), JSON.parse((await readBody()) || '{}'));
     return json({ saved: f ? rel(f) : null });
   }
   if (!fs.existsSync(ch.rig)) throw new Error(`${rel(ch.rig)} doesn't exist yet: run the character's draw.py`);
+  // A proposal (poses / inputs edits on top of the saved ones), unsaved: the
+  // preview and the assistant's view of the character.
+  let proposal = null;
+  let ask = null;
+  if (m[2] === 'preview' || m[2] === 'assist') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    if (m[2] === 'preview') proposal = { poses: a.poses || {}, inputs: a.inputs || {} };
+    else ask = a;
+  }
   const rig = readRig(ch);
-  const setup = setupFor(cfg, ch);
+  let setup = setupFor(cfg, ch);
+  if (proposal) {
+    E.validate('poses', proposal.poses);
+    E.validate('inputs', proposal.inputs);
+    setup = E.applyInputs(E.applyPoses(setup, proposal.poses), proposal.inputs);
+  }
   const { rml, frame } = rive.scene(rig, setup, ch);
   const art = svg.build(rig, setup, ch, frame, null);
   const R = resolve(rig, setup, ch.options);
@@ -361,6 +405,7 @@ async function studio(req, res, p, configFile, root) {
   // Which view each part is in, and the parts tree (for the joints list).
   const viewOf = {};
   const tree = {};
+  const pv = pivotsOf(rig);
   for (const [v, rootNode] of Object.entries(rig.views)) {
     const walk = (n, depth) => {
       if (n.kind !== 'part') return;
@@ -370,20 +415,36 @@ async function studio(req, res, p, configFile, root) {
     };
     walk(rootNode, 0);
   }
+  const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
+  if (ask) {
+    // The assistant: the character as it is, the user's message, one paid call.
+    const A = require('./assistant');
+    const set = A.settings(cfg.chat);
+    const st = states.find((s) => s.name === ask.state) || states[0];
+    const switches = Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options) }));
+    const ins = Object.entries(R.inputs).map(([name, d]) => ({ name, kind: d.views ? 'views' : d.blend ? 'blend' : 'toggle', from: d.blend && d.blend.from, to: d.blend && d.blend.to }));
+    const ctx = { name: ch.name, box: rig.box, anchor: setup.anchor, tree: Object.fromEntries(Object.entries(tree).map(([v, l]) => [v, l.filter((n) => n.depth > 0).map((n) => ({ ...n, pivot: pv[n.name] }))])), states, state: st, switches, inputs: ins, views: Object.keys(rig.views) };
+    const prompt = A.animPrompt(ctx, String(ask.message || '').slice(0, 2000), (ask.history || []).slice(-8));
+    const answer = await A.ask(set, prompt, A.animSchema());
+    const out = A.animNormalize(answer, ctx);
+    return json({ ...out, by: set.label });
+  }
   const riv = path.join(cfg.out, `${ch.name}.riv`);
   const riveUrl = fs.existsSync(riv) && riv.startsWith(root + path.sep) ? '/' + rel(riv) : null;
   return json({
     name: ch.name,
     art,
-    pivots: pivotsOf(rig),
+    pivots: pv,
     drawnPivots: pivotsOf(raw),
     views: Object.keys(rig.views),
     viewOf,
     tree,
-    states: R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts })),
-    edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), dir: rel(E.dirOf(ch)) },
+    states,
+    switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), byState: Object.fromEntries(R.names.map((n) => [n, (setup.states[n] || {})[name] || d.default])) })),
+    edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs'), dir: rel(E.dirOf(ch)) },
     newStates: Object.keys(setup.states).filter((s) => !(s in setupFor(cfg, ch, { edits: false }).states)),
     riv: riveUrl,
+    preview: !!proposal,
     scene: 'sha256:' + require('crypto').createHash('sha256').update(rml).digest('hex'),
   });
 }

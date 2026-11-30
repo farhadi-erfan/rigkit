@@ -59,7 +59,8 @@
 <main>
   <section>
     <h2>1 · Image or video</h2>
-    <div id="drop">Drop an image or a video here, or <input id="file" type="file" accept="image/*,video/*" aria-label="Image or video file"></div>
+    <div id="drop">Drop an image, a video or a link here, or <input id="file" type="file" accept="image/*,video/*" aria-label="Image or video file">
+      <div class="row" style="justify-content:center"><input id="link" type="url" placeholder="or paste a link: an image, a video, or a page with one" style="flex:1;min-width:200px" aria-label="Link to import"><button id="linkGo">Import link</button></div></div>
     <div class="media" id="media"></div>
     <div id="scrub" hidden>
       <input id="seek" type="range" min="0" value="0" step="1" aria-label="Frame">
@@ -137,6 +138,7 @@ function render(fresh) {
       ? `<video id="video" src="${url(m.file)}" muted playsinline preload="auto"></video>`
       : `<img src="${url(m.file)}" alt="Imported image">`;
     $('scrub').hidden = !(m && m.kind === 'video');
+    if (m && m.url) $('media').insertAdjacentHTML('beforeend', `<p class="hint">From <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url.length > 70 ? m.url.slice(0, 67) + '…' : m.url)}</a>${m.downloaded && m.downloaded.via ? ` (${esc(m.downloaded.via)})` : ''}</p>`);
     if (m && m.kind === 'video') setupVideo(m);
   }
   // Frames
@@ -211,7 +213,30 @@ $('file').onchange = () => upload($('file').files[0]);
 const drop = $('drop');
 drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files[0]); };
+drop.ondrop = (e) => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files[0]) return upload(e.dataTransfer.files[0]);
+  const link = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n').find((l) => /^https?:\/\//i.test(l.trim()));
+  if (link) importLink(link.trim()); else say('Drop a file, or a link to an image or video.', true);
+};
+// A link: the studio's server downloads it (images and videos only) and imports it.
+async function importLink(url) {
+  if (!/^https?:\/\//i.test(url)) return say('Only http(s) links can be imported.', true);
+  say(`Downloading ${url}…`);
+  const r = await fetch(`/source/${encodeURIComponent(dir)}/import-url`, { method: 'POST', body: JSON.stringify({ url }) });
+  if (!r.ok) return say(await r.text(), true);
+  const j = await r.json(); S = j; render(); say(j.note + '. Imported.');
+  $('link').value = '';
+}
+$('linkGo').onclick = () => importLink($('link').value.trim());
+$('link').onkeydown = (e) => { if (e.key === 'Enter') importLink($('link').value.trim()); };
+addEventListener('paste', (e) => {
+  if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  const f = e.clipboardData.files && e.clipboardData.files[0];
+  if (f) return upload(f);
+  const t = (e.clipboardData.getData('text') || '').trim();
+  if (/^https?:\/\//i.test(t)) importLink(t);
+});
 
 // Providers: the server says which are ready (their key is set); the page
 // never sees a key. Generation runs on the localhost server.

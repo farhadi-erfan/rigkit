@@ -84,6 +84,65 @@ function importMedia(dir, src, name) {
   return write(dir, s);
 }
 
+// Import from a link: an image or video URL, or a web page whose og:video /
+// og:image points at one. The file is downloaded (http and https only, at
+// most maxMB, and only if its type is an image or a video) and imported like
+// a dropped file; nothing on the page is run. Records the link (media.url)
+// and what was downloaded (media.downloaded). -> {record, note}
+async function importUrl(dir, url, { maxMB = 200 } = {}) {
+  let u;
+  try { u = new URL(url); } catch (e) { throw new Error('not a link: ' + String(url).slice(0, 80)); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error('only http and https links can be imported');
+  const get = async (href) => {
+    const r = await fetch(href, { redirect: 'follow', headers: { 'User-Agent': 'rigkit (image import)', Accept: 'image/*,video/*,text/html;q=0.8' } });
+    if (!r.ok) throw new Error(`${new URL(href).host} answered HTTP ${r.status}`);
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const size = +r.headers.get('content-length') || 0;
+    if (size > maxMB * 1e6) throw new Error(`the file is ${(size / 1e6).toFixed(0)} MB; the limit is ${maxMB} MB`);
+    return { r, type, final: r.url || href };
+  };
+  let { r, type, final } = await get(u.href);
+  let note = '';
+  if (type === 'text/html' || type === 'application/xhtml+xml') {
+    // A page: use the media it declares for link previews.
+    const html = (await r.text()).slice(0, 2e6);
+    const meta = (prop) => {
+      const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*>`, 'i');
+      const tag = (html.match(re) || [])[0];
+      return tag && (tag.match(/content=["']([^"']+)["']/i) || [])[1];
+    };
+    const media = meta('og:video:secure_url') || meta('og:video:url') || meta('og:video') || meta('og:image:secure_url') || meta('og:image') || meta('twitter:image');
+    if (!media) throw new Error(`${u.host} sent a web page, not an image or video, and the page names no og:image or og:video to use instead`);
+    const href = new URL(media.replace(/&amp;/g, '&'), final).href;
+    if (!/^https?:/.test(href)) throw new Error('the page points at media that isn\'t an http(s) link');
+    ({ r, type, final } = await get(href));
+    note = `the page's ${/video/.test(type) ? 'og:video' : 'og:image'}`;
+  }
+  if (!/^(image|video)\//.test(type)) throw new Error(`${new URL(final).host} sent ${type || 'something without a type'}, not an image or a video`);
+  // Read it with the cap enforced as it comes in (content-length can be missing).
+  const chunks = [];
+  let total = 0;
+  for await (const c of r.body) {
+    total += c.length;
+    if (total > maxMB * 1e6) throw new Error(`the download passed ${maxMB} MB; stopped`);
+    chunks.push(Buffer.from(c));
+  }
+  const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/bmp': '.bmp', 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'video/x-m4v': '.m4v' }[type];
+  if (!ext) throw new Error(`can't import ${type}: use an image (png, jpeg, webp, gif) or a video (mp4, webm, mov)`);
+  const base = (path.basename(new URL(final).pathname).replace(/\.[^.]*$/, '') || 'download').replace(/[^\w-]/g, '_').slice(0, 60);
+  const tmp = path.join(require('os').tmpdir(), `rigkit-url-${process.pid}-${Date.now()}${ext}`);
+  fs.writeFileSync(tmp, Buffer.concat(chunks));
+  try {
+    const s = importMedia(dir, tmp, base + ext);
+    s.media.url = u.href;
+    s.media.downloaded = { from: final, type, bytes: total, ...(note ? { via: note } : {}) };
+    write(dir, s);
+    return { record: s, note: `Downloaded ${(total / 1024).toFixed(0)} KB ${type} from ${new URL(final).host}${note ? ` (${note})` : ''}` };
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
 // Pick a frame of the imported video by index or by time (seconds, or
 // [hh:]mm:ss[.ms]); writes source/frames/frame-<index>.png and makes it the
 // base. The same frame comes out whichever way it's named.
@@ -183,12 +242,23 @@ function generator(from) {
       root = d;
       delete require.cache[f];
       const c = require(f);
-      if (c.generate) { command = c.generate; cwd = d; }
+      // generate: a provider ('openai'), {provider, model}, or a command of your own.
+      if (c.generate) {
+        if (typeof c.generate === 'object') {
+          command = c.generate.provider || c.generate.command;
+          const p = require('./generate').PROVIDERS[command];
+          if (c.generate.model && p && p.model && !process.env[p.model]) process.env[p.model] = c.generate.model;
+        } else command = c.generate;
+        cwd = d;
+      }
+      // env: extra env files (a path or a list, from the config's folder) with the project's keys.
+      for (const e of [].concat(c.env || [])) require('./generate').loadEnvFile(path.resolve(d, e));
       break;
     }
     if (path.dirname(d) === d) break;
   }
   if (process.env.RIGKIT_IMAGE_COMMAND) { command = process.env.RIGKIT_IMAGE_COMMAND; cwd = process.cwd(); }
+  if (process.env.RIGKIT_GENERATE) command = process.env.RIGKIT_GENERATE; // rigkit editor --provider
   return { command, cwd, root: root || path.resolve(from) };
 }
 
@@ -275,4 +345,4 @@ bg.convert('RGB').save(out)
   return s.uses[view];
 }
 
-module.exports = { read, write, importMedia, pickFrame, generate, generator, choose, use, probe, parseTime, IMAGE, VIDEO };
+module.exports = { read, write, importMedia, importUrl, pickFrame, generate, generator, choose, use, probe, parseTime, IMAGE, VIDEO };

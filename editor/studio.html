@@ -19,12 +19,12 @@
   #status { color: var(--muted); min-height: 1.2em; }
   #status.err { color: #b3261e; }
   main { flex: 1; min-height: 0; display: flex; }
-  .tab { flex: 1; min-height: 0; display: none; }
+  .tab { flex: 1; min-height: 0; min-width: 0; display: none; }
   .tab.on { display: flex; }
   iframe { border: 0; flex: 1; width: 100%; height: 100%; background: var(--bg); }
   .col { display: flex; flex-direction: column; min-height: 0; flex: 1; }
   .sub { display: flex; gap: 2px; padding: 8px 14px 0; }
-  .work { flex: 1; display: flex; min-height: 0; gap: 12px; padding: 10px 14px 14px; }
+  .work { flex: 1; display: flex; min-height: 0; min-width: 0; gap: 12px; padding: 10px 14px 14px; }
   .work[hidden] { display: none; }
   .stage { flex: 1; min-width: 0; background: #fffdf8; border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
   .holder { position: relative; width: 92%; }
@@ -82,6 +82,45 @@
   .previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; max-height: 70vh; overflow: auto; }
   .previews figure { margin: 0; } .previews img { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   .warn { background: #fff4e0; border: 1px solid #c77700; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .acol { flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  #tab-animate aside { flex: none; }
+  #aStage { flex: 1; min-height: 160px; }
+  #aBanner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #fff4e0; border: 1px solid #c77700; border-radius: 8px; padding: 4px 10px; font-weight: 600; }
+  #tl { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; max-height: 42vh; min-height: 150px; outline: none; }
+  #tl:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  .tlbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tick { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+  #tlGrid { overflow: auto; position: relative; flex: 1; }
+  .tlrow { display: flex; min-height: 22px; border-bottom: 1px solid #efe4d2; }
+  .tlrow.ch { background: #fffdf8; }
+  .tlrow.sum { background: #f8efe2; }
+  .tllab { position: sticky; left: 0; z-index: 2; width: 170px; flex: none; background: inherit; display: flex; align-items: center; gap: 4px; padding: 0 6px; font: 12px ui-monospace, monospace; border-right: 1px solid var(--line); }
+  .tlrow.sum .tllab { font-weight: 700; cursor: pointer; }
+  .tlrow.ed .tllab { color: var(--edit); }
+  .tllab .val { margin-left: auto; color: var(--muted); }
+  .tllab button { font: 11px system-ui; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; }
+  .tltrack { position: relative; flex: none; }
+  .tltrack svg { display: block; overflow: visible; }
+  .ruler { position: sticky; top: 0; z-index: 3; background: #f3e9d8; cursor: ew-resize; }
+  .ruler .tllab { background: #f3e9d8; font-weight: 600; }
+  .dia { cursor: grab; fill: #fff; stroke: var(--ink); stroke-width: 1.2; }
+  .dia.sel { fill: var(--accent); stroke: #9a3f10; }
+  .dia.sum { fill: #b9a68a; stroke: none; cursor: default; }
+  .curve { fill: none; stroke: #7a9cc6; stroke-width: 1.4; }
+  #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #d0021b; z-index: 4; pointer-events: none; }
+  #chat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
+  #chat[hidden] { display: none; }
+  #chatLog { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+  .msg { border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+  .msg.you { background: #ffe6d6; align-self: flex-end; max-width: 90%; }
+  .msg.ai { background: #fff; border: 1px solid var(--line); }
+  .msg.err { background: #fde7e9; color: #7a0010; }
+  .msg .prop { margin-top: 6px; font: 11.5px ui-monospace, monospace; color: var(--muted); }
+  #chatIn { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }
+  .menu { position: fixed; z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px #0003; padding: 4px; }
+  .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 4px; }
+  .menu button:hover, .menu button.on { background: #ffd9cc; }
+  #aiWho { margin-left: auto; }
 </style>
 </head>
 <body>
@@ -89,8 +128,9 @@
   <h1>rigkit studio</h1>
   <select id="char" aria-label="Character"></select>
   <nav>
-    <button data-tab="generate">Generate</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button>
+    <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button>
   </nav>
+  <span id="aiWho" class="hint" title="The AI the studio uses: your project's own keys stay on the server"></span>
   <span id="status" role="status"></span>
 </header>
 <div id="bar" role="toolbar" aria-label="Project">
@@ -110,9 +150,9 @@
 <main>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
-  <section class="tab" id="tab-rig"><div class="col">
-    <div class="sub"><button data-sub="joints" class="on">Joints</button><button data-sub="parts">Parts layout</button></div>
-    <div class="work" id="sub-joints">
+  <section class="tab" id="tab-parts"><div class="col"><div class="work" style="padding-top:8px"><iframe id="partsFrame" title="Parts: layout, shapes and expressions"></iframe></div></div></section>
+
+  <section class="tab" id="tab-rig"><div class="work">
       <div class="stage"><div class="holder" id="jHold"></div></div>
       <aside>
         <h2>View</h2>
@@ -124,29 +164,40 @@
         <div class="row"><button class="b primary" id="jSave" disabled>Save joints</button><button class="b" id="jRevert" disabled>Discard changes</button></div>
         <p class="hint" id="jWhere"></p>
       </aside>
-    </div>
-    <div class="work" id="sub-parts" hidden><iframe id="partsFrame" title="Parts layout"></iframe></div>
   </div></section>
 
-  <section class="tab" id="tab-animate"><div class="work">
-    <div class="stage" style="flex-direction:column;gap:8px">
-      <div class="pair" id="aPair"></div>
-      <div class="row" style="width:min(640px,94%)">
-        <button class="b" id="aPlay" aria-label="Play or pause">⏸</button>
-        <input type="range" id="aScrub" min="0" max="1000" value="0" style="flex:1" aria-label="Time in the state">
-        <span id="aTime" class="hint" style="width:90px"></span>
+  <section class="tab" id="tab-animate"><div class="work" style="gap:10px">
+    <div class="acol">
+      <div class="stage" id="aStage"><div id="aHold"></div><div id="aBanner" hidden></div></div>
+      <div id="tl" tabindex="0" aria-label="Timeline">
+        <div class="tlbar">
+          <button class="b" id="aPlay" aria-label="Play or pause">⏸</button>
+          <label class="tick"><input type="checkbox" id="aLoop" checked aria-label="Loop"> loop</label>
+          <span id="aTime" class="hint"></span>
+          <span style="flex:1"></span>
+          <button class="b" id="aUndo" title="Undo (Ctrl/⌘ Z)">↶ Undo</button><button class="b" id="aRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷ Redo</button>
+          <label class="tick">zoom <input type="range" id="aZoom" min="2" max="30" value="8" aria-label="Timeline zoom"></label>
+        </div>
+        <div id="tlGrid"></div>
       </div>
     </div>
-    <aside>
-      <h2>State</h2>
+    <aside id="chat" hidden aria-label="Assistant">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Assistant</h2><button class="b" id="chatClose" aria-label="Close the assistant">✕</button></div>
+      <p class="hint" id="chatWho"></p>
+      <div id="chatLog"></div>
+      <textarea id="chatIn" rows="3" placeholder="Make the wave bigger and faster · Add a state where it hops twice · Add a tail-wag input"></textarea>
+      <div class="row"><label class="tick"><input type="checkbox" id="chatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="chatSend">Send</button></div>
+    </aside>
+    <aside id="aSide">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">State</h2><button class="b" id="chatOpen" title="Ask the assistant to change the animation">✦ Assistant</button></div>
       <div id="states"></div>
       <div class="row"><button class="b" id="aNew">New state…</button><button class="b" id="aRevertState" hidden>Revert this state's edits</button></div>
+      <div id="aForm"></div>
+      <h2>Selected key</h2>
+      <div id="aKey"><p class="hint">Click a ◆ on the timeline (Shift-click for more). Drag to move it, Delete to remove it, right-click for its easing.</p></div>
       <h2>Inputs</h2>
       <div id="aInputs"></div>
-      <div id="aForm"></div>
-      <h2>Keyframes</h2>
-      <p class="hint">Channels per part for this state: a number is held; keys are <code>t:value</code> (t from 0 to 1). Click one to edit it; edits show live and save to the character's <code>edits/poses.json</code>.</p>
-      <div class="keys" id="aKeys"></div>
+      <p class="hint" id="aWhere"></p>
     </aside>
   </div></section>
 </main>
@@ -160,6 +211,7 @@ function say(t, err) { $('status').textContent = t || ''; $('status').classList.
 
 // ---- characters and tabs ------------------------------------------------------
 async function boot() {
+  aiStatus();
   const r = await fetch('/studio/characters');
   if (r.ok) chars = await r.json();
   else say(await r.text(), true);
@@ -171,7 +223,7 @@ async function boot() {
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
   const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
   $('char').value = c.dir;
-  tab = ['generate', 'rig', 'animate'].includes(wantTab) ? wantTab : 'generate';
+  tab = ['generate', 'parts', 'rig', 'animate'].includes(wantTab) ? wantTab : 'generate';
   await pick(c);
 }
 async function pick(c) {
@@ -184,11 +236,15 @@ async function pick(c) {
 }
 $('char').onchange = () => pick(chars.find((c) => c.dir === $('char').value));
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => show(b.dataset.tab)));
-document.querySelectorAll('.sub button').forEach((b) => (b.onclick = () => sub(b.dataset.sub)));
-function sub(name) {
-  document.querySelectorAll('.sub button').forEach((b) => b.classList.toggle('on', b.dataset.sub === name));
-  $('sub-joints').hidden = name !== 'joints'; $('sub-parts').hidden = name !== 'parts';
-  if (name === 'parts' && !cur.parts) $('sub-parts').innerHTML = `<p class="empty">No parts for this character yet: run <code>python3 ${esc(cur.dir)}/draw.py --parts</code>, then reload.</p>`;
+function partsTab() {
+  const f = $('partsFrame');
+  if (!cur.parts) {
+    f.hidden = true;
+    let m = $('partsEmpty');
+    if (!m) { m = document.createElement('p'); m.id = 'partsEmpty'; m.className = 'empty'; f.after(m); }
+    m.hidden = false;
+    m.innerHTML = `No parts for this character yet: press <b>From drawing</b> in the toolbar (it runs <code>draw.py --parts</code>).`;
+  } else { f.hidden = false; if ($('partsEmpty')) $('partsEmpty').hidden = true; }
 }
 async function show(name) {
   tab = name;
@@ -196,6 +252,7 @@ async function show(name) {
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + name));
   if (name === 'generate') return say('');
+  if (name === 'parts') { partsTab(); return say(''); }
   if (cur.noConfig) { say(`${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
   if (!D) await loadChar();
   if (D && name === 'rig') joints();
@@ -344,36 +401,38 @@ $('jSave').onclick = async () => {
 };
 $('jRevert').onclick = () => { joints(); say('Discarded unsaved joint changes.'); };
 
-// ---- Animate ----------------------------------------------------------------------
-let A = { state: null, playing: true, t: 0, inputs: {} };
+// ---- Animate: one preview (the SVG), a timeline, the assistant ---------------------
+// A: what the tab shows. Keys on the timeline are the state's channels (with the
+// saved edits); a change is written to edits/poses.json and the preview rebuilt.
+let A = { state: null, playing: true, t: 0, inputs: {}, zoom: 8, open: new Set(), sel: new Set(), loop: true, proposal: null };
+const HIST = {}; // per character: {past: [], future: []} of {poses, inputs} snapshots
+const CHATS = {}; // per character: [{role, text}] for this page session
+const CHS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
+const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
+const LABW = 170;
+
 function animate() {
-  const pair = $('aPair'); pair.innerHTML = '';
-  const slot = (label) => {
-    const d = document.createElement('div'); d.innerHTML = `<div></div>${label}`; pair.append(d);
-    const [w, h] = D.art.meta.box, st = pair.closest('.stage').getBoundingClientRect(), n = D.riv ? 2 : 1;
-    d.firstChild.style.width = Math.max(80, Math.min((st.width * 0.85) / n / w, (st.height - 90) / (h * 1.3)) * w) + 'px';
-    return d.firstChild;
-  };
-  A.p = puppet(slot('SVG'));
-  A.r = null;
-  if (D.riv) {
-    const go = () => { A.r = rigkit.puppet(slot('Rive export'), { ...D.art, meta: { ...D.art.meta, rive: { ...D.art.meta.rive, scene: D.scene } } }, { riv: D.riv }); A.r.svg && A.r.fallback && (A.r.fallback.svg.dataset.keep = 1); applyAll(); };
-    if (window.rive) go(); else { const s = document.createElement('script'); s.src = 'https://unpkg.com/@rive-app/canvas-single@2.51.0/rive.js'; s.onload = go; s.onerror = () => say('Could not load the Rive runtime for the .riv preview.', true); document.head.append(s); }
-  }
+  const hold = $('aHold');
+  hold.innerHTML = '<div></div>';
+  const [w, h] = D.art.meta.box, st = $('aStage').getBoundingClientRect();
+  hold.firstChild.style.width = Math.max(80, Math.min((st.width * 0.8) / w, (st.height - 20) / (h * 1.3)) * w) + 'px';
+  A.p = puppet(hold.firstChild);
   if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
+  $('aBanner').hidden = !D.preview;
+  $('aBanner').textContent = D.preview ? 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.' : '';
+  $('aWhere').innerHTML = `Edits save to <code>${esc(D.edits.dir)}/poses.json</code> (and <code>inputs.json</code>); Build puts them in the app.`;
   // States
   $('states').innerHTML = '';
   for (const s of D.art.meta.states) {
     const b = document.createElement('button'); b.textContent = s;
-    b.classList.toggle('ed', !!D.edits.poses[s]);
-    b.title = D.edits.poses[s] ? 'has edits' : '';
-    b.onclick = () => { A.state = s; A.t = 0; applyAll(); };
+    b.classList.toggle('ed', !!D.edits.poses[s] || (D.newStates || []).includes(s));
+    b.onclick = () => { A.state = s; A.t = 0; A.sel.clear(); applyAll(); };
     $('states').append(b);
   }
   // Inputs
   $('aInputs').innerHTML = '';
   for (const [name, def] of Object.entries(D.art.meta.inputs)) {
-    const l = document.createElement('label'); l.className = 'inp'; l.textContent = name;
+    const l = document.createElement('label'); l.className = 'inp'; l.textContent = name + (D.edits.inputs && D.edits.inputs[name] ? ' (new)' : '');
     let input;
     if (def.views) {
       input = document.createElement('select');
@@ -382,165 +441,297 @@ function animate() {
     } else if (def.type === 'boolean') { input = document.createElement('input'); input.type = 'checkbox'; input.onchange = () => setInput(name, input.checked); }
     else if (def.blend) { input = document.createElement('input'); input.type = 'range'; input.min = def.blend.from; input.max = def.blend.to; input.oninput = () => setInput(name, +input.value); }
     else { input = document.createElement('input'); input.type = 'checkbox'; const [op, v] = def.toggle.when; const on = op === 'lessThan' ? v - 1 : op === 'greaterThan' ? v + 1 : v; input.onchange = () => setInput(name, input.checked ? on : def.default); }
+    input.setAttribute('aria-label', name);
     const v = name in A.inputs ? A.inputs[name] : def.default;
     if (input.type === 'checkbox') input.checked = def.type === 'boolean' ? !!v : v !== def.default; else input.value = v;
     l.append(input); $('aInputs').append(l);
   }
+  chatHeader();
   applyAll();
 }
-function setInput(name, v) { A.inputs[name] = v; A.p.set(name, v); if (A.r) try { A.r.set(name, v); } catch (e) {} }
+function setInput(name, v) { A.inputs[name] = v; A.p.set(name, v); }
 function applyAll() {
   for (const [k, v] of Object.entries(A.inputs)) if (A.p.art.meta.inputs[k]) A.p.set(k, v);
   A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
-  if (A.r) { try { A.r.setState(A.state); for (const [k, v] of Object.entries(A.inputs)) A.r.set(k, v); } catch (e) {} }
   for (const b of $('states').children) b.classList.toggle('on', b.textContent === A.state);
-  $('aRevertState').hidden = !D.edits.poses[A.state];
-  keysPanel();
+  $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
+  timeline();
   requestAnimationFrame(() => { seek(A.t); if (A.playing) play(); else pause(); });
 }
 const stateOf = () => D.states.find((s) => s.name === A.state);
 const durMs = () => (stateOf().frames / 60) * 1000;
 const anims = () => A.p.svg.getAnimations({ subtree: true }).filter((a) => a.animationName);
-function seek(t) { A.t = t; for (const a of anims()) a.currentTime = t * durMs(); $('aScrub').value = Math.round(t * 1000); tick(); }
+function seek(t) { A.t = Math.max(0, Math.min(1, t)); for (const a of anims()) a.currentTime = A.t * durMs(); tick(); }
 function play() { A.playing = true; for (const a of anims()) a.play(); $('aPlay').textContent = '⏸'; loop(); }
 function pause() { A.playing = false; for (const a of anims()) a.pause(); $('aPlay').textContent = '▶'; tick(); }
 function tick() {
   const a = anims()[0], st = stateOf();
-  if (a && A.playing) { const ms = (a.currentTime || 0) % durMs(); A.t = st.loop ? ms / durMs() : Math.min(1, (a.currentTime || 0) / durMs()); $('aScrub').value = Math.round(A.t * 1000); }
-  $('aTime').textContent = `${(A.t * st.frames).toFixed(0)} / ${st.frames} fr`;
+  if (a && A.playing) {
+    const ms = a.currentTime || 0;
+    if (!A.loop && ms >= durMs()) { pause(); A.t = 1; }
+    else A.t = st.loop || A.loop ? (ms % durMs()) / durMs() : Math.min(1, ms / durMs());
+    if (A.loop && !st.loop && ms >= durMs()) for (const x of anims()) x.currentTime = 0; // replay one-shot states
+  }
+  const f = A.t * st.frames;
+  $('aTime').textContent = `frame ${f.toFixed(0)} / ${st.frames} · ${(f / 60).toFixed(2)} s`;
+  const ph = $('playhead'); if (ph) ph.style.left = LABW + A.t * st.frames * A.zoom + 'px';
+  for (const el of document.querySelectorAll('.tllab .val')) el.textContent = fmt(valueNow(el.dataset.part, el.dataset.ch));
 }
 function loop() { if (!A.playing || tab !== 'animate') return; tick(); requestAnimationFrame(loop); }
 $('aPlay').onclick = () => (A.playing ? pause() : play());
-$('aScrub').oninput = () => { pause(); seek(+$('aScrub').value / 1000); };
+$('aLoop').onchange = () => (A.loop = $('aLoop').checked);
+$('aZoom').oninput = () => { A.zoom = +$('aZoom').value; timeline(); };
 
-// Keyframes: the state's channels per part, editable.
-const fmt = (v) => (Math.round(v * 100) / 100).toString();
-function keysPanel() {
-  const st = stateOf(), ed = (D.edits.poses[A.state] || {}).parts || {};
-  const box = $('aKeys'); box.innerHTML = '';
-  const parts = Object.entries(st.parts);
-  if (!parts.length) box.innerHTML = '<p class="hint">This state keeps every part at rest.</p>';
-  for (const [part, chs] of parts) {
-    const pd = document.createElement('div'); pd.className = 'part'; pd.textContent = part; box.append(pd);
-    for (const [ch, v] of Object.entries(chs)) {
-      const row = document.createElement('div'); row.className = 'chrow' + (ed[part] && ch in ed[part] ? ' ed' : '');
-      row.innerHTML = `<span class="ch">${ch}</span>`;
-      if (typeof v === 'number') {
-        const k = document.createElement('button'); k.type = 'button'; k.className = 'k'; k.textContent = fmt(v); k.title = 'held for the whole state'; k.setAttribute('aria-label', `${part} ${ch} ${fmt(v)}, held`);
-        k.onclick = () => editValue(part, ch, null); row.append(k);
-      } else v.forEach((key, i) => {
-        const k = document.createElement('button'); k.type = 'button'; k.className = 'k'; k.textContent = `${fmt(key.t)}:${fmt(key.v)}`;
-        k.title = `t ${key.t}, value ${key.v}, ease ${key.ease || 'inout'}: click to edit`; k.setAttribute('aria-label', `${part} ${ch} key ${i + 1}: ${fmt(key.t)}:${fmt(key.v)}`);
-        k.onclick = () => editValue(part, ch, i); row.append(k);
-      });
-      if (ed[part] && ch in ed[part]) { const x = document.createElement('button'); x.className = 'b'; x.textContent = 'revert'; x.style.padding = '0 6px'; x.onclick = () => revertChannel(part, ch); row.append(x); }
-      box.append(row);
-    }
-  }
-  const add = document.createElement('div'); add.className = 'row';
-  add.innerHTML = '<button class="b" id="aAddCh">Animate another part…</button>'; box.append(add);
-  $('aAddCh').onclick = addChannel;
+// Easing as the build plays it (CSS cubic-beziers; hold = step).
+const BEZ = { inout: [0.42, 0, 0.58, 1], in: [0.42, 0, 1, 1], out: [0, 0, 0.58, 1] };
+function bez([x1, y1, x2, y2], x) {
+  const f = (t, a, b) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  let lo = 0, hi = 1, t = x;
+  for (let i = 0; i < 25; i++) { const v = f(t, x1, x2) - x; if (Math.abs(v) < 1e-5) break; if (v > 0) hi = t; else lo = t; t = (lo + hi) / 2; }
+  return f(t, y1, y2);
 }
-async function savePoses(poses) {
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/edits/poses`, { method: 'POST', body: JSON.stringify(poses) });
-  if (!r.ok) { say(await r.text(), true); return false; }
-  const t = A.t, playing = A.playing;
-  await loadChar(); A.t = t; A.playing = playing; animate();
-  say(`Saved to ${D.edits.dir}/poses.json. Build puts it in the app.`); refreshStatus();
-  return true;
-}
-function editedPoses() { return JSON.parse(JSON.stringify(D.edits.poses || {})); }
-function setChannel(poses, part, ch, value) {
-  const e = (poses[A.state] = poses[A.state] || {});
-  ((e.parts = e.parts || {})[part] = e.parts[part] || {})[ch] = value;
-}
-// A small form in the side panel (instead of browser dialogs).
-function form(title, fields, onOk, extra = '') {
-  const f = $('aForm');
-  f.innerHTML = `<h2>${esc(title)}</h2>` + fields.map((x) => `<label class="inp">${esc(x.label)} ${x.options
-    ? `<select data-k="${x.k}">${x.options.map((o) => `<option ${o === x.value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-    : `<input data-k="${x.k}" value="${esc(x.value ?? '')}" style="width:${x.w || 150}px" aria-label="${esc(x.label)}">`}</label>`).join('') +
-    `<div class="row"><button class="b primary" id="fOk">Apply</button><button class="b" id="fCancel">Cancel</button>${extra}</div>`;
-  const val = () => Object.fromEntries([...f.querySelectorAll('[data-k]')].map((e) => [e.dataset.k, e.value.trim()]));
-  $('fOk').onclick = async () => { if ((await onOk(val())) !== false) f.innerHTML = ''; };
-  $('fCancel').onclick = () => (f.innerHTML = '');
-  const first = f.querySelector('input,select'); if (first) first.focus();
-  f.onkeydown = (e) => { if (e.key === 'Enter') $('fOk').click(); if (e.key === 'Escape') $('fCancel').click(); };
-}
-const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
-function editValue(part, ch, i) {
-  const v = stateOf().parts[part][ch];
-  if (i == null) {
-    return form(`${part} · ${ch} (held)`, [{ k: 'v', label: 'value, or keys like 0:0, 0.5:-40, 1:0', value: fmt(v), w: 150 }], async ({ v: s }) => {
-      const next = parseValue(s); if (next === undefined) { say('Not a number or keys.', true); return false; }
-      const poses = editedPoses(); setChannel(poses, part, ch, next); return savePoses(poses);
-    });
-  }
-  const key = v[i];
-  form(`${part} · ${ch} · key ${i + 1} of ${v.length}`, [
-    { k: 't', label: 't (0 to 1)', value: fmt(key.t), w: 70 },
-    { k: 'v', label: 'value', value: fmt(key.v), w: 70 },
-    { k: 'ease', label: 'ease to the next key', value: key.ease || 'inout', options: EASES },
-  ], async ({ t, v: val, ease }) => {
-    const k = parseKey(`${t}:${val}:${ease}`); if (!k) { say('t is 0 to 1, value a number.', true); return false; }
-    if (k.ease === 'inout') delete k.ease;
-    const next = v.map((x) => ({ ...x })); next[i] = k; next.sort((a, b) => a.t - b.t);
-    const poses = editedPoses(); setChannel(poses, part, ch, next); return savePoses(poses);
-  }, `<button class="b" id="fDel" ${v.length < 2 ? 'disabled' : ''}>Delete key</button><button class="b" id="fAdd">Add key at ${fmt(A.t)}</button>`);
-  $('fDel').onclick = async () => { const next = v.map((x) => ({ ...x })); next.splice(i, 1); const poses = editedPoses(); setChannel(poses, part, ch, next); $('aForm').innerHTML = ''; await savePoses(poses); };
-  $('fAdd').onclick = async () => {
-    const t = +A.t.toFixed(3); const next = v.map((x) => ({ ...x }));
-    next.push({ t, v: +valueAt(v, t).toFixed(3) }); next.sort((a, b) => a.t - b.t);
-    const poses = editedPoses(); setChannel(poses, part, ch, next); $('aForm').innerHTML = ''; await savePoses(poses);
-  };
-}
-// A channel's value at t, as the build samples it (eases approximated by smoothstep).
 function valueAt(ks, t) {
+  if (typeof ks === 'number') return ks;
   if (t <= ks[0].t) return ks[0].v;
   for (let i = 0; i < ks.length - 1; i++) {
     const a = ks[i], b = ks[i + 1]; if (t > b.t) continue;
-    if (a.ease === 'hold') return a.v;
-    const u = (t - a.t) / (b.t - a.t || 1), e = a.ease === 'linear' ? u : u * u * (3 - 2 * u);
-    return a.v + (b.v - a.v) * e;
+    if (a.ease === 'hold') return t < b.t ? a.v : b.v;
+    const u = (t - a.t) / (b.t - a.t || 1);
+    return a.v + (b.v - a.v) * (a.ease === 'linear' ? u : bez(BEZ[a.ease] || BEZ.inout, u));
   }
   return ks[ks.length - 1].v;
 }
-function parseKey(s) {
-  const [t, v, ease] = s.split(':').map((x) => x.trim());
-  if (!(+t >= 0 && +t <= 1) || !Number.isFinite(+v) || t === '' || v === '') return null;
-  const k = { t: +t, v: +v };
-  if (ease) { if (!['inout', 'in', 'out', 'linear', 'hold'].includes(ease)) return null; k.ease = ease; }
-  return k;
+const rest = (ch) => (ch === 'sx' || ch === 'sy' || ch === 'opacity' ? 1 : 0);
+const chanOf = (part, ch) => { const p = stateOf().parts[part]; return p && ch in p ? p[ch] : undefined; };
+const valueNow = (part, ch) => { const v = chanOf(part, ch); return v === undefined ? rest(ch) : valueAt(v, A.t); };
+const fmt = (v) => (Math.round(v * 100) / 100).toString();
+const kid = (part, ch, i) => `${part}|${ch}|${i}`;
+
+// The timeline: a ruler, then per part a summary row, and when open one track per channel.
+function timeline() {
+  const st = stateOf(), F = st.frames, W = F * A.zoom, grid = $('tlGrid');
+  const keep = grid.scrollLeft;
+  const ed = (D.edits.poses[A.state] || {}).parts || {};
+  const parts = Object.keys(st.parts);
+  let html = `<div class="tlrow ruler" id="ruler"><div class="tllab">${esc(A.state)} · ${F} fr</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">`;
+  const step = [1, 2, 5, 10, 15, 30, 60, 120].find((n) => n * A.zoom >= 34) || 120;
+  for (let f = 0; f <= F; f += step) html += `<line x1="${f * A.zoom}" x2="${f * A.zoom}" y1="14" y2="22" stroke="#8a7a66"/><text x="${f * A.zoom + 2}" y="11" font-size="9" fill="#6b5a4c">${f}${f % 60 === 0 ? ` · ${f / 60}s` : ''}</text>`;
+  html += '</svg></div></div>';
+  for (const part of parts) {
+    const open = A.open.has(part), chs = st.parts[part];
+    let dias = '';
+    for (const v of Object.values(chs)) if (typeof v !== 'number') for (const k of v) dias += `<rect class="dia sum" x="${k.t * W - 3}" y="8" width="6" height="6" transform="rotate(45 ${k.t * W} 11)"/>`;
+    html += `<div class="tlrow sum${ed[part] ? ' ed' : ''}"><div class="tllab" data-toggle="${esc(part)}" role="button" tabindex="0" aria-expanded="${open}">${open ? '▾' : '▸'} ${esc(part)}</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">${dias}</svg></div></div>`;
+    if (!open) continue;
+    for (const ch of CHS) {
+      const v = chs[ch];
+      if (v === undefined) continue;
+      html += channelRow(part, ch, v, W, !!(ed[part] && ch in ed[part]));
+    }
+    html += `<div class="tlrow ch"><div class="tllab"><button data-addch="${esc(part)}">+ channel</button></div><div class="tltrack" style="width:${W}px"></div></div>`;
+  }
+  html += `<div class="tlrow ch"><div class="tllab"><button id="aAddPart">+ animate another part</button></div><div class="tltrack" style="width:${W}px"></div></div>`;
+  html += `<div id="playhead" style="left:${LABW + A.t * W}px"></div>`;
+  grid.innerHTML = html;
+  grid.scrollLeft = keep;
+  wireTimeline();
+  keyPanel();
+  tick();
 }
-function parseValue(s) {
-  if (/^\s*-?[\d.]+\s*$/.test(s)) return +s;
-  const ks = s.split(',').map(parseKey);
-  return ks.length && ks.every(Boolean) ? ks.sort((a, b) => a.t - b.t) : undefined;
+function channelRow(part, ch, v, W, edited) {
+  const H = 30, ks = typeof v === 'number' ? [{ t: 0, v }, { t: 1, v }] : v;
+  let lo = Math.min(...ks.map((k) => k.v)), hi = Math.max(...ks.map((k) => k.v));
+  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  const y = (val) => H - 5 - ((val - lo) / (hi - lo)) * (H - 10);
+  let d = '';
+  for (let x = 0; x <= W; x += 2) d += `${x ? 'L' : 'M'}${x} ${y(valueAt(v, x / W)).toFixed(1)}`;
+  let dias = '';
+  if (typeof v !== 'number') v.forEach((k, i) => {
+    const sel = A.sel.has(kid(part, ch, i));
+    dias += `<rect class="dia${sel ? ' sel' : ''}" data-k="${esc(kid(part, ch, i))}" x="${k.t * W - 5}" y="${H / 2 - 5}" width="10" height="10" transform="rotate(45 ${k.t * W} ${H / 2})"><title>frame ${(k.t * stateOf().frames).toFixed(0)}: ${fmt(k.v)} (${k.ease || 'inout'})</title></rect>`;
+  });
+  return `<div class="tlrow ch${edited ? ' ed' : ''}"><div class="tllab">&nbsp;&nbsp;${ch}<button data-addkey="${esc(part)}|${ch}" title="Add a key at the playhead">◆+</button><span class="val" data-part="${esc(part)}" data-ch="${ch}"></span></div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="${H}"><path class="curve" d="${d}"/>${typeof v === 'number' ? `<text x="4" y="12" font-size="9" fill="#6b5a4c">held ${fmt(v)}</text>` : ''}${dias}</svg></div></div>`;
 }
-async function revertChannel(part, ch) {
-  const poses = editedPoses(); const e = poses[A.state];
-  delete e.parts[part][ch];
-  if (!Object.keys(e.parts[part]).length) delete e.parts[part];
-  if (!Object.keys(e.parts).length && D.art.meta.states.includes(A.state) && !isNew(A.state)) delete poses[A.state];
-  await savePoses(poses);
+function wireTimeline() {
+  const grid = $('tlGrid'), st = stateOf(), W = st.frames * A.zoom;
+  const tAt = (ev) => { const r = grid.getBoundingClientRect(); return Math.max(0, Math.min(1, (ev.clientX - r.left + grid.scrollLeft - LABW) / W)); };
+  const ruler = $('ruler').querySelector('.tltrack');
+  ruler.onpointerdown = (ev) => {
+    pause(); seek(tAt(ev)); ruler.setPointerCapture(ev.pointerId);
+    ruler.onpointermove = (e) => seek(tAt(e));
+    ruler.onpointerup = () => { ruler.onpointermove = null; };
+  };
+  grid.querySelectorAll('[data-toggle]').forEach((el) => {
+    const go = () => { const p = el.dataset.toggle; A.open.has(p) ? A.open.delete(p) : A.open.add(p); timeline(); };
+    el.onclick = go; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+  });
+  grid.querySelectorAll('[data-addkey]').forEach((el) => (el.onclick = () => { const [p, c] = el.dataset.addkey.split('|'); addKeyAtPlayhead(p, c); }));
+  grid.querySelectorAll('[data-addch]').forEach((el) => (el.onclick = () => addChannel(el.dataset.addch)));
+  $('aAddPart').onclick = () => addChannel(null);
+  grid.querySelectorAll('.dia[data-k]').forEach((el) => {
+    el.onpointerdown = (ev) => {
+      if (ev.button === 2) return;
+      ev.preventDefault(); $('tl').focus();
+      const k = el.dataset.k;
+      if (ev.shiftKey) { A.sel.has(k) ? A.sel.delete(k) : A.sel.add(k); timeline(); return; }
+      if (!A.sel.has(k)) { A.sel.clear(); A.sel.add(k); }
+      // Drag: every selected key moves by the same number of frames.
+      const F = st.frames, x0 = ev.clientX;
+      const orig = [...A.sel].map((s) => { const [p, c, i] = s.split('|'); return { p, c, i: +i, t: chanOf(p, c)[+i].t }; });
+      let moved = false;
+      const mv = (e) => {
+        const df = Math.round((e.clientX - x0) / A.zoom);
+        if (!df && !moved) return;
+        moved = true;
+        for (const o of orig) chanOf(o.p, o.c)[o.i].t = Math.max(0, Math.min(1, Math.round(o.t * F + df) / F));
+        timeline();
+      };
+      const up = () => {
+        removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+        if (moved) commit([...new Set(orig.map((o) => `${o.p}|${o.c}`))]);
+        else timeline();
+      };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    };
+    el.oncontextmenu = (ev) => { ev.preventDefault(); const k = el.dataset.k; if (!A.sel.has(k)) { A.sel.clear(); A.sel.add(k); } easeMenu(ev.clientX, ev.clientY); };
+  });
 }
-const isNew = (s) => (D.newStates || []).includes(s);
-function addChannel() {
+// The selected key(s): value (type it, or drag the label) and easing.
+function keyPanel() {
+  const box = $('aKey');
+  const sel = [...A.sel].map((s) => { const [p, c, i] = s.split('|'); return { p, c, i: +i }; }).filter((o) => { const v = chanOf(o.p, o.c); return Array.isArray(v) && v[o.i]; });
+  if (!sel.length) { box.innerHTML = '<p class="hint">Click a ◆ on the timeline (Shift-click for more). Drag to move it, Delete to remove it, right-click for its easing; ◆+ adds a key at the playhead.</p>'; return; }
+  const k0 = chanOf(sel[0].p, sel[0].c)[sel[0].i], F = stateOf().frames;
+  box.innerHTML = `<p><b>${sel.length === 1 ? `${esc(sel[0].p)} · ${sel[0].c}` : `${sel.length} keys`}</b>${sel.length === 1 ? ` at frame ${(k0.t * F).toFixed(0)}` : ''}</p>
+    ${sel.length === 1 ? `<label class="inp"><span id="kScrub" style="cursor:ew-resize;text-decoration:underline dotted" title="Drag left or right to change the value">value ↔</span> <input id="kVal" type="number" step="any" value="${fmt(k0.v)}" style="width:90px" aria-label="Key value"></label>
+    <label class="inp">frame <input id="kFrame" type="number" min="0" max="${F}" value="${Math.round(k0.t * F)}" style="width:90px" aria-label="Key frame"></label>` : ''}
+    <label class="inp">easing to the next key <select id="kEase" aria-label="Easing">${EASES.map((e) => `<option ${e === (k0.ease || 'inout') ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
+    <div class="row"><button class="b" id="kDel">Delete ${sel.length > 1 ? 'keys' : 'key'}</button></div>`;
+  $('kEase').onchange = () => setEase($('kEase').value);
+  $('kDel').onclick = deleteKeys;
+  if (sel.length !== 1) return;
+  const { p, c, i } = sel[0];
+  $('kVal').onchange = () => { chanOf(p, c)[i].v = +$('kVal').value; commit([`${p}|${c}`]); };
+  $('kFrame').onchange = () => { chanOf(p, c)[i].t = Math.max(0, Math.min(1, Math.round(+$('kFrame').value) / F)); commit([`${p}|${c}`]); };
+  $('kScrub').onpointerdown = (ev) => {
+    const x0 = ev.clientX, v0 = k0.v, unit = c === 'rot' ? 1 : c === 'opacity' || c === 'sx' || c === 'sy' ? 0.01 : 0.1;
+    const mv = (e) => { const v = +(v0 + Math.round(e.clientX - x0) * unit).toFixed(3); chanOf(p, c)[i].v = v; $('kVal').value = fmt(v); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); commit([`${p}|${c}`]); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  };
+}
+function easeMenu(x, y) {
+  document.querySelectorAll('.menu').forEach((m) => m.remove());
+  const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
+  const cur0 = (() => { const [p, c, i] = [...A.sel][0].split('|'); return chanOf(p, c)[+i].ease || 'inout'; })();
+  for (const e of EASES) { const b = document.createElement('button'); b.setAttribute('role', 'menuitem'); b.textContent = e + (e === 'hold' ? ' (step)' : ''); b.classList.toggle('on', e === cur0); b.onclick = () => { m.remove(); setEase(e); }; m.append(b); }
+  m.style.left = x + 'px'; m.style.top = y + 'px'; document.body.append(m);
+  const r = m.getBoundingClientRect(); // keep it on screen
+  if (r.bottom > innerHeight - 4) m.style.top = Math.max(4, y - r.height) + 'px';
+  if (r.right > innerWidth - 4) m.style.left = Math.max(4, x - r.width) + 'px';
+  setTimeout(() => addEventListener('pointerdown', (ev) => { if (!m.contains(ev.target)) m.remove(); }, { once: true }));
+  m.querySelector('button').focus();
+}
+function setEase(e) {
+  const touched = new Set();
+  for (const s of A.sel) { const [p, c, i] = s.split('|'); const k = chanOf(p, c)[+i]; if (k) { k.ease = e; touched.add(`${p}|${c}`); } }
+  commit([...touched]);
+}
+function deleteKeys() {
+  const by = {};
+  for (const s of A.sel) { const [p, c, i] = s.split('|'); (by[`${p}|${c}`] = by[`${p}|${c}`] || []).push(+i); }
+  for (const [pc, idx] of Object.entries(by)) {
+    const [p, c] = pc.split('|'), ks = chanOf(p, c);
+    const left = ks.filter((_, i) => !idx.includes(i));
+    stateOf().parts[p][c] = left.length > 1 ? left : left.length === 1 ? left[0].v : valueAt(ks, 0); // one key left: held
+  }
+  A.sel.clear();
+  commit(Object.keys(by));
+}
+function addKeyAtPlayhead(p, c) {
+  const F = stateOf().frames, t = Math.round(A.t * F) / F, v = chanOf(p, c);
+  let ks = typeof v === 'number' ? [{ t: 0, v, ease: 'inout' }, { t: 1, v, ease: 'inout' }] : v.map((k) => ({ ...k }));
+  if (!ks.some((k) => Math.abs(k.t - t) < 0.5 / F)) ks.push({ t, v: +valueAt(v, t).toFixed(3), ease: 'inout' });
+  ks.sort((a, b) => a.t - b.t);
+  stateOf().parts[p][c] = ks;
+  A.sel.clear(); A.sel.add(kid(p, c, ks.findIndex((k) => Math.abs(k.t - t) < 0.5 / F)));
+  commit([`${p}|${c}`]);
+}
+$('tl').addEventListener('keydown', (e) => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && A.sel.size) { e.preventDefault(); deleteKeys(); }
+  if (e.key === ' ') { e.preventDefault(); A.playing ? pause() : play(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); pause(); seek(A.t + (e.key === 'ArrowLeft' ? -1 : 1) / stateOf().frames); }
+});
+addEventListener('keydown', (e) => {
+  if (tab !== 'animate' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+});
+
+// Saving: the touched channels go into edits/poses.json (whole key lists), with undo.
+function snapshot() { return JSON.stringify({ poses: D.edits.poses || {}, inputs: D.edits.inputs || {} }); }
+const hist = () => (HIST[cur.name] = HIST[cur.name] || { past: [], future: [] });
+async function saveEdits(next, { record = true } = {}) {
+  if (record) { hist().past.push(snapshot()); hist().future = []; }
+  for (const [kind, data] of [['poses', next.poses], ['inputs', next.inputs]]) {
+    if (JSON.stringify(data || {}) === JSON.stringify(D.edits[kind] || {})) continue;
+    const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/edits/${kind}`, { method: 'POST', body: JSON.stringify(data || {}) });
+    if (!r.ok) { say(await r.text(), true); if (record) hist().past.pop(); await reloadAnim(); return false; }
+  }
+  await reloadAnim();
+  say('Saved. Build puts it in the app.'); refreshStatus();
+  return true;
+}
+async function reloadAnim() { const t = A.t, playing = A.playing; await loadChar(); A.t = t; A.playing = playing; animate(); }
+function commit(pcs) {
+  const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
+  const e = (poses[A.state] = poses[A.state] || {});
+  e.parts = e.parts || {};
+  for (const pc of pcs) {
+    const [p, c] = pc.split('|');
+    let v = chanOf(p, c);
+    if (Array.isArray(v)) v = v.map((k) => ({ t: k.t, v: k.v, ...(k.ease && k.ease !== 'inout' ? { ease: k.ease } : {}) })).sort((a, b) => a.t - b.t);
+    (e.parts[p] = e.parts[p] || {})[c] = v;
+  }
+  return saveEdits({ poses, inputs: D.edits.inputs });
+}
+async function undo() { const h = hist(); if (!h.past.length) return say('Nothing to undo.'); h.future.push(snapshot()); const s = JSON.parse(h.past.pop()); A.sel.clear(); await saveEdits(s, { record: false }); say('Undone.'); }
+async function redo() { const h = hist(); if (!h.future.length) return say('Nothing to redo.'); h.past.push(snapshot()); const s = JSON.parse(h.future.pop()); A.sel.clear(); await saveEdits(s, { record: false }); say('Redone.'); }
+$('aUndo').onclick = undo; $('aRedo').onclick = redo;
+
+// Forms in the side panel.
+function form(title, fields, onOk) {
+  const f = $('aForm');
+  f.innerHTML = `<h2>${esc(title)}</h2>` + fields.map((x) => `<label class="inp">${esc(x.label)} ${x.options
+    ? `<select data-k="${x.k}" aria-label="${esc(x.label)}">${x.options.map((o) => `<option ${o === x.value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+    : `<input data-k="${x.k}" value="${esc(x.value ?? '')}" style="width:${x.w || 150}px" aria-label="${esc(x.label)}">`}</label>`).join('') +
+    `<div class="row"><button class="b primary" id="fOk">Apply</button><button class="b" id="fCancel">Cancel</button></div>`;
+  const val = () => Object.fromEntries([...f.querySelectorAll('[data-k]')].map((e) => [e.dataset.k, e.value.trim()]));
+  $('fOk').onclick = async () => { if ((await onOk(val())) !== false) f.innerHTML = ''; };
+  $('fCancel').onclick = () => (f.innerHTML = '');
+  f.onkeydown = (e) => { if (e.key === 'Enter') $('fOk').click(); if (e.key === 'Escape') $('fCancel').click(); };
+  const first = f.querySelector('input,select'); if (first) first.focus();
+}
+function addChannel(part) {
   const names = Object.keys(D.pivots).filter((n) => !D.views.includes(n) && !n.endsWith('Flip')).sort();
-  form('Animate another part', [
-    { k: 'part', label: 'part', value: names[0], options: names },
-    { k: 'ch', label: 'channel', value: 'rot', options: ['rot', 'x', 'y', 'sx', 'sy', 'opacity'] },
-    { k: 'v', label: 'value or keys', value: '0:0, 0.5:20, 1:0', w: 150 },
-  ], async ({ part, ch, v: s }) => {
-    const v = parseValue(s); if (v === undefined) { say('Not a number or keys.', true); return false; }
-    const poses = editedPoses(); setChannel(poses, part, ch, v); return savePoses(poses);
+  form(part ? `Animate ${part}` : 'Animate another part', [
+    ...(part ? [] : [{ k: 'part', label: 'part', value: names[0], options: names }]),
+    { k: 'ch', label: 'channel', value: 'rot', options: CHS },
+  ], ({ part: pp, ch }) => {
+    const p = part || pp;
+    const st = stateOf();
+    st.parts[p] = st.parts[p] || {};
+    if (!(ch in st.parts[p])) st.parts[p][ch] = rest(ch);
+    A.open.add(p);
+    return commit([`${p}|${ch}`]);
   });
 }
 $('aRevertState').onclick = async () => {
-  if (!confirm(`Remove every edit to "${A.state}"${isNew(A.state) ? ' (it is a new state: it goes too)' : ''}?`)) return;
-  const poses = editedPoses(); delete poses[A.state];
-  if (isNew(A.state)) A.state = null;
-  await savePoses(poses);
+  const isNew = (D.newStates || []).includes(A.state);
+  if (!confirm(`Remove every edit to "${A.state}"${isNew ? ' (a new state: it goes too)' : ''}?`)) return;
+  const poses = JSON.parse(JSON.stringify(D.edits.poses)); delete poses[A.state];
+  if (isNew) A.state = null;
+  await saveEdits({ poses, inputs: D.edits.inputs });
 };
 $('aNew').onclick = () => {
   const from = stateOf();
@@ -548,14 +739,113 @@ $('aNew').onclick = () => {
     if (!/^[\w-]+$/.test(name)) { say('Use letters, digits and -.', true); return false; }
     if (D.art.meta.states.includes(name)) { say(`"${name}" exists already.`, true); return false; }
     const src = D.states.find((x) => x.name === fromName);
-    const poses = editedPoses();
+    const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
     poses[name] = { frames: src.frames, loop: src.loop, ...(src.view ? { view: src.view } : {}), parts: JSON.parse(JSON.stringify(src.parts)) };
     A.state = name;
-    const ok = await savePoses(poses);
-    if (ok) say(`Made "${name}" from "${src.name}": edit its keys. Saved in ${D.edits.dir}/poses.json.`);
-    return ok;
+    return saveEdits({ poses, inputs: D.edits.inputs });
   });
 };
+
+// ---- the assistant -----------------------------------------------------------------
+let AI = null;
+async function aiStatus() {
+  const r = await fetch('/studio/ai');
+  AI = r.ok ? await r.json() : null;
+  const c = AI && AI.chat;
+  $('aiWho').textContent = c ? `AI: ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${c.needs})` : ''}${AI.env.length ? ` · keys from ${AI.env.join(', ')}` : ''}` : '';
+}
+function chatHeader() {
+  const c = AI && AI.chat;
+  $('chatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
+    : c.kind === 'command' ? 'Uses your project\'s chat command (chat: in rigkit.config.js).'
+    : c.ready ? `${esc(c.label)}. Each message is one paid request to your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account; nothing changes until you Apply.`
+    : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key: a <code>.env</code> beside <code>rigkit.config.js</code>, <code>env:</code> in the config, or <code>rigkit editor --env &lt;file&gt;</code>. The page never sees it.`;
+  $('chatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
+  const log = $('chatLog'); log.innerHTML = '';
+  for (const m of CHATS[cur.name] || []) log.append(bubble(m));
+  log.scrollTop = log.scrollHeight;
+}
+function bubble(m) {
+  const d = document.createElement('div'); d.className = 'msg ' + m.role;
+  d.textContent = m.text;
+  if (m.proposal) {
+    const p = document.createElement('div'); p.className = 'prop';
+    p.textContent = describe(m.proposal) + (m.notes && m.notes.length ? `\n(${m.notes.join('; ')})` : '');
+    p.style.whiteSpace = 'pre-wrap'; d.append(p);
+    if (m.live) {
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<button class="b primary">Apply</button><button class="b">Discard</button>';
+      row.children[0].onclick = () => applyProposal(m);
+      row.children[1].onclick = () => discardProposal(m);
+      d.append(row);
+    } else if (m.applied) { const s = document.createElement('div'); s.className = 'hint'; s.textContent = 'Applied (Undo takes it back).'; d.append(s); }
+  }
+  return d;
+}
+function describe(p) {
+  const out = [];
+  for (const [s, e] of Object.entries(p.poses || {})) {
+    const chs = Object.entries(e.parts || {}).map(([part, c]) => `${part}.${Object.keys(c).join('/')}`);
+    out.push(`${D.art.meta.states.includes(s) ? 'change' : 'new state'} ${s}${e.frames ? ` (${e.frames} fr${e.loop ? ', loop' : ''})` : ''}: ${chs.join(', ') || 'no channels'}`);
+  }
+  for (const [n, d] of Object.entries(p.inputs || {})) out.push(`new input ${n} (${d.blend ? `blend ${d.blend.from}..${d.blend.to}` : 'toggle'})`);
+  return out.join('\n') || 'no changes';
+}
+function mergeEdits(base, prop) {
+  const poses = JSON.parse(JSON.stringify(base.poses || {}));
+  for (const [s, e] of Object.entries(prop.poses || {})) {
+    const b = (poses[s] = poses[s] || {});
+    for (const k of ['frames', 'loop', 'view']) if (e[k] !== undefined) b[k] = e[k];
+    if (e.switches) b.switches = { ...(b.switches || {}), ...e.switches };
+    b.parts = b.parts || {};
+    for (const [part, c] of Object.entries(e.parts || {})) b.parts[part] = { ...(b.parts[part] || {}), ...c };
+  }
+  return { poses, inputs: { ...(base.inputs || {}), ...(prop.inputs || {}) } };
+}
+$('chatOpen').onclick = () => { $('chat').hidden = false; chatHeader(); $('chatIn').focus(); };
+$('chatClose').onclick = () => ($('chat').hidden = true);
+$('chatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('chatSend').click(); };
+$('chatSend').onclick = async () => {
+  const text = $('chatIn').value.trim(); if (!text) return;
+  const c = AI.chat;
+  if ($('chatAsk').checked && c.kind === 'provider' && !confirm(`Send this to ${c.label}? It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`)) return;
+  const log = (CHATS[cur.name] = CHATS[cur.name] || []);
+  const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
+  log.push({ role: 'you', text }); $('chatIn').value = ''; chatHeader();
+  $('chatSend').disabled = true; say(`Asking ${c.label}…`);
+  try {
+    const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/assist`, { method: 'POST', body: JSON.stringify({ message: text, state: A.state, history }) });
+    if (!r.ok) throw new Error(await r.text());
+    const a = await r.json();
+    const proposal = { poses: a.poses, inputs: a.inputs };
+    const empty = !Object.keys(a.poses).length && !Object.keys(a.inputs).length;
+    for (const m of log) m.live = false;
+    const msg = { role: 'ai', text: a.reply || '(no reply)', proposal: empty ? null : proposal, notes: a.notes, live: !empty };
+    log.push(msg);
+    say(empty ? '' : 'Previewing the proposal: Apply or Discard it.');
+    if (!empty) await previewProposal(proposal);
+    else chatHeader();
+  } catch (e) {
+    log.push({ role: 'err', text: String(e.message || e) }); say('The assistant failed: see the panel.', true); chatHeader();
+  }
+};
+async function previewProposal(prop) {
+  const merged = mergeEdits(D.edits, prop);
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/preview`, { method: 'POST', body: JSON.stringify(merged) });
+  if (!r.ok) { say(await r.text(), true); return; }
+  const saved = D.edits;
+  D = await r.json(); D.edits = saved; version++;
+  const first = Object.keys(prop.poses || {})[0];
+  if (first) A.state = first;
+  A.sel.clear(); A.t = 0; A.playing = true;
+  animate();
+}
+async function applyProposal(m) {
+  m.live = false; m.applied = true;
+  const ok = await saveEdits(mergeEdits(D.edits, m.proposal));
+  if (ok) say('Applied. Undo takes it back; Build puts it in the app.');
+}
+async function discardProposal(m) { m.live = false; await reloadAnim(); say('Discarded.'); }
 
 // ---- the toolbar: rigkit's project steps, run by the studio's server ------------
 let STATUS = {};
