@@ -938,17 +938,6 @@ function describe(p) {
   for (const [n, d] of Object.entries(p.inputs || {})) out.push(`new input ${n} (${d.blend ? `blend ${d.blend.from}..${d.blend.to}` : 'toggle'})`);
   return out.join('\n') || 'no changes';
 }
-function mergeEdits(base, prop) {
-  const poses = JSON.parse(JSON.stringify(base.poses || {}));
-  for (const [s, e] of Object.entries(prop.poses || {})) {
-    const b = (poses[s] = poses[s] || {});
-    for (const k of ['frames', 'loop', 'view']) if (e[k] !== undefined) b[k] = e[k];
-    if (e.switches) b.switches = { ...(b.switches || {}), ...e.switches };
-    b.parts = b.parts || {};
-    for (const [part, c] of Object.entries(e.parts || {})) b.parts[part] = { ...(b.parts[part] || {}), ...c };
-  }
-  return { poses, inputs: { ...(base.inputs || {}), ...(prop.inputs || {}) } };
-}
 $('chatOpen').onclick = () => { $('chat').hidden = false; chatHeader(); $('chatIn').focus(); };
 $('chatClose').onclick = () => ($('chat').hidden = true);
 $('chatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('chatSend').click(); };
@@ -977,8 +966,8 @@ $('chatSend').onclick = async () => {
   }
 };
 async function previewProposal(prop) {
-  const merged = mergeEdits(D.edits, prop);
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/preview`, { method: 'POST', body: JSON.stringify(merged) });
+  // The server merges it into the saved edits (ops.js mergeAnim), as Apply would.
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/preview`, { method: 'POST', body: JSON.stringify({ proposal: prop }) });
   if (!r.ok) { say(await r.text(), true); return; }
   const saved = D.edits;
   D = await r.json(); D.edits = saved; version++;
@@ -989,8 +978,12 @@ async function previewProposal(prop) {
 }
 async function applyProposal(m) {
   m.live = false; m.applied = true;
-  const ok = await saveEdits(mergeEdits(D.edits, m.proposal));
-  if (ok) say('Applied. Undo takes it back; Build puts it in the app.');
+  // Merged and written by the server (ops.js), the same as rigkit ask animate --apply.
+  hist().past.push(snapshot()); hist().future = [];
+  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/apply-anim`, { method: 'POST', body: JSON.stringify({ proposal: m.proposal }) });
+  if (!r.ok) { hist().past.pop(); say(await r.text(), true); }
+  await reloadAnim(); refreshStatus();
+  if (r.ok) say('Applied. Undo takes it back; Build puts it in the app.');
 }
 async function discardProposal(m) { m.live = false; await reloadAnim(); say('Discarded.'); }
 

@@ -111,10 +111,15 @@ function record(fresh, posted, pe, sizeOf) {
       }
     }
   });
-  const known = posted.map((e) => e[0]).filter((n) => byName.has(n));
-  const freshOrder = fresh.map((e) => e[0]).filter((n) => known.includes(n));
-  const restacked = known.some((n, i) => n !== freshOrder[i]);
-  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: posted.map((e) => e[0]) } : {}) };
+  // Restacked: the posted order differs from where the parts would be without
+  // an order (draw.py's, with split and added parts placed as merge places them),
+  // studio-made parts included.
+  const natural = merge(fresh, { parts }).layout.map((e) => e[0]);
+  const names = posted.map((e) => e[0]);
+  const common = names.filter((n) => natural.includes(n));
+  const naturalCommon = natural.filter((n) => names.includes(n));
+  const restacked = common.some((n, i) => n !== naturalCommon[i]);
+  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: names } : {}) };
 }
 
 // The layout the editor should show: what draw.py --parts wrote, with the edits

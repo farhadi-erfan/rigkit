@@ -592,6 +592,58 @@ It shows every part over the reference, with menus for each view and each expres
 
 Its changes are saved as edits (`edits/parts.json`, `edits/parts/`) and reach the app with the next Build. `parts/` keeps what `draw.py --parts` wrote. To change a part for good, change `draw.py`.
 
+### Editing from the command line
+
+Everything the studio edits can also be done from the terminal, by a script, or by an AI agent working in the project.
+- **Same code, same files:** the commands go through the code the studio's server uses (`js/lib/ops.js` and friends), so they write the same edit files the same way, and the studio shows a CLI edit at once.
+- **`--json`** on the list and show commands prints JSON. `--config <file>` picks another config.
+- **Prefer these to hand-editing** `edits/*.json` or behavior files: they validate names, keep references (renames, splits) consistent, and save in the studio's format.
+
+```bash
+# Parts (the Parts tab: Layers, layout, Edit shapes, expressions)
+rigkit parts cat list --view side            # the Layers tree: front first, renames, runs, expressions, layer order
+rigkit parts cat paths sHead-2               # a part's paths by number: paint and box
+rigkit parts cat split sHead-2 --paths 0 --name brow     # paths, exactly as drawn, into a new child part
+rigkit parts cat rename brow sBrow           # everywhere: build, edits, presets (edits/names.json)
+rigkit parts cat move sEyes --dx 4 --dy -2   # layout: also scale --by/--to, rotate --by/--to, mirror
+rigkit parts cat order sEyes --after sBrow   # restack among siblings: --front, --back, --before, --after
+rigkit parts cat shapes sHead-2 rotate 0,1 --by 10       # Edit shapes: move --dx --dy, scale --by, rotate --by
+rigkit parts cat expressions add mouth frown mFrown smFlat
+
+# Animation (the Animate tab)
+rigkit anim cat states
+rigkit anim cat show wave                    # keys per part and channel, in frames
+rigkit anim cat key wave armR --at 30 --rot -150 --ease out    # --at: a frame, 500ms, 0.5s or 0.5t
+rigkit anim cat unkey wave armR --at 30
+rigkit anim cat new-state hop --from crouch --frames 40 --loop
+rigkit anim cat inputs add wag --blend 0,100 --a '{"tail":{"rot":0}}' --b '{"tail":{"rot":30}}'
+
+# Behavior (the Behavior tab): <char> for its own behavior.json, or a project behavior by name or path
+rigkit behavior pair show                    # nodes, steps (numbered from 1) and edges
+rigkit behavior pair graph > pair.mmd        # a Mermaid flowchart, for docs and PRs
+rigkit behavior pair validate                # exit 1 on errors
+rigkit behavior pair run --events "visit-time@0,shake@4000" --vars helloReady=true,onStage=true --seed 3
+rigkit behavior pair node add stretch --priority 1 --group stretch
+rigkit behavior pair step add stretch state cat ex-overhead
+rigkit behavior pair step add stretch action cat.say text=Ahh --no-wait
+rigkit behavior pair edge add roam stretch --on done --when "napSpot==false" --weight 2
+
+# The assistants, headless: prints the proposal and a diff; --apply writes it
+rigkit ask animate cat "make the wave bigger" --yes [--apply]
+rigkit ask parts cat "make the tail red" --view side --yes
+rigkit ask behavior pair "add a stretch when idle" --yes
+
+# The studio's From drawing and Previews
+rigkit draw cat                              # draw.py --parts
+rigkit previews cat                          # draw.py --preview --turn, then the images' paths
+```
+
+- **`behavior run`** runs the runner in simulated time: instantly, and the same every time for a given `--seed`.
+  - Actions are stubbed: they're logged, take `--stub-ms` and return `--stub-return`.
+  - It prints the trace of nodes, states, actions and events, with times, which makes it good for tests (`--json` for the raw trace).
+- **`ask`** is one paid request to your OpenAI or Gemini account, with the keys the studio uses (`.env`, `env:`, `--env`; `--chat-provider` and `--chat-model`). So it stops and asks for `--yes` first. A chat command (`chat:` in the config) needs none. Nothing is written without `--apply`.
+- **`parts hide` / `show`** don't exist. They're the studio's look-behind toggle and aren't saved. To hide a part in the app, animate its opacity (`anim key ... --opacity 0`).
+
 ### The Claude Code skill
 
 ```bash

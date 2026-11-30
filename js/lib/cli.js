@@ -1,0 +1,647 @@
+// The studio's editing features on the command line: rigkit parts / anim /
+// behavior / ask / draw / previews. Every edit goes through the same code the
+// studio's server uses (ops.js, partedits.js, names.js, edits.js, behavior.js),
+// so a CLI edit and a studio edit write the same files, the same way.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { load, readRig, setupFor } = require('./config');
+const E = require('./edits');
+const PE = require('./partedits');
+const N = require('./names');
+const OPS = require('./ops');
+const BH = require('./behavior');
+const B = require('../runtime/behavior');
+
+// ---- arguments -------------------------------------------------------------------
+// argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
+// flag in BOOL takes no value.
+const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror']);
+function parseArgs(argv) {
+  const pos = [], opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split(/=(.*)/s);
+      if (v !== undefined) opt[k] = v;
+      else if (BOOL.has(k) || i + 1 >= argv.length || (argv[i + 1].startsWith('--') && !/^--?\d/.test(argv[i + 1]))) opt[k] = true;
+      else opt[k] = argv[++i];
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+const num = (v, name) => { const n = Number(v); if (v === undefined || v === true || !Number.isFinite(n)) throw new Error(`--${name} needs a number`); return n; };
+const out = (o, json, text) => { if (json) console.log(JSON.stringify(o, null, 2)); else console.log(typeof text === 'function' ? text(o) : text); };
+
+function project(opt) {
+  const cfg = load(opt.config);
+  return cfg;
+}
+function charOf(cfg, name) {
+  if (!name) throw new Error(`which character? (${cfg.characters.map((c) => c.name).join(', ')})`);
+  const ch = cfg.characters.find((c) => c.name === name);
+  if (!ch) throw new Error(`no character "${name}" in rigkit.config.js (${cfg.characters.map((c) => c.name).join(', ')})`);
+  return ch;
+}
+const rel = (f) => path.relative(process.cwd(), f) || '.';
+
+// ---- parts ---------------------------------------------------------------------------
+// A part by its name (after renames) or by one of its files (head-2): {node, files, view}
+function findPart(cfg, ch, name) {
+  const L = OPS.layers(cfg, ch);
+  let hit = null;
+  for (const [view, root] of Object.entries(L.views)) {
+    const walk = (n, parent) => { if (!hit && (n.name === name || n.files.includes(name))) hit = { node: n, parent, view, byFile: n.name !== name }; n.children.forEach((c) => walk(c, n)); };
+    walk(root, null);
+  }
+  if (!hit) throw new Error(`${ch.name} has no part "${name}" (rigkit parts ${ch.name} list)`);
+  return { ...hit, files: hit.byFile ? [name] : hit.node.files, L };
+}
+const fileName = (e) => e[0].split('|').pop();
+
+function partsCmd(argv) {
+  const { pos, opt } = parseArgs(argv);
+  const cfg = project(opt);
+  const ch = charOf(cfg, pos[0]);
+  const charDir = path.dirname(ch.rig);
+  const sub = pos[1] || 'list';
+  const say = (m) => { if (!opt.quiet) console.log(m); };
+  if (sub === 'list') {
+    const L = OPS.layers(cfg, ch);
+    const { layout } = OPS.layoutOf(charDir);
+    const order = new Map(layout.map((e, i) => [fileName(e), i]));
+    const views = opt.view ? { [opt.view]: L.views[opt.view] } : L.views;
+    if (opt.view && !L.views[opt.view]) throw new Error(`no view "${opt.view}" (${Object.keys(L.views).join(', ')})`);
+    if (opt.json) return out({ character: ch.name, views, renamed: L.renamed, layout: layout.map((e, i) => ({ order: i, name: e[0], left: e[1], top: e[2], scale: e[3], rotate: e[4], group: e[5] || null })) }, true);
+    for (const [v, root] of Object.entries(views)) {
+      console.log(`${v} (front at the top)`);
+      const walk = (n, depth) => {
+        const tags = [];
+        if (n.orig !== n.name) tags.push(`draw.py: ${n.orig}`);
+        if (n.files.length > 1) tags.push(`runs: ${n.files.join(', ')}`);
+        if (n.studio) tags.push('made in the studio');
+        if (n.expr) tags.push(`${n.expr.group}: ${n.expr.options.join(', ')}${n.expr.options.includes(n.expr.def) ? ' (default)' : ''}`);
+        if (n.files.length) tags.push(`layer ${n.files.map((f) => order.get(f)).filter((x) => x != null).join(',')}`);
+        console.log(`${'  '.repeat(depth + 1)}${n.name}${tags.length ? '  [' + tags.join('; ') + ']' : ''}`);
+        [...n.children].reverse().forEach((c) => walk(c, depth + 1));
+      };
+      walk(root, 0);
+    }
+    return;
+  }
+  if (sub === 'paths') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    const svg = OPS.svgText(charDir, p.files[0]);
+    const list = OPS.pathList(svg);
+    return out({ part: p.files[0], paths: list }, opt.json, () => `${p.files[0]}: ${list.length} path${list.length === 1 ? '' : 's'}, back to front\n` + list.map((x) => `  ${x.i}  ${x.paint.padEnd(32)} box ${x.box.map((v) => Math.round(v)).join(' ')}${x.d.length <= 60 ? '  ' + x.d : ''}`).join('\n'));
+  }
+  if (sub === 'rename') {
+    const r = N.rename(cfg, ch, pos[2], pos[3]);
+    return out(r, opt.json, () => `renamed ${r.from} to ${r.to}${r.changed.length ? ` (updated ${r.changed.join(', ')})` : ''}${r.warnings.map((w) => `\nnote: ${w}`).join('')}`);
+  }
+  if (sub === 'split') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    if (!opt.paths || !opt.name) throw new Error('give --paths 1,3 and --name <new part> (rigkit parts <char> paths <part> lists them)');
+    const r = OPS.splitPart(charDir, p.files[0], String(opt.paths).split(',').map(Number), opt.name);
+    return out(r, opt.json, () => `split ${r.name} out of ${r.part} (path${r.paths.length > 1 ? 's' : ''} ${r.paths.join(', ')}): a child of ${p.node.name}, turning about its own middle`);
+  }
+  if (sub === 'hide' || sub === 'show') {
+    throw new Error(`${sub} is the studio's look-behind toggle and isn't saved, so there's nothing to do from the command line. To hide a part in the app, animate its opacity: rigkit anim ${ch.name} key <state> <part> --at 0 --opacity 0`);
+  }
+  // Layout edits: the parts editor's moves, saved the way its Save layout saves them.
+  if (['move', 'scale', 'rotate', 'mirror', 'order'].includes(sub)) {
+    const p = findPart(cfg, ch, pos[2]);
+    let { layout } = OPS.layoutOf(charDir);
+    const mine = layout.filter((e) => p.files.includes(fileName(e)));
+    if (!mine.length) throw new Error(`${pos[2]} has no layout entry (no art of its own)`);
+    const scl = (e) => (Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1]);
+    if (sub === 'move') { const dx = opt.dx ? num(opt.dx, 'dx') : 0, dy = opt.dy ? num(opt.dy, 'dy') : 0; for (const e of mine) { e[1] += dx; e[2] += dy; } }
+    else if (sub === 'scale') for (const e of mine) { const [sx, sy] = scl(e); const k = opt.to !== undefined ? num(opt.to, 'to') / Math.abs(sx) : num(opt.by, 'by'); e[3] = [+(sx * k).toFixed(4), +(sy * k).toFixed(4)]; }
+    else if (sub === 'rotate') for (const e of mine) e[4] = +(opt.to !== undefined ? num(opt.to, 'to') : (e[4] || 0) + num(opt.by, 'by')).toFixed(2);
+    else if (sub === 'mirror') for (const e of mine) { const [sx, sy] = scl(e); e[3] = [-sx, sy]; }
+    else {
+      // Restack among siblings (the Layers panel's drag): --front, --back, --before p (behind p), --after p (in front of p).
+      const sibs = p.parent ? p.parent.children : [];
+      const target = opt.before || opt.after || opt.behind || opt['in-front-of'];
+      const subtree = (n) => [...n.files, ...n.children.flatMap(subtree)];
+      const af = subtree(p.node);
+      const moving = layout.filter((e) => af.includes(fileName(e)));
+      const rest = layout.filter((e) => !af.includes(fileName(e)));
+      let at;
+      if (target) {
+        const t = sibs.find((n) => n.name === target);
+        if (!t) throw new Error(`${target} isn't a sibling of ${p.node.name} (${sibs.filter((n) => n !== p.node).map((n) => n.name).join(', ') || 'none'}): moving a part to another parent isn't supported`);
+        const idx = rest.map((e, i) => (subtree(t).includes(fileName(e)) ? i : -1)).filter((i) => i >= 0);
+        at = opt.after || opt['in-front-of'] ? idx[idx.length - 1] + 1 : idx[0];
+      } else if (opt.front || opt.back) {
+        const all = sibs.flatMap(subtree).filter((f) => !af.includes(f));
+        const idx = rest.map((e, i) => (all.includes(fileName(e)) ? i : -1)).filter((i) => i >= 0);
+        if (!idx.length) return say(`${p.node.name} has no siblings to restack against`);
+        at = opt.front ? idx[idx.length - 1] + 1 : idx[0];
+      } else throw new Error('order needs --front, --back, --before <part> (behind it) or --after <part> (in front of it)');
+      rest.splice(at, 0, ...moving);
+      layout = rest;
+    }
+    const f = OPS.saveLayout(charDir, layout.map((e) => [e[0], +(+e[1]).toFixed(1), +(+e[2]).toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]));
+    return say(`${sub === 'order' ? 'restacked' : sub === 'move' ? 'moved' : sub === 'scale' ? 'scaled' : sub === 'mirror' ? 'mirrored' : 'rotated'} ${p.node.name}${p.files.length > 1 ? ` (${p.files.length} runs)` : ''}; saved to ${f ? rel(f) : 'edits (no change from draw.py)'}. rigkit build puts it in the app.`);
+  }
+  // Edit shapes: move / scale / rotate paths inside one part's SVG.
+  if (sub === 'shapes') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    const file = p.files[0];
+    const op = pos[3];
+    if (!op || op === 'list') return partsCmd([pos[0], 'paths', file, ...(opt.json ? ['--json'] : [])]);
+    const idx = String(pos[4] ?? '').split(',').filter((x) => x !== '').map(Number);
+    if (!idx.length) throw new Error(`which paths? (rigkit parts ${ch.name} paths ${file})`);
+    const svg = OPS.svgText(charDir, file);
+    let next;
+    if (op === 'move') next = OPS.transformPaths(svg, idx, { dx: opt.dx ? num(opt.dx, 'dx') : 0, dy: opt.dy ? num(opt.dy, 'dy') : 0 });
+    else if (op === 'scale') next = OPS.transformPaths(svg, idx, { scale: num(opt.by, 'by') });
+    else if (op === 'rotate') next = OPS.transformPaths(svg, idx, { rotate: num(opt.by, 'by') });
+    else throw new Error('shapes: move, scale or rotate');
+    const f = OPS.saveSvg(charDir, file, next);
+    return say(`${op === 'move' ? 'moved' : op === 'scale' ? 'scaled' : 'rotated'} path${idx.length > 1 ? 's' : ''} ${idx.join(', ')} of ${file}; saved to ${rel(f)}`);
+  }
+  if (sub === 'expressions') {
+    const op = pos[2] || 'list';
+    const setup = setupFor(cfg, ch);
+    if (op === 'list') {
+      const sw = setup.switches || {};
+      return out(sw, opt.json, () => Object.entries(sw).map(([g, d]) => `${g} (default ${d.default})\n` + Object.entries(d.options).map(([o, ps]) => `  ${o}${o === d.default ? ' *' : ''}: ${ps.join(', ') || '(nothing)'}`).join('\n')).join('\n') || 'no expression groups');
+    }
+    const ex = E.read(ch, 'expressions');
+    if (op === 'add') {
+      const [group, option, ...parts] = pos.slice(3);
+      if (!group || !option) throw new Error('expressions add <group> <option> <part>... [--default]');
+      const known = new Set(Object.keys(require('./states').partsOf(readRig(ch))));
+      for (const p of parts) if (!known.has(p)) throw new Error(`${ch.name} has no part "${p}"`);
+      const g = (ex[group] = ex[group] || { options: {} });
+      g.options = { ...(g.options || {}), [option]: parts };
+      if (opt.default || !(setup.switches || {})[group] && !g.default) g.default = option;
+      E.write(ch, 'expressions', ex);
+      return say(`${group}: ${option} = ${parts.join(', ') || '(nothing)'}; saved to ${rel(path.join(E.dirOf(ch), 'expressions.json'))}`);
+    }
+    if (op === 'set-default') {
+      const [group, option] = pos.slice(3);
+      const sw = (setup.switches || {})[group];
+      if (!sw || !sw.options[option]) throw new Error(`no expression ${group}: ${option}`);
+      ex[group] = { ...(ex[group] || {}), options: (ex[group] && ex[group].options) || {}, default: option };
+      E.write(ch, 'expressions', ex);
+      return say(`${group} defaults to ${option}`);
+    }
+    throw new Error('expressions: list, add or set-default');
+  }
+  throw new Error(`parts: unknown command "${sub}" (list, paths, rename, split, move, scale, rotate, mirror, order, shapes, expressions)`);
+}
+
+// ---- anim --------------------------------------------------------------------------------
+const CH = { rot: 'rot', rotate: 'rot', x: 'x', y: 'y', sx: 'sx', sy: 'sy', opacity: 'opacity' };
+const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
+const call = (v, o) => (typeof v === 'function' ? v(o) : v);
+function stateTable(cfg, ch) {
+  const setup = setupFor(cfg, ch);
+  return { setup, table: call(setup.poses, ch.options) || {} };
+}
+// --at: a frame (30), a time (500ms, 0.5s) or a fraction (0.5t) -> t in 0..1
+function tOf(v, frames) {
+  const s = String(v);
+  let t;
+  if (/ms$/.test(s)) t = (parseFloat(s) / 1000) * 60 / frames;
+  else if (/s$/.test(s)) t = parseFloat(s) * 60 / frames;
+  else if (/t$/.test(s)) t = parseFloat(s);
+  else t = parseFloat(s) / frames;
+  if (!(t >= 0 && t <= 1)) throw new Error(`--at ${v} is outside the state (0..${frames} frames)`);
+  return +t.toFixed(4);
+}
+const keysText = (v, frames) => (typeof v === 'number' ? `${+v.toFixed(3)} (held)` : v.map((k) => `${Math.round(k.t * frames)}f:${+k.v.toFixed(3)}${k.ease && k.ease !== 'inout' ? ` ${k.ease}` : ''}`).join('  '));
+
+function animCmd(argv) {
+  const { pos, opt } = parseArgs(argv);
+  const cfg = project(opt);
+  const ch = charOf(cfg, pos[0]);
+  const sub = pos[1] || 'states';
+  const say = (m) => { if (!opt.quiet) console.log(m); };
+  const { setup, table } = stateTable(cfg, ch);
+  const edits = E.read(ch, 'poses');
+  const project0 = setupFor(cfg, ch, { edits: false }).states || {};
+  if (sub === 'states') {
+    const list = Object.keys(setup.states).map((n) => ({ name: n, frames: (table[n] || {}).frames, loop: !!(table[n] || {}).loop, view: (setup.states[n] || {}).view || null, edited: !!edits[n], new: !(n in project0) }));
+    return out(list, opt.json, () => list.map((s) => `${s.name.padEnd(14)} ${String(s.frames).padStart(4)}f${s.loop ? ' loop' : '     '}${s.view ? ` ${s.view}` : ''}${s.new ? '  (new, from edits)' : s.edited ? '  (edited)' : ''}`).join('\n'));
+  }
+  const parts = new Set(Object.keys(require('./states').partsOf(readRig(ch))));
+  if (sub === 'show') {
+    const st = pos[2], e = table[st];
+    if (!e) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states)`);
+    const mine = (edits[st] && edits[st].parts) || {};
+    const o = { state: st, frames: e.frames, loop: !!e.loop, parts: e.parts };
+    return out(o, opt.json, () => `${st}: ${e.frames} frames${e.loop ? ', loops' : ''}\n` + Object.entries(e.parts || {}).map(([p, chs]) => `  ${p}\n` + Object.entries(chs).map(([c, v]) => `    ${c.padEnd(8)}${keysText(v, e.frames)}${mine[p] && mine[p][c] !== undefined ? '   (edited)' : ''}`).join('\n')).join('\n'));
+  }
+  if (sub === 'key' || sub === 'unkey') {
+    const [st, part] = pos.slice(2);
+    const e = table[st];
+    if (!e) throw new Error(`no state "${st}"`);
+    if (!parts.has(part)) throw new Error(`${ch.name} has no part "${part}"`);
+    const at = opt.at ?? opt.t;
+    if (at === undefined || at === true) throw new Error('--at <frame | 500ms | 0.5s | 0.5t>');
+    const t = tOf(at, e.frames);
+    const poses = JSON.parse(JSON.stringify(edits));
+    const pe = (poses[st] = poses[st] || {});
+    pe.parts = pe.parts || {};
+    const pp = (pe.parts[part] = pe.parts[part] || {});
+    const keysOf = (c) => {
+      const cur = pp[c] !== undefined ? pp[c] : ((e.parts || {})[part] || {})[c];
+      if (cur === undefined) return [];
+      return typeof cur === 'number' ? [{ t: 0, v: cur }, { t: 1, v: cur }] : cur.map((k) => ({ ...k }));
+    };
+    const vals = {};
+    for (const [flag, c] of Object.entries(CH)) if (opt[flag] !== undefined) vals[c] = num(opt[flag], flag);
+    if (opt.scale !== undefined) { vals.sx = num(opt.scale, 'scale'); vals.sy = vals.sx; }
+    const near = (k) => Math.abs(k.t - t) < 0.5 / e.frames;
+    if (sub === 'key') {
+      if (!Object.keys(vals).length) throw new Error('key: give values (--rot, --x, --y, --sx, --sy, --scale, --opacity)');
+      if (opt.ease && !EASES.includes(opt.ease)) throw new Error(`--ease is one of ${EASES.join(', ')}`);
+      for (const [c, v] of Object.entries(vals)) {
+        const ks = keysOf(c).filter((k) => !near(k));
+        ks.push({ t, v, ...(opt.ease && opt.ease !== 'inout' ? { ease: opt.ease } : {}) });
+        ks.sort((a, b) => a.t - b.t);
+        if (ks.length === 1) ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 }); // a channel needs two keys to move
+        pp[c] = ks.length === 1 ? ks[0].v : ks;
+      }
+    } else {
+      const chans = opt.channel ? String(opt.channel).split(',').map((c) => CH[c] || c) : Object.keys(pp).length ? Object.keys(pp) : Object.keys(((e.parts || {})[part]) || {});
+      let n = 0;
+      for (const c of chans) {
+        const ks = keysOf(c), keep = ks.filter((k) => !near(k));
+        n += ks.length - keep.length;
+        // One key left of a channel the project doesn't animate: drop the channel (the part rests).
+        const inProject = ((e.parts || {})[part] || {})[c] !== undefined;
+        if (ks.length !== keep.length) pp[c] = keep.length > 1 ? keep : keep.length && inProject ? keep[0].v : undefined;
+        if (pp[c] === undefined) delete pp[c];
+      }
+      if (!n) return say(`no key at ${at} on ${part} in ${st}`);
+      if (!Object.keys(pp).length) delete pe.parts[part];
+      if (!Object.keys(pe.parts).length) delete pe.parts;
+      if (!Object.keys(pe).length) delete poses[st];
+    }
+    E.write(ch, 'poses', poses);
+    return say(`${sub === 'key' ? 'keyed' : 'removed the key of'} ${part} in ${st} at ${Math.round(t * e.frames)}f${sub === 'key' ? ` (${Object.entries(vals).map(([c, v]) => `${c} ${v}`).join(', ')})` : ''}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))}`);
+  }
+  if (sub === 'new-state') {
+    const name = pos[2];
+    if (!/^[\w-]+$/.test(name || '')) throw new Error('new-state <name> (letters, digits, - and _)');
+    if (setup.states[name]) throw new Error(`"${name}" exists already`);
+    const from = opt.from ? table[opt.from] : null;
+    if (opt.from && !from) throw new Error(`no state "${opt.from}"`);
+    const poses = JSON.parse(JSON.stringify(edits));
+    poses[name] = { frames: opt.frames ? Math.round(num(opt.frames, 'frames')) : (from ? from.frames : 60), loop: opt['no-loop'] ? false : opt.loop ? true : from ? !!from.loop : true, ...(opt.view ? { view: opt.view } : from && (setup.states[opt.from] || {}).view ? { view: setup.states[opt.from].view } : {}), parts: from ? JSON.parse(JSON.stringify(from.parts || {})) : {} };
+    E.write(ch, 'poses', poses);
+    return say(`new state ${name}${opt.from ? ` (a copy of ${opt.from})` : ''}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))}`);
+  }
+  if (sub === 'inputs') {
+    const op = pos[2] || 'list';
+    const ins = E.read(ch, 'inputs');
+    if (op === 'list') {
+      const all = call(setup.inputs || {}, ch.options) || {};
+      return out(all, opt.json, () => Object.entries(all).map(([n, d]) => `${n.padEnd(12)} ${d.views ? 'views' : d.blend ? `blend ${d.blend.from}..${d.blend.to}` : d.toggle ? `toggle ${d.toggle.when.join(' ')}` : d.type || ''}${ins[n] ? '  (from edits)' : ''}`).join('\n'));
+    }
+    if (op === 'add') {
+      const name = pos[3];
+      if (!/^\w+$/.test(name || '')) throw new Error('inputs add <name> --blend 0,100 --a \'{"tail":{"rot":0}}\' --b \'{"tail":{"rot":30}}\'  |  --toggle "equal,true" --on \'{...}\'');
+      const J = (s, w) => { try { return JSON.parse(s); } catch (e) { throw new Error(`--${w}: not JSON`); } };
+      let d;
+      if (opt.blend) { const [a, b] = String(opt.blend).split(',').map(Number); d = { type: 'number', default: opt.default !== undefined && opt.default !== true ? Number(opt.default) : a, blend: { from: a, to: b, poses: [J(opt.a || '{}', 'a'), J(opt.b || '{}', 'b')] } }; }
+      else if (opt.toggle) { const [op2, v] = String(opt.toggle).split(','); d = { type: v === 'true' || v === 'false' ? 'boolean' : 'number', default: v === 'true' || v === 'false' ? false : 0, toggle: { when: [op2, v === 'true' ? true : v === 'false' ? false : Number(v)], on: J(opt.on || '{}', 'on') } }; }
+      else throw new Error('inputs add: --blend from,to or --toggle op,value');
+      for (const p of [...(d.blend ? d.blend.poses : [d.toggle.on])].flatMap((x) => Object.keys(x))) if (!parts.has(p)) throw new Error(`${ch.name} has no part "${p}"`);
+      E.write(ch, 'inputs', { ...ins, [name]: d });
+      return say(`input ${name} added; saved to ${rel(path.join(E.dirOf(ch), 'inputs.json'))}`);
+    }
+    if (op === 'remove') {
+      const name = pos[3];
+      if (!ins[name]) throw new Error(`"${name}" isn't an input added in the studio (edits/inputs.json); the project's own inputs live in rigkit.config.js`);
+      delete ins[name];
+      E.write(ch, 'inputs', ins);
+      return say(`input ${name} removed`);
+    }
+    throw new Error('inputs: list, add or remove');
+  }
+  throw new Error(`anim: unknown command "${sub}" (states, show, key, unkey, new-state, inputs)`);
+}
+
+// ---- behavior ------------------------------------------------------------------------------
+function behaviorEntry(cfg, target) {
+  const all = BH.files(cfg);
+  const e = all.find((x) => x.id === target || x.name === target || x.id === `project:${target}`) ||
+    (target && all.find((x) => path.resolve(x.file) === path.resolve(target)));
+  if (!e) throw new Error(`no behavior "${target}" (${all.map((x) => (x.project ? x.name : `${x.name} (its own)`)).join(', ')})`);
+  return e;
+}
+const trig = (e) => {
+  const ms = (v) => (Array.isArray(v) ? `${v[0]}-${v[1]}ms` : `${v}ms`);
+  let t = e.on === 'event' ? `event ${e.event}` : e.on === 'timer' ? `timer ${ms(e.ms)}` : e.on === 'idle' ? `idle ${ms(e.ms)}` : 'done';
+  if (e.when && e.when.length) t += ` if ${e.when.map((c) => `${c.var}${c.op || '=='}${JSON.stringify(c.value)}`).join(' & ')}`;
+  if (e.chance != null && e.chance < 1) t += ` ${Math.round(e.chance * 100)}%`;
+  if (e.weight != null && e.weight !== 1) t += ` x${e.weight}`;
+  return t;
+};
+const stepText = (s) => s.do === 'state' ? `state ${s.actor} ${s.state}` : s.do === 'wait' ? `wait ${Array.isArray(s.ms) ? s.ms.join('-') : s.ms}ms` : s.do === 'action' ? `action ${s.actor ? s.actor + '.' : ''}${s.action}${s.args ? ' ' + Object.entries(s.args).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ') : ''}${s.wait === false ? ' (runs on)' : ''}${s.as ? ` -> ${s.as}` : ''}` : s.do === 'set' ? `set ${s.var} ${s.add != null ? '+= ' + s.add : '= ' + JSON.stringify(s.value)}` : s.do === 'together' ? `together:\n${(s.branches || []).map((b, i) => `      branch ${i + 1}: ${b.map(stepText).join('; ')}`).join('\n')}` : s.do;
+function showText(doc, file) {
+  const lines = [`${file}: actors ${(doc.actors || []).join(', ')}; start ${doc.start || Object.keys(doc.nodes)[0]}${Object.keys(doc.vars || {}).length ? `; vars ${JSON.stringify(doc.vars)}` : ''}`];
+  for (const [n, nd] of Object.entries(doc.nodes || {})) {
+    lines.push(`\n${n}${nd.priority ? `  (priority ${nd.priority})` : ''}${nd.group ? `  [${nd.group}]` : ''}`);
+    (nd.steps || []).forEach((s, i) => lines.push(`  ${i + 1}. ${stepText(s)}`));
+    if (!(nd.steps || []).length) lines.push('  (waits)');
+    (nd.exit || []).forEach((s, i) => lines.push(`  exit ${i + 1}. ${stepText(s)}`));
+    doc.edges.forEach((e, i) => { if (e.from === n) lines.push(`  -> ${e.to}  on ${trig(e)}  (edge ${i + 1})`); });
+  }
+  const any = doc.edges.map((e, i) => [e, i]).filter(([e]) => e.from === '*');
+  if (any.length) { lines.push('\nfrom any node (only into a higher priority):'); for (const [e, i] of any) lines.push(`  -> ${e.to}  on ${trig(e)}  (edge ${i + 1})`); }
+  return lines.join('\n');
+}
+function mermaid(doc) {
+  const id = (n) => (n === '*' ? 'ANY' : 'n_' + n.replace(/[^\w]/g, '_'));
+  const esc = (s) => String(s).replace(/"/g, "'");
+  const lines = ['flowchart LR'];
+  const start = doc.start || Object.keys(doc.nodes)[0];
+  const groups = {};
+  for (const [n, nd] of Object.entries(doc.nodes)) {
+    const label = `${n}${nd.priority ? ` p${nd.priority}` : ''}<br/><small>${(nd.steps || []).length} step${(nd.steps || []).length === 1 ? '' : 's'}</small>`;
+    const line = `  ${id(n)}${n === start ? `(["${esc(label)}"])` : `["${esc(label)}"]`}`;
+    if (nd.group) (groups[nd.group] = groups[nd.group] || []).push(line); else lines.push(line);
+  }
+  for (const [g, ls] of Object.entries(groups)) lines.push(`  subgraph ${id('g_' + g)}["${esc(g)}"]`, ...ls.map((l) => '  ' + l), '  end');
+  if (doc.edges.some((e) => e.from === '*')) lines.push('  ANY(("any"))');
+  for (const e of doc.edges) lines.push(`  ${id(e.from)} ${e.from === '*' ? '-.->' : '-->'}|"${esc(trig(e))}"| ${id(e.to)}`);
+  return lines.join('\n');
+}
+// Seeded random numbers (mulberry32), for repeatable runs.
+const seeded = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+// A simulated clock: timers run in time order, instantly.
+function simClock() {
+  let now = 0, id = 0;
+  const q = new Map();
+  return {
+    setTimeout: (f, ms) => { const k = ++id; q.set(k, { at: now + Math.max(0, ms || 0), f, k }); return k; },
+    clearTimeout: (k) => q.delete(k),
+    now: () => now,
+    // Run timers until `until` (ms); await between them so promises settle.
+    async run(until) {
+      const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); await new Promise((r) => setImmediate(r)); };
+      await settle();
+      for (;;) {
+        let next = null;
+        for (const t of q.values()) if (!next || t.at < next.at || (t.at === next.at && t.k < next.k)) next = t;
+        if (!next || next.at > until) break;
+        q.delete(next.k); now = next.at; next.f();
+        await settle();
+      }
+      now = Math.max(now, until);
+    },
+  };
+}
+async function runBehavior(cfg, entry, doc, opt) {
+  const events = String(opt.events || '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => { const [n, at] = s.split(/[@＠]/); return { name: n, at: +at || 0 }; });
+  const vars = {};
+  for (const kv of String(opt.vars || '').split(',').map((s) => s.trim()).filter(Boolean)) { const [k, v] = kv.split('='); try { vars[k] = JSON.parse(v); } catch (e) { vars[k] = v; } }
+  const stubMs = opt['stub-ms'] !== undefined ? num(opt['stub-ms'], 'stub-ms') : 200;
+  const ret = opt['stub-return'] === undefined ? true : (() => { try { return JSON.parse(opt['stub-return']); } catch (e) { return opt['stub-return']; } })();
+  const until = opt.for !== undefined ? num(opt.for, 'for') : Math.max(0, ...events.map((e) => e.at)) + 10000;
+  const clock = simClock();
+  const trace = [];
+  const log = (kind, text, extra = {}) => trace.push({ at: Math.round(clock.now()), kind, text, ...extra });
+  const actors = Object.fromEntries((doc.actors || []).map((a) => [a, { setState: (s) => log('state', `${a} ▸ ${s}`, { actor: a, state: s }) }]));
+  const used = new Set();
+  const walk = (l) => (l || []).forEach((s) => { if (s.do === 'action') used.add(s.action); if (s.do === 'together') (s.branches || []).forEach(walk); });
+  for (const n of Object.values(doc.nodes || {})) { walk(n.steps); walk(n.exit); }
+  const actions = {};
+  for (const name of new Set([...Object.keys(BH.spec(cfg).actions), ...used])) {
+    actions[name] = (args, ctx) => new Promise((ok) => {
+      log('action', `${ctx.actorName ? ctx.actorName + '.' : ''}${name}(${Object.keys(args).length ? JSON.stringify(args) : ''})`, { action: name, actor: ctx.actorName || null, args });
+      const t = clock.setTimeout(() => ok(ret), stubMs);
+      if (ctx.signal && ctx.signal.addEventListener) ctx.signal.addEventListener('abort', () => { clock.clearTimeout(t); ok(false); });
+    });
+  }
+  const b = B(JSON.parse(JSON.stringify(doc)), { actors, actions, vars, clock, random: seeded(opt.seed !== undefined ? num(opt.seed, 'seed') : 1) });
+  b.on('node', (n, from, via) => log('node', `-> ${n}${via ? `  (${trig(via)})` : ''}`, { node: n, from }));
+  b.on('error', (e) => log('error', String(e.message || e)));
+  for (const ev of events) clock.setTimeout(() => { const took = b.event(ev.name); log('event', `event ${ev.name}${took ? '' : ' (nothing takes it here)'}`, { event: ev.name, took }); }, ev.at);
+  b.start();
+  await clock.run(until);
+  const end = b.node;
+  b.stop();
+  return { trace, end, until };
+}
+function parseStep(tokens, opt) {
+  if (opt.json) return JSON.parse(opt.json);
+  const [kind, ...rest] = tokens;
+  if (kind === 'state') return { do: 'state', actor: rest[0], state: rest[1] };
+  if (kind === 'wait') { const [a, b] = String(rest[0]).split('-').map(Number); return { do: 'wait', ms: b != null && !isNaN(b) ? [a, b] : a }; }
+  if (kind === 'join') return { do: 'join' };
+  if (kind === 'set') { const v = rest[1]; return /^[+]/.test(v || '') ? { do: 'set', var: rest[0], add: Number(v.slice(1)) } : { do: 'set', var: rest[0], value: (() => { try { return JSON.parse(v); } catch (e) { return v; } })() }; }
+  if (kind === 'action') {
+    const [who, ...kvs] = rest;
+    const [actor, action] = who.includes('.') ? who.split('.') : [null, who];
+    const args = {};
+    for (const kv of kvs) { const [k, v] = kv.split(/=(.*)/s); try { args[k] = JSON.parse(v); } catch (e) { args[k] = v; } }
+    return { do: 'action', action, ...(actor ? { actor } : {}), ...(Object.keys(args).length ? { args } : {}), ...(opt['no-wait'] ? { wait: false } : {}), ...(opt.as ? { as: opt.as } : {}) };
+  }
+  throw new Error('a step: state <actor> <state> | wait <ms | min-max> | action [actor.]<action> k=v... [--no-wait] [--as var] | set <var> <value | +n> | join | --json \'{...}\'');
+}
+async function behaviorCmd(argv) {
+  const { pos, opt } = parseArgs(argv);
+  const cfg = project(opt);
+  const entry = behaviorEntry(cfg, pos[0]);
+  const sub = pos[1] || 'show';
+  const ctx = BH.context(cfg);
+  const doc = entry.exists ? BH.read(entry) : BH.blank(entry);
+  const where = rel(entry.file);
+  if (sub === 'show') return out(doc, opt.json, () => (entry.exists ? '' : `(${where} doesn't exist yet: an empty behavior)\n`) + showText(doc, where));
+  if (sub === 'graph') return console.log(opt.json ? JSON.stringify({ mermaid: mermaid(doc) }) : mermaid(doc));
+  if (sub === 'validate') {
+    const r = BH.validate(doc, ctx);
+    out(r, opt.json, () => [...r.errors.map((m) => `error: ${m}`), ...r.warnings.map((m) => `warning: ${m}`)].join('\n') || `${where}: no problems`);
+    if (r.errors.length) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'run') {
+    const r = await runBehavior(cfg, entry, doc, opt);
+    return out(r, opt.json, () => r.trace.map((x) => `${String(x.at).padStart(7)}ms  ${x.kind === 'node' ? x.text : '  ' + x.text}`).join('\n') + `\n(ran ${r.until}ms of simulated time, actions stubbed; ended in ${r.end})`);
+  }
+  // Edits: change the doc, then save it the way the Behavior tab's Save does.
+  const save = (what) => {
+    OPS.saveBehavior(entry, doc);
+    const r = BH.validate(doc, ctx);
+    console.log(`${what}; saved to ${where}`);
+    for (const m of r.errors) console.log(`  error: ${m}`);
+  };
+  const need = (n) => { if (!doc.nodes[n]) throw new Error(`no node "${n}" (${Object.keys(doc.nodes).join(', ')})`); return doc.nodes[n]; };
+  if (sub === 'node') {
+    const [op, a, b] = pos.slice(2);
+    if (op === 'add') {
+      if (!/^[\w-]{1,40}$/.test(a || '')) throw new Error('node add <name> [--priority p] [--group g]');
+      if (doc.nodes[a]) throw new Error(`there is a node "${a}" already`);
+      doc.nodes[a] = { priority: opt.priority !== undefined ? num(opt.priority, 'priority') : 0, steps: [], ...(opt.group ? { group: opt.group } : {}) };
+      if (!doc.start) doc.start = a;
+      return save(`added node ${a}`);
+    }
+    if (op === 'rm') { need(a); delete doc.nodes[a]; doc.edges = doc.edges.filter((e) => e.from !== a && e.to !== a); if (doc.start === a) doc.start = Object.keys(doc.nodes)[0] || ''; return save(`removed node ${a} and its edges`); }
+    if (op === 'rename') {
+      need(a);
+      if (!/^[\w-]{1,40}$/.test(b || '') || doc.nodes[b]) throw new Error(`"${b}" is taken or not a valid name`);
+      doc.nodes = Object.fromEntries(Object.entries(doc.nodes).map(([k, v]) => [k === a ? b : k, v]));
+      for (const e of doc.edges) { if (e.from === a) e.from = b; if (e.to === a) e.to = b; }
+      if (doc.start === a) doc.start = b;
+      return save(`renamed node ${a} to ${b}`);
+    }
+    if (op === 'set') { const n = need(a); if (opt.priority !== undefined) n.priority = num(opt.priority, 'priority'); if (opt.group !== undefined) { if (opt.group === true || opt.group === '') delete n.group; else n.group = opt.group; } return save(`updated node ${a}`); }
+    if (op === 'start') { need(a); doc.start = a; return save(`the behavior starts at ${a}`); }
+    throw new Error('node: add, rm, rename, set or start');
+  }
+  if (sub === 'edge') {
+    const [op, a, b] = pos.slice(2);
+    if (op === 'add') {
+      if (a !== '*') need(a); need(b);
+      const on = opt.on || 'done';
+      const e = { from: a, to: b, on };
+      if (on === 'event') { if (!opt.event) throw new Error('--event <name>'); e.event = opt.event; }
+      if (on === 'timer' || on === 'idle') { if (!opt.ms) throw new Error('--ms 500 or --ms 2000-5000'); const [x, y] = String(opt.ms).split('-').map(Number); e.ms = y != null && !isNaN(y) ? [x, y] : x; }
+      if (opt.when) e.when = String(opt.when).split(/\s*(?:&|,)\s*/).map((c) => { const m = /^(\w+)\s*(==|!=|<=|>=|<|>)\s*(.+)$/.exec(c); if (!m) throw new Error(`--when "${c}": var op value`); let v; try { v = JSON.parse(m[3]); } catch (er) { v = m[3]; } return { var: m[1], op: m[2], value: v }; });
+      if (opt.weight !== undefined) e.weight = num(opt.weight, 'weight');
+      if (opt.chance !== undefined) e.chance = num(opt.chance, 'chance');
+      doc.edges.push(e);
+      return save(`added edge ${doc.edges.length}: ${a} -> ${b} on ${trig(e)}`);
+    }
+    if (op === 'rm') {
+      let i = /^\d+$/.test(a || '') ? +a - 1 : doc.edges.findIndex((e) => e.from === a && e.to === b);
+      if (!doc.edges[i]) throw new Error('edge rm <index> | edge rm <from> <to> (rigkit behavior ... show lists the edges)');
+      const [e] = doc.edges.splice(i, 1);
+      return save(`removed edge ${e.from} -> ${e.to} (${trig(e)})`);
+    }
+    throw new Error('edge: add or rm');
+  }
+  if (sub === 'step') {
+    const [op, n, ...rest] = pos.slice(2);
+    const nd = need(n);
+    const key = opt.exit ? 'exit' : 'steps';
+    const list = (nd[key] = nd[key] || []);
+    // Steps are numbered from 1, as show and the validator count them.
+    if (op === 'add') { const s = parseStep(rest, opt); const at = opt.at !== undefined ? Math.min(list.length, Math.max(0, num(opt.at, 'at') - 1)) : list.length; list.splice(at, 0, s); return save(`added step ${at + 1} to ${n}${opt.exit ? ' (exit)' : ''}: ${stepText(s)}`); }
+    if (op === 'rm') { const i = num(rest[0], 'step') - 1; if (!list[i]) throw new Error(`${n} has no step ${i + 1}`); const [s] = list.splice(i, 1); if (!list.length && key === 'exit') delete nd.exit; return save(`removed step ${i + 1} of ${n}: ${stepText(s)}`); }
+    if (op === 'move') { const i = num(rest[0], 'from') - 1, j = num(rest[1], 'to') - 1; if (!list[i] || j < 0 || j >= list.length) throw new Error('step move <node> <from> <to> (numbered from 1)'); const [s] = list.splice(i, 1); list.splice(j, 0, s); return save(`moved step ${i + 1} of ${n} to ${j + 1}`); }
+    throw new Error('step: add, rm or move');
+  }
+  throw new Error(`behavior: unknown command "${sub}" (show, graph, validate, run, node, edge, step)`);
+}
+
+// ---- ask: the studio's assistants, headless -----------------------------------------------------
+// A line diff of two texts (for showing what an apply would change).
+function diff(a, b, name) {
+  const x = a ? a.split('\n') : [], y = b ? b.split('\n') : [];
+  const n = x.length, m = y.length;
+  const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  // Walk the common subsequence: removals before additions, with 2 lines of context round each change.
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && x[i] === y[j]) { ops.push([' ', x[i], i + 1, j + 1]); i++; j++; }
+    else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) { ops.push(['-', x[i], i + 1, j + 1]); i++; }
+    else { ops.push(['+', y[j], i + 1, j + 1]); j++; }
+  }
+  const keep = new Set();
+  ops.forEach((o, k) => { if (o[0] !== ' ') for (let d = -2; d <= 2; d++) keep.add(k + d); });
+  if (!keep.size) return '';
+  const lines = [`--- ${name}${a == null ? ' (new)' : ''}`, `+++ ${name}`];
+  let last = -2;
+  ops.forEach((o, k) => {
+    if (!keep.has(k)) return;
+    if (k !== last + 1) lines.push(`@@ line ${o[3]} @@`);
+    lines.push(o[0] + o[1]); last = k;
+  });
+  return lines.join('\n');
+}
+const fileText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
+async function askCmd(argv, envOpts) {
+  const { pos, opt } = parseArgs(argv);
+  const [kind, target, ...words] = pos;
+  const message = words.join(' ');
+  if (!['parts', 'animate', 'behavior'].includes(kind) || !target || !message) throw new Error('ask parts|animate|behavior <char | behavior file> "<request>" [--apply] [--yes]');
+  require('./serve').projectEnv({ ...envOpts, root: process.cwd() });
+  const cfg = project(opt);
+  const A = require('./assistant');
+  const set = A.settings(cfg.chat);
+  if (set.kind === 'provider' && !set.ready) throw new Error(`${set.needs} isn't set: give rigkit your project's key (a .env beside rigkit.config.js, env: in the config, or --env <file>)`);
+  if (set.kind === 'provider' && !opt.yes) {
+    console.error(`This sends one paid request to ${set.label} on your ${set.provider === 'openai' ? 'OpenAI' : 'Gemini'} account. Run it again with --yes to go ahead (nothing is written without --apply).`);
+    process.exitCode = 2;
+    return;
+  }
+  console.error(`Asking ${set.label}…`);
+  if (kind === 'behavior') {
+    const entry = behaviorEntry(cfg, target);
+    const r = await OPS.askBehavior(cfg, entry, null, message);
+    if (opt.json && !opt.apply) return out(r, true);
+    console.log(r.reply);
+    if (!r.doc) return;
+    for (const l of r.summary) console.log(`  ${l}`);
+    for (const m of r.notes) console.log(`  note: ${m}`);
+    for (const m of r.problems.errors) console.log(`  problem: ${m}`);
+    const before = fileText(entry.file);
+    const after = JSON.stringify(r.doc, null, 1) + '\n';
+    const d = diff(before, after, rel(entry.file));
+    if (d) console.log('\n' + d);
+    if (opt.apply) { OPS.saveBehavior(entry, r.doc); console.log(`\napplied: ${rel(entry.file)}`); } else console.log('\n(nothing written: --apply writes it)');
+    return;
+  }
+  const ch = charOf(cfg, target);
+  if (kind === 'animate') {
+    const r = await OPS.askAnim(cfg, ch, message, { state: opt.state });
+    if (opt.json && !opt.apply) return out(r, true);
+    console.log(r.reply);
+    for (const m of r.notes || []) console.log(`  note: ${m}`);
+    const files = ['poses', 'inputs'].map((k) => [k, path.join(E.dirOf(ch), `${k}.json`)]);
+    const before = files.map(([, f]) => fileText(f));
+    const m = OPS.mergeAnim({ poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs') }, r);
+    files.forEach(([k, f], i) => { const after = Object.keys(m[k]).length ? JSON.stringify(m[k], null, 2) + '\n' : null; const d = diff(before[i], after, rel(f)); if (d) console.log('\n' + d); });
+    if (opt.apply) { OPS.applyAnim(ch, r); console.log('\napplied to edits/poses.json and edits/inputs.json'); } else console.log('\n(nothing written: --apply writes it)');
+    return;
+  }
+  // parts
+  const r = await OPS.askParts(cfg, ch, message, { view: opt.view });
+  if (opt.json && !opt.apply) return out({ ...r, preview: undefined }, true);
+  console.log(r.reply);
+  for (const l of r.summary) console.log(`  ${l}`);
+  for (const m of r.notes) console.log(`  note: ${m}`);
+  const charDir = path.dirname(ch.rig);
+  const PA = require('./partassist');
+  const now = PA.snapshot(charDir);
+  const show = (name, a, b) => { const d = diff(a, b, name); if (d) console.log('\n' + d); };
+  show(rel(PE.fileOf(charDir)), Object.keys(now.parts.parts || {}).length ? JSON.stringify(now.parts, null, 2) : null, JSON.stringify({ 'rigkit-parts': 1, ...r.set.parts }, null, 2));
+  for (const [f, svg] of Object.entries(r.set.svgs || {})) show(rel(PE.svgOf(charDir, f)), now.svgs[f] || null, svg);
+  show(rel(path.join(charDir, 'edits', 'expressions.json')), Object.keys(now.expressions).length ? JSON.stringify(now.expressions, null, 2) : null, Object.keys(r.set.expressions || {}).length ? JSON.stringify(r.set.expressions, null, 2) : null);
+  if (opt.apply) { PA.writeSet(charDir, r.set); console.log('\napplied to the parts edits'); } else console.log('\n(nothing written: --apply writes it)');
+}
+
+// ---- draw, previews: the studio's From drawing and Previews ------------------------------------
+function drawCmd(argv, which) {
+  const { pos, opt } = parseArgs(argv);
+  const cfg = project(opt);
+  const chars = pos[0] ? [charOf(cfg, pos[0])] : cfg.characters;
+  const { spawnSync } = require('child_process');
+  let bad = 0;
+  for (const ch of chars) {
+    const py = path.join(path.dirname(ch.rig), 'draw.py');
+    if (!fs.existsSync(py)) { console.log(`${ch.name}: no draw.py next to its rig.json; skipped`); continue; }
+    const flags = which === 'previews' ? ['--preview', '--turn'] : ['--parts'];
+    console.log(`$ python3 ${rel(py)} ${flags.join(' ')}`);
+    const r = spawnSync('python3', [py, ...flags], { cwd: cfg.root, stdio: 'inherit' });
+    if (r.status !== 0) { bad++; continue; }
+    if (which === 'previews') for (const p of OPS.previewsOf(ch)) console.log(`  ${rel(p.file)}`);
+  }
+  if (bad) process.exitCode = 1;
+}
+
+module.exports = { parseArgs, partsCmd, animCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };

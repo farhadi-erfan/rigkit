@@ -72,6 +72,67 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                                  (a plain background round it is trimmed first;
                                  --column 2/2: just the right half of a sheet)
       status <dir>               what's recorded
+  rigkit draw [char]         the studio's From drawing: draw.py --parts (every character
+                             without [char])
+  rigkit previews [char]     the studio's Previews: draw.py --preview --turn, then the
+                             images' paths
+
+Editing from the command line: the studio's features, writing the same edit
+files the same way (<char>/edits/, behavior files). --json on list / show
+commands prints JSON, for scripts and agents. --config <file> for another config.
+  rigkit parts <char> <command>
+      list [--view v]            the Layers tree: front first, nesting, renames
+                                 (draw.py's name), runs, expressions, layer order
+      paths <part>               a part's paths by number (paint, box)
+      rename <part> <new>        everywhere: build, edits, presets (edits/names.json)
+      split <part> --paths 1,3 --name <new>
+                                 those paths, exactly as drawn, into a new part
+                                 (a child of <part>)
+      move <part> --dx N --dy N | scale <part> --by K | --to K
+      rotate <part> --by DEG | --to DEG | mirror <part>
+                                 the layout (all of a part's runs; name a run,
+                                 e.g. head-2, for one)
+      order <part> --front | --back | --before <p> (behind it) | --after <p>
+                                 restack among siblings
+      shapes <part> move <i,j> --dx N --dy N | scale <i> --by K | rotate <i> --by DEG
+                                 Edit shapes: paths inside one part
+      expressions [list] | add <group> <option> <part>... [--default]
+                  | set-default <group> <option>
+  rigkit anim <char> <command>
+      states                     every state: frames, loop, view, edited or new
+      show <state>               its keys per part and channel (frames)
+      key <state> <part> --at <frame | 500ms | 0.5s | 0.5t> [--rot N] [--x N] [--y N]
+          [--sx N] [--sy N] [--scale N] [--opacity N] [--ease inout|in|out|linear|hold]
+      unkey <state> <part> --at T [--channel rot,x]
+      new-state <name> [--from <state>] [--frames N] [--loop | --no-loop] [--view v]
+      inputs [list] | add <name> --blend 0,100 --a '{pose}' --b '{pose}'
+             | add <name> --toggle equal,true --on '{pose}' | remove <name>
+  rigkit behavior <char | file> <command>
+                             <char>: its own behavior.json; a project behavior by
+                             name (pair) or path
+      show                       nodes, steps and edges as text
+      graph                      a Mermaid flowchart (for docs and PRs)
+      validate                   what rigkit check says about it (exit 1 on errors)
+      run [--events "shake@3000,back@9000"] [--vars k=v,k2=v2] [--stub-ms 200]
+          [--stub-return true] [--seed N] [--for MS]
+                                 run it in simulated time, actions stubbed, and print
+                                 the trace (nodes, states, actions, events)
+      node add <name> [--priority P] [--group G] | rm <name> | rename <a> <b>
+          | set <name> [--priority P] [--group G] | start <name>
+      edge add <from|*> <to> [--on done|event|timer|idle] [--event E] [--ms 500 | 2000-5000]
+          [--when "visits==1 & there==true"] [--weight W] [--chance C] | rm <index> | rm <from> <to>
+      step add <node> state <actor> <state> | wait <ms | min-max>
+          | action [actor.]<action> k=v... [--no-wait] [--as var] | set <var> <value | +N>
+          | join | --json '{...}'   [--at N] [--exit]
+          | rm <node> <n> | move <node> <n> <m>   (steps and edges count from 1, as show lists them)
+  rigkit ask parts|animate|behavior <char | behavior> "<request>" [--apply] [--yes]
+          [--view v] [--state s] [--env f] [--chat-provider p] [--chat-model m]
+                             the studio's assistants, headless: prints the proposal
+                             (a summary and the diff of the edit files); --apply
+                             writes it. One PAID request to your OpenAI / Gemini
+                             account (your key, from .env or --env): it asks for
+                             --yes first. A chat command (chat: in the config) needs no --yes.
+
   rigkit skill [dir]         install the Claude Code skill in <dir>/.claude/skills
                              (default: this project)
 
@@ -344,6 +405,15 @@ try {
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
   else if (cmd === 'source') source().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  else if (['parts', 'anim', 'behavior', 'ask', 'draw', 'previews'].includes(cmd)) {
+    const C = require('../js/lib/cli');
+    const rest = args.slice(1);
+    const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
+    const run = cmd === 'parts' ? () => C.partsCmd(rest) : cmd === 'anim' ? () => C.animCmd(rest) : cmd === 'behavior' ? () => C.behaviorCmd(rest)
+      : cmd === 'ask' ? () => C.askCmd(rest, { config: path.resolve(opt('--config') || 'rigkit.config.js'), env: envs, chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model') })
+      : () => C.drawCmd(rest, cmd);
+    Promise.resolve().then(run).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
   else if (cmd === 'demo') {
     let out = path.resolve('rigkit-build');
     let root = process.cwd();
