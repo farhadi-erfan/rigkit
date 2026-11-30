@@ -162,3 +162,12 @@ The container sets the width; the character stands on its bottom edge. State, to
 - App-specific actions (moving, sounds, speech) are declared in `behavior.actions` with typed params, and implemented by the app as handlers passed to `rigkit.behavior(doc, {actions, actors, vars})` (`js/runtime/behavior.js`, `require('rigkit/behavior')`). rigkit doesn't implement them. Declare `behavior.events` and `behavior.vars` too, so the studio and `rigkit check` can check them.
 - `rigkit check` fails on invalid behavior files; fix them (unknown states/actions, bad args, bad edges) before calling the work done. `behavior.out` makes `rigkit build` write all behaviors as one module for the app.
 
+## Editing from the command line (use these, not hand-edited JSON)
+
+Every studio edit has a command that writes the same files through the same code; prefer it to editing `edits/*.json`, `edits/parts/*.svg` or behavior files by hand (it validates names and keeps renames, splits and references consistent). Add `--json` to list/show commands to read results.
+- Parts: `rigkit parts <char> list [--view v]`, `paths <part>`, `rename <part> <new>`, `split <part> --paths 1,3 --name <new>`, `move/scale/rotate/mirror <part> ...`, `order <part> --front|--back|--before p|--after p`, `shapes <part> move|scale|rotate <i,j> ...`, `expressions list|add|set-default`.
+- Animation: `rigkit anim <char> states`, `show <state>`, `key <state> <part> --at <frame|500ms|0.5t> --rot/--x/--y/--sx/--sy/--scale/--opacity [--ease]`, `unkey`, `new-state <name> [--from s]`, `inputs list|add|remove`.
+- Behavior: `rigkit behavior <char|file> show | graph | validate | run [--events "e@ms,..."] [--vars k=v] [--seed n] | node add|rm|rename|set|start | edge add|rm | step add|rm|move` (steps and edges count from 1). `run` simulates time with stubbed actions: use it to test behavior changes.
+- Assistants: `rigkit ask parts|animate|behavior <target> "<request>"` prints a proposal and diff; it is a paid request on the user's own key, so it needs `--yes` and the user's go-ahead; `--apply` writes it.
+- `rigkit draw <char>` (draw.py --parts) and `rigkit previews <char>` (draw.py --preview --turn).
+

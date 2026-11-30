@@ -12,6 +12,8 @@
 //   });
 //   b.on('node', (name, from) => ...);            // also 'step', 'error', 'stop'
 //   b.start();  b.event('shake');  b.set('cursorSeen', true);  b.node;  b.stop();
+//   (opts.random: a random() to use; opts.clock: {setTimeout, clearTimeout, now}
+//   for simulated time, as `rigkit behavior run` does.)
 //
 // The file (rigkit-behavior 1; `rigkit check` and the studio's Behavior tab
 // validate it with rigkit.behavior.validate):
@@ -81,10 +83,12 @@
     const emit = (k, ...a) => { for (const f of listeners[k] || []) { try { f(...a); } catch (e) { console.error(e); } } };
     const vars = { ...(doc.vars || {}), ...(opts.vars || {}) };
     const timers = new Set();
-    let cur = null, run = null, running = false, lastEvent = Date.now(), hops = 0, hopReset = null;
+    // opts.clock: {setTimeout, clearTimeout, now} to run on another clock (a simulation, a test).
+    const clock = opts.clock || { setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t), now: () => Date.now() };
+    let cur = null, run = null, running = false, lastEvent = clock.now(), hops = 0, hopReset = null;
 
-    const later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); return t; };
-    const clearAll = () => { for (const t of timers) clearTimeout(t); timers.clear(); };
+    const later = (ms, f) => { const t = clock.setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); return t; };
+    const clearAll = () => { for (const t of timers) clock.clearTimeout(t); timers.clear(); };
     const prio = (n) => (nodes[n] && +nodes[n].priority) || 0;
 
     // Among the edges that pass (when, chance), one by weight.
@@ -111,7 +115,7 @@
       if (!running) return;
       if (!nodes[name]) { emit('error', new Error(`no node "${name}"`)); return; }
       // Guard against a loop of empty nodes.
-      hops++; if (!hopReset) hopReset = setTimeout(() => { hops = 0; hopReset = null; }, 0);
+      hops++; if (!hopReset) hopReset = clock.setTimeout(() => { hops = 0; hopReset = null; }, 0);
       if (hops > 500) { emit('error', new Error(`behavior: more than 500 moves at once (a loop of empty nodes near "${name}")`)); return api.stop(); }
       const from = cur;
       if (run) { run.ctl.abort(); runExit(from); }
@@ -148,8 +152,8 @@
     function armIdle() {
       for (const e of edges) {
         if (e.on !== 'idle' || (e.from !== cur && e.from !== '*')) continue;
-        const r = run, wait = pickMs(e.ms, rnd) - (Date.now() - lastEvent);
-        later(Math.max(0, wait), () => { if (run === r && Date.now() - lastEvent >= pickMs(e.ms, () => 0) - 5 && (e.from === cur || prio(e.to) > prio(cur)) && choose([e])) enter(e.to, e); });
+        const r = run, wait = pickMs(e.ms, rnd) - (clock.now() - lastEvent);
+        later(Math.max(0, wait), () => { if (run === r && clock.now() - lastEvent >= pickMs(e.ms, () => 0) - 5 && (e.from === cur || prio(e.to) > prio(cur)) && choose([e])) enter(e.to, e); });
       }
     }
 
@@ -193,12 +197,12 @@
       get busy() { return !!run && !run.done; }, // the node's steps still running
       on(k, f) { (listeners[k] = listeners[k] || []).push(f); return api; },
       off(k, f) { listeners[k] = (listeners[k] || []).filter((x) => x !== f); return api; },
-      start(node) { if (running) return api; running = true; lastEvent = Date.now(); enter(node || doc.start || Object.keys(nodes)[0]); return api; },
-      stop() { if (!running) return api; running = false; if (run) run.ctl.abort(); runExit(cur); run = null; clearAll(); clearTimeout(hopReset); hopReset = null; hops = 0; emit('stop', cur); cur = null; return api; },
+      start(node) { if (running) return api; running = true; lastEvent = clock.now(); enter(node || doc.start || Object.keys(nodes)[0]); return api; },
+      stop() { if (!running) return api; running = false; if (run) run.ctl.abort(); runExit(cur); run = null; clearAll(); clock.clearTimeout(hopReset); hopReset = null; hops = 0; emit('stop', cur); cur = null; return api; },
       // A host event: moves along an "event" edge that matches (and resets idle time).
       event(name, data) {
         if (!running) return false;
-        lastEvent = Date.now();
+        lastEvent = clock.now();
         vars.event = data === undefined ? null : data;
         const e = candidates('event', (x) => x.event === name);
         if (e) enter(e.to, e); else armIdle();

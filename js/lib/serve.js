@@ -30,18 +30,8 @@ const path = require('path');
 
 const source = require('./source');
 const PE = require('./partedits');
+const OPS = require('./ops');
 
-// A part SVG's box size (viewBox w, h), as draw.py --parts wrote it.
-function sizeOf(partsDir, file) {
-  try {
-    const t = fs.readFileSync(path.join(partsDir, file + '.svg'), 'utf8');
-    const vb = (t.match(/viewBox="([^"]+)"/) || [])[1].split(/[\s,]+/).map(Number);
-    return [vb[2], vb[3]];
-  } catch (e) {
-    return [0, 0];
-  }
-}
-const norm = (s) => s.replace(/\s+/g, ' ').replace(/ class="[^"]*"/g, '').trim();
 
 const KIT = path.join(__dirname, '..', '..');
 const TYPES = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/mp4', '.webp': 'image/webp', '.gif': 'image/gif', '.jpeg': 'image/jpeg', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.riv': 'application/octet-stream', '.css': 'text/css', '.wasm': 'application/wasm' };
@@ -85,18 +75,24 @@ function findSources(root) {
 }
 
 let ENV_FILES = [];
-function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel }) {
-  // The project's API for the studio: its .env, `env:` in the config, --env files.
+// The project's API (the studio's and the CLI's): its .env, `env:` in the
+// config, --env files, and the provider / model choices. -> the env files read.
+function projectEnv({ root, config, env = [], provider, model, chatProvider, chatModel }) {
   const G = require('./generate');
   const cfgDir = config ? path.dirname(config) : root;
   let cfgEnv = [];
-  try { if (config && fs.existsSync(config)) { delete require.cache[config]; cfgEnv = [].concat(require(config).env || []).map((e) => path.resolve(cfgDir, e)); } } catch (e) { /* the studio reports config errors itself */ }
-  ENV_FILES = [...env.map((e) => path.resolve(e)), ...cfgEnv, path.join(cfgDir, '.env')].filter((f) => fs.existsSync(f));
-  for (const f of ENV_FILES) G.loadEnvFile(f);
+  try { if (config && fs.existsSync(config)) { delete require.cache[config]; cfgEnv = [].concat(require(config).env || []).map((e) => path.resolve(cfgDir, e)); } } catch (e) { /* config errors are reported elsewhere */ }
+  const files = [...env.map((e) => path.resolve(e)), ...cfgEnv, path.join(cfgDir, '.env')].filter((f) => fs.existsSync(f));
+  for (const f of files) G.loadEnvFile(f);
   if (provider) process.env.RIGKIT_GENERATE = provider;
   if (model) { const p = G.PROVIDERS[provider || 'openai']; if (p && p.model) process.env[p.model] = model; }
   if (chatProvider) process.env.RIGKIT_CHAT = chatProvider;
   if (chatModel) process.env.RIGKIT_CHAT_MODEL = chatModel;
+  return files;
+}
+
+function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel }) {
+  ENV_FILES = projectEnv({ root, config, env, provider, model, chatProvider, chatModel });
   const send = (res, code, body, type = 'text/plain') => {
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     res.end(body);
@@ -159,25 +155,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
           const a = JSON.parse((await body(req)) || '{}');
           { send(res, 200, JSON.stringify(N.rename(cfg, ch, String(a.from || ''), a.to)), 'application/json'); return true; }
         }
-        const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
-        const withParts = PE.apply(raw, d, () => {});
-        const map = N.read(d);
-        const pe = PE.read(d);
-        const runs = PE.runsOf(withParts);
-        const filesOf = {};
-        for (const [f, r] of runs) (filesOf[r.node.name] = filesOf[r.node.name] || []).push(f);
-        const sw = setupFor(cfg, ch).switches || {};
-        const optOf = {};
-        for (const [g, def] of Object.entries(sw)) for (const [o, ps] of Object.entries(def.options || {})) for (const p of ps) optOf[p] = { group: g, option: o, def: def.default };
-        const tree = (n) => n.kind !== 'part' ? null : {
-          name: map[n.name] || n.name, orig: n.name, files: filesOf[n.name] || [],
-          studio: !!(pe.parts[n.name] && (pe.parts[n.name].split || pe.parts[n.name].add)),
-          ...(optOf[map[n.name] || n.name] ? { expr: optOf[map[n.name] || n.name] } : {}),
-          children: n.children.map(tree).filter(Boolean),
-        };
-        const views = {};
-        for (const [v, root2] of Object.entries(withParts.views)) views[v] = tree(root2);
-        { send(res, 200, JSON.stringify({ character: ch.name, views, renamed: map }), 'application/json'); return true; }
+        { send(res, 200, JSON.stringify(OPS.layers(cfg, ch)), 'application/json'); return true; }
       } catch (e) { { send(res, 400, e.message); return true; } }
     }
   }
@@ -198,11 +176,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
           return send(res, 400, 'expected a JSON list');
         }
         // parts/layout.json stays what draw.py --parts wrote; the editor's
-        // changes go to edits/parts.json, which rigkit build merges in.
-        const charDir = path.dirname(d);
-        const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
-        const pe = PE.record(fresh, layout, PE.read(charDir), (f) => sizeOf(d, f));
-        const out = PE.write(charDir, pe);
+        // changes go to edits/parts.json, which rigkit build merges in (ops.js, shared with the CLI).
+        const out = OPS.saveLayout(path.dirname(d), layout);
         return send(res, 200, out ? `saved to ${path.relative(root, out)}` : 'saved (no changes from draw.py)');
       }
       m = p.match(/^\/svg\/([^/]+)\/([a-zA-Z0-9_-]+)$/);
@@ -210,36 +185,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         const d = partsDir(m[1]);
         if (!d) return send(res, 404, 'no such character');
         const svg = await body(req);
-        if (!svg.trimStart().startsWith('<svg') || /<script/i.test(svg)) return send(res, 400, 'expected an SVG document');
-        // The part's edited shapes go to edits/parts/<part>.svg (parts/ keeps
-        // draw.py's); the same shapes as draw.py's mean no edit.
-        const charDir = path.dirname(d);
-        const pe = PE.read(charDir);
-        const file = m[2];
-        const drawn = path.join(d, file + '.svg');
-        const f = PE.svgOf(charDir, file);
-        const same = fs.existsSync(drawn) && norm(fs.readFileSync(drawn, 'utf8')) === norm(svg);
-        if (same) {
-          fs.rmSync(f, { force: true });
-          if (pe.parts[file]) { delete pe.parts[file].shapes; if (!pe.parts[file].layout && !pe.parts[file].split) delete pe.parts[file]; }
-        } else {
-          fs.mkdirSync(path.dirname(f), { recursive: true });
-          fs.writeFileSync(f, svg);
-          const from = url.searchParams.get('from');
-          const e = (pe.parts[file] = pe.parts[file] || {});
-          e.shapes = true;
-          if (!fs.existsSync(drawn) && from && !e.split) {
-            // Split off another part: a child of that part, turning about the
-            // middle of its own shapes, placed where that part is.
-            const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
-            const o = fresh.find((x) => x[0].split('|').pop() === from);
-            e.split = from;
-            const piv = PE.pivotOfPaths(PE.pathTags(svg));
-            if (piv) e.pivot = piv;
-            if (o) e.base = [o[1], o[2], ...sizeOf(d, from)];
-          }
-        }
-        PE.write(charDir, pe);
+        // edits/parts/<part>.svg (parts/ keeps draw.py's); ops.js, shared with the CLI.
+        try { OPS.saveSvg(path.dirname(d), m[2], svg, url.searchParams.get('from')); } catch (e) { return send(res, 400, e.message); }
         return send(res, 200, 'saved');
       }
       if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
@@ -404,9 +351,7 @@ async function studio(req, res, p, configFile, root) {
   if (p.startsWith('/studio/previews/')) {
     const char = cfg.characters.find((c) => c.name === p.split('/').pop());
     if (!char) throw new Error('no such character');
-    const dir = path.dirname(char.rig);
-    const pngs = fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort();
-    return json(pngs.map((f) => ({ name: f, url: '/' + rel(path.join(dir, f)), at: fs.statSync(path.join(dir, f)).mtimeMs })));
+    return json(OPS.previewsOf(char).map((x) => ({ name: x.name, url: '/' + rel(x.file), at: x.at })));
   }
   if (p === '/studio/characters') {
     return json(cfg.characters.map((ch) => {
@@ -449,21 +394,12 @@ async function studio(req, res, p, configFile, root) {
     const e = entries.find((x) => x.id === a.id);
     if (!e) throw new Error('no such behavior file');
     if (p === '/studio/behavior/save') {
-      const doc = a.doc;
-      if (!doc || typeof doc !== 'object' || doc['rigkit-behavior'] !== 1 || typeof doc.nodes !== 'object') throw new Error('not a behavior (rigkit-behavior 1 with nodes)');
-      fs.mkdirSync(path.dirname(e.file), { recursive: true });
-      fs.writeFileSync(e.file, JSON.stringify(doc, null, 1) + '\n');
-      return json({ saved: rel(e.file), problems: BH.validate(doc, ctx) });
+      OPS.saveBehavior(e, a.doc);
+      return json({ saved: rel(e.file), problems: BH.validate(a.doc, ctx) });
     }
-    const A = require('./assistant');
-    const BA = require('./behaviorassist');
-    const set = A.settings(cfg.chat);
-    const doc = a.doc || BH.read(e);
-    const answer = await A.ask(set, BA.prompt(ctx, doc, String(a.message || '').slice(0, 2000), (a.history || []).slice(-8)), BA.schema(), 'rigkit_behavior');
-    const norm = BA.normalize(answer, doc, ctx);
-    return json({ ...norm, by: set.label });
+    return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [] }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset|apply-anim))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -472,6 +408,12 @@ async function studio(req, res, p, configFile, root) {
     return json({ saved: f ? rel(f) : null });
   }
   if (!fs.existsSync(ch.rig)) throw new Error(`${rel(ch.rig)} doesn't exist yet: run the character's draw.py`);
+  // Animate's Apply: the assistant's proposal merged into the saved edits (ops.js, shared with rigkit ask --apply).
+  if (m[2] === 'apply-anim') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    return json(OPS.applyAnim(ch, a.proposal || {}));
+  }
   // ---- Parts: the assistant, and the whole parts-edit set (apply / undo) ----
   const PA = require('./partassist');
   const charDir = path.dirname(ch.rig);
@@ -484,14 +426,7 @@ async function studio(req, res, p, configFile, root) {
   if (m[2] === 'parts-assist') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
-    const A = require('./assistant');
-    const set = A.settings(cfg.chat);
-    const setupNow = setupFor(cfg, ch);
-    const { ctx, image, state } = PA.context(charDir, ch, readRig(ch), a.view, setupNow);
-    const answer = await A.ask(set, A.partsPrompt(ctx, String(a.message || '').slice(0, 2000), (a.history || []).slice(-8)), A.partsSchema(), 'rigkit_parts', image);
-    const norm = A.partsNormalize(answer, ctx);
-    const prop = PA.propose(norm, charDir, state, setupNow);
-    return json({ reply: norm.reply, notes: norm.notes, summary: prop.summary, set: prop.set, preview: prop.preview, view: state.view, by: set.label, image: !!image });
+    return json(await OPS.askParts(cfg, ch, a.message, { view: a.view, history: a.history || [] }));
   }
   // A proposal (poses / inputs edits on top of the saved ones), unsaved: the
   // preview and the assistant's view of the character.
@@ -500,7 +435,7 @@ async function studio(req, res, p, configFile, root) {
   if (m[2] === 'preview' || m[2] === 'assist') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
-    if (m[2] === 'preview') proposal = { poses: a.poses || {}, inputs: a.inputs || {} };
+    if (m[2] === 'preview') proposal = a.proposal ? OPS.mergeAnim({ poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs') }, a.proposal) : { poses: a.poses || {}, inputs: a.inputs || {} };
     else ask = a;
   }
   const rig = readRig(ch);
@@ -529,19 +464,7 @@ async function studio(req, res, p, configFile, root) {
     walk(rootNode, 0);
   }
   const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
-  if (ask) {
-    // The assistant: the character as it is, the user's message, one paid call.
-    const A = require('./assistant');
-    const set = A.settings(cfg.chat);
-    const st = states.find((s) => s.name === ask.state) || states[0];
-    const switches = Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options) }));
-    const ins = Object.entries(R.inputs).map(([name, d]) => ({ name, kind: d.views ? 'views' : d.blend ? 'blend' : 'toggle', from: d.blend && d.blend.from, to: d.blend && d.blend.to }));
-    const ctx = { name: ch.name, box: rig.box, anchor: setup.anchor, tree: Object.fromEntries(Object.entries(tree).map(([v, l]) => [v, l.filter((n) => n.depth > 0).map((n) => ({ ...n, pivot: pv[n.name] }))])), states, state: st, switches, inputs: ins, views: Object.keys(rig.views) };
-    const prompt = A.animPrompt(ctx, String(ask.message || '').slice(0, 2000), (ask.history || []).slice(-8));
-    const answer = await A.ask(set, prompt, A.animSchema());
-    const out = A.animNormalize(answer, ctx);
-    return json({ ...out, by: set.label });
-  }
+  if (ask) return json(await OPS.askAnim(cfg, ch, ask.message, { history: ask.history || [], state: ask.state })); // one paid call (ops.js)
   const riv = path.join(cfg.out, `${ch.name}.riv`);
   const riveUrl = fs.existsSync(riv) && riv.startsWith(root + path.sep) ? '/' + rel(riv) : null;
   return json({
@@ -562,4 +485,4 @@ async function studio(req, res, p, configFile, root) {
   });
 }
 
-module.exports = { serve, findParts, findSources };
+module.exports = { serve, projectEnv, findParts, findSources };

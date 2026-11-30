@@ -1,0 +1,261 @@
+// The studio's edit operations, shared by the studio's server (serve.js) and
+// the command line (rigkit parts / anim / behavior / ask): each writes the same
+// edit files the same way, whichever one asks.
+//
+//   layout:     layoutOf(charDir), saveLayout(charDir, entries)     edits/parts.json (layout, order)
+//   shapes:     saveSvg(charDir, part, svg, from?)                 edits/parts/<part>.svg (+ split record)
+//               transformPaths(svg, indices, matrix)                Edit shapes' move / scale / rotate
+//   layers:     layers(cfg, ch)                                     the Layers tree
+//   assistants: askAnim / askParts / askBehavior(cfg, ...)          proposals (nothing written)
+//               mergeAnim(base, proposal)                           Animate's Apply
+//   behavior:   saveBehavior(entry, doc)
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const PE = require('./partedits');
+
+// ---- the parts layout ----------------------------------------------------------
+const partsDirOf = (charDir) => path.join(charDir, 'parts');
+// A part SVG's box size (viewBox w, h), as draw.py --parts wrote it.
+function sizeOf(partsDir, file) {
+  try {
+    const t = fs.readFileSync(path.join(partsDir, file + '.svg'), 'utf8');
+    const vb = (t.match(/viewBox="([^"]+)"/) || [])[1].split(/[\s,]+/).map(Number);
+    return [vb[2], vb[3]];
+  } catch (e) {
+    return [0, 0];
+  }
+}
+// The layout the parts editor shows: draw.py's, with the edits on top. -> {layout, warnings}
+function layoutOf(charDir) {
+  const f = path.join(partsDirOf(charDir), 'layout.json');
+  if (!fs.existsSync(f)) throw new Error(`${path.relative(process.cwd(), charDir) || '.'} has no parts/layout.json: run draw.py --parts (rigkit draw)`);
+  const fresh = JSON.parse(fs.readFileSync(f, 'utf8'));
+  return PE.merge(fresh, PE.read(charDir));
+}
+// The parts editor's Save layout: entries [name, left, top, scale, rotate, group, view?].
+function saveLayout(charDir, layout) {
+  if (!Array.isArray(layout)) throw new Error('expected a JSON list');
+  const d = partsDirOf(charDir);
+  const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
+  const pe = PE.record(fresh, layout, PE.read(charDir), (f) => sizeOf(d, f));
+  return PE.write(charDir, pe);
+}
+
+// ---- a part's shapes -------------------------------------------------------------
+const norm = (s) => s.replace(/\s+/g, ' ').replace(/ class="[^"]*"/g, '').trim();
+// The text of a part's SVG as the editor sees it (edited, else draw.py's).
+function svgText(charDir, file) {
+  const e = PE.svgOf(charDir, file), p = path.join(partsDirOf(charDir), file + '.svg');
+  return fs.existsSync(e) ? fs.readFileSync(e, 'utf8') : fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+}
+// The shape editor's Save: a part's edited shapes (and, with `from`, a part split off `from`).
+function saveSvg(charDir, file, svg, from = null) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(file)) throw new Error(`bad part name "${file}"`);
+  if (!String(svg).trimStart().startsWith('<svg') || /<script/i.test(svg)) throw new Error('expected an SVG document');
+  const d = partsDirOf(charDir);
+  const pe = PE.read(charDir);
+  const drawn = path.join(d, file + '.svg');
+  const f = PE.svgOf(charDir, file);
+  // The same shapes as draw.py's mean no edit.
+  const same = fs.existsSync(drawn) && norm(fs.readFileSync(drawn, 'utf8')) === norm(svg);
+  if (same) {
+    fs.rmSync(f, { force: true });
+    if (pe.parts[file]) { delete pe.parts[file].shapes; if (!pe.parts[file].layout && !pe.parts[file].split) delete pe.parts[file]; }
+  } else {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, svg);
+    const e = (pe.parts[file] = pe.parts[file] || {});
+    e.shapes = true;
+    if (!fs.existsSync(drawn) && from && !e.split) {
+      // Split off another part: a child of that part, turning about the
+      // middle of its own shapes, placed where that part is.
+      const fresh = JSON.parse(fs.readFileSync(path.join(d, 'layout.json'), 'utf8'));
+      const o = fresh.find((x) => x[0].split('|').pop() === from);
+      e.split = from;
+      const piv = PE.pivotOfPaths(PE.pathTags(svg));
+      if (piv) e.pivot = piv;
+      if (o) e.base = [o[1], o[2], ...sizeOf(d, from)];
+    }
+  }
+  PE.write(charDir, pe);
+  return f;
+}
+// A part's paths, by number, as the shape editor lists them: [{i, paint, box, d}]
+function pathList(svg) {
+  const attrs = (tag) => Object.fromEntries([...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  return PE.pathTags(svg).map((t, i) => {
+    const a = attrs(t), b = PE.boxOfPaths([t]) || [0, 0, 0, 0];
+    const paint = [a.fill && a.fill !== 'none' ? `fill ${a.fill}` : '', a.stroke && a.stroke !== 'none' ? `outline ${a.stroke} ${a['stroke-width'] || 1}px` : ''].filter(Boolean).join(', ') || 'no paint';
+    return { i, paint, box: b.map((v) => +v.toFixed(1)), d: a.d || '' };
+  });
+}
+// Split chosen paths of a part into a new part, as the shape editor's Split off does.
+function splitPart(charDir, file, indices, name) {
+  const svg = svgText(charDir, file);
+  if (!svg) throw new Error(`no part "${file}"`);
+  const n = PE.pathTags(svg).length;
+  const idx = [...new Set(indices)].filter((i) => i >= 0 && i < n);
+  if (!idx.length) throw new Error(`no such paths in ${file} (it has ${n}: 0..${n - 1})`);
+  if (!/^[A-Za-z][\w-]{0,40}$/.test(name)) throw new Error(`"${name}" isn't a valid part name`);
+  if (fs.existsSync(path.join(partsDirOf(charDir), name + '.svg')) || fs.existsSync(PE.svgOf(charDir, name)) || PE.read(charDir).parts[name]) throw new Error(`there is already a part called ${name}`);
+  const { piece, rest } = PE.splitSvg(svg, idx);
+  saveSvg(charDir, file, rest);
+  saveSvg(charDir, name, piece, file);
+  return { part: file, name, paths: idx };
+}
+// Path data through a matrix [a, b, c, d, e, f] (x' = a x + c y + e), written as
+// absolute M / L / C / Z (arcs become curves), as the shape editor bakes a move.
+const f2 = (v) => +v.toFixed(2);
+function mapD(d, m) {
+  const { parse } = require('./pathdata');
+  const P = ([x, y]) => `${f2(m[0] * x + m[2] * y + m[4])} ${f2(m[1] * x + m[3] * y + m[5])}`;
+  let out = '';
+  for (const sp of parse(d)) {
+    out += `M${P(sp.start)}`;
+    for (const g of sp.segs) out += g.c1 ? `C${P(g.c1)} ${P(g.c2)} ${P(g.p)}` : `L${P(g.p)}`;
+    if (sp.closed) out += 'Z';
+  }
+  return out;
+}
+// Move / scale / rotate chosen paths of an SVG about the middle of their box.
+// op: {dx, dy} | {scale} | {rotate (degrees)}
+function transformPaths(svg, indices, op) {
+  const tags = PE.pathTags(svg);
+  const pick = new Set(indices);
+  const box = PE.boxOfPaths(tags.filter((_, i) => pick.has(i)));
+  if (!box) throw new Error('no such paths');
+  const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2;
+  let m;
+  if (op.rotate != null) { const r = (op.rotate * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); m = [c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy]; }
+  else if (op.scale != null) { const k = op.scale; m = [k, 0, 0, k, cx - k * cx, cy - k * cy]; }
+  else m = [1, 0, 0, 1, op.dx || 0, op.dy || 0];
+  const det = Math.abs(m[0] * m[3] - m[1] * m[2]);
+  let k = 0;
+  return svg.replace(/<path\b[^>]*?(?:\/>|>[\s\S]*?<\/path>)/g, (t) => {
+    if (!pick.has(k++)) return t;
+    let out = t.replace(/\sd="([^"]*)"/, (x, d) => ` d="${mapD(d, m)}"`);
+    if (Math.abs(det - 1) > 1e-6) out = out.replace(/stroke-width="([^"]*)"/, (x, w) => `stroke-width="${+(parseFloat(w) * Math.sqrt(det)).toFixed(2)}"`);
+    return out;
+  });
+}
+
+// ---- the Layers tree -----------------------------------------------------------------
+// {character, views: {view: node}, renamed}; node = {name, orig, files, studio, expr?, children}
+function layers(cfg, ch) {
+  const { setupFor } = require('./config');
+  const N = require('./names');
+  const d = path.dirname(ch.rig);
+  const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
+  const withParts = PE.apply(raw, d, () => {});
+  const map = N.read(d);
+  const pe = PE.read(d);
+  const runs = PE.runsOf(withParts);
+  const filesOf = {};
+  for (const [f, r] of runs) (filesOf[r.node.name] = filesOf[r.node.name] || []).push(f);
+  const sw = setupFor(cfg, ch).switches || {};
+  const optOf = {};
+  // A part may be in several options of a group (an open mouth for "open" and "pant").
+  for (const [g, def] of Object.entries(sw)) for (const [o, ps] of Object.entries(def.options || {})) for (const p of ps) {
+    if (optOf[p] && optOf[p].group === g) { optOf[p].options.push(o); if (o === def.default) optOf[p].option = o; }
+    else optOf[p] = { group: g, option: o, options: [o], def: def.default };
+  }
+  const tree = (n) => n.kind !== 'part' ? null : {
+    name: map[n.name] || n.name, orig: n.name, files: filesOf[n.name] || [],
+    studio: !!(pe.parts[n.name] && (pe.parts[n.name].split || pe.parts[n.name].add)),
+    ...(optOf[map[n.name] || n.name] ? { expr: optOf[map[n.name] || n.name] } : {}),
+    children: n.children.map(tree).filter(Boolean),
+  };
+  const views = {};
+  for (const [v, root] of Object.entries(withParts.views)) views[v] = tree(root);
+  return { character: ch.name, views, renamed: map };
+}
+
+// ---- the assistants (proposals only: nothing is written) ----------------------------------
+// Animate: the character as it is, the user's message. -> {reply, poses, inputs, notes, by}
+async function askAnim(cfg, ch, message, { history = [], state } = {}) {
+  const { readRig, setupFor } = require('./config');
+  const { resolve, partsOf } = require('./states');
+  const A = require('./assistant');
+  const rig = readRig(ch);
+  const setup = setupFor(cfg, ch);
+  const R = resolve(rig, setup, ch.options);
+  const pv = Object.fromEntries(Object.entries(partsOf(rig)).map(([k, v]) => [k, v.pivot]));
+  const tree = {};
+  for (const [v, rootNode] of Object.entries(rig.views)) {
+    const walk = (n, depth) => {
+      if (n.kind !== 'part') return;
+      (tree[v] = tree[v] || []).push({ name: n.name, depth, art: n.children.some((c) => c.kind !== 'part' && !c.maskName) });
+      n.children.forEach((c) => walk(c, depth + 1));
+    };
+    walk(rootNode, 0);
+  }
+  const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
+  const set = A.settings(cfg.chat);
+  const st = states.find((s) => s.name === state) || states[0];
+  const switches = Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options) }));
+  const ins = Object.entries(R.inputs).map(([name, d]) => ({ name, kind: d.views ? 'views' : d.blend ? 'blend' : 'toggle', from: d.blend && d.blend.from, to: d.blend && d.blend.to }));
+  const ctx = { name: ch.name, box: rig.box, anchor: setup.anchor, tree: Object.fromEntries(Object.entries(tree).map(([v, l]) => [v, l.filter((n) => n.depth > 0).map((n) => ({ ...n, pivot: pv[n.name] }))])), states, state: st, switches, inputs: ins, views: Object.keys(rig.views) };
+  const prompt = A.animPrompt(ctx, String(message || '').slice(0, 2000), history.slice(-8));
+  const answer = await A.ask(set, prompt, A.animSchema());
+  return { ...A.animNormalize(answer, ctx), by: set.label };
+}
+// Animate's Apply: a proposal's poses / inputs merged into the saved edits.
+function mergeAnim(base, prop) {
+  const poses = JSON.parse(JSON.stringify(base.poses || {}));
+  for (const [s, e] of Object.entries(prop.poses || {})) {
+    const b = (poses[s] = poses[s] || {});
+    for (const k of ['frames', 'loop', 'view']) if (e[k] !== undefined) b[k] = e[k];
+    if (e.switches) b.switches = { ...(b.switches || {}), ...e.switches };
+    b.parts = b.parts || {};
+    for (const [part, c] of Object.entries(e.parts || {})) b.parts[part] = { ...(b.parts[part] || {}), ...c };
+  }
+  return { poses, inputs: { ...(base.inputs || {}), ...(prop.inputs || {}) } };
+}
+function applyAnim(ch, prop) {
+  const E = require('./edits');
+  const m = mergeAnim({ poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs') }, prop);
+  E.write(ch, 'poses', m.poses);
+  E.write(ch, 'inputs', m.inputs);
+  return m;
+}
+// Parts: one view. -> {reply, notes, summary, set, preview, view, by, image}
+async function askParts(cfg, ch, message, { view, history = [] } = {}) {
+  const { readRig, setupFor } = require('./config');
+  const A = require('./assistant');
+  const PA = require('./partassist');
+  const charDir = path.dirname(ch.rig);
+  const set = A.settings(cfg.chat);
+  const setupNow = setupFor(cfg, ch);
+  const { ctx, image, state } = PA.context(charDir, ch, readRig(ch), view, setupNow);
+  const answer = await A.ask(set, A.partsPrompt(ctx, String(message || '').slice(0, 2000), history.slice(-8)), A.partsSchema(), 'rigkit_parts', image);
+  const norm = A.partsNormalize(answer, ctx);
+  const prop = PA.propose(norm, charDir, state, setupNow);
+  return { reply: norm.reply, notes: norm.notes, summary: prop.summary, set: prop.set, preview: prop.preview, view: state.view, by: set.label, image: !!image };
+}
+// Behavior: one file. -> {reply, doc (or null), notes, summary, problems, by}
+async function askBehavior(cfg, entry, doc, message, { history = [] } = {}) {
+  const BH = require('./behavior');
+  const A = require('./assistant');
+  const BA = require('./behaviorassist');
+  const ctx = BH.context(cfg);
+  const set = A.settings(cfg.chat);
+  doc = doc || (entry.exists ? BH.read(entry) : BH.blank(entry));
+  const answer = await A.ask(set, BA.prompt(ctx, doc, String(message || '').slice(0, 2000), history.slice(-8)), BA.schema(), 'rigkit_behavior');
+  return { ...BA.normalize(answer, doc, ctx), by: set.label };
+}
+// The Behavior tab's Save.
+function saveBehavior(entry, doc) {
+  if (!doc || typeof doc !== 'object' || doc['rigkit-behavior'] !== 1 || typeof doc.nodes !== 'object') throw new Error('not a behavior (rigkit-behavior 1 with nodes)');
+  fs.mkdirSync(path.dirname(entry.file), { recursive: true });
+  fs.writeFileSync(entry.file, JSON.stringify(doc, null, 1) + '\n');
+  return entry.file;
+}
+
+// The preview images draw.py --preview / --turn wrote for a character.
+function previewsOf(ch) {
+  const dir = path.dirname(ch.rig);
+  return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
+}
+
+module.exports = { sizeOf, layoutOf, saveLayout, svgText, saveSvg, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, saveBehavior, previewsOf };
