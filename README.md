@@ -168,6 +168,8 @@ module.exports = {
 };
 ```
 
+**Delivering to the app:** `art: 'src/content/characters/cat.rigkit.js'` on a character makes `rigkit build` also copy its art module there. `runtime: 'src/vendor/rigkit.js'` at the top level copies rigkit's runtime. `rigkit check` fails while a copy differs from the build, so one Build (or the studio's Build button) updates the app.
+
 Each character can override the project's `states`, `poses`, `switches`, `inputs`, `margin`, `anchor`, `stateMachine`, `viewModel` and `blendMs` on its own entry, so characters that move differently can share one project.
 
 **`anchor`** says which point of the box is the character's place: `'bottom'` (the feet, on the bottom edge) or `'center'`. The runtime reports it as `puppet.anchor`; your app positions the container by it.
@@ -319,12 +321,22 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 rigkit editor                             # http://127.0.0.1:8791, for the project in this folder
 ```
 
-It opens with one character picker (the characters in `rigkit.config.js`) and three tabs:
+It opens with one character picker (the characters in `rigkit.config.js`), a toolbar, and three tabs.
+
+**The toolbar runs the project's steps**, so nothing needs a terminal. They run in the studio's server, one of rigkit's own steps at a time (it never runs anything the page asks for), with the output in a log panel:
+- **Chips:** every character's status (✓ up to date, or ● needs Build), from `rigkit check`, kept current.
+- **Build / Build all:** `rigkit build`, including the copies into your app (`art`, `runtime`).
+- **From drawing:** runs the character's `draw.py` and `draw.py --parts`, after you change the drawing.
+- **Previews:** `draw.py --preview --turn`, shown in the page (the drawing as `draw.py` makes it, before studio edits).
+- **Export Rive…:** the optional `rigkit build --rive`. It first shows whether the Rive CLI is signed in, and reminds you that each export uses your Rive plan's monthly publishes. The studio never signs in for you.
+- **New character…:** `rigkit init` (side-on or top-down), from a form.
+
+The tabs:
 
 - **Generate:** where a character starts. Import an image or a video and pick a frame, or make alternatives with your own OpenAI or Gemini key (see *Source artwork*). Then choose one, cut the turnaround into views, and save `reference-<view>.png`. ⤢ on a picture shows it large.
 - **Rig:** the parts over the reference.
   - **Joints:** the built character at rest, with a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check that its joint looks clean when it moves. Saved to `edits/pivots.json`.
-  - **Parts layout:** the parts editor below, for characters made with `draw.py --parts`.
+  - **Parts layout:** the parts editor below, for characters made with `draw.py --parts`. Moving, scaling, rotating, mirroring and restacking parts, editing their points, and splitting parts all go into the build: saved to `edits/parts.json` and `edits/parts/`.
 - **Animate:** the character playing through the SVG runtime.
   - Pick a state; play, pause and scrub it.
   - Every part's keyframes are listed per channel. Click one to edit it, add a key at the scrub time, or animate another part; the change shows live.
@@ -337,6 +349,17 @@ It opens with one character picker (the characters in `rigkit.config.js`) and th
 **Where studio edits go.** `draw.py` (or a `rig.json` from elsewhere) stays the source of the shapes, and the studio never writes to it. Edits are small data files in an `edits/` folder next to the character's `rig.json`. `rigkit build` and `rigkit check` merge them on top, so `check` reports the art as stale until you rebuild. Commit them with the character.
 
 ```jsonc
+// edits/parts.json: the Parts layout's changes, against what draw.py --parts made
+{
+  "rigkit-parts": 1,
+  "parts": {
+    "earL":   { "base": [168, 26, 148, 218], "layout": [198, 26, [-1, 1], 0] },  // moved 30 px and mirrored
+    "torso":  { "shapes": true },                                                // edits/parts/torso.svg replaces its shapes
+    "browL-1": { "split": "browL", "base": [284, 138, 68, 38], "shapes": true }   // split off browL: same parent, same pivot
+  },
+  "order": ["front|tail", "front|torso", "..."]                                  // only if parts were restacked
+}
+
 // edits/pivots.json: joint overrides, in rig units (the same units as rig.json)
 { "foreR": [79.61, 87.62] }
 
@@ -348,6 +371,14 @@ It opens with one character picker (the characters in `rigkit.config.js`) and th
 }
 ```
 
+- **Parts edits:**
+  - `base` is the part's box as `draw.py --parts` placed it (stage pixels).
+  - `layout` is the editor's `[left, top, scale, rotation]`: scale is a number or `[sx, sy]` (a negative `sx` mirrors), and rotation turns about the part's top centre.
+  - The build turns the change into a move of the part's art, in rig units.
+  - Part names are the editor's: a part's name, or `<name>-2`, `-3`, … for the later runs of a part whose art is split by its children.
+  - `parts/` itself stays what `draw.py --parts` wrote, so running it again keeps your edits.
+  - An edit whose part has gone from the drawing is reported and skipped.
+  - The rig needs `views_meta` (how each view's stage pixels map to rig units), which `draw.py` writes from rigkit 0.7 on.
 - A channel is a number (held for the whole state) or keys `{t, v, ease?}`, with `t` from 0 to 1 and `ease` one of `inout` (the default), `in`, `out`, `linear` or `hold`. Channels are `rot`, `x`, `y`, `sx`, `sy` and `opacity`.
 - A state that exists has the channels you give replaced (and `frames`/`loop` if given).
 - A new name becomes a new state, added after the project's states, with `view` for characters whose states pick their view.
@@ -366,7 +397,7 @@ It shows every part over the reference, with menus for each view and each expres
 - **Edit shapes…** splits a part into pieces, recolours it, edits its points, or draws new shapes; this saves the part's SVG and keeps the original as `.orig.svg`.
 - **Undo:** Ctrl/⌘+Z undoes. In the layout, Shift+Ctrl/⌘+Z redoes, and undoing a shape Save also writes that part's SVG back as it was. In Edit shapes, Undo takes back pen points one at a time while drawing. Each part keeps its own history for the page session, so after you Save and reopen it, Undo can still step back to the earlier shapes (Save writes them back). If there's nothing left to undo, the editor says so.
 
-The parts layout works on `parts/`. Carry the changes you want to keep back into `draw.py`, which stays the source.
+Its changes are saved as edits (`edits/parts.json`, `edits/parts/`) and reach the app with the next Build. `parts/` keeps what `draw.py --parts` wrote. To change a part for good, change `draw.py`.
 
 ### The Claude Code skill
 

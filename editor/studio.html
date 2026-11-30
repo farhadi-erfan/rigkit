@@ -65,6 +65,23 @@
   .pair > div { text-align: center; color: var(--muted); font-size: 12px; }
   .empty { color: var(--muted); padding: 20px; text-align: center; }
   code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
+  #bar { display: flex; gap: 6px; align-items: center; padding: 6px 14px; background: #fbf3e6; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  #bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+  .chip { font: 12px system-ui, sans-serif; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .chip.ok::before { content: '✓ '; color: #2f7d4f; }
+  .chip.stale { border-color: #c77700; background: #fff4e0; }
+  .chip.stale::before { content: '● '; color: #c77700; }
+  .chip.cur { outline: 2px solid var(--accent); }
+  #jobs { color: var(--muted); }
+  #logs { position: fixed; right: 12px; bottom: 10px; width: min(640px, 60vw); background: #241b15; color: #f1e6d8; border-radius: 10px; z-index: 20; box-shadow: 0 4px 18px #0004; }
+  #logs summary { cursor: pointer; padding: 6px 12px; font-weight: 600; }
+  #logs pre { margin: 0; padding: 0 12px 10px; max-height: 40vh; overflow: auto; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); max-width: min(720px, 92vw); }
+  dialog::backdrop { background: #0005; }
+  dialog h2 { margin: 0 0 8px; font-size: 15px; }
+  .previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; max-height: 70vh; overflow: auto; }
+  .previews figure { margin: 0; } .previews img { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .warn { background: #fff4e0; border: 1px solid #c77700; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
 </style>
 </head>
 <body>
@@ -76,6 +93,20 @@
   </nav>
   <span id="status" role="status"></span>
 </header>
+<div id="bar" role="toolbar" aria-label="Project">
+  <span class="hint">Characters:</span><span id="chips"></span>
+  <span class="sep"></span>
+  <button class="b primary" id="tBuild" title="rigkit build for this character: the animated SVG (and its copy in the app, if the config says where)">Build</button>
+  <button class="b" id="tBuildAll" title="rigkit build for every character">Build all</button>
+  <button class="b" id="tDraw" title="Run this character's draw.py (and --parts), after changing it">From drawing</button>
+  <button class="b" id="tPreview" title="draw.py --preview and --turn: the drawing beside its reference, and every view at game size">Previews</button>
+  <span class="sep"></span>
+  <button class="b" id="tRive" title="Optional: export to Rive (needs your own rive login)">Export Rive…</button>
+  <button class="b" id="tNew" title="rigkit init: a new starter character">New character…</button>
+  <span id="jobs" role="status"></span>
+</div>
+<dialog id="dlg"></dialog>
+<details id="logs"><summary>Log</summary><pre id="log">Nothing run yet.</pre></details>
 <main>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
@@ -145,6 +176,7 @@ async function boot() {
 }
 async function pick(c) {
   cur = c; D = null;
+  refreshStatus();
   history.replaceState(null, '', `#${c.dir}@${tab}`);
   $('genFrame').src = `/source#${c.dir}`;
   $('partsFrame').src = c.parts ? `/parts#${c.dir}` : 'about:blank';
@@ -308,7 +340,7 @@ $('jSave').onclick = async () => {
   if (!r.ok) return say(await r.text(), true);
   const sel = J.sel;
   await loadChar(); joints(); if (sel) select(sel);
-  say(`Saved ${Object.keys(out).length} joint edit(s). Run rigkit build to update the built art.`);
+  say(`Saved ${Object.keys(out).length} joint edit(s). Build puts it in the app.`); refreshStatus();
 };
 $('jRevert').onclick = () => { joints(); say('Discarded unsaved joint changes.'); };
 
@@ -414,7 +446,7 @@ async function savePoses(poses) {
   if (!r.ok) { say(await r.text(), true); return false; }
   const t = A.t, playing = A.playing;
   await loadChar(); A.t = t; A.playing = playing; animate();
-  say(`Saved to ${D.edits.dir}/poses.json. Run rigkit build to update the built art.`);
+  say(`Saved to ${D.edits.dir}/poses.json. Build puts it in the app.`); refreshStatus();
   return true;
 }
 function editedPoses() { return JSON.parse(JSON.stringify(D.edits.poses || {})); }
@@ -524,6 +556,103 @@ $('aNew').onclick = () => {
     return ok;
   });
 };
+
+// ---- the toolbar: rigkit's project steps, run by the studio's server ------------
+let STATUS = {};
+async function refreshStatus() {
+  const r = await fetch('/studio/status');
+  if (!r.ok) return;
+  const st = await r.json();
+  STATUS = st.characters;
+  const box = $('chips'); box.innerHTML = '';
+  for (const c of chars.filter((x) => !x.noConfig)) {
+    const s = STATUS[c.name] || { ok: true, problems: [] };
+    const b = document.createElement('button');
+    b.className = 'chip ' + (s.ok ? 'ok' : 'stale') + (cur && cur.name === c.name ? ' cur' : '');
+    b.textContent = c.name;
+    b.title = s.ok ? 'up to date' + (s.notes.length ? '\n' + s.notes.join('\n') : '') : 'needs Build:\n' + s.problems.join('\n');
+    b.onclick = () => { $('char').value = c.dir; pick(c); };
+    box.append(b);
+  }
+  if (STATUS.runtime && !STATUS.runtime.ok) {
+    const b = document.createElement('span'); b.className = 'chip stale'; b.textContent = 'runtime copy'; b.title = STATUS.runtime.problems.join('\n'); box.append(b);
+  }
+  const has = cur && !cur.noConfig;
+  $('tBuild').disabled = !has; $('tRive').disabled = !has;
+  $('tDraw').disabled = !(has && cur.draw); $('tPreview').disabled = !(has && cur.draw);
+  $('tDraw').title = has && cur.draw ? 'Run this character\'s draw.py and draw.py --parts' : 'This character has no draw.py next to its rig.json';
+}
+// Run one step; the log shows as it goes, and the page catches up after.
+async function run(step, extra = {}, after) {
+  const r = await fetch('/studio/run', { method: 'POST', body: JSON.stringify({ step, ...extra }) });
+  if (!r.ok) return say(await r.text(), true);
+  const { job, label } = await r.json();
+  $('jobs').textContent = `${label}…`;
+  $('logs').open = true;
+  for (;;) {
+    await new Promise((ok) => setTimeout(ok, 400));
+    const j = await (await fetch(`/studio/job/${job}`)).json();
+    $('log').textContent = j.log; $('log').scrollTop = $('log').scrollHeight;
+    if (j.done) {
+      $('jobs').textContent = '';
+      await refreshStatus();
+      if (after && j.code === 0) await after();
+      say(j.code === 0 ? `${label}: done.` : `${label} failed (exit ${j.code}): see the log.`, j.code !== 0);
+      return j.code === 0;
+    }
+  }
+}
+const reloadChar = async () => { D = null; await show(tab); };
+$('tBuild').onclick = () => run('build', { character: cur.name }, reloadChar);
+$('tBuildAll').onclick = () => run('build', {}, reloadChar);
+$('tDraw').onclick = () => run('draw', { character: cur.name, flags: ['--parts'] }, async () => {
+  chars = chars.map((c) => (c.name === cur.name ? { ...c, parts: true } : c)); cur = chars.find((c) => c.name === cur.name);
+  $('partsFrame').src = `/parts#${cur.dir}`; await reloadChar();
+});
+$('tPreview').onclick = () => run('draw', { character: cur.name, flags: ['--preview', '--turn'] }, showPreviews);
+async function showPreviews() {
+  const list = await (await fetch(`/studio/previews/${encodeURIComponent(cur.name)}`)).json();
+  const d = $('dlg');
+  d.innerHTML = `<h2>Previews of ${esc(cur.name)}</h2><div class="previews">${list.map((p) => `<figure><img src="${p.url}?t=${p.at}" alt="${esc(p.name)}"><figcaption class="hint">${esc(p.name)}</figcaption></figure>`).join('') || '<p class="hint">No preview images.</p>'}</div><div class="row"><button class="b" id="dClose">Close</button></div>`;
+  $('dClose').onclick = () => d.close();
+  d.showModal();
+}
+$('tRive').onclick = async () => {
+  const d = $('dlg');
+  d.innerHTML = '<h2>Export to Rive</h2><p class="hint">Checking the Rive CLI…</p>';
+  d.showModal();
+  const st = await (await fetch('/studio/rive-status')).json();
+  d.innerHTML = `<h2>Export to Rive (optional)</h2>
+    <p>The animated SVG is what web pages and desktop apps play. A <code>.riv</code> is for native or mobile runtimes, or for handing the character to an animator in the Rive editor.</p>
+    ${!st.installed ? '<p class="warn">The Rive CLI isn\'t installed. Install it (rive.app/docs/cli) and sign in to export.</p>'
+      : st.ok ? `<p>Rive CLI: signed in as <b>${esc(st.who.split(' ')[0])}</b>.</p>`
+      : `<p class="warn">The Rive CLI isn't signed in. Open a terminal and run <code>rive login</code> yourself: the studio never signs in for you. Then come back here.</p>`}
+    <p class="warn">Each export publishes the <code>.riv</code> with your Rive account, which uses your monthly publish allowance (the Free plan allows 50 a month, and adds Rive's watermark).</p>
+    <div class="row"><button class="b primary" id="dOne" ${st.ok ? '' : 'disabled'}>Export ${esc(cur.name)}</button><button class="b" id="dAll" ${st.ok ? '' : 'disabled'}>Export every character</button><button class="b" id="dClose">Cancel</button></div>`;
+  $('dClose').onclick = () => d.close();
+  $('dOne').onclick = () => { d.close(); run('rive', { character: cur.name }, reloadChar); };
+  $('dAll').onclick = () => { d.close(); run('rive', {}, reloadChar); };
+};
+$('tNew').onclick = () => {
+  const d = $('dlg');
+  d.innerHTML = `<h2>New character</h2>
+    <p class="hint">Makes <code>characters/&lt;name&gt;/draw.py</code> from rigkit's starter and adds it to <code>rigkit.config.js</code> (or tells you what to add), like <code>rigkit init</code>.</p>
+    <label class="inp">name <input id="nName" placeholder="bean" aria-label="Name"></label>
+    <label class="inp">kind <select id="nKind" aria-label="Kind"><option value="">side-on (biped): front + side views</option><option value="top">top-down: down, up and side views</option></select></label>
+    <div class="row"><button class="b primary" id="dMake">Make it</button><button class="b" id="dClose">Cancel</button></div>`;
+  $('dClose').onclick = () => d.close();
+  $('dMake').onclick = async () => {
+    const name = $('nName').value.trim().toLowerCase();
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) return say('Use lowercase letters, digits and -.', true);
+    d.close();
+    await run('init', { name, topdown: $('nKind').value === 'top' }, async () => {
+      say(`Made ${name}. If rigkit.config.js already existed, the log says the line to add to its characters.`);
+      setTimeout(() => location.reload(), 1200);
+    });
+  };
+  d.showModal();
+};
+setInterval(refreshStatus, 15000);
 
 boot();
 </script>

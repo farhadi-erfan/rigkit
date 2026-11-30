@@ -75,6 +75,11 @@ function check(cfg, rive = (ch) => (ch.rive != null ? !!ch.rive : !!cfg.rive)) {
     if (!fs.existsSync(art)) out.push({ name: ch.name, riv: art, problem: 'not built: run rigkit build' });
     else if (!fs.readFileSync(art, 'utf8').includes(JSON.stringify(scene))) out.push({ name: ch.name, riv: art, problem: 'out of date: the rig or the config changed since it was built; run rigkit build' });
     else out.push({ name: ch.name, riv: art, problem: null });
+    // Its copy in the app (art: in the config) must be the same file.
+    if (ch.art && fs.existsSync(art)) {
+      const same = fs.existsSync(ch.art) && fs.readFileSync(ch.art).equals(fs.readFileSync(art));
+      out.push({ name: ch.name, riv: ch.art, problem: same ? null : fs.existsSync(ch.art) ? 'the app\'s copy differs from the build: run rigkit build' : 'not copied yet: run rigkit build' });
+    }
     const built = path.join(cfg.out, `${ch.name}.riv`);
     const targets = [built, ...(ch.riv ? [ch.riv] : [])];
     if (rive(ch)) {
@@ -86,6 +91,12 @@ function check(cfg, rive = (ch) => (ch.rive != null ? !!ch.rive : !!cfg.rive)) {
         if (p) out.push({ name: ch.name, riv: t, problem: null, note: `${p} (the Rive export is off; rigkit build --rive refreshes it)` });
       }
     }
+  }
+  // The runtime's copy in the app (runtime: in the config).
+  if (cfg.runtime) {
+    const src = path.join(__dirname, '..', 'runtime', 'rigkit.js');
+    const same = fs.existsSync(cfg.runtime) && fs.readFileSync(cfg.runtime).equals(fs.readFileSync(src));
+    out.push({ name: 'runtime', riv: cfg.runtime, problem: same ? null : fs.existsSync(cfg.runtime) ? 'differs from this rigkit\'s runtime: run rigkit build' : 'not copied yet: run rigkit build' });
   }
   return out;
 }

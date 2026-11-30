@@ -1,0 +1,257 @@
+// Parts-layout edits from the studio (Rig → Parts layout), kept beside the
+// character like its other edits and merged into the rig by `rigkit build`:
+//
+//   <character folder>/edits/parts.json
+//   {
+//     "rigkit-parts": 1,
+//     "parts": {
+//       "earL":   { "base": [x0, y0, w, h], "layout": [left, top, [sx, sy], rotate], "shapes": true },
+//       "earL-1": { "split": "earL", "base": [...], "layout": [...], "shapes": true }
+//     },
+//     "order": ["front|tail", "front|torso", ...]     (only if parts were restacked)
+//   }
+//   <character folder>/edits/parts/<part>.svg       a part's edited shapes (stage pixels)
+//
+// Names are the parts editor's: the part's name, or <name>-2, -3, ... for the
+// later runs of a part whose art is split by its children (draw.py --parts).
+// base: the part as draw.py --parts placed it (its box, stage pixels); layout:
+// where the editor put it (the layout.json entry: left, top, scale, rotation
+// about its top centre; a negative sx mirrors). shapes: its shapes were edited
+// (the SVG above replaces them). split: a new part split off another in the
+// shape editor; it goes in the same parent, with the same pivot. order: the
+// editor's stacking order; it reorders sibling parts.
+//
+// parts/ stays what draw.py --parts wrote, so re-running it never loses these;
+// an edit whose part has gone is reported and skipped.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { shapesOf } = require('./pathdata');
+
+const dirOf = (charDir) => path.join(charDir, 'edits');
+const fileOf = (charDir) => path.join(dirOf(charDir), 'parts.json');
+const svgOf = (charDir, part) => path.join(dirOf(charDir), 'parts', `${part}.svg`);
+const empty = () => ({ 'rigkit-parts': 1, parts: {} });
+const fileName = (entryName) => entryName.split('|').pop();
+const scl = (s) => (Array.isArray(s) ? s : [s == null ? 1 : s, s == null ? 1 : s]);
+
+function read(charDir) {
+  const f = fileOf(charDir);
+  if (!fs.existsSync(f)) return empty();
+  const pe = JSON.parse(fs.readFileSync(f, 'utf8'));
+  pe.parts = pe.parts || {};
+  return pe;
+}
+function write(charDir, pe) {
+  const f = fileOf(charDir);
+  if (!Object.keys(pe.parts).length && !pe.order) {
+    fs.rmSync(f, { force: true });
+    return null;
+  }
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ 'rigkit-parts': 1, parts: pe.parts, ...(pe.order ? { order: pe.order } : {}) }, null, 2) + '\n');
+  return f;
+}
+
+// ---- geometry (stage pixels) -------------------------------------------------
+// The parts editor draws a part's image (w x h, its box) with: translate to
+// (left + w/2, top), scale, rotate, translate (-w/2, 0). As a matrix taking
+// image pixels to stage pixels:
+function placeOf([left, top, s, rot], w) {
+  const [sx, sy] = scl(s), r = ((rot || 0) * Math.PI) / 180, c = Math.cos(r), n = Math.sin(r);
+  // p' = T(left + w/2, top) . S . R . T(-w/2, 0) . p
+  const a = sx * c, b = sy * n, cc = -sx * n, d = sy * c; // S.R as [a cc; b d]
+  return { a, b, c: cc, d, e: left + w / 2 - a * (w / 2), f: top - b * (w / 2) };
+}
+const mul = (m, k) => ({ a: m.a * k.a + m.c * k.b, b: m.b * k.a + m.d * k.b, c: m.a * k.c + m.c * k.d, d: m.b * k.c + m.d * k.d, e: m.a * k.e + m.c * k.f + m.e, f: m.b * k.e + m.d * k.f + m.f });
+const mapPt = (m, [x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+const differs = (a, b) => Math.abs(a - b) > 0.05;
+
+// Stage -> stage: from where draw.py put the part to where the editor put it.
+function moveOf(edit) {
+  const [x0, y0, w] = edit.base;
+  const from = { a: 1, b: 0, c: 0, d: 1, e: -x0, f: -y0 }; // stage -> image pixels at the base
+  return mul(placeOf(edit.layout, w), from);
+}
+const identity = (m) => !differs(m.a, 1) && !differs(m.b, 0) && !differs(m.c, 0) && !differs(m.d, 1) && !differs(m.e, 0) && !differs(m.f, 0);
+
+// ---- the editor's side: layout.json in, edits out, and back ------------------
+// sizeOf(file) -> [w, h] of a part's SVG as draw.py --parts wrote it.
+function record(fresh, posted, pe, sizeOf) {
+  const byName = new Map(fresh.map((e) => [e[0], e]));
+  const parts = {};
+  for (const [name, edit] of Object.entries(pe.parts)) if (edit.shapes || edit.split) parts[name] = { ...edit }; // keep shape and split records
+  posted.forEach((e, i) => {
+    const file = fileName(e[0]);
+    const was = byName.get(e[0]);
+    if (was) {
+      const [w, h] = sizeOf(file);
+      const moved = differs(e[1], was[1]) || differs(e[2], was[2]) || scl(e[3]).some((v, k) => differs(v, scl(was[3])[k])) || differs(e[4] || 0, was[4] || 0);
+      if (moved) parts[file] = { ...(parts[file] || {}), base: [was[1], was[2], w, h], layout: [e[1], e[2], e[3], e[4] || 0] };
+      else if (parts[file]) { delete parts[file].layout; if (!parts[file].shapes && !parts[file].split) delete parts[file]; else parts[file].base = [was[1], was[2], w, h]; }
+    } else if (parts[file] && parts[file].split) {
+      parts[file].layout = [e[1], e[2], e[3], e[4] || 0];
+      parts[file].entry = [e[0], e[5] || '']; // its name in the layout (option|name) and group
+    } else {
+      // A part the editor added without telling us where from: the entry before it.
+      const prev = posted.slice(0, i).reverse().find((x) => byName.has(x[0]));
+      if (prev) {
+        const pf = fileName(prev[0]);
+        const [w, h] = sizeOf(pf);
+        parts[file] = { split: pf, base: [prev[1], prev[2], w, h], layout: [e[1], e[2], e[3], e[4] || 0], entry: [e[0], e[5] || ''], shapes: !!(parts[file] && parts[file].shapes) };
+      }
+    }
+  });
+  const known = posted.map((e) => e[0]).filter((n) => byName.has(n));
+  const freshOrder = fresh.map((e) => e[0]).filter((n) => known.includes(n));
+  const restacked = known.some((n, i) => n !== freshOrder[i]);
+  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: posted.map((e) => e[0]) } : {}) };
+}
+
+// The layout the editor should show: what draw.py --parts wrote, with the edits
+// on top (a part draw.py has since moved keeps the edit's offset).
+function merge(fresh, pe) {
+  const warnings = [];
+  const out = fresh.map((e) => e.slice());
+  const at = new Map(out.map((e, i) => [fileName(e[0]), e]));
+  for (const [file, edit] of Object.entries(pe.parts)) {
+    if (edit.split) continue;
+    const e = at.get(file);
+    if (!e) { warnings.push(`${file}: no such part in parts/ any more (draw.py changed?); its edit is kept but not shown`); continue; }
+    if (edit.layout) {
+      e[1] = +(e[1] + (edit.layout[0] - edit.base[0])).toFixed(1);
+      e[2] = +(e[2] + (edit.layout[1] - edit.base[1])).toFixed(1);
+      e[3] = edit.layout[2];
+      e[4] = edit.layout[3];
+    }
+  }
+  for (const [file, edit] of Object.entries(pe.parts)) {
+    if (!edit.split) continue;
+    const from = at.get(edit.split);
+    if (!from) { warnings.push(`${file}: split from ${edit.split}, which is gone`); continue; }
+    const [name, group] = edit.entry || [from[0].includes('|') ? `${from[0].split('|')[0]}|${file}` : file, from[5]];
+    const lay = edit.layout || [from[1], from[2], from[3], from[4]];
+    const entry = [name, lay[0], lay[1], lay[2], lay[3], group || ''];
+    out.splice(out.indexOf(from) + 1, 0, entry);
+    at.set(file, entry);
+  }
+  if (pe.order) {
+    const rank = new Map(pe.order.map((n, i) => [n, i]));
+    const ranked = out.filter((e) => rank.has(e[0])).sort((a, b) => rank.get(a[0]) - rank.get(b[0]));
+    let k = 0;
+    for (let i = 0; i < out.length; i++) if (rank.has(out[i][0])) out[i] = ranked[k++];
+  }
+  return { layout: out, warnings };
+}
+
+// ---- the build's side: the edits into the rig ----------------------------------
+// The rig's art runs per part, named as draw.py --parts names them.
+function runsOf(rig) {
+  const runs = new Map(); // file -> {node, parent, view, from, to} (children indices)
+  for (const [view, root] of Object.entries(rig.views)) {
+    const walk = (node, parent) => {
+      if (node.kind !== 'part') return;
+      let k = 0, start = -1;
+      const flush = (end) => {
+        if (start < 0) return;
+        k++;
+        runs.set(k === 1 ? node.name : `${node.name}-${k}`, { node, parent, view, from: start, to: end });
+        start = -1;
+      };
+      node.children.forEach((c, i) => {
+        if (c.kind === 'part') { flush(i); walk(c, node); }
+        else if (!c.maskName && start < 0) start = i;
+      });
+      flush(node.children.length);
+    };
+    walk(root, null);
+  }
+  return runs;
+}
+
+// The rig with the parts edits applied (a copy). warn(message) for skipped ones.
+function apply(rig, charDir, warn = () => {}) {
+  const pe = read(charDir);
+  if (!Object.keys(pe.parts).length && !pe.order) return rig;
+  if (!rig.views_meta) {
+    warn('parts edits skipped: this rig.json has no views_meta (re-run its draw.py with rigkit 0.7 or later)');
+    return rig;
+  }
+  const out = JSON.parse(JSON.stringify(rig));
+  const runs = runsOf(out);
+  const toRig = (view) => {
+    const m = out.views_meta[view];
+    const k = m.scale;
+    return { R: (p) => [(p[0] - m.feet[0]) * k + m.at[0], (p[1] - m.feet[1]) * k + m.at[1]], k, width: k * (m.stroke_scale || 1) };
+  };
+  // Stage -> stage move as a rig-units matrix: R . A . R^-1.
+  const rigMove = (A, view) => {
+    const { R, k } = toRig(view);
+    const m = out.views_meta[view];
+    const inv = (p) => [(p[0] - m.at[0]) / k + m.feet[0], (p[1] - m.at[1]) / k + m.feet[1]];
+    return (p) => R(mapPt(A, inv(p)));
+  };
+  const xform = (shapes, f, det) => {
+    const g = (p) => f(p);
+    const ws = Math.sqrt(Math.abs(det)) || 1;
+    return shapes.map((s) => {
+      if (s.kind === 'svg') return { ...s, paths: s.paths.map((p) => ({ closed: p.closed, start: g(p.start), segs: p.segs.map((x) => (x.c1 ? { c1: g(x.c1), c2: g(x.c2), p: g(x.p) } : { p: g(x.p) })) })), paint: { ...s.paint, width: s.paint.width ? +(s.paint.width * ws).toFixed(3) : s.paint.width } };
+      if (s.kind === 'poly') return { ...s, points: s.points.map(g) };
+      return s;
+    });
+  };
+  const shapesFor = (file, view) => {
+    const f = svgOf(charDir, file);
+    if (!fs.existsSync(f)) return null;
+    const { R, width } = toRig(view);
+    return shapesOf(fs.readFileSync(f, 'utf8'), R, width);
+  };
+  // Edits to existing parts first (shapes, then the move), then split-off parts.
+  const replaced = []; // [run, newShapes], applied from the back so indices hold
+  for (const [file, edit] of Object.entries(pe.parts)) {
+    if (edit.split) continue;
+    const run = runs.get(file);
+    if (!run) { warn(`edits/parts.json: "${file}" isn't a part of this rig any more; skipped`); continue; }
+    let shapes = (edit.shapes && shapesFor(file, run.view)) || run.node.children.slice(run.from, run.to);
+    if (edit.layout && edit.base) {
+      const A = moveOf(edit);
+      if (!identity(A)) shapes = xform(shapes, rigMove(A, run.view), A.a * A.d - A.b * A.c);
+    }
+    replaced.push([run, shapes]);
+  }
+  replaced.sort((x, y) => y[0].from - x[0].from);
+  for (const [run, shapes] of replaced) run.node.children.splice(run.from, run.to - run.from, ...shapes);
+  for (const [file, edit] of Object.entries(pe.parts)) {
+    if (!edit.split) continue;
+    const origin = runs.get(edit.split);
+    if (!origin) { warn(`edits/parts.json: "${file}" was split from "${edit.split}", which isn't in this rig any more; skipped`); continue; }
+    let shapes = shapesFor(file, origin.view);
+    if (!shapes) { warn(`edits/parts.json: "${file}" has no shapes (edits/parts/${file}.svg); skipped`); continue; }
+    if (edit.layout && edit.base) {
+      const A = moveOf(edit);
+      if (!identity(A)) shapes = xform(shapes, rigMove(A, origin.view), A.a * A.d - A.b * A.c);
+    }
+    const node = { kind: 'part', name: file, pivot: origin.node.pivot.slice(), children: shapes };
+    if (origin.node.opacity != null) node.opacity = origin.node.opacity;
+    if (origin.node.clipBy) node.clipBy = origin.node.clipBy;
+    // In the same parent, right above the part it came from (or inside it, for the root).
+    const holder = origin.parent || origin.node;
+    const at = origin.parent ? holder.children.indexOf(origin.node) + 1 : holder.children.length;
+    holder.children.splice(at, 0, node);
+  }
+  // Restacking: sibling parts take the editor's order.
+  if (pe.order) {
+    const rank = new Map(pe.order.map((n, i) => [fileName(n), i]));
+    const walk = (node) => {
+      if (node.kind !== 'part') return;
+      const slots = [], kids = [];
+      node.children.forEach((c, i) => { if (c.kind === 'part' && rank.has(c.name)) { slots.push(i); kids.push(c); } });
+      kids.sort((a, b) => rank.get(a.name) - rank.get(b.name)).forEach((c, j) => (node.children[slots[j]] = c));
+      node.children.forEach(walk);
+    };
+    Object.values(out.views).forEach(walk);
+  }
+  return out;
+}
+
+module.exports = { read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };
