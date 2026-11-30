@@ -1,22 +1,19 @@
 ---
 name: rigkit
-description: Make or change an animated vector character or prop with rigkit - from an idea or a generated reference image to clean SVG parts drawn in code, a Rive file and an animated SVG that play the same poses. Side-on characters (biped), top-down game characters (three views and a facing input) and props (chests, doors, coins). Use when adding a character or prop, redrawing one, adding a part, colour, outfit or expression, adding or changing an animation state, fixing joints or art glitches, or wiring one into a web page, game or app.
+description: Make or change an animated vector character or prop with rigkit - from an idea or a generated reference image to clean vector parts drawn in code, published as a Rive file (.riv, the product; needs the user's own `rive login`), with an SVG kept only as an emergency fallback. Side-on characters (biped), top-down game characters (three views and a facing input) and props (chests, doors, coins). Use when adding a character or prop, redrawing one, adding a part, colour, outfit or expression, adding or changing an animation state, fixing joints or art glitches, or wiring one into a web page, game or app.
 ---
 
 # Animated vector characters with rigkit
 
-rigkit turns a character drawn in Python into two outputs that move the same way:
-
-- a Rive file (`.riv`)
-- an animated SVG with CSS, for any web page
+rigkit turns a character drawn in Python into a **Rive file (`.riv`)**. That is the product: what the app ships, what you test and what you demo. It also writes an animated SVG of the same poses, but only as an **emergency fallback** (a browser where Rive can't run, or a failed Rive load in production). The SVG is never a substitute for the `.riv`, and you never test on it.
 
 Animation lives in one **pose table** (JavaScript) that moves named parts about named joints. Any character whose parts use those names plays every state.
 
 ```
-reference image ─► draw.py (Python, rigkit) ─► <name>.rig.json ─► rigkit build ─┬─► <out>/<name>.rigkit.js   animated SVG + metadata
- front + side       --preview / --parts           parts tree, joints, art      │     (runtime/rigkit.js plays it)
-                                                                                ├─► <out>/<name>/scene.rml  checked by the Rive CLI
- rigkit.config.js: states, poses, switches, inputs, characters ─────────────────┘─► <out>/<name>.riv         with --publish
+reference image ─► draw.py (Python, rigkit) ─► <name>.rig.json ─► rigkit build ─┬─► <out>/<name>.riv (+ .riv.json)  THE PRODUCT (needs the user's `rive login`)
+ front + side       --preview / --parts           parts tree, joints, art      ├─► <out>/<name>/scene.rml         the Rive source
+ rigkit.config.js: states, poses, switches, inputs, characters ────────────────┘─► <out>/<name>.rigkit.js         metadata + SVG fallback
+                                                            rigkit check ◄── every .riv up to date? (must pass)
 ```
 
 Find rigkit first. It's either a dependency (`node_modules/rigkit`) or a folder next to the project. Its README has the full reference. `rigkit.config.js` in the project says which characters exist and which preset they use.
@@ -25,7 +22,10 @@ Find rigkit first. It's either a dependency (`node_modules/rigkit`) or a folder 
 
 - **Original characters only.** A style or genre is fine. A recreation of an existing character is not: no copied names, looks or model sheets.
 - **Reference images stay out of git** unless the user owns them. Commit the `draw.py` scripts, the config, and whatever the build writes that the app needs.
-- **Rive:** `--publish` needs the user's own `rive login`. Never sign in for them. A Free Rive plan puts a watermark splash on published files. Say so, and don't try to remove it.
+- **Rive is required, and signing in is the user's step.** `rigkit build` publishes the `.riv` and needs the user's own `rive login`. Never sign in or enter credentials for them. If the build says the Rive CLI isn't signed in, **stop**. Tell the user to run `rive login` and then `rigkit build`, and do not report the work as done. Don't use `--no-publish` or `--svg-only` to get past it, and never offer the SVG as a substitute.
+- **Done means `rigkit check` passes.** It fails while any `.riv` is missing, unstamped or older than its rig or config. Run it before you say the art work is finished.
+- **Test and demo against the `.riv`.** Use the demo page or the app with `riv` set and `strict: true`, never the SVG.
+- A Free Rive plan puts a watermark splash on published files. Say so, and don't try to remove it.
 
 ## 0. Which kind
 
@@ -102,19 +102,21 @@ Repeat until it looks right.
 rigkit build
 ```
 
-This writes `<out>/<name>.rigkit.js` and `<out>/<name>/scene.rml`. The Rive CLI checks the markup and renders `<out>/<name>/build/<name>.png`. Look at that preview. Use `--no-rive` if the Rive CLI isn't installed.
+This has the Rive CLI check the markup, render `<out>/<name>/build/<name>.png` (look at it), and publish `<out>/<name>.riv` with its stamp `<name>.riv.json`. It also copies both to the character's `riv` path, if the config sets one, and writes `scene.rml` and the art module (metadata + SVG fallback).
+
+If it fails with "the Rive CLI is not signed in": stop and ask the user to run `rive login` themselves, then build again. That is the whole fix. If the Rive CLI isn't installed, ask the user to install it.
 
 ```bash
 rigkit demo
 ```
 
-This opens a page with every character and every state, plus the inputs. Use the browser pane: check the front view, the side view facing both ways (`dir`), gaze, a held paw, and the states that bend joints the most (`climb`, `ex-overhead`, `scared`).
+This opens a page that plays every character's `.riv` in every state, plus the inputs. A red banner means a `.riv` is missing or stale: fix that first. Use the browser pane: check the front view, the side view facing both ways (`dir`), gaze, a held paw, and the states that bend joints the most (`climb`, `ex-overhead`, `scared`). Leave the "SVG fallback" checkbox off; that copy isn't what ships.
 
 ```bash
-rigkit build --publish
+rigkit check
 ```
 
-Run this only when the art is final and the user is signed in to Rive. It writes `<out>/<name>.riv`, and also copies it to the character's `riv` path if the config sets one.
+This must pass (exit 0) before you call the work done. Put it in the project's tests or CI too.
 
 To render one Rive state as an image, use the CLI's commands: `viewport 400x400`, `fit contain`, `data state=<index>` (the state's position in `states`), `advance 400ms`, `screenshot out.png`. Write `advance` in ms.
 
@@ -133,14 +135,17 @@ Everything is in the config, usually by spreading `require('rigkit/presets/biped
 ## 5. Use it in an app
 
 ```html
+<script src="https://unpkg.com/@rive-app/canvas@2.51.0"></script>
 <script src="rigkit/js/runtime/rigkit.js"></script>
 <script src="rigkit-build/cat.rigkit.js"></script>
 <div id="cat" style="width: 120px"></div>
 <script>
-  const cat = rigkit.puppet(document.getElementById('cat'), rigkit.art.cat);           // animated SVG
-  // const cat = rigkit.puppet(el, rigkit.art.cat, { riv: 'rigkit-build/cat.riv' });  // Rive (load @rive-app/canvas first)
+  const cat = rigkit.puppet(document.getElementById('cat'), rigkit.art.cat, {
+    riv: 'rigkit-build/cat.riv',  // always: the .riv is what ships
+    strict: true,                 // in dev and tests: a Rive problem is an error, not a quiet switch to the SVG
+  });
   cat.setState('walk'); cat.set('dir', -1); cat.set('lookX', 80); cat.set('holding', true);
 </script>
 ```
 
-The container sets the width; the character stands on its bottom edge. Commit the build output the app loads, and say what you didn't check, for example "Rive not published: needs `rive login`".
+The container sets the width; the character stands on its bottom edge. Ship the `.riv` and its stamp. In production, leave `strict` off so a failed load falls back to the SVG; `fallback: true` marks code that shows the SVG on purpose (a browser without Rive). Commit the build output the app loads, and say what you didn't check. If the `.riv` couldn't be published, say plainly that the work isn't finished until the user runs `rive login` and `rigkit build`.

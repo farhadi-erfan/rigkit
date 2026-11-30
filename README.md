@@ -1,6 +1,8 @@
 # rigkit
 
-Draw a character as clean vector parts in Python, and get both a **Rive file** and an **animated SVG** that play the same animations, from one pose table.
+Draw a character as clean vector parts in Python, rig and animate it from one pose table, and ship it as a **Rive file** (`.riv`). The `.riv` is the product. rigkit also writes an animated SVG of the same poses, but only as an **emergency fallback**: for a browser where Rive can't run, or a Rive load that fails in production.
+
+> **Publishing the `.riv` needs your own `rive login`.** It's a required step that only you can do. `rigkit build` stops with an error until the Rive CLI is signed in, and `rigkit check` fails while any `.riv` is missing or out of date. See [Using rigkit correctly](#using-rigkit-correctly).
 
 ![The two example characters, front and side views](docs/examples.png)
 
@@ -11,8 +13,8 @@ It also handles top-down game characters, seen from three sides with a `facing` 
 rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), whose cat and mouse are made this way and ship here as examples. It has five parts:
 
 - **Drawing** (Python): helpers for shapes that bend cleanly at the joints, a `Character` made of named parts and pivots, and previews beside your reference image.
-- **Building** (Node): the character plus a pose table become Rive markup, which the Rive CLI checks and compiles to `.riv`, and an animated SVG with CSS keyframes. Both come from the same resolved poses, so they can't drift apart.
-- **Runtime** (browser): `rigkit.puppet(el, art)` shows the SVG, or the `.riv` with the Rive web runtime, behind one API: `setState`, `set`.
+- **Building** (Node): the character plus a pose table become Rive markup, which the Rive CLI checks and publishes as a stamped `.riv`. The same resolved poses also make the SVG fallback, so the two can't drift apart. `rigkit check` tells you when a `.riv` is behind its rig or config.
+- **Runtime** (browser): `rigkit.puppet(el, art, { riv })` plays the `.riv` with the Rive web runtime, behind one API: `setState`, `set`. Use `strict: true` in development and tests so a Rive problem is an error, not a silent switch to the SVG.
 - **Editor**: a browser tool to look at parts over the reference, move them and edit their points.
 - **Claude Code skill**: the whole process, from a generated reference image to an animated character, written down so Claude can do it in any project (`rigkit skill`).
 
@@ -24,7 +26,11 @@ You need Node 18+ and Python 3.9+, plus these Python packages:
 pip install shapely pymupdf pillow
 ```
 
-Optionally, install the [Rive CLI](https://rive.app/docs/cli) to check and compile Rive files.
+You also need the [Rive CLI](https://rive.app/docs/cli), signed in to your Rive account. Run this once yourself; nobody else can do it for you:
+
+```bash
+rive login
+```
 
 ```bash
 git clone https://github.com/farhadi-erfan/rigkit
@@ -48,28 +54,35 @@ This writes `bean.rig.json` plus `preview-front.png` and `preview-side.png`.
 node ../rigkit/bin/rigkit.js build
 ```
 
-This writes `rigkit-build/bean.rigkit.js` and `rigkit-build/bean/scene.rml`, and has the Rive CLI check the markup.
+This has the Rive CLI check the markup and publish `rigkit-build/bean.riv`, with its stamp `bean.riv.json`. It also writes `bean/scene.rml` (the Rive source) and `bean.rigkit.js` (metadata and the SVG fallback). If the Rive CLI isn't signed in, it stops and tells you to run `rive login`.
+
+```bash
+node ../rigkit/bin/rigkit.js check
+```
+
+This exits non-zero if any character's `.riv` is missing or older than its rig or config. Run it in tests or CI, and before calling art work done.
 
 ```bash
 node ../rigkit/bin/rigkit.js demo
 ```
 
-This opens http://127.0.0.1:8790 with every state and input.
+This opens http://127.0.0.1:8790, which plays every character's `.riv` in every state and input. A red banner lists any character whose `.riv` is missing or stale. The SVG fallback is hidden behind a checkbox.
 
 `npm install github:farhadi-erfan/rigkit` also works. It puts `rigkit` on your npm scripts' path and makes `require('rigkit/presets/biped')` resolve. For the Python side, either `pip install -e path/to/rigkit/python` or let the drawing script add rigkit to `sys.path`, as the starter does.
 
 To see the examples, run this in the rigkit folder:
 
 ```bash
-node bin/rigkit.js build && node bin/rigkit.js demo
+node bin/rigkit.js build && node bin/rigkit.js check && node bin/rigkit.js demo
 ```
 
 ## How it fits together
 
 ```
-reference image ─► draw.py ─► <name>.rig.json ─► rigkit build ─┬─► <name>.rigkit.js   animated SVG + metadata ─► runtime/rigkit.js
- (front + side)    (Python)    parts tree,                      ├─► <name>/scene.rml   Rive markup, checked by the Rive CLI
-                               joints, art                      └─► <name>.riv         with --publish (needs `rive login`)
+reference image ─► draw.py ─► <name>.rig.json ─► rigkit build ─┬─► <name>.riv (+ .riv.json stamp)  THE PRODUCT, published by the Rive CLI (needs `rive login`)
+ (front + side)    (Python)    parts tree,                      ├─► <name>/scene.rml               Rive markup it was published from
+                               joints, art                      └─► <name>.rigkit.js               metadata + SVG fallback ─► runtime/rigkit.js
+                                                 rigkit check ◄── is every .riv up to date with its rig and config?
                   rigkit.config.js: states, poses, switches, inputs, characters ───┘
 ```
 
@@ -192,24 +205,43 @@ It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 5
 
 ### What gets built
 
-`rigkit build [--publish] [--no-rive] [--only name] [--config file]` writes these, per character:
+`rigkit build [--only name] [--config file]` writes these, per character. It stops before building anything if the Rive CLI isn't installed or signed in.
 
-- **`<out>/<name>.rigkit.js`** registers `rigkit.art.<name> = {svg, css, meta}` and is also loadable with `require()`. The SVG nests one `<g class="p-<part>">` per part. The CSS plays each state as keyframes sampled from the same keys and easings Rive uses; toggles and blends work through attributes and CSS variables the runtime sets. `meta` lists the states, the inputs and the Rive frame.
+- **`<out>/<name>.riv`** is the Rive file your app ships, published (signed) by the Rive CLI on your machine. It's copied to `riv` too, if the character sets it. On a Free Rive plan the file carries Rive's watermark splash.
+- **`<out>/<name>.riv.json`** is its stamp, written only after a successful publish (and copied next to `riv`):
+
+  ```json
+  { "rigkit": "0.3.0", "name": "cat", "artboard": "Cat",
+    "scene": "sha256:…", "riv": "sha256:…", "published": "2026-11-30T00:11:16.016Z" }
+  ```
+
+  `scene` hashes the `scene.rml` the `.riv` was published from, and `riv` hashes the file itself. `rigkit check` regenerates the scene from the current `rig.json` and config and compares, so a `.riv` counts as stale as soon as either changes, built or not. The art module carries the same hash (`art.meta.rive.scene`), so the runtime can tell when a `.riv` doesn't match its art.
+
+- **`<out>/<name>.rigkit.js`** holds the metadata the runtime needs and the SVG fallback. It registers `rigkit.art.<name> = {svg, css, meta}` and is also loadable with `require()`. The SVG nests one `<g class="p-<part>">` per part. The CSS plays each state as keyframes sampled from the same keys and easings Rive uses; toggles and blends work through attributes and CSS variables the runtime sets. `meta` lists the states, the inputs, the Rive frame and the scene hash.
 - **`<out>/<name>/scene.rml`** is Rive markup. The Rive CLI verifies it and renders `build/<name>.png`. It contains:
   - one artboard, holding a box with room round it (`margin`) for squashes and tails;
   - one state machine (`stateMachine`) whose layer 1 cross-fades between states by the `state` number;
   - one layer per input;
   - a view model of the same name, with `state` and each input as properties.
-- **`<out>/<name>.riv`** (with `--publish`) is copied to `riv` too, if the character sets it. Publishing needs `rive login`, and on a Free Rive plan the file carries Rive's watermark splash.
+
+Skipping Rive has to be explicit, and it's loud:
+- `--no-publish` has the Rive CLI check the markup but publishes nothing.
+- `--svg-only` skips the Rive CLI altogether.
+
+Both end with a warning that lists every `.riv` now out of date. The old flags still work: `--no-rive` means `--svg-only`, and `--publish` is now the default.
 
 ### In a page
 
 ```html
+<script src="https://unpkg.com/@rive-app/canvas@2.51.0"></script>
 <script src="rigkit/js/runtime/rigkit.js"></script>
 <script src="rigkit-build/cat.rigkit.js"></script>
 <div id="cat" style="width: 120px"></div>
 <script>
-  const cat = rigkit.puppet(document.getElementById('cat'), rigkit.art.cat);
+  const cat = rigkit.puppet(document.getElementById('cat'), rigkit.art.cat, {
+    riv: 'rigkit-build/cat.riv',
+    strict: location.hostname === 'localhost', // dev and tests: Rive problems are errors
+  });
   cat.setState('walk');
   cat.set('dir', -1);        // heading left
   cat.set('lookX', 80);      // eyes right
@@ -219,8 +251,21 @@ It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 5
 
 The container sets the width, and the character stands on its bottom edge; squashes and raised arms may draw outside it.
 
-- **Rive:** load `@rive-app/canvas` first and pass `{ riv: url or ArrayBuffer }`. The SVG shows until the file loads, and stays if it fails.
+- **Rive:** load `@rive-app/canvas` first and always pass `{ riv: url or ArrayBuffer }`. While the file loads, the SVG stands in.
+- **`strict: true`** (development and tests): no `riv`, no Rive runtime, a load error, a load slower than `strictTimeout` (default 8000 ms), or a `.riv` whose stamp doesn't match the art counts as an error. You get a `console.error`, `onError(error)` and a red marker over the character, instead of a quiet switch to the SVG.
+- **Without `strict`** (production), the same problems fall back to the SVG with a `console.warn`. Pass `fallback: true` only where you show the SVG on purpose, e.g. a browser that can't run Rive.
 - **Shadow DOM:** pass `{ styleRoot: shadowRoot }` so the CSS lands inside it.
+
+### Using rigkit correctly
+
+This section is for AI assistants (and people) working in a project that uses rigkit.
+
+- **Rive is the product.** What ships, what you test and what you demo is the `.riv`. The SVG in `<name>.rigkit.js` is an emergency fallback, not a second way to do the work.
+- **Publishing needs the user's own `rive login`.** It's a required step, and only the user can do it: never sign in, or enter credentials, for them. If `rigkit build` says the Rive CLI isn't signed in, stop. Tell the user to run `rive login` and then `rigkit build`, and don't report the art work as done. Never reach for `--no-publish` or `--svg-only` to get past it, and never treat the SVG as a substitute.
+- **Test against the `.riv`.** Use the demo page, or your app with `riv` set and `strict: true`. Something that looks right only in the SVG isn't done.
+- **Run `rigkit check` before calling art work finished.** It must pass. When it fails, the `.riv` doesn't match the rig, even if `scene.rml` and the SVG look up to date.
+- **After changing `draw.py`, the poses or the config:** run `python3 draw.py`, then `rigkit build`, then `rigkit check`.
+- **The SVG fallback is for real emergencies only:** a browser where Rive can't run, or a failed load in production. Never use it in a safe test or dev environment.
 
 ### Source artwork: images, video frames and AI
 

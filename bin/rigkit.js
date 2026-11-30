@@ -7,21 +7,33 @@ const { load, readRig, setupFor } = require('../js/lib/config');
 const rive = require('../js/lib/rive');
 const svg = require('../js/lib/svg');
 const { serve } = require('../js/lib/serve');
+const stamp = require('../js/lib/stamp');
 
 const KIT = path.join(__dirname, '..');
-const HELP = `rigkit - vector characters drawn in code, animated in Rive and SVG
+const HELP = `rigkit - vector characters drawn in code, rigged and animated in Rive
+(the .riv is the product; it needs your own \`rive login\`. The SVG is an emergency fallback.)
 
   rigkit init [name] [--topdown]
                              start a project here: rigkit.config.js and a
                              starter character in characters/<name>/draw.py
                              (--topdown: a top-down one, seen from three sides)
   rigkit build [options]     build every character in rigkit.config.js:
-                               <out>/<name>.rigkit.js   animated SVG + metadata (runtime)
-                               <out>/<name>/scene.rml   the Rive source, checked by the Rive CLI
-      --publish                also write <out>/<name>.riv (needs \`rive login\`)
-      --no-rive                SVG only; skip the Rive CLI
+                               <out>/<name>.riv         THE PRODUCT: the Rive file, published
+                                                        by the Rive CLI (needs \`rive login\`)
+                               <out>/<name>.riv.json    its stamp: the scene it came from
+                               <out>/<name>/scene.rml   the Rive source
+                               <out>/<name>.rigkit.js   metadata + the SVG fallback (emergencies only)
+                             Fails if the Rive CLI isn't signed in: run \`rive login\`
+                             yourself (only you can), then build again.
+      --no-publish             check the Rive markup but don't publish: the .riv
+                               files stay OUT OF DATE (loud warning)
+      --svg-only               skip the Rive CLI entirely: the .riv files stay
+                               OUT OF DATE (loud warning)
       --only <name>            one character
       --config <file>          another config file
+  rigkit check [--config f]  exit 1 if any character's .riv (or its copy at \`riv\`) is
+                             missing, unstamped or older than its rig.json / config;
+                             run it in tests and CI, and before calling art work done
   rigkit demo [--port 8790]  page with every built character and every state
   rigkit editor [--port 8791] [dir]
                              the parts editor, for folders made by draw.py --parts
@@ -66,34 +78,86 @@ function artModule(name, art) {
   );
 }
 
+const LOGIN = 'Run `rive login` yourself (only you can: it signs in to your Rive account), then run `rigkit build` again.';
+
+// A warning nobody can miss.
+function loud(lines) {
+  const w = Math.max(...lines.map((l) => l.length)) + 4;
+  const bar = '!'.repeat(w);
+  console.error(['', bar, ...lines.map((l) => `! ${l.padEnd(w - 4)} !`), bar, ''].join('\n'));
+}
+
+// Characters whose .riv doesn't match their current rig and config.
+function stale(cfg) {
+  return stamp.check(cfg).filter((r) => r.problem);
+}
+
 function build() {
   const cfg = load(opt('--config'));
   const only = opt('--only');
   const chars = cfg.characters.filter((c) => !only || c.name === only);
   if (!chars.length) throw new Error(only ? `no character "${only}" in the config` : 'the config lists no characters');
+  // Rive is the output; skipping it has to be asked for.
+  if (flag('--no-rive')) console.error('rigkit: --no-rive is now --svg-only (it skips the .riv, which then goes out of date).');
+  if (flag('--publish')) console.error('rigkit: --publish is the default now; you can leave it out.');
+  const svgOnly = flag('--svg-only') || flag('--no-rive');
+  const publish = !svgOnly && !flag('--no-publish');
+  if (!svgOnly) {
+    const st = rive.status();
+    if (!st.installed) throw new Error('the Rive CLI is not installed. rigkit builds Rive files with it: install it (https://rive.app/docs/cli), run `rive login`, then `rigkit build`.');
+    if (publish && !st.ok) throw new Error(`the Rive CLI is not signed in (${st.error}), so it can't publish the .riv files.\n${LOGIN}\nNothing was built. (\`rigkit build --no-publish\` checks the Rive markup without publishing, but leaves every .riv out of date.)`);
+  }
   fs.mkdirSync(cfg.out, { recursive: true });
   const rel = (p) => path.relative(process.cwd(), p);
   for (const ch of chars) {
     const rig = readRig(ch);
     const setup = setupFor(cfg, ch);
     const dir = path.join(cfg.out, ch.name);
-    const r = rive.build(rig, setup, ch, dir, { check: !flag('--no-rive'), publish: flag('--publish') });
-    console.log(`${ch.name}: ${rel(path.join(dir, 'scene.rml'))}${flag('--no-rive') ? '' : ` (checked; preview ${rel(path.join(dir, 'build', ch.name + '.png'))})`}`);
-    const art = svg.build(rig, setup, ch, r.frame);
+    const r = rive.build(rig, setup, ch, dir, { check: !svgOnly, publish });
+    console.log(`${ch.name}: ${rel(path.join(dir, 'scene.rml'))}${svgOnly ? ' (not checked: --svg-only)' : ` (checked; preview ${rel(path.join(dir, 'build', ch.name + '.png'))})`}`);
+    const art = svg.build(rig, setup, ch, r.frame, r.scene);
     const file = path.join(cfg.out, `${ch.name}.rigkit.js`);
     fs.writeFileSync(file, artModule(ch.name, art));
-    console.log(`${ch.name}: ${rel(file)} (${fs.statSync(file).size} bytes)`);
+    console.log(`${ch.name}: ${rel(file)} (metadata + SVG fallback, ${fs.statSync(file).size} bytes)`);
     if (r.riv) {
       const dest = path.join(cfg.out, `${ch.name}.riv`);
       fs.copyFileSync(r.riv, dest);
-      console.log(`${ch.name}: ${rel(dest)}`);
+      stamp.write(dest, { name: ch.name, artboard: ch.artboard, scene: r.scene });
+      console.log(`${ch.name}: ${rel(dest)} + ${rel(stamp.stampOf(dest))}`);
       if (ch.riv) {
         fs.mkdirSync(path.dirname(ch.riv), { recursive: true });
         fs.copyFileSync(r.riv, ch.riv);
-        console.log(`${ch.name}: copied to ${rel(ch.riv)}`);
+        fs.copyFileSync(stamp.stampOf(dest), stamp.stampOf(ch.riv));
+        console.log(`${ch.name}: copied to ${rel(ch.riv)} (+ stamp)`);
       }
     }
   }
+  if (!publish) {
+    const bad = stale(cfg).filter((r) => chars.some((c) => c.name === r.name));
+    loud([
+      `NOT PUBLISHED (${svgOnly ? '--svg-only' : '--no-publish'}): the Rive files are not up to date.`,
+      ...bad.map((r) => `  ${r.name}: ${rel(r.riv)}: ${r.problem}`),
+      'The SVG is only an emergency fallback: don\'t test or ship on it.',
+      LOGIN.replace('then run `rigkit build` again', 'then run `rigkit build` (without the flag)'),
+    ]);
+  }
+}
+
+function check() {
+  const cfg = load(opt('--config'));
+  const rows = stamp.check(cfg);
+  const rel = (p) => path.relative(process.cwd(), p);
+  for (const r of rows) console.log(`${r.problem ? 'FAIL' : 'ok  '}  ${r.name}: ${rel(r.riv)}${r.problem ? ': ' + r.problem : ''}`);
+  // A rig.json older than its draw script is likely stale too (not proof: git doesn't keep times).
+  for (const ch of cfg.characters) {
+    const draw = path.join(path.dirname(ch.rig), 'draw.py');
+    if (fs.existsSync(draw) && fs.existsSync(ch.rig) && fs.statSync(draw).mtimeMs > fs.statSync(ch.rig).mtimeMs + 1000) console.log(`note  ${ch.name}: ${rel(draw)} is newer than ${rel(ch.rig)}: run it first?`);
+  }
+  const bad = rows.filter((r) => r.problem);
+  if (bad.length) {
+    console.error(`\nrigkit check: ${bad.length} problem(s). The .riv is the product: rebuild and publish with \`rigkit build\` (needs \`rive login\`, which only you can do).`);
+    process.exitCode = 1;
+  } else console.log('\nrigkit check: every .riv matches its rig and config.');
 }
 
 function init() {
@@ -119,11 +183,12 @@ function init() {
       cfgFile,
       `// rigkit project: which characters to build and how they move (see rigkit's README).\n` +
         `let preset;\ntry {\n  preset = require('rigkit/presets/${preset}');\n} catch (e) {\n  preset = require(${JSON.stringify(presetPath)}); // rigkit not installed: use its folder\n}\n\n` +
+        `// The .riv files are the product: \`rigkit build\` publishes them (it needs your\n// own \`rive login\`) and \`rigkit check\` fails while any is missing or stale.\n// The SVG it also writes is only an emergency fallback.\n` +
         `module.exports = {\n  ...preset, // ${top ? 'states, poses, the facing input (0 down, 1 up, 2 right, 3 left), centre anchor' : 'states, poses, mouth switch, inputs (lookX, lookY, dir, holding)'}\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n};\n`,
     );
     console.log('wrote rigkit.config.js');
   }
-  console.log(`\nNext:\n  python3 characters/${name}/draw.py --preview   # draw; look at preview-*.png\n  rigkit build                                   # Rive check + animated SVG\n  rigkit demo                                    # see every state`);
+  console.log(`\nNext:\n  rive login                                     # once, yourself: publishing the .riv needs it (only you can sign in)\n  python3 characters/${name}/draw.py --preview   # draw; look at preview-*.png\n  rigkit build                                   # publish ${name}.riv (fails until \`rive login\`)\n  rigkit demo                                    # every state, played from the .riv\n  rigkit check                                   # must pass before the art is done\n\nRive is the product. The SVG rigkit also writes is only an emergency fallback: don't test on it.`);
 }
 
 function source() {
@@ -176,6 +241,7 @@ function skill() {
 
 try {
   if (cmd === 'build') build();
+  else if (cmd === 'check') check();
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
   else if (cmd === 'source') source();

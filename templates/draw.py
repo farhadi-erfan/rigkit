@@ -2,7 +2,9 @@
 # your own drawing; keep the part and joint names (rigkit.biped lists them)
 # and every pose in the biped preset works.
 #
-#   python3 draw.py              write __NAME__.rig.json (then: rigkit build)
+#   python3 draw.py              write __NAME__.rig.json (then: rigkit build, rigkit check)
+#                                (rigkit build publishes the .riv, the product; it needs
+#                                your own `rive login`. The SVG is only a fallback.)
 #   python3 draw.py --preview    also preview-front.png / preview-side.png
 #   python3 draw.py --parts      also parts/ for the editor (rigkit editor)
 #

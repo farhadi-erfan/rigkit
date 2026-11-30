@@ -228,7 +228,7 @@ function css(rig, R, prefix, blendParts) {
 }
 
 // -> {svg, css, meta}: what the runtime needs for one character.
-function build(rig, setup, ch, frame) {
+function build(rig, setup, ch, frame, scene = null) {
   const R = resolve(rig, setup, ch.options);
   const prefix = `rk-${rig.name}`;
   const blendParts = new Set();
@@ -253,7 +253,7 @@ function build(rig, setup, ch, frame) {
     views: R.viewByInput ? null : Object.fromEntries(R.names.map((s) => [s, (setup.states[s] && setup.states[s].view) || Object.keys(rig.views)[0]])),
     anchor: setup.anchor || 'bottom',
     inputs,
-    rive: { artboard: ch.artboard, stateMachine: setup.stateMachine, viewModel: setup.viewModel || setup.stateMachine, frame },
+    rive: { artboard: ch.artboard, stateMachine: setup.stateMachine, viewModel: setup.viewModel || setup.stateMachine, frame, scene },
   };
   return { svg, css: css(rig, R, prefix, blendParts), meta };
 }

@@ -1,4 +1,6 @@
-// The examples' build setup: `node bin/rigkit.js build` from this folder.
+// The examples' build setup: `node bin/rigkit.js build` from this folder
+// publishes each example's .riv (needs your own `rive login`), then
+// `node bin/rigkit.js check` confirms every .riv matches its rig and config.
 // The cat and mouse use the biped preset (the project default here); the
 // scout and the chest bring their own setups.
 const biped = require('./js/presets/biped');
