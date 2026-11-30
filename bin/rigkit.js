@@ -29,13 +29,15 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
   rigkit check [--config f] [--rive]
                              exit 1 if any character's art (<name>.rigkit.js) is
                              missing or older than its rig.json / config, and, where
-                             the Rive export is on, its .riv; for tests and CI
+                             the Rive export is on, its .riv; also that behavior files
+                             are valid (states, actions, edges); for tests and CI
   rigkit demo [--port 8790]  page with every built character and every state
   rigkit editor [--port 8791] [dir] [--config f] [--env file] [--provider p] [--model m]
                [--chat-provider p] [--chat-model m]
                              the studio, for the project in [dir]: Generate (images,
                              video frames, links, AI), Parts (layout, shapes), Rig
-                             (joints), Animate (timeline, assistant), and buttons
+                             (joints), Animate (timeline, assistant), Behavior (state
+                             machine graph, preview, assistant), and buttons
                              for build, draw.py, previews, Rive export and new
                              characters; edits go to <char>/edits/.
                              Your project's API: keys from its .env, env: in the
@@ -175,11 +177,29 @@ function build() {
       }
     }
   }
+  // Behaviors: checked, then (behavior.out) written for the app.
+  const BH = require('../js/lib/behavior');
+  const bRows = BH.checkAll(cfg);
+  for (const r of bRows) for (const w of r.warnings) console.log(`behavior ${r.name}: warning: ${w}`);
+  const bBad = bRows.filter((r) => r.errors.length);
+  for (const r of bBad) for (const e of r.errors) console.error(`behavior ${r.name}: ${e}`);
+  const bSpec = BH.spec(cfg);
+  if (bSpec.out && !bBad.length) {
+    fs.mkdirSync(path.dirname(bSpec.out), { recursive: true });
+    fs.writeFileSync(bSpec.out, BH.moduleText(cfg));
+    console.log(`behaviors: ${bRows.length} written to ${rel(bSpec.out)}`);
+  }
   if (cfg.runtime) {
     fs.mkdirSync(path.dirname(cfg.runtime), { recursive: true });
     fs.copyFileSync(path.join(KIT, 'js', 'runtime', 'rigkit.js'), cfg.runtime);
     console.log(`runtime: copied to ${rel(cfg.runtime)}`);
+    if (bRows.length || cfg.behavior) {
+      const bf = path.join(path.dirname(cfg.runtime), 'rigkit-behavior.js');
+      fs.copyFileSync(path.join(KIT, 'js', 'runtime', 'behavior.js'), bf);
+      console.log(`behavior runner: copied to ${rel(bf)}`);
+    }
   }
+  if (bBad.length) throw new Error(`behavior file problems (above) in ${bBad.map((r) => rel(r.file)).join(', ')}${bSpec.out ? `; ${rel(bSpec.out)} not written` : ''}`);
   if (riveFailed.length) throw new Error(`the SVG art is built, but the Rive export failed:\n  ${riveFailed.join('\n  ')}`);
   if (rivers.length && !publish) {
     const bad = stale(cfg).filter((r) => r.rive && rivers.some((c) => c.name === r.name));
@@ -201,6 +221,26 @@ function check() {
     const draw = path.join(path.dirname(ch.rig), 'draw.py');
     if (fs.existsSync(draw) && fs.existsSync(ch.rig) && fs.statSync(draw).mtimeMs > fs.statSync(ch.rig).mtimeMs + 1000) console.log(`note  ${ch.name}: ${rel(draw)} is newer than ${rel(ch.rig)}: run it first?`);
   }
+  const nStamp = rows.length;
+  // Behavior files: valid against the states and the project's actions, and the app's copy current.
+  const BH = require('../js/lib/behavior');
+  for (const r of BH.checkAll(cfg)) {
+    for (const e of r.errors) rows.push({ name: `behavior ${r.name}`, riv: r.file, problem: e });
+    for (const w of r.warnings) console.log(`note  behavior ${r.name}: ${w}`);
+    if (!r.errors.length) console.log(`ok    behavior ${r.name}: ${rel(r.file)}`);
+  }
+  const bSpec = BH.spec(cfg);
+  if (bSpec.out) {
+    const want = BH.moduleText(cfg);
+    const have = fs.existsSync(bSpec.out) ? fs.readFileSync(bSpec.out, 'utf8') : null;
+    if (have !== want) rows.push({ name: 'behaviors', riv: bSpec.out, problem: have == null ? 'missing (rigkit build writes it)' : 'out of date with the behavior files (rigkit build)' });
+  }
+  if (cfg.runtime && (BH.files(cfg).some((e) => e.exists) || cfg.behavior)) {
+    const bf = path.join(path.dirname(cfg.runtime), 'rigkit-behavior.js');
+    const want = fs.readFileSync(path.join(KIT, 'js', 'runtime', 'behavior.js'), 'utf8');
+    if (!fs.existsSync(bf) || fs.readFileSync(bf, 'utf8') !== want) rows.push({ name: 'behavior runner', riv: bf, problem: 'missing or not this rigkit\'s (rigkit build copies it)' });
+  }
+  for (const r of rows.slice(nStamp)) console.log(`FAIL  ${r.name}: ${rel(r.riv)}: ${r.problem}`);
   const bad = rows.filter((r) => r.problem);
   if (bad.length) {
     const rv = bad.some((r) => r.rive);

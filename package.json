@@ -1,6 +1,6 @@
 {
   "name": "rigkit",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Vector characters drawn in code, rigged and animated for Rive and SVG from one pose table",
   "license": "MIT",
   "bin": { "rigkit": "bin/rigkit.js" },
@@ -10,6 +10,7 @@
     "./presets/biped": "./js/presets/biped/index.js",
     "./presets/topdown": "./js/presets/topdown/index.js",
     "./runtime": "./js/runtime/rigkit.js",
+    "./behavior": "./js/runtime/behavior.js",
     "./motion": "./js/lib/motion.js"
   },
   "files": ["bin", "js", "python", "editor", "demo", "skill", "templates", "README.md", "LICENSE"],

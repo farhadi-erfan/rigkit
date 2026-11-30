@@ -16,4 +16,20 @@ module.exports = {
     { rig: 'examples/chest/chest.rig.json', artboard: 'Chest', ...require('./examples/chest/anim') },
   ],
   out: 'examples/build',
+  // Behaviors: examples/cat/behavior.json (the cat on its own) and a routine
+  // for the pair. The actions are what an app would implement (the studio's
+  // Behavior tab stubs them in its preview).
+  behavior: {
+    files: ['examples/behavior/pair.json'],
+    actions: {
+      enter: { actor: true, params: { side: { type: 'enum', values: ['left', 'right'] } }, doc: 'come on stage from a side' },
+      exit: { actor: true, params: { side: { type: 'enum', values: ['left', 'right'] } }, doc: 'leave the stage' },
+      runTo: { actor: true, params: { x: { type: 'number', min: 0, max: 1, required: true }, speed: { type: 'number', default: 480 } }, doc: 'run to x (0..1 of the stage width)' },
+      say: { actor: true, params: { text: { type: 'string', required: true }, ms: { type: 'number', default: 1500 } }, doc: 'a speech bubble' },
+      sfx: { params: { sound: { type: 'enum', values: ['boing', 'pop', 'squeak', 'chime'], required: true } }, doc: 'play a sound' },
+      reachPointer: { actor: true, doc: 'get within a leap of the pointer; true if it got there' },
+    },
+    events: { shake: 'the pointer was shaken', click: 'the character was clicked', back: 'the user came back' },
+    vars: { cursorSeen: 'boolean' },
+  },
 };

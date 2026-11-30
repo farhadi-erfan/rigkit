@@ -127,6 +127,54 @@
   .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 4px; }
   .menu button:hover, .menu button.on { background: #ffd9cc; }
   #aiWho { margin-left: auto; }
+  /* Behavior */
+  #tab-behavior aside { flex: none; }
+  #bWhere { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tab-behavior .acol > .row button.b { padding: 4px 8px; }
+  #bchat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
+  #bchat[hidden] { display: none; }
+  #bGraphBox { flex: 1; min-height: 200px; position: relative; background: #fffdf8; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  #bGraph { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+  #bGraph.connecting { cursor: crosshair; }
+  #bSide[hidden] { display: none; }
+  #bBanner { font-size: 12px; max-width: 90%; text-align: center; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: #fff4e0; border: 1px solid #c77700; border-radius: 8px; padding: 4px 10px; font-weight: 600; z-index: 2; }
+  .bn rect { fill: #fff; stroke: #b9a68a; stroke-width: 1.5; }
+  .bn.start rect { stroke-width: 3; stroke: var(--ink); }
+  .bn.sel rect { stroke: var(--accent); stroke-width: 3; }
+  .bn.live rect { fill: #e3f4ea; stroke: #2f7d4f; stroke-width: 3; }
+  .bn.bad rect { stroke: #b3261e; stroke-dasharray: 5 3; }
+  .bn.changed rect { fill: #fff4e0; }
+  .bn text { font: 12px system-ui, sans-serif; fill: var(--ink); pointer-events: none; }
+  .bn text.t { font-weight: 700; font-size: 13px; }
+  .bn text.s { fill: var(--muted); font-size: 11px; }
+  .bn { cursor: pointer; }
+  .be path.l { fill: none; stroke: #8a7a6c; stroke-width: 1.6; }
+  .be path.hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+  .be.sel path.l { stroke: var(--accent); stroke-width: 2.6; }
+  .be.any path.l { stroke-dasharray: 6 4; }
+  .be.fired path.l { stroke: #2f7d4f; stroke-width: 3; }
+  .be text { font: 11px system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: #fffdf8; stroke-width: 4px; cursor: pointer; }
+  .be.sel text { fill: #9a3f10; font-weight: 700; }
+  #bPrev { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; gap: 10px; min-height: 150px; max-height: 34vh; }
+  #bStage { flex: 0 0 200px; display: flex; gap: 6px; align-items: flex-end; justify-content: center; background: #fffdf8; border: 1px solid var(--line); border-radius: 8px; padding: 4px; position: relative; }
+  #bStage > div { flex: 1; max-width: 130px; text-align: center; font-size: 11px; color: var(--muted); }
+  #bStage .bubble { position: absolute; top: 4px; left: 4px; right: 4px; text-align: center; font-weight: 600; color: var(--ink); }
+  #bLog { flex: 1; overflow-y: auto; font: 11.5px ui-monospace, monospace; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; min-width: 0; }
+  #bLog .n { color: #2f7d4f; font-weight: 700; }
+  #bLog .e { color: #b3261e; }
+  #bCtl { width: 210px; overflow-y: auto; }
+  .steps { border-left: 2px solid var(--line); padding-left: 6px; margin: 4px 0; }
+  .step { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 4px; margin: 4px 0; }
+  .step .row { margin: 2px 0; }
+  .step select, .step input, #bIns select, #bIns input { max-width: 100%; }
+  .step input[type=number] { width: 70px; }
+  .step .x { margin-left: auto; }
+  .problems { font-size: 12px; }
+  .problems .err { color: #b3261e; }
+  .problems .wrn { color: #8a5a00; }
+  .problems div { margin: 2px 0; }
+  .cond { display: flex; gap: 3px; margin: 2px 0; }
+  .cond input { width: 70px; }
 </style>
 </head>
 <body>
@@ -134,7 +182,7 @@
   <h1>rigkit studio</h1>
   <select id="char" aria-label="Character"></select>
   <nav>
-    <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button>
+    <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button>
   </nav>
   <span id="aiWho" class="hint" title="The AI the studio uses: your project's own keys stay on the server"></span>
   <span id="status" role="status"></span>
@@ -223,8 +271,49 @@
       <p class="hint" id="aWhere"></p>
     </aside>
   </div></section>
+
+  <section class="tab" id="tab-behavior"><div class="work" style="gap:10px">
+    <div class="acol">
+      <div class="row" style="margin:0">
+        <label class="tick">behavior <select id="bFile" aria-label="Behavior file"></select></label>
+        <span class="hint" id="bWhere"></span>
+        <span style="flex:1"></span>
+        <button class="b" id="bAddNode" title="A new node (or double-click the graph)">+ Node</button>
+        <button class="b" id="bConnect" title="Connect the selected node to another: press, then click the target (C)">Connect →</button>
+        <button class="b" id="bDelete" title="Delete the selected node or edge (Delete)">Delete</button>
+        <button class="b" id="bTidy" title="Lay the graph out again">Tidy</button>
+        <button class="b" id="bUndo" title="Undo (Ctrl/⌘ Z)">↶</button><button class="b" id="bRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷</button>
+        <button class="b primary" id="bSave">Save</button>
+        <button class="b" id="bChatOpen" title="Ask the assistant to change the behavior">✦ Assistant</button>
+      </div>
+      <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div></div>
+      <div id="bPrev" aria-label="Preview">
+        <div id="bStage"></div>
+        <div id="bLog" aria-live="polite"></div>
+        <div id="bCtl">
+          <div class="row" style="margin-top:0"><button class="b primary" id="bRun">▶ Run</button><button class="b" id="bStop" disabled>■ Stop</button><span class="hint" id="bNow"></span></div>
+          <div class="hint">Events</div><div class="row" id="bEvents"></div>
+          <div class="hint">Vars</div><div id="bVars"></div>
+          <label class="inp hint">stub actions wait <input type="number" id="bStubMs" value="600" min="0" step="100" style="width:64px"> ms, return <select id="bStubRet"><option value="true">true</option><option value="false">false</option></select></label>
+        </div>
+      </div>
+    </div>
+    <aside id="bchat" hidden aria-label="Behavior assistant">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Behavior assistant</h2><button class="b" id="bChatClose" aria-label="Close the behavior assistant">✕</button></div>
+      <p class="hint" id="bChatWho"></p>
+      <div id="bChatLog" class="chatlog"></div>
+      <textarea id="bChatIn" rows="3" placeholder="When the pointer is shaken, hide behind the left edge · Add a nap that a click interrupts · Make visits rarer"></textarea>
+      <div class="row"><label class="tick"><input type="checkbox" id="bChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="bChatSend">Send</button></div>
+    </aside>
+    <aside id="bSide">
+      <div id="bIns"></div>
+      <h2>Problems</h2>
+      <div class="problems" id="bProblems"></div>
+    </aside>
+  </div></section>
 </main>
 <script src="/rigkit/js/runtime/rigkit.js"></script>
+<script src="/rigkit/js/runtime/behavior.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -246,7 +335,7 @@ async function boot() {
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
   const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
   $('char').value = c.dir;
-  tab = ['generate', 'parts', 'rig', 'animate'].includes(wantTab) ? wantTab : 'generate';
+  tab = ['generate', 'parts', 'rig', 'animate', 'behavior'].includes(wantTab) ? wantTab : 'generate';
   await pick(c);
 }
 async function pick(c) {
@@ -276,6 +365,7 @@ async function show(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + name));
   if (name === 'generate') return say('');
   if (name === 'parts') { partsTab(); return say(''); }
+  if (name === 'behavior') return window.behaviorTab ? behaviorTab() : addEventListener('load', () => tab === 'behavior' && behaviorTab(), { once: true });
   if (cur.noConfig) { say(`${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
   if (!D) await loadChar();
   if (D && name === 'rig') joints();
@@ -1095,5 +1185,6 @@ setInterval(refreshStatus, 15000);
 
 boot();
 </script>
+<script src="/rigkit/editor/behavior-tab.js"></script>
 </body>
 </html>
