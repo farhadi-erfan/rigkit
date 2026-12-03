@@ -355,7 +355,7 @@ function showText(doc, file) {
     (nd.steps || []).forEach((s, i) => lines.push(`  ${i + 1}. ${stepText(s)}`));
     if (!(nd.steps || []).length) lines.push('  (waits)');
     (nd.exit || []).forEach((s, i) => lines.push(`  exit ${i + 1}. ${stepText(s)}`));
-    doc.edges.forEach((e, i) => { if (e.from === n) lines.push(`  -> ${e.to}  on ${trig(e)}  (edge ${i + 1})`); });
+    doc.edges.forEach((e, i) => { if (e.from === n) lines.push(`  -> ${e.to === '<back>' ? '<back> (to what was interrupted)' : e.to}  on ${trig(e)}  (edge ${i + 1})`); });
   }
   const any = doc.edges.map((e, i) => [e, i]).filter(([e]) => e.from === '*');
   if (any.length) { lines.push('\nfrom any node (only into a higher priority):'); for (const [e, i] of any) lines.push(`  -> ${e.to}  on ${trig(e)}  (edge ${i + 1})`); }
@@ -374,7 +374,12 @@ function mermaid(doc) {
   }
   for (const [g, ls] of Object.entries(groups)) lines.push(`  subgraph ${id('g_' + g)}["${esc(g)}"]`, ...ls.map((l) => '  ' + l), '  end');
   if (doc.edges.some((e) => e.from === '*')) lines.push('  ANY(("any"))');
-  for (const e of doc.edges) lines.push(`  ${id(e.from)} ${e.from === '*' ? '-.->' : '-->'}|"${esc(trig(e))}"| ${id(e.to)}`);
+  for (const e of doc.edges) {
+    // An edge back: to a small "back" marker of its own beside the source node.
+    const to = e.to === '<back>' ? `BACK_${id(e.from)}` : id(e.to);
+    if (e.to === '<back>') lines.push(`  ${to}{{"↩ back"}}`);
+    lines.push(`  ${id(e.from)} ${e.from === '*' ? '-.->' : '-->'}|"${esc(trig(e))}"| ${to}`);
+  }
   return lines.join('\n');
 }
 // Seeded random numbers (mulberry32), for repeatable runs.
@@ -425,7 +430,7 @@ async function runBehavior(cfg, entry, doc, opt) {
     });
   }
   const b = B(JSON.parse(JSON.stringify(doc)), { actors, actions, vars, clock, random: seeded(opt.seed !== undefined ? num(opt.seed, 'seed') : 1) });
-  b.on('node', (n, from, via) => log('node', `-> ${n}${via ? `  (${trig(via)})` : ''}`, { node: n, from }));
+  b.on('node', (n, from, via) => log('node', `-> ${n}${via ? `  (${trig(via)}${via.to === '<back>' ? ', back to what was interrupted' : ''})` : ''}`, { node: n, from, back: !!(via && via.to === '<back>') }));
   b.on('error', (e) => log('error', String(e.message || e)));
   for (const ev of events) clock.setTimeout(() => { const took = b.event(ev.name); log('event', `event ${ev.name}${took ? '' : ' (nothing takes it here)'}`, { event: ev.name, took }); }, ev.at);
   b.start();
@@ -503,7 +508,7 @@ async function behaviorCmd(argv) {
   if (sub === 'edge') {
     const [op, a, b] = pos.slice(2);
     if (op === 'add') {
-      if (a !== '*') need(a); need(b);
+      if (a !== '*') need(a); if (b !== '<back>') need(b); // <back>: to what an interruption interrupted
       const on = opt.on || 'done';
       const e = { from: a, to: b, on };
       if (on === 'event') { if (!opt.event) throw new Error('--event <name>'); e.event = opt.event; }
