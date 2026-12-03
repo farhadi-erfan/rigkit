@@ -46,7 +46,7 @@ function schema() {
           type: 'object',
           properties: {
             from: { type: 'string', description: 'a node, or "*" for any node' },
-            to: { type: 'string' },
+            to: { type: 'string', description: 'a node, or "<back>" to return to the node an interruption interrupted' },
             on: { type: 'string', enum: B.TRIGGERS },
             event: { type: 'string', description: 'on event: its name, else ""' },
             ms_min: { type: 'number', description: 'timer / idle: ms (or the low end of a range), else -1' },
@@ -75,7 +75,7 @@ function prompt(ctx, doc, message, history) {
 The behavior file (JSON):
 ${JSON.stringify({ ...plain, nodes })}
 
-How it runs: each node runs its steps in order, then waits for an edge. Edges: "done" (the node's steps finished), "event" (the app reports an event), "timer" (ms after the node started; fixed or a random range), "idle" (ms since the last event). An edge may have conditions ("when": var op value, all must hold), a chance (0..1) and a weight. Of the edges that pass at once, those with conditions win over those without (if before else); among those, one is picked by weight. Edges from the node itself may cut its steps short; edges from "*" (any node) only fire into a node of HIGHER priority than the current one, so priorities decide what may interrupt what.
+How it runs: each node runs its steps in order, then waits for an edge. Edges: "done" (the node's steps finished), "event" (the app reports an event), "timer" (ms after the node started; fixed or a random range), "idle" (ms since the last event). An edge may have conditions ("when": var op value, all must hold), a chance (0..1) and a weight. Of the edges that pass at once, those with conditions win over those without (if before else); among those, one is picked by weight. Edges from the node itself may cut its steps short; edges from "*" (any node) only fire into a node of HIGHER priority than the current one, so priorities decide what may interrupt what. An edge "to": "<back>" returns to the node such an interruption interrupted (its steps start over), or the start node if nothing was: end an interruption routine (a fall, a scare) with a "done" edge to "<back>" when the character should carry on with what it was doing. Never from "*".
 Steps: state {actor, state}; wait {ms or [min, max]}; action {action, actor, args, run_on (don't wait), as (keep the result in a var)}; join (wait for run-on actions); set {var, value or add}; together {branches: step lists run at once}. The last waited-for action's result is the var "result". A node's exit steps run when it is left (for tidying up).
 
 Actors and their states:

@@ -246,6 +246,7 @@ function bRender() {
   const pairCount = {};
   (d.edges || []).forEach((e, i) => {
     if (e.from !== '*' && !d.nodes[e.from]) return;
+    if (e.to === '<back>') return backEdge(e, i);
     if (!d.nodes[e.to]) return;
     const key = [e.from, e.to].sort().join('|');
     const k = (pairCount[key] = (pairCount[key] || 0) + 1) - 1;
@@ -270,6 +271,20 @@ function bRender() {
     eg.onpointerdown = (ev) => { ev.stopPropagation(); if (BV.prop) return; BV.sel = { edge: i }; BV.connecting = false; bRender(); };
     g.append(eg);
   });
+  // An edge back (to what an interruption interrupted): a short arrow down to a
+  // small "↩ back" marker of its own below the source node.
+  function backEdge(e, i) {
+    const k = (pairCount[e.from + '|<back>'] = (pairCount[e.from + '|<back>'] || 0) + 1) - 1;
+    const p = posOf(e.from), x = p[0] + NW / 2 + k * 64, y0 = p[1] + NH, y1 = y0 + 26;
+    const eg = document.createElementNS(NS, 'g');
+    eg.setAttribute('class', `be back${BV.sel && BV.sel.edge === i ? ' sel' : ''}${BV.fired === i ? ' fired' : ''}`);
+    const dPath = `M${x} ${y0} L${x} ${y1}`;
+    eg.innerHTML = `<path class="hit" d="${dPath}"/><path class="l" d="${dPath}" marker-end="url(#${BV.sel && BV.sel.edge === i ? 'bArrS' : 'bArr'})"/>` +
+      `<rect class="bk" x="${x - 28}" y="${y1}" width="56" height="18" rx="9"/><text x="${x}" y="${y1 + 13}" text-anchor="middle">↩ back</text>` +
+      `<text x="${x + 6}" y="${y0 + 15}">${esc(trig(e))}</text><title>Back to the node an interruption interrupted (or the start node)</title>`;
+    eg.onpointerdown = (ev) => { ev.stopPropagation(); if (BV.prop) return; BV.sel = { edge: i }; BV.connecting = false; bRender(); };
+    g.append(eg);
+  }
   // The "any node" source, if used.
   if ((d.edges || []).some((e) => e.from === '*')) {
     const ag = document.createElementNS(NS, 'g'); ag.setAttribute('class', 'bn');
@@ -522,7 +537,8 @@ function edgeInspector(box, i, ro) {
   const names = Object.keys(d.nodes);
   box.append(el('h2', { text: 'Edge' }));
   box.append(el('label', { class: 'inp' }, ['from', sel([['*', '✱ any node'], ...names], e.from, (v) => upd('from', v))]));
-  box.append(el('label', { class: 'inp' }, ['to', sel(names, e.to, (v) => upd('to', v))]));
+  box.append(el('label', { class: 'inp' }, ['to', sel([...names, ['<back>', '↩ back (to what it interrupted)']], e.to, (v) => upd('to', v))]));
+  if (e.to === '<back>') box.append(el('p', { class: 'hint', text: e.from === '*' ? 'An edge from any node can\'t go back: pick a node.' : 'Back to the node the last interruption (an edge from any node) interrupted, its steps from the start; the start node if nothing was interrupted.' }));
   box.append(el('label', { class: 'inp' }, ['when', sel([['done', 'its steps are done'], ['event', 'an event comes'], ['timer', 'a time has passed'], ['idle', 'no event for a time']], e.on, (v) => edit((x) => { const o = x.edges[i]; o.on = v; if (v !== 'event') delete o.event; if (v !== 'timer' && v !== 'idle') delete o.ms; else if (o.ms == null) o.ms = 1000; }))]));
   if (e.on === 'event') {
     const evs = [...new Set([...(BV.data.events || []), ...d.edges.filter((x) => x.event).map((x) => x.event)])];
@@ -615,7 +631,7 @@ async function bRunStart() {
     BV.live = n;
     const k = via ? JSON.stringify(via) : null;
     BV.fired = k ? docEdges.findIndex((e) => JSON.stringify(e) === k) : null; // the runner has its own copy
-    blog(`→ ${n}${via ? `  (${trig(via)})` : ''}`, 'n'); bRender();
+    blog(`→ ${n}${via ? `  (${trig(via)}${via.to === '<back>' ? ', ↩ back to what was interrupted' : ''})` : ''}`, 'n'); bRender();
   });
   BV.run.on('step', (s) => { if (s.do === 'state') blog(`${s.actor} ▸ ${s.state}`); });
   BV.run.on('error', (e) => blog(String(e.message || e), 'e'));

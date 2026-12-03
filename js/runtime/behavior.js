@@ -40,6 +40,12 @@
 // them); edges from "*" (any node) fire only into a node of higher priority
 // than the current one, like a director that lets a bigger scene interrupt.
 //
+// "to": "<back>" returns to what an interruption interrupted: a "*" edge into
+// a higher priority remembers the node it left (a stack, so interruptions can
+// nest), and an edge to "<back>" enters that node again, its steps from the
+// start (or the start node, when nothing was interrupted). start, goto, stop
+// and entering a node of priority 0 forget them. b.stack lists them.
+//
 // Steps: state {actor, state} · wait {ms} · action {action, actor?, args?,
 // wait? (default true; false runs it on), as? (keep its result in a var)} ·
 // join (wait for the actions run on) · set {var, value | add} · together
@@ -54,6 +60,7 @@
   const OPS = ['==', '!=', '<', '<=', '>', '>='];
   const TRIGGERS = ['done', 'event', 'timer', 'idle'];
   const STEPS = ['state', 'wait', 'action', 'join', 'set', 'together'];
+  const BACK = '<back>'; // an edge target: back to the node an interruption interrupted
 
   const pickMs = (ms, rnd) => (Array.isArray(ms) ? ms[0] + rnd() * (ms[1] - ms[0]) : +ms || 0);
   function test(c, vars) {
@@ -89,7 +96,8 @@
 
     const later = (ms, f) => { const t = clock.setTimeout(() => { timers.delete(t); f(); }, ms); timers.add(t); return t; };
     const clearAll = () => { for (const t of timers) clock.clearTimeout(t); timers.clear(); };
-    const prio = (n) => (nodes[n] && +nodes[n].priority) || 0;
+    // A "*" edge to BACK never fires (there is no node to compare); validate() reports it.
+    const prio = (n) => (n === BACK ? -Infinity : (nodes[n] && +nodes[n].priority) || 0);
 
     // Among the edges that pass (when, chance), one by weight.
     function choose(list) {
@@ -111,8 +119,19 @@
       return choose(edges.filter((e) => e.from === '*' && e.on === kind && (!match || match(e)) && prio(e.to) > prio(cur)));
     }
 
+    // Interruptions to come back to: a "*" edge into a higher priority pushes
+    // the node it interrupted; an edge to BACK ("<back>") pops it and enters it
+    // again (its steps start over), or the start node when nothing was interrupted.
+    let stack = [];
+    const startNode = () => doc.start || Object.keys(nodes)[0];
+    function take(e) {
+      if (e.to === BACK) return enter(stack.length ? stack.pop() : startNode(), e);
+      if (e.from === '*' && cur && cur !== e.to) stack.push(cur);
+      enter(e.to, e);
+    }
     function enter(name, via) {
       if (!running) return;
+      if (!(+((nodes[name] || {}).priority) || 0)) stack = []; // back at the bottom: nothing left to return to
       if (!nodes[name]) { emit('error', new Error(`no node "${name}"`)); return; }
       // Guard against a loop of empty nodes.
       hops++; if (!hopReset) hopReset = clock.setTimeout(() => { hops = 0; hopReset = null; }, 0);
@@ -127,20 +146,20 @@
       // Timers armed for this node (and the "*" ones).
       for (const e of edges) {
         if (e.on !== 'timer' || (e.from !== name && e.from !== '*')) continue;
-        later(pickMs(e.ms, rnd), () => { if (run === r && (e.from === name || prio(e.to) > prio(name)) && choose([e])) enter(e.to, e); });
+        later(pickMs(e.ms, rnd), () => { if (run === r && (e.from === name || prio(e.to) > prio(name)) && choose([e])) take(e); });
       }
       armIdle();
       steps(nodes[name].steps || [], r).then(() => {
         if (run !== r) return;
         r.done = true;
         const e = candidates('done');
-        if (e) later(0, () => run === r && enter(e.to, e));
+        if (e) later(0, () => run === r && take(e));
       }, (err) => {
         if (err instanceof Cancelled || run !== r) return;
         emit('error', err);
         vars.error = String(err && err.message || err); vars.result = false;
         const e = candidates('done');
-        if (e) later(0, () => run === r && enter(e.to, e));
+        if (e) later(0, () => run === r && take(e));
       });
     }
     function runExit(name) {
@@ -153,7 +172,7 @@
       for (const e of edges) {
         if (e.on !== 'idle' || (e.from !== cur && e.from !== '*')) continue;
         const r = run, wait = pickMs(e.ms, rnd) - (clock.now() - lastEvent);
-        later(Math.max(0, wait), () => { if (run === r && clock.now() - lastEvent >= pickMs(e.ms, () => 0) - 5 && (e.from === cur || prio(e.to) > prio(cur)) && choose([e])) enter(e.to, e); });
+        later(Math.max(0, wait), () => { if (run === r && clock.now() - lastEvent >= pickMs(e.ms, () => 0) - 5 && (e.from === cur || prio(e.to) > prio(cur)) && choose([e])) take(e); });
       }
     }
 
@@ -197,20 +216,21 @@
       get busy() { return !!run && !run.done; }, // the node's steps still running
       on(k, f) { (listeners[k] = listeners[k] || []).push(f); return api; },
       off(k, f) { listeners[k] = (listeners[k] || []).filter((x) => x !== f); return api; },
-      start(node) { if (running) return api; running = true; lastEvent = clock.now(); enter(node || doc.start || Object.keys(nodes)[0]); return api; },
-      stop() { if (!running) return api; running = false; if (run) run.ctl.abort(); runExit(cur); run = null; clearAll(); clock.clearTimeout(hopReset); hopReset = null; hops = 0; emit('stop', cur); cur = null; return api; },
+      get stack() { return stack.slice(); }, // the interrupted nodes a "<back>" edge returns to, last on top
+      start(node) { if (running) return api; running = true; stack = []; lastEvent = clock.now(); enter(node || startNode()); return api; },
+      stop() { if (!running) return api; stack = []; running = false; if (run) run.ctl.abort(); runExit(cur); run = null; clearAll(); clock.clearTimeout(hopReset); hopReset = null; hops = 0; emit('stop', cur); cur = null; return api; },
       // A host event: moves along an "event" edge that matches (and resets idle time).
       event(name, data) {
         if (!running) return false;
         lastEvent = clock.now();
         vars.event = data === undefined ? null : data;
         const e = candidates('event', (x) => x.event === name);
-        if (e) enter(e.to, e); else armIdle();
+        if (e) take(e); else armIdle();
         return !!e;
       },
       set(k, v) { vars[k] = v; return api; },
       get(k) { return vars[k]; },
-      goto(node) { if (running) enter(node, null); return api; },
+      goto(node) { if (running) { stack = []; enter(node, null); } return api; },
     };
     return api;
   }
@@ -290,7 +310,8 @@
     edges.forEach((e, i) => {
       const at = `edge ${i + 1} (${e.from} → ${e.to})`;
       if (e.from !== '*' && !nodes[e.from]) E(`${at}: no node "${e.from}"`);
-      if (!nodes[e.to]) E(`${at}: no node "${e.to}"`);
+      if (e.to === BACK) { if (e.from === '*') E(`${at}: an edge from any node can't go back (back to what?)`); }
+      else if (!nodes[e.to]) E(`${at}: no node "${e.to}"`);
       if (!TRIGGERS.includes(e.on)) E(`${at}: "on" must be one of ${TRIGGERS.join(', ')}`);
       if (e.on === 'event') {
         if (!e.event) E(`${at}: which event?`);
@@ -317,6 +338,11 @@
       while (todo.length) { const n = todo.pop(); for (const e of edges) if (e.from === n && nodes[e.to] && !seen.has(e.to)) { seen.add(e.to); todo.push(e.to); } }
       for (const n of names) if (!seen.has(n)) W(`node ${n}: unreachable from ${start}`);
     }
+    // "<back>" returns to what an interruption ("*" edge) interrupted: from a
+    // node no interruption leads to, it can only go to the start.
+    const interrupted = new Set(), todo2 = edges.filter((e) => e.from === '*' && nodes[e.to]).map((e) => e.to);
+    while (todo2.length) { const n = todo2.pop(); if (interrupted.has(n)) continue; interrupted.add(n); for (const e of edges) if (e.from === n && nodes[e.to]) todo2.push(e.to); }
+    for (const e of edges) if (e.to === BACK && e.from !== '*' && nodes[e.from] && !interrupted.has(e.from)) W(`edge ${edges.indexOf(e) + 1} (${e.from} → back): no edge from any node leads to ${e.from}, so nothing is interrupted to go back to; it goes to the start node (${start})`);
     // A ring of "done" edges through nodes that never wait spins forever.
     const waits = (list) => (list || []).some((s) => s && (s.do === 'wait' || (s.do === 'action' && s.wait !== false) || s.do === 'join' || (s.do === 'together' && (s.branches || []).some(waits))));
     const fast = new Set(names.filter((n) => !waits(nodes[n].steps)));
@@ -341,6 +367,7 @@
   behavior.TRIGGERS = TRIGGERS;
   behavior.STEPS = STEPS;
   behavior.OPS = OPS;
+  behavior.BACK = BACK;
   const rk = (g.rigkit = g.rigkit || {});
   rk.behavior = behavior;
   rk.behaviors = rk.behaviors || {}; // behavior modules from rigkit build: rigkit.behaviors[name]

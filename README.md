@@ -342,6 +342,10 @@ A **behavior file** says what a character does in an app, and when: a state mach
   - Of the edges that pass at once, those with conditions win over those without, like an if before its else.
   - Among those, one is picked by weight.
 - **Interrupts.** A node's own edges may cut its steps short. `"from": "*"` (any node) only moves into a node of **higher priority** than the current one, so priorities decide what may interrupt what (a scare beats a visit, a break beats a scare).
+- **Going back.** `"to": "<back>"` returns to what an interruption interrupted. A `"*"` edge that moves into a higher priority remembers the node it left, on a stack, so interruptions can nest. An edge to `<back>` enters that node again, with its steps from the start, or the start node when nothing was interrupted.
+  - For example, `{ "from": "*", "to": "fall", "on": "event", "event": "ground-lost" }` with `{ "from": "fall", "to": "<back>", "on": "done" }` falls, then carries on with whatever the character was doing.
+  - `start`, `goto`, `stop` and entering a node of priority 0 forget the stack, and `b.stack` lists it.
+  - An edge from `"*"` can't go back. `rigkit check` notes a `<back>` from a node no interruption leads to (it can only go to the start).
 
 **The project's actions** are declared in `rigkit.config.js`. The studio lists them in its pickers, and `rigkit check` checks every step's arguments against them:
 
@@ -379,7 +383,7 @@ const b = rigkit.behavior(rigkit.behaviors.pair, {
 b.on('node', (name, from, edge) => console.log(from, '->', name));   // also 'step', 'error', 'stop'
 b.start();                       // from doc.start (or b.start('node'))
 b.event('shake', { x, y });      // -> true if an edge took it
-b.set('cursorSeen', true);  b.get('visits');  b.node;  b.busy;  b.goto('nap');  b.stop();
+b.set('cursorSeen', true);  b.get('visits');  b.node;  b.busy;  b.stack;  b.goto('nap');  b.stop();
 ```
 
 - An action's `ctx` has the following:
