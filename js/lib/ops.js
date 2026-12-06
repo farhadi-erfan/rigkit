@@ -172,8 +172,17 @@ function layers(cfg, ch) {
 }
 
 // ---- the assistants (proposals only: nothing is written) ----------------------------------
+// The AI for one message. expect: what the page told the user it would use
+// ('agent' | 'provider' | 'command'). A page that expected the agent never
+// silently gets a paid call: if the agent went away, refuse (409) and say what
+// the paid fallback would be, so the page can ask first.
+function chatFor(cfg, expect) {
+  const set = require('./assistant').settings(cfg.chat);
+  if (expect === 'agent' && set.kind !== 'agent') throw Object.assign(new Error('Your connected agent went away before this message was sent, so nothing was sent.'), { status: 409, fallback: set.label, fallbackKind: set.kind });
+  return set;
+}
 // Animate: the character as it is, the user's message. -> {reply, poses, inputs, notes, by}
-async function askAnim(cfg, ch, message, { history = [], state } = {}) {
+async function askAnim(cfg, ch, message, { history = [], state, expect } = {}) {
   const { readRig, setupFor } = require('./config');
   const { resolve, partsOf } = require('./states');
   const A = require('./assistant');
@@ -191,7 +200,7 @@ async function askAnim(cfg, ch, message, { history = [], state } = {}) {
     walk(rootNode, 0);
   }
   const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
-  const set = A.settings(cfg.chat);
+  const set = chatFor(cfg, expect);
   const st = states.find((s) => s.name === state) || states[0];
   const switches = Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options) }));
   const ins = Object.entries(R.inputs).map(([name, d]) => ({ name, kind: d.views ? 'views' : d.blend ? 'blend' : 'toggle', from: d.blend && d.blend.from, to: d.blend && d.blend.to }));
@@ -220,12 +229,12 @@ function applyAnim(ch, prop) {
   return m;
 }
 // Parts: one view. -> {reply, notes, summary, set, preview, view, by, image}
-async function askParts(cfg, ch, message, { view, history = [] } = {}) {
+async function askParts(cfg, ch, message, { view, history = [], expect } = {}) {
   const { readRig, setupFor } = require('./config');
   const A = require('./assistant');
   const PA = require('./partassist');
   const charDir = path.dirname(ch.rig);
-  const set = A.settings(cfg.chat);
+  const set = chatFor(cfg, expect);
   const setupNow = setupFor(cfg, ch);
   const { ctx, image, state } = PA.context(charDir, ch, readRig(ch), view, setupNow);
   const answer = await A.ask(set, A.partsPrompt(ctx, String(message || '').slice(0, 2000), history.slice(-8)), A.partsSchema(), 'rigkit_parts', image);
@@ -234,12 +243,12 @@ async function askParts(cfg, ch, message, { view, history = [] } = {}) {
   return { reply: norm.reply, notes: norm.notes, summary: prop.summary, set: prop.set, preview: prop.preview, view: state.view, by: set.label, image: !!image };
 }
 // Behavior: one file. -> {reply, doc (or null), notes, summary, problems, by}
-async function askBehavior(cfg, entry, doc, message, { history = [] } = {}) {
+async function askBehavior(cfg, entry, doc, message, { history = [], expect } = {}) {
   const BH = require('./behavior');
   const A = require('./assistant');
   const BA = require('./behaviorassist');
   const ctx = BH.context(cfg);
-  const set = A.settings(cfg.chat);
+  const set = chatFor(cfg, expect);
   doc = doc || (entry.exists ? BH.read(entry) : BH.blank(entry));
   const answer = await A.ask(set, BA.prompt(ctx, doc, String(message || '').slice(0, 2000), history.slice(-8)), BA.schema(), 'rigkit_behavior');
   return { ...BA.normalize(answer, doc, ctx), by: set.label };

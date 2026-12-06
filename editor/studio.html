@@ -947,6 +947,24 @@ function describe(p) {
 }
 $('chatOpen').onclick = () => { $('chat').hidden = false; chatHeader(); $('chatIn').focus(); };
 $('chatClose').onclick = () => ($('chat').hidden = true);
+// One assistant message. The page says which AI it told the user about
+// (expect); if that was the agent and it went away, the server refuses (409)
+// rather than make a paid call, and the user is asked before it's re-sent as one.
+async function askServer(url, body) {
+  const c = AI && AI.chat;
+  let expect = c ? c.kind : undefined;
+  for (;;) {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, expect }) });
+    if (r.status === 409) {
+      const j = await r.json();
+      if (j.fallbackKind === 'provider' && !confirm(`${j.error}\n\nSend it as a paid request to ${j.fallback} instead?`)) throw new Error('Not sent: your agent went away, and you chose not to make a paid request.');
+      expect = j.fallbackKind; aiStatus(); continue;
+    }
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+}
+window.askServer = askServer;
 $('chatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('chatSend').click(); };
 $('chatSend').onclick = async () => {
   const text = $('chatIn').value.trim(); if (!text) return;
@@ -957,9 +975,7 @@ $('chatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('chatIn').value = ''; chatHeader();
   $('chatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/assist`), { method: 'POST', body: JSON.stringify({ message: text, state: A.state, history }) });
-    if (!r.ok) throw new Error(await r.text());
-    const a = await r.json();
+    const a = await askServer(U(`/studio/${encodeURIComponent(cur.name)}/assist`), { message: text, state: A.state, history });
     const proposal = { poses: a.poses, inputs: a.inputs };
     const empty = !Object.keys(a.poses).length && !Object.keys(a.inputs).length;
     for (const m of log) m.live = false;
@@ -1075,9 +1091,7 @@ $('pChatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('pChatIn').value = ''; pLog();
   $('pChatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/parts-assist`), { method: 'POST', body: JSON.stringify({ message: text, view: $('pView').value, history }) });
-    if (!r.ok) throw new Error(await r.text());
-    const a = await r.json();
+    const a = await askServer(U(`/studio/${encodeURIComponent(cur.name)}/parts-assist`), { message: text, view: $('pView').value, history });
     for (const m of log) m.live = false;
     const has = a.summary && a.summary.length;
     const msg = { role: 'ai', text: a.reply || '(no reply)', summary: has ? a.summary : null, notes: a.notes, live: !!has, prop: a };

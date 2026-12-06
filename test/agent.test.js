@@ -35,6 +35,14 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await assert.rejects(AG.wait(tmp, lonely, { claimMs: 200, every: 50 }), /didn't pick the task up/);
   assert.strictEqual(AG.get(tmp, lonely).state, 'cancelled');
   assert.throws(() => AG.get(tmp, '../../etc/passwd'));
+  // One claim wins; the result is capped; the studio's start expires leftovers.
+  const race = AG.submit(tmp, 'chat', {}, 'race');
+  AG.claim(tmp, race, 'a');
+  assert.throws(() => AG.claim(tmp, race, 'b'), /claimed/);
+  assert.throws(() => AG.complete(tmp, race, { images: new Array(9).fill({ data: '' }) }), /at most 8/);
+  const left = AG.submit(tmp, 'chat', {}, 'left over');
+  AG.enable(tmp);
+  assert.strictEqual(AG.get(tmp, left).state, 'expired');
 
   // 2. The studio with an agent connected over stdio MCP.
   const { serve } = require(path.join(tmp, 'js/lib/serve'));
@@ -85,6 +93,20 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await c.call('rigkit_agent_fail', { id: task.id, error: 'not today' });
   const fr = await failed;
   assert.strictEqual(fr.status, 400); assert.match(await fr.text(), /couldn't do it: not today/);
+
+  // The agent goes quiet while the page still thinks it's there: no silent paid call (409, with the fallback named).
+  const hbf = path.join(tmp, '.rigkit/agent/heartbeat.json');
+  const saved = fs.readFileSync(hbf, 'utf8');
+  fs.writeFileSync(hbf, JSON.stringify({ at: Date.now() - 60000, client: 'Test Agent' }));
+  const gone = await fetch(`${B}/studio/cat/assist`, { method: 'POST', body: JSON.stringify({ message: 'x', state: 'wave', expect: 'agent' }) });
+  assert.strictEqual(gone.status, 409);
+  const gj = await gone.json();
+  assert.match(gj.error, /went away/); assert.ok(gj.fallback);
+  for (const u of ['/studio/cat/parts-assist', '/studio/behavior/assist']) {
+    const r2 = await fetch(`${B}${u}`, { method: 'POST', body: JSON.stringify({ id: 'cat', message: 'x', view: 'front', expect: 'agent' }) });
+    assert.strictEqual(r2.status, 409, u);
+  }
+  fs.writeFileSync(hbf, saved);
 
   // 3. The agent goes quiet: back to the keys.
   c.close();

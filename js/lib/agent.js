@@ -36,7 +36,11 @@ const taskFile = (root, id) => {
 const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(o, null, 1)); fs.renameSync(tmp, f); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
 
-function enable(root) { ENABLED = root; ignoreIt(root); }
+// The studio starts: tasks left open or claimed by an earlier run have nobody waiting for them.
+function enable(root) {
+  ENABLED = root; ignoreIt(root);
+  for (const t of list(root)) { try { update(root, t.id, (x) => { if (x.state === 'open' || x.state === 'claimed') { x.state = 'expired'; x.error = 'the studio restarted'; } }); } catch (e) { /* gone */ } }
+}
 const enabledRoot = () => ENABLED;
 // .rigkit/ holds per-machine state: keep it out of git.
 function ignoreIt(root) {
@@ -61,7 +65,27 @@ function list(root, { all = false } = {}) {
     .filter((t) => all || t.state === 'open' || t.state === 'claimed').sort((a, b) => a.created - b.created);
 }
 function get(root, id) { const t = readJson(taskFile(root, id)); if (!t) throw new Error(`no task ${id}`); return t; }
-function update(root, id, fn) { const f = taskFile(root, id); const t = readJson(f); if (!t) throw new Error(`no task ${id}`); fn(t); t.updated = Date.now(); writeJson(f, t); return t; }
+// Read-modify-write under an exclusive lock file (O_EXCL), so two processes
+// (two MCP servers, the studio) can't both claim a task or lose an update.
+function update(root, id, fn) {
+  const f = taskFile(root, id), lock = `${f}.lock`;
+  const t0 = Date.now();
+  let fd = null;
+  for (;;) {
+    try { fd = fs.openSync(lock, 'wx'); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) { fs.rmSync(lock, { force: true }); continue; } } catch (e2) { continue; } // a stale lock (a crashed writer)
+      if (Date.now() - t0 > 3000) throw new Error(`task ${id} is busy`);
+      const until = Date.now() + 10; while (Date.now() < until) { /* a short spin */ }
+    }
+  }
+  try {
+    const t = readJson(f);
+    if (!t) throw new Error(`no task ${id}`);
+    fn(t); t.updated = Date.now(); writeJson(f, t);
+    return t;
+  } finally { fs.closeSync(fd); fs.rmSync(lock, { force: true }); }
+}
 
 function submit(root, kind, input, title) {
   const id = 't' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
@@ -79,7 +103,11 @@ function claim(root, id, client) {
 function progress(root, id, message) {
   return update(root, id, (t) => { if (t.state !== 'claimed') throw new Error(`task ${id} is ${t.state}`); t.progress.push({ at: Date.now(), message: String(message).slice(0, 300) }); });
 }
+const MAX_RESULT = 40e6, MAX_IMAGES = 8;
 function complete(root, id, result) {
+  const size = JSON.stringify(result == null ? null : result).length;
+  if (size > MAX_RESULT) throw new Error(`the result is too large (${Math.round(size / 1e6)} MB; at most ${MAX_RESULT / 1e6} MB)`);
+  if (result && Array.isArray(result.images) && result.images.length > MAX_IMAGES) throw new Error(`at most ${MAX_IMAGES} images`);
   return update(root, id, (t) => { if (t.state !== 'claimed' && t.state !== 'open') throw new Error(`task ${id} is ${t.state}`); t.state = 'done'; t.result = result; });
 }
 function fail(root, id, error) {
@@ -96,7 +124,14 @@ function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 }
       try { t = get(root, id); } catch (e) { return no(e); }
       if (t.state === 'done') return ok(t.result);
       if (t.state === 'failed') return no(new Error(`your agent couldn't do it: ${t.error || 'no reason given'}`));
-      if (t.state === 'open' && Date.now() - t0 > claimMs) { try { update(root, id, (x) => { x.state = 'cancelled'; }); } catch (e) { /* gone */ } return no(new Error('your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)')); }
+      if (t.state === 'open' && Date.now() - t0 > claimMs) {
+        // Cancel only if it's still open under the lock (it may have just been claimed).
+        let cancelled = false;
+        try { update(root, id, (x) => { if (x.state === 'open') { x.state = 'cancelled'; cancelled = true; } }); } catch (e) { /* gone */ }
+        if (cancelled) return no(new Error('your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)'));
+        return setTimeout(tick, every);
+      }
+      if (t.state === 'expired' || t.state === 'cancelled') return no(new Error(`the task was ${t.state}`));
       if (Date.now() - t0 > timeoutMs) { try { fail(root, id, 'timed out'); } catch (e) { /* gone */ } return no(new Error('your agent took too long')); }
       setTimeout(tick, every);
     };

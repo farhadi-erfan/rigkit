@@ -684,9 +684,7 @@ $('bChatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('bChatIn').value = ''; bChatHeader();
   $('bChatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(U('/studio/behavior/assist'), { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc, message: text, history }) });
-    if (!r.ok) throw new Error(await r.text());
-    const a = await r.json();
+    const a = await window.askServer(U('/studio/behavior/assist'), { id: BV.id, doc: BV.doc, message: text, history });
     for (const m of log) m.live = false;
     const msg = { role: 'ai', text: a.reply || '(no reply)', summary: a.doc ? (a.summary.length ? a.summary : ['no changes']) : null, notes: a.notes, problems: a.problems, live: !!a.doc, doc: a.doc };
     log.push(msg);

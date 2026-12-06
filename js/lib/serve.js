@@ -294,7 +294,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         try { OPS.saveSvg(path.dirname(d), m[2], svg, url.searchParams.get('from')); } catch (e) { return send(res, 400, e.message); }
         return send(res, 200, 'saved');
       }
-      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
+      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, 400, e.message)));
       m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use)$/);
       if (m) {
         const d = sourceDir(m[1]);
@@ -334,7 +334,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (p === '/') return pageFile(res, path.join(KIT, page), B);
     if (p === '/source') return pageFile(res, path.join(KIT, 'editor', 'source.html'), B);
     if (p === '/parts') return pageFile(res, path.join(KIT, 'editor', 'editor.html'), B);
-    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
+    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, 400, e.message)));
     if (p === '/source-dirs') return send(res, 200, JSON.stringify(findSources(root)), 'application/json');
     let s = p.match(/^\/source\/([^/]+)$/);
     if (s) {
@@ -505,7 +505,7 @@ async function studio(req, res, p, configFile, root) {
       OPS.saveBehavior(e, a.doc);
       return json({ saved: rel(e.file), problems: BH.validate(a.doc, ctx) });
     }
-    return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [] }));
+    return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
   const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset|apply-anim))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
@@ -534,7 +534,7 @@ async function studio(req, res, p, configFile, root) {
   if (m[2] === 'parts-assist') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
-    return json(await OPS.askParts(cfg, ch, a.message, { view: a.view, history: a.history || [] }));
+    return json(await OPS.askParts(cfg, ch, a.message, { view: a.view, history: a.history || [], expect: a.expect }));
   }
   // A proposal (poses / inputs edits on top of the saved ones), unsaved: the
   // preview and the assistant's view of the character.
@@ -572,7 +572,7 @@ async function studio(req, res, p, configFile, root) {
     walk(rootNode, 0);
   }
   const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
-  if (ask) return json(await OPS.askAnim(cfg, ch, ask.message, { history: ask.history || [], state: ask.state })); // one paid call (ops.js)
+  if (ask) return json(await OPS.askAnim(cfg, ch, ask.message, { history: ask.history || [], state: ask.state, expect: ask.expect })); // one paid call (ops.js)
   const riv = path.join(cfg.out, `${ch.name}.riv`);
   const riveUrl = fs.existsSync(riv) && riv.startsWith(root + path.sep) ? '/' + rel(riv) : null;
   return json({
