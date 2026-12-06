@@ -26,6 +26,21 @@ assert.deepStrictEqual(PR.setValue(ks, { t: 0.5004, v: 5, frames: F }), [{ t: 0,
 assert.deepStrictEqual(PR.setValue(ks, { t: 1, v: 20, frames: F }), [{ t: 0, v: 0 }, { t: 1, v: 20, ease: 'out' }], 'the key there keeps its easing');
 assert.deepStrictEqual(ks, [{ t: 0, v: 0 }, { t: 1, v: 10, ease: 'out' }], 'not changed in place');
 assert.throws(() => PR.setValue(1, { v: 'x' }), /number/);
+// After Effects' keyframe assistants on per-segment easing (a key's ease is the
+// segment leaving it: in = slow leaving, out = slow arriving).
+{
+  const ks3 = [{ t: 0, v: 0, ease: 'linear' }, { t: 0.5, v: 10, ease: 'linear' }, { t: 1, v: 0 }];
+  const eases = (m, idx) => PR.easeKeys(ks3, idx, m).map((k) => k.ease || 'inout');
+  assert.deepStrictEqual(eases('easy', [1]), ['out', 'in', 'inout'], 'F9: slow into the key and out of it');
+  assert.deepStrictEqual(eases('easeIn', [1]), ['out', 'linear', 'inout'], 'Shift+F9: the segment before only');
+  assert.deepStrictEqual(eases('easeOut', [1]), ['linear', 'in', 'inout'], 'Ctrl+Shift+F9: the segment after only');
+  assert.deepStrictEqual(eases('easy', [0, 1, 2]), ['inout', 'inout', 'inout']);
+  assert.deepStrictEqual(PR.easeKeys([{ t: 0, v: 0 }, { t: 1, v: 1 }], [0, 1], 'linear').map((k) => k.ease), ['linear', undefined], 'the last key is left alone');
+  assert.deepStrictEqual(eases('hold', [1]), ['linear', 'hold', 'inout']);
+  assert.deepStrictEqual(PR.easeKeys(PR.easeKeys(ks3, [1], 'hold'), [1], 'hold')[1].ease, 'linear', 'hold again: back to linear');
+  assert.strictEqual(ks3[1].ease, 'linear', 'the keys passed in stay as they were');
+  assert.throws(() => PR.easeKeys(ks3, [1], 'bounce'), /easy, easeIn/);
+}
 // The stopwatch: on keys the value at the playhead; off holds it and drops the keys.
 assert.deepStrictEqual(PR.stopwatch(7, true, { t: 0.25, frames: F, chan: 'rot' }), { value: [{ t: 0.25, v: 7 }], removed: 0 });
 assert.deepStrictEqual(PR.stopwatch(undefined, true, { t: 0, frames: F, chan: 'sx' }), { value: [{ t: 0, v: 1 }], removed: 0 }, 'at rest: scale 1');
@@ -97,6 +112,21 @@ try {
   r = rk('anim', 'cat', 'reset', 'wave', 'tail');
   assert.ok(r.ok, r.out);
   // The build takes one-key channels (a stopwatch just turned on): SVG and Rive scene.
+  // ease: the keyframe assistants on the keys at --at, or --all.
+  r = rk('anim', 'cat', 'ease', 'wave', 'tail', 'rotation', 'easy');
+  assert.ok(!r.ok && /--at <frame>.*--all/.test(r.out), r.out);
+  r = rk('anim', 'cat', 'ease', 'wave', 'tail', 'rotation', 'hold', '--all');
+  assert.ok(r.ok && /hold/.test(r.out), r.out);
+  const held = poses().wave.parts.tail.rot;
+  assert.ok(held.slice(0, -1).every((k) => k.ease === 'hold'), JSON.stringify(held));
+  const f1 = Math.round(held[1].t * 240);
+  r = rk('anim', 'cat', 'ease', 'wave', 'tail', 'rotation', 'ease-in', '--at', String(f1));
+  assert.ok(r.ok, r.out);
+  assert.deepStrictEqual(poses().wave.parts.tail.rot.slice(0, 2).map((k) => k.ease), ['out', 'hold'], 'Easy Ease In: the segment arriving at the key');
+  r = rk('anim', 'cat', 'ease', 'wave', 'armL', 'rotation', 'easy', '--all');
+  assert.ok(!r.ok && /isn't animated/.test(r.out), r.out);
+  r = rk('anim', 'cat', 'reset', 'wave', 'tail');
+  assert.ok(r.ok, r.out);
   r = rk('build', 'cat');
   assert.ok(r.ok, r.out);
   const C = require(path.join(tmp, 'js/lib/config'));
@@ -139,6 +169,8 @@ try {
     assert.ok(page.includes('<script src="/rigkit/editor/props.js">'), 'the page loads the shared rules');
     assert.strictEqual((await fetch(`${base}/rigkit/editor/props.js`)).status, 200);
     for (const id of ['aStates', 'aProps', 'aAutokey', 'toasts', 'hStatus']) assert.ok(page.includes(`id="${id}"`), id);
+    // Phase 2: stage handles, After Effects' shortcuts and keyframe assistants.
+    for (const f of ['function drawStage', 'function setChans', 'function reveal(', 'function assist(', "KeyU: 'keyed'", "'Easy Ease In'"]) assert.ok(page.includes(f), f);
     assert.ok(!/\+ channel|Click a ◆ on the timeline|Edits save to <code>/.test(page), 'the old channel button and standing instructions are gone');
     // Every edit the panel makes has a command (the UI and the CLI stay level).
     const help = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'rigkit.js'), 'help'], { encoding: 'utf8' }).stdout;
