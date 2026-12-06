@@ -12,8 +12,10 @@
 //                   "group": "mouth", "option": "frown", "base": [...], "shapes": true }
 //     },
 //     "order": ["front|tail", "front|torso", ...]     (only if parts were restacked)
-//     "drawRules": { "armL": { "above": "legL" } }    (drawn above / below a part
-//   }                                                   outside its own group)
+//     "drawRules": { "armL": { "above": "legL" } },   (drawn above / below a part
+//                                                       outside its own group)
+//     "parents": { "sTail": "sTorso" }                 (a part moved under another)
+//   }
 //   <character folder>/edits/parts/<part>.svg       a part's edited shapes (stage pixels)
 //
 // Names are the parts editor's: the part's name, or <name>-2, -3, ... for the
@@ -36,6 +38,14 @@
 // groups (<group>-for-<part>, one per group it left) that play their group's
 // motion (states.js), placed next to that part. So a biped's arms, children of
 // the torso, can be drawn over the legs, which are drawn over the torso.
+// parents: a part moved under another part of the same view, with its whole
+// subtree. Its rest placement doesn't change (the rig is in stage units, pivots
+// included): only what it inherits does, so it now moves with its new parent.
+// It keeps its old place in the drawing order: the build gives it a draw rule
+// (not saved) next to the part it was drawn next to, so it's drawn where it
+// was. An explicit draw rule for it wins; { "inside": true } as its draw rule
+// keeps it inside its new parent, stacked by `order` like any child. Moved up
+// into a part that already held it, it goes right after the branch it left.
 //
 // parts/ stays what draw.py --parts wrote, so re-running it never loses these;
 // an edit whose part has gone is reported and skipped.
@@ -59,14 +69,17 @@ function read(charDir) {
   return pe;
 }
 const hasRules = (pe) => !!(pe.drawRules && Object.keys(pe.drawRules).length);
+const hasParents = (pe) => !!(pe.parents && Object.keys(pe.parents).length);
+const extras = (pe) => ({ ...(hasRules(pe) ? { drawRules: pe.drawRules } : {}), ...(hasParents(pe) ? { parents: pe.parents } : {}) }); // not the editor's layout to change
+const none = (pe) => !Object.keys(pe.parts).length && !pe.order && !hasRules(pe) && !hasParents(pe);
 function write(charDir, pe) {
   const f = fileOf(charDir);
-  if (!Object.keys(pe.parts).length && !pe.order && !hasRules(pe)) {
+  if (none(pe)) {
     fs.rmSync(f, { force: true });
     return null;
   }
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, JSON.stringify({ 'rigkit-parts': 1, parts: pe.parts, ...(pe.order ? { order: pe.order } : {}), ...(hasRules(pe) ? { drawRules: pe.drawRules } : {}) }, null, 2) + '\n');
+  fs.writeFileSync(f, JSON.stringify({ 'rigkit-parts': 1, parts: pe.parts, ...(pe.order ? { order: pe.order } : {}), ...extras(pe) }, null, 2) + '\n');
   return f;
 }
 
@@ -127,7 +140,7 @@ function record(fresh, posted, pe, sizeOf) {
   const common = names.filter((n) => natural.includes(n));
   const naturalCommon = natural.filter((n) => names.includes(n));
   const restacked = common.some((n, i) => n !== naturalCommon[i]);
-  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: names } : {}), ...(hasRules(pe) ? { drawRules: pe.drawRules } : {}) }; // draw rules aren't the editor's layout to change
+  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: names } : {}), ...extras(pe) }; // draw rules and parents aren't the editor's layout to change
 }
 
 // The layout the editor should show: what draw.py --parts wrote, with the edits
@@ -205,9 +218,8 @@ function runsOf(rig) {
 }
 
 // The rig with the parts edits applied (a copy). warn(message) for skipped ones.
-function apply(rig, charDir, warn = () => {}) {
-  const pe = read(charDir);
-  if (!Object.keys(pe.parts).length && !pe.order && !hasRules(pe)) return rig;
+function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
+  if (none(pe)) return rig;
   if (!rig.views_meta) {
     warn('parts edits skipped: this rig.json has no views_meta (re-run its draw.py with rigkit 0.7 or later)');
     return rig;
@@ -310,8 +322,10 @@ function apply(rig, charDir, warn = () => {}) {
     kids.splice(after >= 0 ? after + 1 : kids.length, 0, node);
     nodes.set(file, { node, parent: par.node, view: par.view });
   }
-  // Restacking: sibling parts take the editor's order.
-  if (pe.order) {
+  // Restacking: sibling parts take the editor's order (again after the moves,
+  // for a part kept inside its new parent).
+  const restack = () => {
+    if (!pe.order) return;
     const rank = new Map(pe.order.map((n, i) => [fileName(n), i]));
     const walk = (node) => {
       if (node.kind !== 'part') return;
@@ -321,9 +335,82 @@ function apply(rig, charDir, warn = () => {}) {
       node.children.forEach(walk);
     };
     Object.values(out.views).forEach(walk);
+  };
+  restack();
+  const rules = Object.fromEntries(Object.entries(pe.drawRules || {}).filter(([, r]) => r && (r.above || r.below)));
+  if (hasParents(pe)) {
+    const kept = reparent(out, pe.parents, unnamed, pe.drawRules || {}, warn);
+    restack();
+    Object.assign(rules, kept);
   }
-  if (hasRules(pe)) drawRules(out, pe.drawRules, unnamed, warn);
+  if (Object.keys(rules).length) drawRules(out, rules, unnamed, warn);
   return out;
+}
+
+// Parents (see the top): each part under its new parent, in file order.
+// -> the draw rules that keep each moved part in its old drawing slot.
+function reparent(rig, parents, unnamed, explicit, warn) {
+  const kept = {};
+  const holds = (a, b) => a === b || a.children.some((c) => c.kind === 'part' && holds(c, b));
+  for (const [name, to] of Object.entries(parents)) {
+    const find = (want) => {
+      for (const [view, root] of Object.entries(rig.views)) {
+        let hit = null;
+        const walk = (n, chain) => {
+          if (hit || n.kind !== 'part') return;
+          if (n.name === want || n.name === unnamed[want]) hit = { n, chain, view, root };
+          else n.children.forEach((c) => walk(c, [...chain, n]));
+        };
+        walk(root, []);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const P = find(name), Q = find(to);
+    const skip = (why) => warn(`edits/parts.json: "${name}" under "${to}": ${why}; skipped`);
+    if (!P || !Q) { skip(`${!P ? name : to} isn't in this rig any more`); continue; }
+    if (P.view !== Q.view) { skip(`they're in different views (${P.view}, ${Q.view})`); continue; }
+    if (holds(P.n, Q.n)) { skip(Q.n === P.n ? 'a part can\'t go under itself' : `${to} is inside ${name}`); continue; }
+    const Op = P.chain[P.chain.length - 1];
+    if (!Op) { skip(`${name} is the view's root`); continue; }
+    if (Op === Q.n) continue; // already there
+    const sibs = Op.children, idx = sibs.indexOf(P.n);
+    const next = sibs.slice(idx + 1).find((c) => c.kind === 'part');
+    const prev = sibs.slice(0, idx).reverse().find((c) => c.kind === 'part');
+    const order = [];
+    const pre = (n) => { if (n.kind !== 'part') return; order.push(n); n.children.forEach(pre); };
+    pre(P.root);
+    const behind = order.indexOf(P.n) < order.indexOf(Q.n);
+    sibs.splice(idx, 1);
+    const qi = P.chain.indexOf(Q.n);
+    if (qi >= 0) { // up into a part that held it: right after the branch it left
+      const branch = P.chain[qi + 1];
+      Q.n.children.splice(Q.n.children.indexOf(branch) + 1, 0, P.n);
+      continue;
+    }
+    if (behind) Q.n.children.unshift(P.n); else Q.n.children.push(P.n);
+    if (explicit[name]) continue; // its own draw rule (or "inside") decides
+    const spec = next ? { below: next } : prev ? { above: prev } : { above: Op };
+    const T = spec.below || spec.above;
+    if (holds(T, Q.n)) continue; // next to its new parent's own branch: the end it was at is the slot
+    kept[name] = spec.below ? { below: T.name } : { above: T.name };
+  }
+  return kept;
+}
+
+// Renaming a part: its parents and draw rules entries follow it.
+function renameIn(pe, from, to) {
+  let touched = false;
+  for (const key of ['parents', 'drawRules']) {
+    const m = pe[key];
+    if (!m) continue;
+    if (m[from] !== undefined) { m[to] = m[from]; delete m[from]; touched = true; }
+    for (const [k, v] of Object.entries(m)) {
+      if (v === from) { m[k] = to; touched = true; }
+      else if (v && typeof v === 'object') for (const s of ['above', 'below']) if (v[s] === from) { v[s] = to; touched = true; }
+    }
+  }
+  return touched;
 }
 
 // Draw rules (see the top): each part out of its group, into follow groups,
@@ -398,4 +485,4 @@ function splitSvg(svg, indices) {
   return { piece, rest };
 }
 
-module.exports = { drawRules, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };
+module.exports = { drawRules, reparent, renameIn, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };

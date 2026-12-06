@@ -471,8 +471,9 @@ The tabs:
   - **Layers** lists the view's parts as a tree, like a design tool's: front at the top, nested by parent, with ▸/▾ to collapse.
     - Click a row to select the part, and selecting on the stage highlights its row.
     - 👁 hides a part and its children, like Hide; 🔒 locks it so it can't be clicked or moved on the stage. Neither is saved.
-    - Drag a row onto a sibling to restack it in front of or behind that part. This is the same as Back/Front, saved with **Save layout**. Moving a part to another parent isn't supported.
+    - Drag a row onto a sibling to restack it in front of or behind that part. This is the same as Back/Front, saved with **Save layout**. Dragging a part to another parent isn't supported on the stage: use `parent` (below).
     - To draw a part above or below a part in another group (a biped's arms, children of the torso, over its legs), use a **draw rule**: `rigkit parts <char> order armL --after legR` (or `rigkit_parts` over MCP). It works like Rive's Draw Order rules, and like Spine keeping draw order apart from bones. The part keeps moving with its own group: the build wraps it in follow groups (`torso-for-armL`) that play that group's motion in every state and input, in the SVG and the Rive export alike. A plain restack of the part (`--front`, `--back`, a sibling) drops its rule.
+    - To move a part, with its children, under another part of the same view (a side-view tail that should follow the torso when it tips), use `rigkit parts <char> parent sTail sTorso` (or `rigkit_parts` over MCP). It's saved as `"parents"` in `edits/parts.json`. The rest pose doesn't move: the part keeps its shapes, layout and pivot, and only what it inherits changes, so it now turns with its new parent. It also keeps its old place in the drawing order. The build gives it a draw rule beside the part it was drawn next to (`sTorso-for-sTail`, behind `sLegF`), and that rule isn't saved. Its own draw rule (`order sTail --before|--after <p>` outside the group) wins over that rule, and a plain restack (`--front`, `--back`, a sibling) puts it inside its new parent. `parent <part> --clear`, or naming its draw.py parent, brings the original tree back. Refused: a part under itself or one of its own children, a missing part, or a part in another view.
     - Expression options carry a tag with their option; ● marks the one shown.
     - A part drawn in more than one run (head, head-2, …) is one row.
   - **Rename** a part by double-clicking its row, or with F2. The new name must be a valid id (a letter, then letters, digits, - or _) that no other part or view uses. Undo/Redo take renames back.
@@ -545,7 +546,8 @@ The tabs:
     "sBrow":  { "split": "sHead-2", "pivot": [403, 154], "base": [364, 132, 178, 216], "shapes": true }  // split off sHead-2: a child of sHead
   },
   "order": ["front|tail", "front|torso", "..."]                                  // only if parts were restacked
-  "drawRules": { "armL": { "above": "legR" } }                                   // parts drawn above/below a part outside their group
+  "drawRules": { "armL": { "above": "legR" } },                                  // parts drawn above/below a part outside their group
+  "parents": { "sTail": "sTorso" }                                                // parts moved under another part (rest pose unchanged)
 }
 
 // edits/inputs.json: new inputs, as in a config's inputs (a blend or a toggle)
@@ -669,6 +671,7 @@ rigkit parts cat rename brow sBrow           # everywhere: build, edits, presets
 rigkit parts cat move sEyes --dx 4 --dy -2   # layout: also scale --by/--to, rotate --by/--to, mirror
 rigkit parts cat order sEyes --after sBrow   # restack among siblings: --front, --back, --before, --after
 rigkit parts cat order armL --after legR     # outside its group: a draw rule (drawn above legR, still moves with the torso)
+rigkit parts cat parent sTail sTorso         # under another part: moves with it, rest pose and drawing slot kept; --clear undoes
 rigkit parts cat shapes sHead-2 rotate 0,1 --by 10       # Edit shapes: move --dx --dy, scale --by, rotate --by
 rigkit parts cat expressions add mouth frown mFrown smFlat
 
