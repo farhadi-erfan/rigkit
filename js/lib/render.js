@@ -19,7 +19,7 @@ const os = require('os');
 const path = require('path');
 
 const KIT = path.join(__dirname, '..', '..');
-const PINS = { 'playwright-core': '1.65.2', '@rive-app/canvas': '2.57.1' };
+const PINS = { 'playwright-core': '1.65.2', '@rive-app/canvas': '2.57.1', '@resvg/resvg-js': '2.6.2' };
 const cacheDir = () => process.env.RIGKIT_RENDER_CACHE || path.join(os.homedir(), '.cache', 'rigkit', 'render');
 
 // A module from the project, rigkit's own node_modules, or the render cache.
@@ -29,10 +29,10 @@ function find(name, from) {
   }
   return null;
 }
-const SETUP_HINT = 'run `rigkit render --setup` once: it installs playwright-core (~14 MB) and the Rive web runtime (~6 MB) into ~/.cache/rigkit/render and downloads Chromium\'s headless shell (~100 MB, Playwright\'s cache)';
+const SETUP_HINT = 'run `rigkit render --setup` once: it installs playwright-core (~14 MB), the Rive web runtime (~6 MB) and resvg (~4 MB, the browserless fallback) into ~/.cache/rigkit/render, and uses an installed Chrome or Edge (downloading Chromium\'s headless shell, ~100 MB, only without one)';
 
 // rigkit render --setup: the optional pieces, outside the project.
-function setup({ log = console.log } = {}) {
+function setup({ log = console.log, download = false } = {}) {
   const { spawnSync } = require('child_process');
   const dir = cacheDir();
   fs.mkdirSync(dir, { recursive: true });
@@ -41,10 +41,16 @@ function setup({ log = console.log } = {}) {
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   let r = spawnSync(npm, ['install', '--no-audit', '--no-fund', '--silent', ...Object.entries(PINS).map(([k, v]) => `${k}@${v}`)], { cwd: dir, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('npm install failed');
-  log('downloading Chromium\'s headless shell (once)');
-  r = spawnSync(process.execPath, [path.join(dir, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium-headless-shell'], { stdio: 'inherit' });
-  if (r.status !== 0) throw new Error('the Chromium download failed');
-  log('rigkit render is ready');
+  // An installed Chrome or Edge does; Chromium is downloaded only without one.
+  const probe = (ch) => spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(dir, 'node_modules', 'playwright-core'))}).chromium.launch({channel:${JSON.stringify(ch)}}).then(b=>b.close()).then(()=>process.exit(0),()=>process.exit(1))`], { stdio: 'ignore', timeout: 60000 }).status === 0;
+  const found = !download && ['chrome', 'msedge'].find(probe);
+  if (found) log(`using the installed ${found === 'chrome' ? 'Chrome' : 'Edge'} (no Chromium download)`);
+  else {
+    log('downloading Chromium\'s headless shell (once)');
+    r = spawnSync(process.execPath, [path.join(dir, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium-headless-shell'], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('the Chromium download failed');
+  }
+  log('rigkit render is ready (the resvg fallback too)');
 }
 
 // The page: rigkit's runtime, the virtual clock, and helpers. Served from a
@@ -69,16 +75,11 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   * { animation-play-state: running; }
 </style></head><body><div id="stage"></div></body></html>`;
 
-async function open({ root, size = 240, virtual = true }) {
+async function openChromium({ root, size = 240, virtual = true, browser: browserPref }) {
   const pw = find('playwright-core', root);
   if (!pw) throw new Error(`rigkit render needs playwright-core: ${SETUP_HINT}`);
   const { chromium } = require(pw);
-  let browser;
-  try {
-    browser = await chromium.launch({ headless: true, args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb', '--disable-gpu', '--disable-skia-runtime-opts'] });
-  } catch (e) {
-    throw new Error(`Chromium didn't start (${e.message.split('\n')[0]}): ${SETUP_HINT}`);
-  }
+  const { browser, browserName } = await launch(chromium, browserPref);
   const ctx = await browser.newContext({ viewport: { width: Math.max(320, size * 2), height: Math.max(320, size * 2) }, deviceScaleFactor: 1, colorScheme: 'light', reducedMotion: 'no-preference' });
   const files = new Map(); // path -> {body, type}
   await ctx.route(`${ORIGIN}/**`, (route) => {
@@ -100,10 +101,12 @@ async function open({ root, size = 240, virtual = true }) {
   await page.addScriptTag({ url: `${ORIGIN}/rigkit.js` });
   let riveReady = false;
   const s = {
+    engine: 'chromium', browserName,
+    label: `${browserName}: the animated SVG's CSS animation (and the Rive export) on a virtual clock`,
     browser, page, size, errors,
     hasRive: !!rivejs,
     // An art module (<name>.rigkit.js) and, optionally, its .riv.
-    async load(name, artFile, rivFile) {
+    async load(name, artFile, rivFile /* , {cfg, ch}: unused here */) {
       add(`/${name}.rigkit.js`, artFile, 'text/javascript');
       await page.addScriptTag({ url: `${ORIGIN}/${name}.rigkit.js` });
       if (rivFile) {
@@ -222,6 +225,109 @@ async function open({ root, size = 240, virtual = true }) {
   return s;
 }
 
+const ARGS = ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb', '--disable-gpu', '--disable-skia-runtime-opts'];
+// The browser: an installed Chrome, then Edge, then Playwright's own Chromium
+// (downloaded only by `rigkit render --setup` when neither is installed).
+// pref (or RIGKIT_RENDER_BROWSER): chrome | msedge | chromium.
+async function launch(chromium, pref) {
+  const want = pref || process.env.RIGKIT_RENDER_BROWSER;
+  const order = want ? [want] : ['chrome', 'msedge', 'chromium'];
+  const tried = [];
+  for (const ch of order) {
+    try {
+      const browser = await chromium.launch({ headless: true, args: ARGS, ...(ch === 'chromium' ? {} : { channel: ch }) });
+      return { browser, browserName: `${ch === 'chrome' ? 'Chrome' : ch === 'msedge' ? 'Edge' : 'Chromium'} ${browser.version()}` };
+    } catch (e) { tried.push(`${ch}: ${e.message.split('\n')[0]}`); }
+  }
+  throw new Error(`no browser started (${tried.join('; ')}): ${SETUP_HINT}`);
+}
+
+// The fallback renderer: resvg (@resvg/resvg-js, a few MB, no browser). rigkit
+// poses each frame itself (svg.js poseFrame: the same keys and easings, inputs
+// at rest), so there is no CSS animation and no Rive; reports say so. Pixel
+// work happens in Node (png.js).
+async function openResvg({ root, size = 240 }) {
+  const mod = find('@resvg/resvg-js', root);
+  if (!mod) throw new Error(`the resvg fallback needs @resvg/resvg-js: ${SETUP_HINT}`);
+  const { Resvg } = require(mod);
+  const PNG = require('./png');
+  const { readRig, setupFor } = require('./config');
+  const S = require('./svg');
+  const chars = new Map();
+  const raster = (svg, width) => {
+    const r = new Resvg(svg, { fitTo: { mode: 'width', value: width }, background: '#ffffff', font: { loadSystemFonts: true } }).render();
+    return r.asPng();
+  };
+  const toRGBA = (png) => PNG.decode(png);
+  return {
+    engine: 'resvg', browserName: null,
+    label: 'resvg: frames posed by rigkit from the pose table (no CSS animation, no Rive; inputs at rest)',
+    size, errors: [], hasRive: false,
+    async load(name, artFile, rivFile, ctx = {}) {
+      if (rivFile) throw new Error('the resvg fallback draws the SVG only: no Rive comparison (use the Chromium renderer)');
+      if (!ctx.cfg || !ctx.ch) throw new Error('the resvg renderer needs the character\'s config');
+      chars.set(name, { rig: readRig(ctx.ch), setup: setupFor(ctx.cfg, ctx.ch), ch: ctx.ch });
+    },
+    async frame(name, state, f, { kind = 'svg' } = {}) {
+      if (kind !== 'svg') throw new Error('the resvg fallback draws the SVG only');
+      const c = chars.get(name);
+      if (!c) throw new Error(`no art "${name}"`);
+      return raster(S.poseFrame(c.rig, c.setup, c.ch, state, f), this.size);
+    },
+    async compare(a, b, { tolerance = 32 } = {}) {
+      const A = toRGBA(a), Bm = toRGBA(b);
+      const w = Math.max(A.width, Bm.width), h = Math.max(A.height, Bm.height);
+      const at = (im, x, y, k) => (x < im.width && y < im.height ? (() => { const i = (y * im.width + x) * 4; const al = im.data[i + 3] / 255; return Math.round(im.data[i + k] * al + 255 * (1 - al)); })() : 255);
+      const out = new Uint8Array(w * h * 4);
+      let drawn = 0, bad = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const ra = at(A, x, y, 0), ga = at(A, x, y, 1), ba = at(A, x, y, 2), rb = at(Bm, x, y, 0), gb = at(Bm, x, y, 1), bb = at(Bm, x, y, 2);
+        const ink = ra < 250 || ga < 250 || ba < 250 || rb < 250 || gb < 250 || bb < 250;
+        const off = ink && Math.max(Math.abs(ra - rb), Math.abs(ga - gb), Math.abs(ba - bb)) > tolerance;
+        if (ink) drawn++; if (off) bad++;
+        const g = 255 - (255 - (ra + ga + ba) / 3) * 0.25, i = (y * w + x) * 4;
+        out[i] = off ? 230 : g; out[i + 1] = off ? 30 : g; out[i + 2] = off ? 30 : g; out[i + 3] = 255;
+      }
+      return { mismatch: drawn ? bad / drawn : 0, pixels: bad, drawn, size: [w, h], diff: PNG.encode({ width: w, height: h, data: out }) };
+    },
+    // The contact sheet as an SVG (images and labels), drawn by resvg.
+    async sheet(title, rows) {
+      const ims = rows.map((r) => r.cells.map((c) => (c.png ? { png: c.png, ...(() => { const d = PNG.decode(c.png); return { w: d.width, h: d.height }; })() } : null)));
+      const all = ims.flat().filter(Boolean);
+      const cw = Math.max(80, ...all.map((i) => i.w)), ch = Math.max(80, ...all.map((i) => i.h));
+      const cols = Math.max(...rows.map((r) => r.cells.length)), lw = 120, th = 28, lh = 16;
+      const W = lw + cols * (cw + 6) + 6, H = th + rows.length * (ch + lh + 8) + 6;
+      const e = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#fff"/><text x="8" y="19" font-family="sans-serif" font-size="14" font-weight="bold" fill="#222">${e(title)}</text>`;
+      rows.forEach((r, ri) => {
+        const y = th + ri * (ch + lh + 8);
+        svg += `<text x="8" y="${y + ch / 2}" font-family="sans-serif" font-size="12" fill="#222">${e(r.label)}</text>`;
+        r.cells.forEach((c, ci) => {
+          const x = lw + ci * (cw + 6), im = ims[ri][ci];
+          svg += `<rect x="${x - 1}" y="${y - 1}" width="${cw + 2}" height="${ch + 2}" fill="none" stroke="${c.bad ? '#d0021b' : '#ddd'}" stroke-width="${c.bad ? 3 : 1}"/>`;
+          if (im) svg += `<image x="${x}" y="${y}" width="${im.w}" height="${im.h}" href="data:image/png;base64,${im.png.toString('base64')}"/>`;
+          svg += `<text x="${x}" y="${y + ch + 12}" font-family="sans-serif" font-size="11" fill="${c.bad ? '#d0021b' : '#555'}">${e(c.label)}</text>`;
+        });
+      });
+      return raster(svg + '</svg>', W);
+    },
+    close: async () => {},
+  };
+}
+
+// The renderer: engine 'chromium' (the main one), 'resvg' (the fallback), or
+// 'auto' (Chromium when playwright-core is there, else resvg; RIGKIT_RENDER_ENGINE).
+async function open(opts = {}) {
+  const engine = opts.engine || process.env.RIGKIT_RENDER_ENGINE || 'auto';
+  if (engine === 'resvg') return openResvg(opts);
+  if (engine === 'chromium') return openChromium(opts);
+  if (engine !== 'auto') throw new Error(`unknown render engine "${engine}" (chromium, resvg, auto)`);
+  if (find('playwright-core', opts.root)) {
+    try { return await openChromium(opts); } catch (e) { if (!find('@resvg/resvg-js', opts.root)) throw e; }
+  }
+  return openResvg(opts);
+}
+
 // Frames to look at: every N frames through the state (and its last), or a list.
 function framesOf(total, { every, frames, skip = 0 } = {}) {
   if (frames) return [...new Set(String(frames).split(',').map(Number).filter((f) => f >= 0 && f <= total))];
@@ -232,4 +338,4 @@ function framesOf(total, { every, frames, skip = 0 } = {}) {
   return out;
 }
 
-module.exports = { open, setup, find, framesOf, cacheDir, SETUP_HINT, PINS };
+module.exports = { open, openChromium, openResvg, setup, find, framesOf, cacheDir, SETUP_HINT, PINS };

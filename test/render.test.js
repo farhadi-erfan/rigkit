@@ -57,6 +57,34 @@ const rkStatus = (...a) => { try { rk(...a); return 0; } catch (e) { return e.st
   r = await M.handle(core, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'rigkit_verify', arguments: { characters: ['cat'], states: 'wave', every: 80, size: 140 } } });
   assert.ok(r.result.content.some((x) => x.type === 'image'), 'the failing sheet is attached');
   assert.match(r.result.content[0].text, /FAIL\s+cat wave/);
+  // 4. The PNG codec (the browserless fallback's pixel work) round-trips.
+  const PNG = require('../js/lib/png');
+  const px = PNG.decode(a);
+  assert.ok(px.width === 160 && px.data.length === px.width * px.height * 4);
+  assert.deepStrictEqual(PNG.decode(PNG.encode(px)).data, px.data);
+
+  // 5. The resvg fallback (no browser): rigkit-posed frames, repeatable, labelled as such; verify runs on it.
+  if (R.find('@resvg/resvg-js', tmp)) {
+    const { load } = require(path.join(tmp, 'js/lib/config'));
+    const cfg = load(path.join(tmp, 'rigkit.config.js'));
+    const v = await R.open({ root: tmp, size: 160, engine: 'resvg' });
+    assert.strictEqual(v.engine, 'resvg'); assert.match(v.label, /no CSS animation, no Rive/);
+    await v.load('cat', null, null, { cfg, ch: cfg.characters[0] });
+    const x = await v.frame('cat', 'wave', 30), y = await v.frame('cat', 'wave', 30);
+    assert.ok(x.equals(y));
+    await assert.rejects(v.load('cat', null, '/x.riv', { cfg, ch: cfg.characters[0] }), /SVG only/);
+    // Its pose of a frame matches Chromium's within anti-aliasing.
+    const ch = await R.open({ root: tmp, size: 160, engine: 'chromium' });
+    await ch.load('cat', path.join(tmp, 'examples/build/cat.rigkit.js'));
+    const cmp = await v.compare(await ch.frame('cat', 'wave', 30), x, { tolerance: 48 });
+    await ch.close();
+    assert.ok(cmp.mismatch < 0.05, `resvg vs chromium ${cmp.mismatch}`);
+    // A baseline from another renderer is called out.
+    assert.strictEqual(rkStatus('verify', 'cat', '--states', 'idle', '--every', '200', '--engine', 'resvg', '--out', path.join(tmp, 'rv')), 1);
+    const rr = JSON.parse(fs.readFileSync(path.join(tmp, 'rv/report.json'), 'utf8'));
+    assert.strictEqual(rr.renderer.engine, 'resvg');
+    assert.ok(rr.notes.some((n) => /rendered by chromium.*this run by resvg/.test(n)), rr.notes.join('\n'));
+  } else console.log('render: resvg not set up; its checks skipped');
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('render and verify: ok');
 })().catch((e) => { console.error(e); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(1); });

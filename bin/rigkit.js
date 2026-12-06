@@ -86,8 +86,14 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              PNGs of the built art's frames on a virtual clock:
                              the same frame is pixel-identical every time
                              (--rive: the .riv's frames too)
-  rigkit render --setup      once: playwright-core and the Rive web runtime into
-                             ~/.cache/rigkit/render, and Chromium's headless shell
+  rigkit render --setup [--download-chromium]
+                             once: playwright-core, the Rive web runtime and resvg
+                             into ~/.cache/rigkit/render; uses an installed Chrome or
+                             Edge, downloading Chromium's headless shell only without
+                             one. --engine chromium|resvg|auto (RIGKIT_RENDER_ENGINE) and
+                             --browser chrome|msedge|chromium (RIGKIT_RENDER_BROWSER) on
+                             render / verify; resvg (no browser) poses frames itself:
+                             the SVG only, no CSS animation, no Rive
   rigkit verify [char...] [--states a,b] [--every N] [--size 240] [--rive]
                 [--baseline dir] [--save-baseline] [--threshold PCT] [--tolerance N]
                 [--out rigkit-verify] [--json]
@@ -462,7 +468,7 @@ try {
     const C = require('../js/lib/cli');
     const { pos, opt: o } = C.parseArgs(args.slice(1));
     const V = require('../js/lib/verify');
-    if (o.setup) { require('../js/lib/render').setup(); }
+    if (o.setup) { require('../js/lib/render').setup({ download: !!o['download-chromium'] }); }
     else if (cmd === 'render') V.render(o, pos).then((r) => console.log(`${r.files.length} frame${r.files.length === 1 ? '' : 's'} in ${path.relative(process.cwd(), r.out) || '.'}`)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
     else V.verify(o, pos, { log: o.json ? () => {} : console.log }).then((r) => {
       if (o.json) console.log(JSON.stringify(r, null, 2));

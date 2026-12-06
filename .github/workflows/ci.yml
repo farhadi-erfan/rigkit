@@ -38,8 +38,12 @@ jobs:
           node-version: 22
       - name: Set up rendering (playwright-core, Chromium's headless shell)
         run: |
-          node bin/rigkit.js render --setup
-          node ~/.cache/rigkit/render/node_modules/playwright-core/cli.js install-deps chromium-headless-shell
+          node bin/rigkit.js render --setup   # the runner's Chrome; no Chromium download
       - name: Render and verify
         run: node test/render.test.js
+  verify-workflow:
+    # The reusable workflow projects call, run on rigkit's own examples.
+    uses: ./.github/workflows/rigkit-verify.yml
+    with:
+      args: cat --states wave,idle --every 120
 

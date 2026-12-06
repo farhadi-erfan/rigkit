@@ -43,13 +43,15 @@ async function render(opt, names, { log = console.log } = {}) {
   const jobs = plan(cfg, names, opt);
   const out = opt.out ? path.resolve(opt.out) : path.join(cfg.root, 'rigkit-render');
   const size = +opt.size || 240;
-  const s = await R.open({ root: cfg.root, size });
+  const s = await R.open({ root: cfg.root, size, engine: opt.engine, browser: opt.browser });
+  log(`renderer: ${s.label}`);
   const written = [];
   try {
     for (const j of jobs) {
-      const useRive = opt.rive && j.riv;
+      const useRive = opt.rive && j.riv && s.engine === 'chromium';
       if (opt.rive && !j.riv) log(`${j.ch.name}: no .riv to render (rigkit build --rive makes one)`);
-      await s.load(j.ch.name, j.art, useRive ? j.riv : null);
+      if (opt.rive && j.riv && s.engine !== 'chromium') log(`${j.ch.name}: the ${s.engine} renderer draws the SVG only`);
+      await s.load(j.ch.name, j.art, useRive ? j.riv : null, { cfg, ch: j.ch });
       for (const st of j.states) {
         for (const f of R.framesOf(st.frames, opt)) {
           for (const kind of useRive ? ['svg', 'rive'] : ['svg']) {
@@ -87,13 +89,24 @@ async function verify(opt, names, { log = console.log } = {}) {
   const rel = (f) => path.relative(out, f).split(path.sep).join('/');
   const report = { tool: 'rigkit verify', generated: new Date().toISOString(), size, modes: modes.filter((m) => m !== 'save'), settings: {}, pass: true, characters: [], notes: [] };
   for (const m of report.modes) report.settings[m] = t(m);
-  const s = await R.open({ root: cfg.root, size });
+  const s = await R.open({ root: cfg.root, size, engine: opt.engine, browser: opt.browser });
+  report.renderer = { engine: s.engine, browser: s.browserName, label: s.label };
+  // A baseline compares only with frames from the same renderer.
+  const engineFile = path.join(baseDir, 'renderer.json');
+  if (modes.includes('save')) { fs.mkdirSync(baseDir, { recursive: true }); fs.writeFileSync(engineFile, JSON.stringify({ engine: s.engine, browser: s.browserName, size }, null, 2) + '\n'); }
+  else if (modes.includes('baseline') && fs.existsSync(engineFile)) {
+    const was = JSON.parse(fs.readFileSync(engineFile, 'utf8'));
+    if (was.engine !== s.engine) report.notes.push(`the baseline was rendered by ${was.engine}${was.browser ? ` (${was.browser})` : ''}, this run by ${s.engine}: different renderers don't match pixel for pixel; save a new baseline with --save-baseline --engine ${s.engine}, or run with --engine ${was.engine}`);
+    else if (was.browser && s.browserName && was.browser.split(' ')[0] !== s.browserName.split(' ')[0]) report.notes.push(`the baseline was rendered by ${was.browser}, this run by ${s.browserName}: small differences are expected`);
+    if (was.size && was.size !== size) report.notes.push(`the baseline frames are ${was.size}px wide, these ${size}px: pass --size ${was.size}`);
+  }
   try {
     for (const j of jobs) {
       const cr = { name: j.ch.name, states: [] };
-      const rive = modes.includes('rive') && j.riv;
+      const rive = modes.includes('rive') && j.riv && s.engine === 'chromium';
       if (modes.includes('rive') && !j.riv) report.notes.push(`${j.ch.name}: no .riv, so no SVG vs Rive comparison (rigkit build --rive makes one)`);
-      await s.load(j.ch.name, j.art, rive ? j.riv : null);
+      if (modes.includes('rive') && j.riv && s.engine !== 'chromium') report.notes.push(`${j.ch.name}: the ${s.engine} renderer draws the SVG only, so no SVG vs Rive comparison`);
+      await s.load(j.ch.name, j.art, rive ? j.riv : null, { cfg, ch: j.ch });
       for (const st of j.states) {
         const frames = R.framesOf(st.frames, opt);
         const sr = { state: st.name, frames: [], pass: true };
@@ -164,7 +177,7 @@ function html(r) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return `<!doctype html><meta charset="utf-8"><title>rigkit verify</title><style>body{font:14px system-ui,sans-serif;margin:20px;color:#222}h2{margin:24px 0 6px}.f{color:#b3261e}.ok{color:#2f7d4f}img{max-width:100%;border:1px solid #ddd}</style>
 <h1>rigkit verify: <span class="${r.pass ? 'ok' : 'f'}">${r.pass ? 'pass' : 'fail'}</span></h1>
-<p>${esc(r.generated)} · ${r.modes.map((m) => `${m}: tolerance ${r.settings[m].tolerance}, threshold ${r.settings[m].threshold}%`).join(' · ') || 'baseline saved'}</p>
+<p>${esc(r.generated)} · ${esc(r.renderer ? r.renderer.label : '')} · ${r.modes.map((m) => `${m}: tolerance ${r.settings[m].tolerance}, threshold ${r.settings[m].threshold}%`).join(' · ') || 'baseline saved'}</p>
 ${r.notes.map((n) => `<p>${esc(n)}</p>`).join('')}
 ${r.characters.map((c) => c.states.map((s) => `<h2>${esc(c.name)} · ${esc(s.state)} <span class="${s.pass ? 'ok' : 'f'}">${s.pass ? 'ok' : 'mismatch'}</span></h2><img src="${esc(s.sheet)}" alt="${esc(c.name)} ${esc(s.state)}">`).join('')).join('')}`;
 }
