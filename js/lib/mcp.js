@@ -254,8 +254,11 @@ function http(opts) {
   const { normBase } = require('./serve');
   const base = normBase(opts.base || '');
   const h = httpHandler(opts);
+  const allowed = require('./serve').accessCheck(opts.accessToken || '');
   const server = require('http').createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
+    if (p === '/health' || p === `${base}/health`) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"ok":true}'); }
+    if (!allowed(req)) { res.writeHead(403); return res.end(); }
     if (p !== `${base}/mcp`) { res.writeHead(404); return res.end('not found'); }
     h(req, res).catch((e) => { res.writeHead(500); res.end(e.message); });
   });

@@ -161,7 +161,20 @@ function liveEvents(root, config, onChange) {
 // base: the path the studio is served under (its pages, fetches and assets
 // all follow it); host: the interface to listen on (127.0.0.1 unless asked);
 // trustProxy: honour X-Forwarded-Prefix (the base a proxy strips) - off unless asked.
-function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false, mcp = null, git = null }) {
+// The access check for a studio a proxy fronts (rigkit editor --access-token-env):
+// every request must carry X-Rigkit-Access: <token>. -> (req) => allowed?
+function accessCheck(token) {
+  if (!token) return () => true;
+  if (token.length < 16) throw new Error('the access token must be 16+ characters');
+  const want = Buffer.from(token);
+  return (req) => {
+    const got = Buffer.from(String(req.headers['x-rigkit-access'] || ''));
+    return got.length === want.length && require('crypto').timingSafeEqual(got, want);
+  };
+}
+
+function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false, mcp = null, git = null, accessToken = '' }) {
+  const allowed = accessCheck(accessToken);
   ENV_FILES = projectEnv({ root, config, env, provider, model, chatProvider, chatModel });
   const BASE = normBase(base);
   const projectRootOf = () => (config ? path.dirname(config) : root);
@@ -342,6 +355,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     const url = new URL(req.url, 'http://x');
     const B = baseOf(req);
     let p = url.pathname;
+    // /health stays open (a host's health check; nothing in it), under the base or not.
+    if (p === '/health' || p === `${B}/health`) { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end('{"ok":true}'); }
+    // Everything else (pages, assets, the live stream, MCP) needs the proxy's header when an access token is set.
+    if (!allowed(req)) { res.writeHead(403); return res.end(); }
     // Under a base: /base -> /base/; /base/x is served as /x. A path without the
     // base is served too, for a proxy that strips it.
     if (B) {
@@ -681,4 +698,4 @@ async function studio(req, res, p, configFile, root) {
   });
 }
 
-module.exports = { serve, projectEnv, normBase, findParts, findSources };
+module.exports = { serve, projectEnv, normBase, accessCheck, findParts, findSources };

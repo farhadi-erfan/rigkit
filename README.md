@@ -608,7 +608,12 @@ rigkit editor . --base /admin-rigkit --host 127.0.0.1 --port 8791
 - **`--base /admin-rigkit`** (or `RIGKIT_BASE`): every page, fetch, iframe and asset is served under the path, and `/admin-rigkit` redirects to `/admin-rigkit/`. Requests without the prefix are served too, for a proxy that strips it. With no base, the studio is exactly as before.
 - **`--host`** (or `RIGKIT_HOST`): the interface to listen on. It's 127.0.0.1 by default, so put the proxy on the same machine. Any other address prints a warning.
 - **`--trust-proxy`** (or `RIGKIT_TRUST_PROXY=1`): take the base from the proxy's `X-Forwarded-Prefix` header. Forwarded headers are ignored without it.
-- `rigkit demo` takes the same three options.
+- **`--access-token-env NAME`** (or `RIGKIT_ACCESS_TOKEN`): for a studio that's also reachable without the proxy, such as a host's public URL.
+  - Every request (pages, assets, the live stream, MCP) must carry `X-Rigkit-Access: <the token>`, which the proxy adds. Anything else gets a bare 403.
+  - The token must be 16+ characters and is compared in constant time.
+  - `/health` stays open for the host's health check, and has nothing in it.
+  - MCP's bearer token is a separate check on top.
+- `rigkit demo` takes the same options.
 
 #### A hosted studio on a Git working copy
 

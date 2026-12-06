@@ -5,7 +5,7 @@
   "license": "MIT",
   "bin": { "rigkit": "bin/rigkit.js" },
   "main": "js/index.js",
-  "scripts": { "test": "node test/behavior-back.test.js && node test/serve-base.test.js && node test/mcp.test.js && node test/agent.test.js && node test/render.test.js && node test/gitsync.test.js" },
+  "scripts": { "test": "node test/behavior-back.test.js && node test/serve-base.test.js && node test/mcp.test.js && node test/agent.test.js && node test/render.test.js && node test/gitsync.test.js && node test/access.test.js" },
   "exports": {
     ".": "./js/index.js",
     "./presets/biped": "./js/presets/biped/index.js",
