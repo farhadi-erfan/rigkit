@@ -108,6 +108,16 @@ function rewriteEdits(ch, from, to) {
   if (ec) { E.write(ch, 'expressions', ex); changed.push('expressions.json'); }
   const lab = E.read(ch, 'labels');
   if (lab[from]) { lab[to] = lab[from]; delete lab[from]; E.write(ch, 'labels', lab); changed.push('labels.json'); }
+  // Paint is keyed by part runs: <part>, <part>-2, ...
+  const pa = E.read(ch, 'paint');
+  if (pa.paths) {
+    let pc = false;
+    for (const k of Object.keys(pa.paths)) {
+      const m = k.match(/^(.*?)(-\d+)?$/);
+      if (m[1] === from) { pa.paths[to + (m[2] || '')] = pa.paths[k]; delete pa.paths[k]; pc = true; }
+    }
+    if (pc) { E.write(ch, 'paint', pa); changed.push('paint.json'); }
+  }
   return changed;
 }
 
