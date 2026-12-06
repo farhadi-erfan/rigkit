@@ -74,6 +74,12 @@ function client() {
   assert.strictEqual(hr.status, 200);
   assert.ok(JSON.parse((await hr.json()).result.content[0].text).some((s) => s.name === 'wave'));
   assert.strictEqual((await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, { Authorization: `Bearer ${TOKEN}` })).status, 202);
+  // A body over the cap is refused (after the token, before parsing).
+  const big = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: 'x'.repeat(2e6) }).then((r) => r.status).catch(() => 413);
+  assert.strictEqual(big, 413);
+  // rigkit_build only takes a character the config names (not a flag).
+  hr = await post({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'rigkit_build', arguments: { character: '--rive' } } }, { Authorization: `Bearer ${TOKEN}` });
+  assert.match((await hr.json()).error.message, /no character "--rive"/);
   hs.close();
 
   // 3. The studio's server with --mcp, and its live events.

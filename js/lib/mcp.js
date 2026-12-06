@@ -78,9 +78,16 @@ function core({ root, config }) {
       console.log(JSON.stringify({ ok: rows.every((r) => !r.problem), rows }, null, 2));
     });
     if (name === 'rigkit_build') {
-      const { spawnSync } = require('child_process');
-      const r = spawnSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'build', ...cfgArgs, ...(a.character ? ['--only', String(a.character)] : [])], { cwd: root, encoding: 'utf8' });
-      return { text: `${r.stdout || ''}${r.stderr || ''}exit ${r.status}`, isError: r.status !== 0 };
+      // Only a character the config names (never a flag such as --rive), run without blocking the server.
+      if (a.character != null && !loadCfg().characters.some((c) => c.name === a.character)) throw new Error(`no character "${a.character}" (${loadCfg().characters.map((c) => c.name).join(', ')})`);
+      const { spawn } = require('child_process');
+      return new Promise((ok) => {
+        const p = spawn(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'build', ...cfgArgs, ...(a.character ? ['--only', String(a.character)] : [])], { cwd: root });
+        let out = '';
+        p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
+        p.on('close', (code) => ok({ text: `${out}exit ${code}`, isError: code !== 0 }));
+        p.on('error', (e) => ok({ text: e.message, isError: true }));
+      });
     }
     if (name === 'rigkit_rig') return capture(() => C.rigCmd([String(a.character), ...strs(a.args, ['show', '--json']), ...cfgArgs]));
     if (name === 'rigkit_parts') return capture(() => C.partsCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
@@ -152,7 +159,15 @@ function httpHandler(opts) {
     const got = Buffer.from(m[1].trim());
     return got.length === want.length && crypto.timingSafeEqual(got, want);
   };
-  return async (req, res, bodyText) => {
+  const MAX = opts.maxBody || 1e6;
+  // The body, only after the token passed, and capped. -> text or null (sent a 413)
+  const readBody = (req, res) => new Promise((ok) => {
+    const chunks = []; let n = 0, done = false;
+    req.on('data', (d) => { if (done) return; n += d.length; if (n > MAX) { done = true; res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' }); res.end('{"error":"too large"}'); req.destroy(); ok(null); } else chunks.push(d); });
+    req.on('end', () => { if (!done) { done = true; ok(Buffer.concat(chunks).toString('utf8')); } });
+    req.on('error', () => { if (!done) { done = true; ok(null); } });
+  });
+  return async (req, res) => {
     const send = (code, obj, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers }); res.end(obj === undefined ? '' : JSON.stringify(obj)); };
     if (!authed(req)) return send(401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
     // A browser page on another site can't drive it (DNS rebinding): no Origin, or an allowed one.
@@ -161,6 +176,8 @@ function httpHandler(opts) {
     if (req.method === 'GET') return send(405, { error: 'this server answers POSTs with JSON (no server-sent stream)' }, { Allow: 'POST' });
     if (req.method === 'DELETE') return send(200, {});
     if (req.method !== 'POST') return send(405, { error: 'POST' }, { Allow: 'POST' });
+    const bodyText = await readBody(req, res);
+    if (bodyText == null) return;
     let msg;
     try { msg = JSON.parse(bodyText); } catch (e) { return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
     const batch = Array.isArray(msg) ? msg : [msg];
@@ -183,9 +200,7 @@ function http(opts) {
   const server = require('http').createServer((req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
     if (p !== `${base}/mcp`) { res.writeHead(404); return res.end('not found'); }
-    const chunks = [];
-    req.on('data', (d) => chunks.push(d));
-    req.on('end', () => h(req, res, Buffer.concat(chunks).toString('utf8')).catch((e) => { res.writeHead(500); res.end(e.message); }));
+    h(req, res).catch((e) => { res.writeHead(500); res.end(e.message); });
   });
   const host = opts.host || '127.0.0.1';
   server.listen(opts.port == null ? 8792 : opts.port, host, () => process.stderr.write(`rigkit mcp: http://${host}:${server.address().port}${base}/mcp (bearer token required)\n`));

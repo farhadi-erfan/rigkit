@@ -258,7 +258,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       if (p.startsWith(B + '/')) p = p.slice(B.length);
     }
     // MCP for a remote harness (rigkit editor --mcp): <base>/mcp, bearer token.
-    if (p === '/mcp' && mcpHandler) return mcpHandler(req, res, await body(req)).catch((e) => send(res, 500, e.message));
+    if (p === '/mcp' && mcpHandler) return mcpHandler(req, res).catch((e) => send(res, 500, e.message)); // checks its token before reading the body
     if (p === '/studio/events') return events(req, res);
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
