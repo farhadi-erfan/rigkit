@@ -166,8 +166,10 @@ try {
 
   // from-clip end to end: the synthetic frames as a lossless video.
   const ff = spawnSync('ffmpeg', ['-version']);
+  if (ff.error && process.env.RIGKIT_REQUIRE_FFMPEG) throw new Error('RIGKIT_REQUIRE_FFMPEG is set but ffmpeg is not on the PATH');
   if (ff.error) console.log('timing: from-clip end to end skipped (no ffmpeg)');
   else {
+    console.log('timing: from-clip end to end (ffmpeg)');
     const video = path.join(tmp, 'turn.mkv');
     const raw = Buffer.concat(frames.map((f) => Buffer.from(f)));
     const enc = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${W}x${H}`, '-r', '30', '-i', 'pipe:0', '-c:v', 'ffv1', video], { input: raw });
