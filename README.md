@@ -631,6 +631,10 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   - If the clone still has no rigkit (no lockfile, rigkit not listed, npm failed), the running rigkit is linked in at `node_modules/rigkit`, and the log says so.
   - If the project's rigkit is another version than the studio's, the log warns once: the studio's build may not match the project's own.
   - A `rigkit.config.js` that doesn't load shows its error at the top of the studio (for example "rigkit isn't installed"), and the studio keeps running.
+- **Following the base:** on start and then every minute (`RIGKIT_FOLLOW_MS`, default 60 s; 0 turns it off), the draft branch catches up with the base branch, so a merged pull request or any other push to the base shows up in the studio without a restart.
+  - A draft with nothing left to merge moves up to the base (fast-forward). One with edits still open gets the base merged in, when that merges cleanly.
+  - A conflict, or unsaved work in the working copy, leaves it as it is, and the log says why.
+  - Changed drawings are redrawn, and `npm ci` runs again when the lockfile changed. The open page picks the files up through its live updates.
 - **Drawn parts:** `parts/` folders are usually git-ignored, so a fresh clone has none and the Parts tab would be empty. Each character with a `draw.py` and no `parts/layout.json` gets `draw.py --parts` on start.
   - The host needs Python 3 and shapely (`pip install 'shapely>=2'`). `RIGKIT_PYTHON` picks the interpreter. A failed draw is logged, and the studio starts anyway.
   - draw.py also rewrites its `rig.json`: files Git tracks that the drawing changed are put back as committed, so a start never turns into a commit.
