@@ -65,7 +65,9 @@ async function render(opt, names, { log = console.log } = {}) {
       }
     }
   } finally { await s.close(); }
-  return { out, files: written };
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'renderer.json'), JSON.stringify({ engine: s.engine, browser: s.browserName, label: s.label, size, files: written.map((f) => path.relative(out, f)) }, null, 2) + '\n');
+  return { out, files: written, renderer: s.label };
 }
 
 // rigkit verify: compare, write the report. -> report (also report.json)
@@ -149,7 +151,14 @@ async function verify(opt, names, { log = console.log } = {}) {
           }
           sr.frames.push(fr);
         }
-        if (sr.frames.some((x) => x.baseline && x.baseline.missing)) report.notes.push(`${j.ch.name} ${st.name}: frames without a baseline (rigkit verify --save-baseline saves them)`);
+        // Frames with no baseline: a new state, or other frames than were saved. They fail unless --allow-missing.
+        const missing = sr.frames.filter((x) => x.baseline && x.baseline.missing).length;
+        if (missing) {
+          sr.missingBaseline = missing === sr.frames.length ? 'all' : missing;
+          report.notes.push(`${j.ch.name} ${st.name}: ${missing === sr.frames.length ? 'no baseline at all (a new state?)' : `${missing} frame${missing > 1 ? 's' : ''} without a baseline`}: save one with rigkit verify --save-baseline${opt['allow-missing'] ? '' : ', or pass --allow-missing'}`);
+          if (!opt['allow-missing']) sr.pass = false;
+        }
+        sr.compared = sr.frames.filter((x) => (x.baseline && x.baseline.mismatch != null) || (x.rive && x.rive.mismatch != null)).length;
         const worst = (k) => Math.max(0, ...sr.frames.map((x) => (x[k] && x[k].mismatch) || 0));
         if (rive) sr.worstRive = worst('rive');
         if (modes.includes('baseline')) sr.worstBaseline = worst('baseline');
@@ -168,6 +177,11 @@ async function verify(opt, names, { log = console.log } = {}) {
     }
   } finally { await s.close(); }
   if (modes.includes('save')) report.notes.push(`baseline saved to ${path.relative(cfg.root, baseDir)}: commit it, then rigkit verify compares builds against it`);
+  else {
+    // A run that compared nothing doesn't pass (no baseline, no --rive): it would look green having checked nothing.
+    report.compared = report.characters.reduce((n, c) => n + c.states.reduce((m, st) => m + (st.compared || 0), 0), 0);
+    if (!report.compared) { report.pass = false; report.nothingCompared = true; report.notes.unshift('nothing was compared: there is no baseline (rigkit verify --save-baseline) and no --rive comparison'); }
+  }
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(path.join(out, 'index.html'), html(report));
   return report;

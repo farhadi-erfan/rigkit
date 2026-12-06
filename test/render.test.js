@@ -32,8 +32,11 @@ const rkStatus = (...a) => { try { rk(...a); return 0; } catch (e) { return e.st
   assert.ok(other.mismatch > 0.01 && other.diff.length > 100);
   await s.close();
 
-  // 2. verify: save a baseline, pass against it, then catch a change.
+  // 2. verify: with nothing to compare it fails and says so; save a baseline, pass against it, then catch a change.
   const opts = ['cat', '--states', 'wave,idle', '--every', '80', '--size', '140'];
+  assert.strictEqual(rkStatus('verify', ...opts), 1);
+  const none = JSON.parse(fs.readFileSync(path.join(tmp, 'rigkit-verify/report.json'), 'utf8'));
+  assert.ok(none.nothingCompared && !none.pass && /nothing was compared/.test(none.notes[0]));
   rk('verify', ...opts, '--save-baseline');
   assert.ok(fs.existsSync(path.join(tmp, 'rigkit-baseline/cat/wave/f0080.png')));
   assert.strictEqual(rkStatus('verify', ...opts), 0);
@@ -47,6 +50,11 @@ const rkStatus = (...a) => { try { rk(...a); return 0; } catch (e) { return e.st
   assert.ok(!bad.baseline.pass && bad.baseline.mismatch > 1 && fs.existsSync(path.join(tmp, 'rigkit-verify', bad.baseline.diff)));
   assert.ok(rep.characters[0].states.find((x) => x.state === 'idle').pass);
   assert.ok(fs.existsSync(path.join(tmp, 'rigkit-verify', wave.sheet)) && fs.existsSync(path.join(tmp, 'rigkit-verify/index.html')));
+  // A state with no baseline (a new one) fails unless --allow-missing.
+  assert.strictEqual(rkStatus('verify', 'cat', '--states', 'idle,walk', '--every', '80', '--size', '140'), 1);
+  const nw = JSON.parse(fs.readFileSync(path.join(tmp, 'rigkit-verify/report.json'), 'utf8'));
+  assert.strictEqual(nw.characters[0].states.find((x) => x.state === 'walk').missingBaseline, 'all');
+  assert.strictEqual(rkStatus('verify', 'cat', '--states', 'idle,walk', '--every', '80', '--size', '140', '--allow-missing'), 0);
 
   // 3. MCP: a frame as an image, and verify with the failing sheet attached.
   const M = require(path.join(tmp, 'js/lib/mcp'));

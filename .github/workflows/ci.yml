@@ -45,5 +45,6 @@ jobs:
     # The reusable workflow projects call, run on rigkit's own examples.
     uses: ./.github/workflows/rigkit-verify.yml
     with:
-      args: cat --states wave,idle --every 120
+      args: cat --states wave,idle --every 120 --rive
+      fail-on-mismatch: false   # rigkit's examples have no baseline or .riv: it must say "nothing compared", not pass
 

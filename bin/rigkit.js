@@ -96,7 +96,7 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              the SVG only, no CSS animation, no Rive
   rigkit verify [char...] [--states a,b] [--every N] [--size 240] [--rive]
                 [--baseline dir] [--save-baseline] [--threshold PCT] [--tolerance N]
-                [--out rigkit-verify] [--json]
+                [--allow-missing] [--out rigkit-verify] [--json]
                              compare frames: SVG vs the Rive export (--rive) and the
                              build vs a saved baseline (rigkit-baseline/; save one with
                              --save-baseline); per-frame mismatch, contact sheets and

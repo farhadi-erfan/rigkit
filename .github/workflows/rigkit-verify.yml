@@ -48,6 +48,8 @@ on:
       pass:
         description: '"true" if every compared frame passed'
         value: ${{ jobs.verify.outputs.pass }}
+permissions:
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -60,6 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node-version }}
@@ -68,26 +71,37 @@ jobs:
           if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install --no-audit --no-fund; fi
       - name: Find rigkit
         id: rk
+        env:
+          RIGKIT_REF: ${{ inputs.rigkit-ref }}
         run: |
+          case "$RIGKIT_REF" in *[!A-Za-z0-9._/-]*) echo "bad rigkit-ref"; exit 1;; esac
           if [ -x node_modules/.bin/rigkit ]; then echo "cmd=node_modules/.bin/rigkit" >> "$GITHUB_OUTPUT";
           elif [ -f package.json ] && [ "$(node -p "require('./package.json').name")" = rigkit ]; then echo "cmd=node bin/rigkit.js" >> "$GITHUB_OUTPUT";
-          else npm install --no-save --no-audit --no-fund "github:farhadi-erfan/rigkit#${{ inputs.rigkit-ref }}" && echo "cmd=node_modules/.bin/rigkit" >> "$GITHUB_OUTPUT"; fi
+          else npm install --no-save --no-audit --no-fund "github:farhadi-erfan/rigkit#${RIGKIT_REF}" && echo "cmd=node_modules/.bin/rigkit" >> "$GITHUB_OUTPUT"; fi
       - name: Build the art
-        run: ${{ steps.rk.outputs.cmd }} build
+        env:
+          RK: ${{ steps.rk.outputs.cmd }}
+        run: $RK build
       - name: Set up rendering
-        run: ${{ steps.rk.outputs.cmd }} render --setup
+        env:
+          RK: ${{ steps.rk.outputs.cmd }}
+        run: $RK render --setup
       - name: Verify
         id: verify
         env:
           RIGKIT_RENDER_ENGINE: ${{ inputs.engine }}
+          VERIFY_ARGS: ${{ inputs.args }}
+          RK: ${{ steps.rk.outputs.cmd }}
         run: |
           set +e
-          ${{ steps.rk.outputs.cmd }} verify ${{ inputs.args }} --json > rigkit-verify-result.json
+          # The arguments arrive through the environment (never pasted into the script) and are split into words, unexpanded.
+          read -r -a args <<< "$VERIFY_ARGS"
+          $RK verify "${args[@]}" --json > rigkit-verify-result.json
           code=$?
           set -e
           node -e '
             const r = JSON.parse(require("fs").readFileSync("rigkit-verify-result.json", "utf8"));
-            const lines = [`## rigkit verify: ${r.pass ? "pass" : "FAIL"}`, "", `${r.renderer ? r.renderer.label : ""}`, ""];
+            const lines = [`## rigkit verify: ${r.pass ? "pass" : "FAIL"}${r.nothingCompared ? " (nothing compared)" : ""}`, "", `${r.renderer ? r.renderer.label : ""}`, ""];
             for (const n of r.notes) lines.push(`- ${n}`);
             lines.push("", "| character | state | result | worst vs baseline | worst vs Rive |", "|---|---|---|---|---|");
             for (const c of r.characters) for (const s of c.states) lines.push(`| ${c.name} | ${s.state} | ${s.pass ? "ok" : "**mismatch**"} | ${s.worstBaseline ?? ""}${s.worstBaseline != null ? "%" : ""} | ${s.worstRive ?? ""}${s.worstRive != null ? "%" : ""} |`);
