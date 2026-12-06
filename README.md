@@ -639,7 +639,7 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   - A draft with nothing left to merge moves up to the base (fast-forward). One with edits still open gets the base merged in, when that merges cleanly.
   - A conflict, or unsaved work in the working copy, leaves it as it is, and the log says why.
   - Changed drawings are redrawn, and `npm ci` runs again when the lockfile changed. The open page picks the files up through its live updates.
-- **Drawn parts:** `parts/` folders are usually git-ignored, so a fresh clone has none and the Parts tab would be empty. Each character with a `draw.py` and no `parts/layout.json` gets `draw.py --parts` on start.
+- **Drawn parts:** `parts/` folders are usually git-ignored, so a fresh clone has none and the Parts tab would be empty. Each character with a `draw.py` and no `parts/layout.json` gets `draw.py --parts` on start. The CLI's `rigkit parts <character> …` (and MCP's `rigkit_parts`) does the same for its character first, so `parts list` works in a fresh worktree.
   - The host needs Python 3 and shapely (`pip install 'shapely>=2'`). `RIGKIT_PYTHON` picks the interpreter. A failed draw is logged, and the studio starts anyway.
   - draw.py also rewrites its `rig.json`: files Git tracks that the drawing changed are put back as committed, so a start never turns into a commit.
 - **Saving:**
