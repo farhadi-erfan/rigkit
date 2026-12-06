@@ -53,6 +53,15 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                                  an authenticating proxy before exposing it
       --trust-proxy              honour X-Forwarded-Prefix as the base (or
                                  RIGKIT_TRUST_PROXY=1); off by default
+      --repo <git url> --branch <base> [--draft-branch name] [--workdir dir]
+                                 work on a clone (RIGKIT_REPO, RIGKIT_BRANCH): saves are
+                                 committed and pushed to the draft branch (default
+                                 rigkit-studio/<base>; debounced, flushed on SIGTERM)
+                                 with a pull request to the base; never the base itself.
+                                 Token: GITHUB_TOKEN or RIGKIT_GITHUB_TOKEN
+      --access-token-env NAME    every request must carry X-Rigkit-Access: <$NAME> (a
+                                 fronting proxy adds it; RIGKIT_ACCESS_TOKEN works too);
+                                 otherwise 403. /health stays open
       --mcp [--token-file f]     also answer MCP at <base>/mcp (bearer token from
                                  RIGKIT_MCP_TOKEN or the file), for a remote harness
   rigkit source <step> <dir> ...
@@ -182,7 +191,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
+const VALUED = ['--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -434,7 +443,15 @@ async function source() {
 
 // Where the studio / demo is served: --base (RIGKIT_BASE), --host (RIGKIT_HOST),
 // --trust-proxy (RIGKIT_TRUST_PROXY=1).
+// The access token a fronting proxy adds as X-Rigkit-Access: from the env var
+// --access-token-env names (or RIGKIT_ACCESS_TOKEN when it's set).
+const accessToken = () => {
+  const name = opt('--access-token-env');
+  if (name) { const t = process.env[name]; if (!t) throw new Error(`${name} isn't set (--access-token-env)`); return t; }
+  return process.env.RIGKIT_ACCESS_TOKEN || '';
+};
 const where = () => ({
+  accessToken: accessToken(),
   mcp: flag('--mcp') ? { token: require('../js/lib/mcp').readToken(opt('--token-file')) } : null,
   base: opt('--base', process.env.RIGKIT_BASE || ''),
   host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'),
@@ -483,7 +500,7 @@ try {
     process.chdir(root);
     const M = require('../js/lib/mcp');
     const allowOrigins = args.map((x, i) => (args[i - 1] === '--allow-origin' ? x : null)).filter(Boolean);
-    if (flag('--http')) M.http({ root, config, port: +opt('--port', 8792), host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'), base: opt('--base', process.env.RIGKIT_BASE || ''), token: M.readToken(opt('--token-file')), allowOrigins });
+    if (flag('--http')) M.http({ root, config, port: +opt('--port', 8792), host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'), base: opt('--base', process.env.RIGKIT_BASE || ''), token: M.readToken(opt('--token-file')), allowOrigins, accessToken: accessToken() });
     else M.stdio({ root, config });
   }
   else if (cmd === 'demo') {
@@ -496,10 +513,21 @@ try {
     }
     serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html', ...where() });
   } else if (cmd === 'editor') {
-    const root = path.resolve(positional()[0] || '.');
+    let root = path.resolve(positional()[0] || '.');
+    // A working copy from Git (a hosted studio): clone, then save to a draft branch.
+    let git = null;
+    const repo = opt('--repo', process.env.RIGKIT_REPO);
+    if (repo) {
+      const GS = require('../js/lib/gitsync');
+      const wc = GS.clone({ repo, base: opt('--branch', process.env.RIGKIT_BRANCH || 'main'), draft: opt('--draft-branch'), workdir: opt('--workdir', process.env.RIGKIT_WORKDIR) });
+      root = positional()[0] ? path.resolve(wc.dir, positional()[0]) : wc.dir;
+      git = GS.syncer({ ...wc, debounceMs: +(process.env.RIGKIT_SYNC_DEBOUNCE_MS || 15000) });
+      git.hook();
+      console.log(`rigkit: saving to ${wc.draft} (never ${wc.base}); a pull request opens on the first push`);
+    }
     const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
     const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
-    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model'), ...where() });
+    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model'), ...where(), git });
   } else console.log(HELP);
 } catch (e) {
   console.error('rigkit:', e.message);
