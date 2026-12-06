@@ -246,6 +246,7 @@ function providerPicker() {
   const sel = $('provider'), keep = sel.value;
   sel.innerHTML = '';
   const list = (S.providers || []).slice();
+  if (S.agent) sel.add(new Option(`your connected agent (${S.agent.client})`, 'agent'));
   if (S.configured === 'command') sel.add(new Option('the command in rigkit.config.js', 'command'));
   for (const p of list) sel.add(new Option(p.label + (p.ready ? '' : ` (needs ${p.needs})`), p.name));
   sel.value = keep && [...sel.options].some((o) => o.value === keep) ? keep
@@ -255,7 +256,8 @@ function providerPicker() {
 function providerHint() {
   const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name);
   let h;
-  if (name === 'command') h = 'Runs the command set as <code>generate</code> in <code>rigkit.config.js</code>.';
+  if (name === 'agent') h = `Sent to ${esc(S.agent ? S.agent.client : 'your agent')} as a task (rigkit mcp): no paid request; the studio's header shows its progress.`;
+  else if (name === 'command') h = 'Runs the command set as <code>generate</code> in <code>rigkit.config.js</code>.';
   else if (!p) h = '';
   else if (!p.ready) h = `<b>${esc(p.needs)} isn't set.</b> Set it yourself, in the shell you start <code>rigkit editor</code> from, or in a <code>.env</code> file next to <code>rigkit.config.js</code> that git ignores; then reload. rigkit never stores keys, and this page never sees them.`;
   else h = `${esc(p.label)}, model <code>${esc(p.model)}</code>.` + (p.paid ? ' Each alternative is one paid image on your account.' : '');

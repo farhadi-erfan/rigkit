@@ -1,0 +1,270 @@
+// rigkit as an MCP server (Model Context Protocol): an agent or harness drives a
+// project through the same code the CLI and the studio use.
+//
+//   rigkit mcp [dir]                        stdio (a local agent starts it)
+//   rigkit mcp [dir] --http [--port 8792] [--host 127.0.0.1] [--base /x]
+//                                           HTTP; needs a bearer token from
+//                                           RIGKIT_MCP_TOKEN or --token-file
+//   rigkit editor ... --mcp                 the studio's server also answers
+//                                           MCP at <base>/mcp (same token rule)
+//
+// Tools wrap the CLI commands (js/lib/cli.js, which calls ops.js and the
+// edit writers), so an edit made here writes the same files a CLI or studio
+// edit does, and an open studio shows it (it watches the project's edit files).
+// Paid assistant calls (rigkit ask) are not exposed: the connected agent is
+// the assistant.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const KIT = path.join(__dirname, '..', '..');
+const VERSION = require('../../package.json').version;
+const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+
+const argsProp = (what) => ({ type: 'array', items: { type: 'string' }, description: what });
+const TOOLS = [
+  { name: 'rigkit_characters', description: 'The project\'s characters (rigkit.config.js): name, folder, rig, whether it has parts and a draw.py, and whether its outputs are up to date.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'rigkit_status', description: 'What `rigkit check` sees: every output (art, app copies, runtime, behavior files and outputs, renames) and what is wrong with it. ok is false until rigkit_build fixes it.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'rigkit_build', description: '`rigkit build` (one character, or all): the animated SVG art, the app copies, the runtime and behaviors. Returns the log and exit code.', inputSchema: { type: 'object', properties: { character: { type: 'string', description: 'one character; omit for all' } }, additionalProperties: false } },
+  { name: 'rigkit_rig', description: 'The Rig tab (joints): args ["show", "--json"] | ["pivot", part, x, y] | ["reset", part]. Rig units.', inputSchema: { type: 'object', properties: { character: { type: 'string' }, args: argsProp('the `rigkit rig <character>` arguments; default ["show", "--json"]') }, required: ['character'], additionalProperties: false } },
+  { name: 'rigkit_parts', description: 'The Parts tab: args like the CLI\'s `rigkit parts <character> ...`: ["list", "--view", "side", "--json"] | ["paths", part] | ["rename", part, new] | ["split", part, "--paths", "1,3", "--name", new] | ["move", part, "--dx", "4", "--dy", "-2"] | ["scale", part, "--by", "1.1"] | ["rotate", part, "--by", "5"] | ["mirror", part] | ["order", part, "--front" | "--back" | "--before", p | "--after", p] | ["shapes", part, "move"|"scale"|"rotate", "0,1", ...] | ["expressions", "list"|"add"|"set-default", ...].', inputSchema: { type: 'object', properties: { character: { type: 'string' }, args: argsProp('the `rigkit parts <character>` arguments') }, required: ['character', 'args'], additionalProperties: false } },
+  { name: 'rigkit_anim', description: 'The Animate tab: args like `rigkit anim <character> ...`: ["states", "--json"] | ["show", state, "--json"] | ["key", state, part, "--at", "30", "--rot", "-150", "--ease", "out"] (--at: a frame, 500ms, 0.5s or 0.5t; values --rot --x --y --sx --sy --scale --opacity) | ["unkey", state, part, "--at", "30"] | ["new-state", name, "--from", state] | ["inputs", "list"|"add"|"remove", ...].', inputSchema: { type: 'object', properties: { character: { type: 'string' }, args: argsProp('the `rigkit anim <character>` arguments') }, required: ['character', 'args'], additionalProperties: false } },
+  { name: 'rigkit_behavior', description: 'The Behavior tab: target is a character (its own behavior.json) or a project behavior by name or path; args like `rigkit behavior <target> ...`: ["show"] | ["graph"] (Mermaid) | ["validate"] | ["run", "--events", "shake@3000", "--vars", "k=v", "--seed", "1", "--json"] (simulated time, stubbed actions) | ["node", "add"|"rm"|"rename"|"set"|"start", ...] | ["edge", "add", from, to, "--on", "event", "--event", e] | ["edge", "rm", n] | ["step", "add", node, "state", actor, state] | ["step", "rm"|"move", ...]. Steps and edges count from 1. "to": "<back>" returns to what an interruption interrupted.', inputSchema: { type: 'object', properties: { target: { type: 'string' }, args: argsProp('the `rigkit behavior <target>` arguments; default ["show"]') }, required: ['target'], additionalProperties: false } },
+  // Frames and verification (render.js / verify.js: headless Chromium, set up once with `rigkit render --setup`).
+  { name: 'rigkit_render_frame', description: 'One frame of a character\'s built art as a PNG image (virtual clock: the same frame is pixel-identical every time). kind "rive" draws the .riv export instead (when there is one). Build first (rigkit_build).', inputSchema: { type: 'object', properties: { character: { type: 'string' }, state: { type: 'string' }, frame: { type: 'integer', minimum: 0 }, kind: { type: 'string', enum: ['svg', 'rive'] }, size: { type: 'integer', minimum: 64, maximum: 1024 }, engine: { type: 'string', enum: ['auto', 'chromium', 'resvg'] } }, required: ['character', 'state', 'frame'], additionalProperties: false } },
+  { name: 'rigkit_verify', description: 'Compare frames: the build against a saved baseline (rigkit-baseline/), and SVG against the Rive export (rive: true). Returns the report (per state and frame: mismatch %, pass) and, by default, the contact sheets of states that fail as images. saveBaseline: true saves the current frames as the baseline instead. Loop: change, rigkit_build, rigkit_verify until it passes.', inputSchema: { type: 'object', properties: { characters: { type: 'array', items: { type: 'string' } }, states: { type: 'string', description: 'comma-separated; default all' }, every: { type: 'integer', minimum: 1, description: 'look at every Nth frame (default: about 6 per state)' }, rive: { type: 'boolean' }, saveBaseline: { type: 'boolean' }, threshold: { type: 'number', description: '% of drawn pixels allowed to differ per frame' }, tolerance: { type: 'number', description: 'colour difference (0-255) that counts' }, size: { type: 'integer' }, images: { type: 'string', enum: ['failing', 'all', 'none'] } }, additionalProperties: false } },
+  // The harness bridge (agent.js): the studio's AI work, as tasks for this agent.
+  { name: 'rigkit_agent_tasks', description: 'Tasks the rigkit studio sent you (its assistants and Generate, instead of a paid call on the project\'s keys). Call it every few seconds while you are connected (any rigkit call keeps you connected; the studio falls back to keys 30 s after your last). Each task has id, kind ("chat": answer input.prompt with a JSON object matching input.schema; "images": make input.count images for input.prompt), title, state and input. Claim one, report progress, then complete or fail it.', inputSchema: { type: 'object', properties: { all: { type: 'boolean', description: 'include finished tasks' } }, additionalProperties: false } },
+  { name: 'rigkit_agent_claim', description: 'Claim an open task, so the studio shows you are working on it.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } },
+  { name: 'rigkit_agent_progress', description: 'A short progress note for a claimed task; the studio shows it.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, message: { type: 'string' } }, required: ['id', 'message'], additionalProperties: false } },
+  { name: 'rigkit_agent_complete', description: 'Finish a task. chat: {"json": <the answer object, matching input.schema>}. images: {"images": [{"data": "<base64 PNG>", "mime": "image/png"}]} (or write the PNGs into input.out yourself, on the same machine, and pass {}).', inputSchema: { type: 'object', properties: { id: { type: 'string' }, result: { type: 'object' } }, required: ['id', 'result'], additionalProperties: false } },
+  { name: 'rigkit_agent_fail', description: 'Give a task up, with the reason; the studio tells the user.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, error: { type: 'string' } }, required: ['id', 'error'], additionalProperties: false } },
+];
+
+// One tool call at a time: the CLI code prints to the console, which is captured.
+let queue = Promise.resolve();
+function capture(fn) {
+  const run = async () => {
+    const out = [], log = console.log, err = console.error, code = process.exitCode;
+    console.log = (...a) => out.push(a.join(' '));
+    console.error = (...a) => out.push(a.join(' '));
+    process.exitCode = 0;
+    try {
+      await fn();
+      const failed = process.exitCode && process.exitCode !== 0;
+      return { text: out.join('\n'), isError: !!failed };
+    } catch (e) {
+      out.push(`rigkit: ${e.message}`);
+      return { text: out.join('\n'), isError: true };
+    } finally {
+      console.log = log; console.error = err; process.exitCode = code;
+    }
+  };
+  const p = queue.then(run, run);
+  queue = p.catch(() => {});
+  return p;
+}
+
+function core({ root, config }) {
+  const C = require('./cli');
+  const cfgArgs = ['--config', config];
+  const strs = (a, dflt) => { const x = a == null ? dflt : a; if (!Array.isArray(x) || !x.every((s) => typeof s === 'string')) throw new Error('args must be a list of strings'); return x; };
+  const loadCfg = () => require('./config').load(config);
+  async function call(name, a = {}) {
+    if (name === 'rigkit_characters') return capture(() => {
+      const cfg = loadCfg();
+      const rows = require('./stamp').check(cfg);
+      console.log(JSON.stringify(cfg.characters.map((ch) => {
+        const dir = path.dirname(ch.rig);
+        const mine = rows.filter((r) => r.name === ch.name);
+        return { name: ch.name, dir: path.relative(root, dir), rig: path.relative(root, ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')), upToDate: mine.every((r) => !r.problem) };
+      }), null, 2));
+    });
+    if (name === 'rigkit_status') return capture(() => {
+      const cfg = loadCfg();
+      const rows = [...require('./stamp').check(cfg), ...require('./checks').extraRows(cfg)].map((r) => ({ name: r.name, file: path.relative(root, r.riv), problem: r.problem || null, note: r.note || null }));
+      console.log(JSON.stringify({ ok: rows.every((r) => !r.problem), rows }, null, 2));
+    });
+    if (name === 'rigkit_build') {
+      // Only a character the config names (never a flag such as --rive), run without blocking the server.
+      if (a.character != null && !loadCfg().characters.some((c) => c.name === a.character)) throw new Error(`no character "${a.character}" (${loadCfg().characters.map((c) => c.name).join(', ')})`);
+      const { spawn } = require('child_process');
+      return new Promise((ok) => {
+        const p = spawn(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'build', ...cfgArgs, ...(a.character ? ['--only', String(a.character)] : [])], { cwd: root });
+        let out = '';
+        p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
+        p.on('close', (code) => ok({ text: `${out}exit ${code}`, isError: code !== 0 }));
+        p.on('error', (e) => ok({ text: e.message, isError: true }));
+      });
+    }
+    if (name.startsWith('rigkit_agent_')) {
+      const AG = require('./agent');
+      const r = name === 'rigkit_agent_tasks' ? AG.list(root, { all: !!a.all })
+        : name === 'rigkit_agent_claim' ? AG.claim(root, a.id, state.client)
+        : name === 'rigkit_agent_progress' ? AG.progress(root, a.id, a.message)
+        : name === 'rigkit_agent_complete' ? AG.complete(root, a.id, a.result)
+        : name === 'rigkit_agent_fail' ? AG.fail(root, a.id, a.error) : null;
+      if (r === null) throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
+      const brief = (t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, ...(t.state === 'open' || t.state === 'claimed' ? { input: t.input } : {}), ...(t.error ? { error: t.error } : {}) });
+      return { text: JSON.stringify(Array.isArray(r) ? r.map(brief) : brief(r), null, 2), isError: false };
+    }
+    if (name.startsWith('rigkit_agent_')) {
+      const AG = require('./agent');
+      const r = name === 'rigkit_agent_tasks' ? AG.list(root, { all: !!a.all })
+        : name === 'rigkit_agent_claim' ? AG.claim(root, a.id, state.client)
+        : name === 'rigkit_agent_progress' ? AG.progress(root, a.id, a.message)
+        : name === 'rigkit_agent_complete' ? AG.complete(root, a.id, a.result)
+        : name === 'rigkit_agent_fail' ? AG.fail(root, a.id, a.error) : null;
+      if (r === null) throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
+      const brief = (t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, ...(t.state === 'open' || t.state === 'claimed' ? { input: t.input } : {}), ...(t.error ? { error: t.error } : {}) });
+      return { text: JSON.stringify(Array.isArray(r) ? r.map(brief) : brief(r), null, 2), isError: false };
+    }
+    if (name === 'rigkit_render_frame') {
+      const R = require('./render');
+      const cfg = loadCfg();
+      const ch = cfg.characters.find((c) => c.name === a.character);
+      if (!ch) throw new Error(`no character "${a.character}"`);
+      const art = path.join(cfg.out, `${ch.name}.rigkit.js`);
+      if (!fs.existsSync(art)) throw new Error(`${ch.name} isn't built: run rigkit_build`);
+      const riv = a.kind === 'rive' ? [path.join(cfg.out, `${ch.name}.riv`), ch.riv].find((f) => f && fs.existsSync(f)) : null;
+      if (a.kind === 'rive' && !riv) throw new Error(`${ch.name} has no .riv (rigkit build --rive makes one)`);
+      const sess = await R.open({ root, size: a.size || 320, engine: a.engine });
+      try { await sess.load(ch.name, art, riv, { cfg, ch }); const png = await sess.frame(ch.name, String(a.state), +a.frame || 0, { kind: a.kind || 'svg' }); return { text: `${ch.name} ${a.state} frame ${a.frame || 0} (${a.kind || 'svg'}; ${sess.label})`, images: [png] }; } finally { await sess.close(); }
+    }
+    if (name === 'rigkit_verify') {
+      const V = require('./verify');
+      const lines = [];
+      const opt = { config, out: path.join(root, 'rigkit-verify'), ...(a.states ? { states: a.states } : {}), ...(a.every ? { every: a.every } : {}), ...(a.rive ? { rive: true } : {}), ...(a.saveBaseline ? { 'save-baseline': true } : {}), ...(a.threshold != null ? { threshold: a.threshold } : {}), ...(a.tolerance != null ? { tolerance: a.tolerance } : {}), ...(a.size ? { size: a.size } : {}) };
+      const r = await V.verify(opt, a.characters || [], { log: (l) => lines.push(l) });
+      const want = a.images || 'failing';
+      const images = want === 'none' ? [] : r.characters.flatMap((c) => c.states.filter((st) => want === 'all' || !st.pass).map((st) => fs.readFileSync(path.join(opt.out, st.sheet)))).slice(0, 8);
+      return { text: `${lines.join('\n')}\n\n${JSON.stringify(r, null, 2)}`, images, isError: false };
+    }
+    if (name === 'rigkit_rig') return capture(() => C.rigCmd([String(a.character), ...strs(a.args, ['show', '--json']), ...cfgArgs]));
+    if (name === 'rigkit_parts') return capture(() => C.partsCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
+    if (name === 'rigkit_anim') return capture(() => C.animCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
+    if (name === 'rigkit_behavior') return capture(() => C.behaviorCmd([String(a.target), ...strs(a.args, ['show']), ...cfgArgs]));
+    throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
+  }
+  // Every MCP call is a heartbeat: the studio sees an agent connected.
+  const state = { client: 'an agent' };
+  const beat = () => { try { require('./agent').beat(root, state.client); } catch (e) { /* read-only project */ } };
+  return { tools: TOOLS, call, state, beat };
+}
+
+// One JSON-RPC message -> its response (or null for a notification).
+async function handle(c, msg) {
+  const reply = (result) => (msg.id === undefined ? null : { jsonrpc: '2.0', id: msg.id, result });
+  const fail = (code, message) => (msg.id === undefined ? null : { jsonrpc: '2.0', id: msg.id, error: { code, message } });
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(-32600, 'invalid request');
+  try {
+    if (msg.method === 'initialize' && msg.params && msg.params.clientInfo && msg.params.clientInfo.name) c.state.client = String(msg.params.clientInfo.name).slice(0, 60);
+    if (c.beat) c.beat();
+    switch (msg.method) {
+      case 'initialize': {
+        const want = msg.params && msg.params.protocolVersion;
+        return reply({ protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rigkit', version: VERSION }, instructions: 'rigkit: vector characters, their parts, animation and behavior. Edits write the same files the studio and CLI write; run rigkit_status, then rigkit_build, and check again before calling art done.' });
+      }
+      case 'notifications/initialized': case 'notifications/cancelled': return null;
+      case 'ping': return reply({});
+      case 'tools/list': return reply({ tools: c.tools });
+      case 'tools/call': {
+        const p = msg.params || {};
+        const r = await c.call(p.name, p.arguments || {});
+        return reply({ content: [{ type: 'text', text: r.text || '(no output)' }, ...(r.images || []).map((png) => ({ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }))], isError: !!r.isError });
+      }
+      default: return fail(-32601, `no method "${msg.method}"`);
+    }
+  } catch (e) {
+    return fail(e.code || -32603, e.message);
+  }
+}
+
+// stdio: one JSON message per line on stdin / stdout; anything else goes to stderr.
+function stdio(opts) {
+  const c = core(opts);
+  const write = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+  console.log = (...a) => process.stderr.write(a.join(' ') + '\n'); // never on the protocol stream
+  let buf = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch (e) { write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); continue; }
+      const batch = Array.isArray(msg) ? msg : [msg];
+      Promise.all(batch.map((m) => handle(c, m))).then((rs) => { const out = rs.filter(Boolean); if (out.length) write(Array.isArray(msg) ? out : out[0]); });
+    }
+  });
+  process.stdin.on('end', () => queue.then(() => process.exit(0)));
+}
+
+// HTTP (MCP's streamable HTTP transport, answering with JSON): POST <base>/mcp
+// with "Authorization: Bearer <token>". -> a request handler (req, res, bodyText) => void
+function httpHandler(opts) {
+  const c = core(opts);
+  const token = opts.token;
+  if (!token || token.length < 16) throw new Error('the MCP HTTP endpoint needs a token of 16+ characters: set RIGKIT_MCP_TOKEN or pass --token-file <file>');
+  const want = Buffer.from(token);
+  const authed = (req) => {
+    const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+    if (!m) return false;
+    const got = Buffer.from(m[1].trim());
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+  };
+  const MAX = opts.maxBody || 1e6;
+  // The body, only after the token passed, and capped. -> text or null (sent a 413)
+  const readBody = (req, res) => new Promise((ok) => {
+    const chunks = []; let n = 0, done = false;
+    req.on('data', (d) => { if (done) return; n += d.length; if (n > MAX) { done = true; res.writeHead(413, { 'Content-Type': 'application/json', Connection: 'close' }); res.end('{"error":"too large"}'); req.destroy(); ok(null); } else chunks.push(d); });
+    req.on('end', () => { if (!done) { done = true; ok(Buffer.concat(chunks).toString('utf8')); } });
+    req.on('error', () => { if (!done) { done = true; ok(null); } });
+  });
+  return async (req, res) => {
+    const send = (code, obj, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers }); res.end(obj === undefined ? '' : JSON.stringify(obj)); };
+    if (!authed(req)) return send(401, { error: 'unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
+    // A browser page on another site can't drive it (DNS rebinding): no Origin, or an allowed one.
+    const origin = req.headers.origin;
+    if (origin && !(opts.allowOrigins || []).includes(origin)) return send(403, { error: 'origin not allowed' });
+    if (req.method === 'GET') return send(405, { error: 'this server answers POSTs with JSON (no server-sent stream)' }, { Allow: 'POST' });
+    if (req.method === 'DELETE') return send(200, {});
+    if (req.method !== 'POST') return send(405, { error: 'POST' }, { Allow: 'POST' });
+    const bodyText = await readBody(req, res);
+    if (bodyText == null) return;
+    let msg;
+    try { msg = JSON.parse(bodyText); } catch (e) { return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+    const batch = Array.isArray(msg) ? msg : [msg];
+    const out = (await Promise.all(batch.map((m) => handle(c, m)))).filter(Boolean);
+    if (!out.length) return send(202);
+    return send(200, Array.isArray(msg) ? out : out[0]);
+  };
+}
+
+function readToken(file) {
+  if (file) return fs.readFileSync(path.resolve(file), 'utf8').trim();
+  return process.env.RIGKIT_MCP_TOKEN || '';
+}
+
+// rigkit mcp --http: a small server of its own.
+function http(opts) {
+  const { normBase } = require('./serve');
+  const base = normBase(opts.base || '');
+  const h = httpHandler(opts);
+  const allowed = require('./serve').accessCheck(opts.accessToken || '');
+  const server = require('http').createServer((req, res) => {
+    const p = new URL(req.url, 'http://x').pathname;
+    if (p === '/health' || p === `${base}/health`) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"ok":true}'); }
+    if (!allowed(req)) { res.writeHead(403); return res.end(); }
+    if (p !== `${base}/mcp`) { res.writeHead(404); return res.end('not found'); }
+    h(req, res).catch((e) => { res.writeHead(500); res.end(e.message); });
+  });
+  const host = opts.host || '127.0.0.1';
+  server.listen(opts.port == null ? 8792 : opts.port, host, () => process.stderr.write(`rigkit mcp: http://${host}:${server.address().port}${base}/mcp (bearer token required)\n`));
+  return server;
+}
+
+module.exports = { TOOLS, core, handle, stdio, httpHandler, http, readToken };

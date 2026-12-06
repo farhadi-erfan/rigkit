@@ -53,6 +53,17 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                                  an authenticating proxy before exposing it
       --trust-proxy              honour X-Forwarded-Prefix as the base (or
                                  RIGKIT_TRUST_PROXY=1); off by default
+      --repo <git url> --branch <base> [--draft-branch name] [--workdir dir]
+                                 work on a clone (RIGKIT_REPO, RIGKIT_BRANCH): saves are
+                                 committed and pushed to the draft branch (default
+                                 rigkit-studio/<base>; debounced, flushed on SIGTERM)
+                                 with a pull request to the base; never the base itself.
+                                 Token: GITHUB_TOKEN or RIGKIT_GITHUB_TOKEN
+      --access-token-env NAME    every request must carry X-Rigkit-Access: <$NAME> (a
+                                 fronting proxy adds it; RIGKIT_ACCESS_TOKEN works too);
+                                 otherwise 403. /health stays open
+      --mcp [--token-file f]     also answer MCP at <base>/mcp (bearer token from
+                                 RIGKIT_MCP_TOKEN or the file), for a remote harness
   rigkit source <step> <dir> ...
                              reference artwork for the character in <dir>,
                              recorded in <dir>/source/source.json (the editor's
@@ -80,6 +91,26 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                                  (a plain background round it is trimmed first;
                                  --column 2/2: just the right half of a sheet)
       status <dir>               what's recorded
+  rigkit render <char...> [--states a,b] [--frames 0,30 | --every 10] [--size 240] [--rive] [--out rigkit-render]
+                             PNGs of the built art's frames on a virtual clock:
+                             the same frame is pixel-identical every time
+                             (--rive: the .riv's frames too)
+  rigkit render --setup [--download-chromium]
+                             once: playwright-core, the Rive web runtime and resvg
+                             into ~/.cache/rigkit/render; uses an installed Chrome or
+                             Edge, downloading Chromium's headless shell only without
+                             one. --engine chromium|resvg|auto (RIGKIT_RENDER_ENGINE) and
+                             --browser chrome|msedge|chromium (RIGKIT_RENDER_BROWSER) on
+                             render / verify; resvg (no browser) poses frames itself:
+                             the SVG only, no CSS animation, no Rive
+  rigkit verify [char...] [--states a,b] [--every N] [--size 240] [--rive]
+                [--baseline dir] [--save-baseline] [--threshold PCT] [--tolerance N]
+                [--allow-missing] [--out rigkit-verify] [--json]
+                             compare frames: SVG vs the Rive export (--rive) and the
+                             build vs a saved baseline (rigkit-baseline/; save one with
+                             --save-baseline); per-frame mismatch, contact sheets and
+                             diff images in <out>/ (report.json, index.html); exit 1
+                             on a mismatch over the threshold
   rigkit draw [char]         the studio's From drawing: draw.py --parts (every character
                              without [char])
   rigkit previews [char]     the studio's Previews: draw.py --preview --turn, then the
@@ -106,6 +137,8 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  Edit shapes: paths inside one part
       expressions [list] | add <group> <option> <part>... [--default]
                   | set-default <group> <option>
+  rigkit rig <char> show | pivot <part> <x> <y> | reset <part>
+                             the joints (rig units), as the Rig tab edits them
   rigkit anim <char> <command>
       states                     every state: frames, loop, view, edited or new
       show <state>               its keys per part and channel (frames)
@@ -141,6 +174,14 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                              account (your key, from .env or --env): it asks for
                              --yes first. A chat command (chat: in the config) needs no --yes.
 
+  rigkit mcp [dir] [--http [--port 8792] [--host h] [--base /x] [--token-file f]]
+                             an MCP server for your agent or harness: the CLI's
+                             editing commands as tools (characters, status, build,
+                             rig, parts, anim, behavior). stdio by default; --http
+                             needs a bearer token (RIGKIT_MCP_TOKEN or --token-file).
+                             rigkit editor --mcp also answers MCP at <base>/mcp.
+                             An open studio shows the edits as they land.
+
   rigkit skill [dir]         install the Claude Code skill in <dir>/.claude/skills
                              (default: this project)
 
@@ -150,7 +191,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--base', '--host', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
+const VALUED = ['--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -402,7 +443,16 @@ async function source() {
 
 // Where the studio / demo is served: --base (RIGKIT_BASE), --host (RIGKIT_HOST),
 // --trust-proxy (RIGKIT_TRUST_PROXY=1).
+// The access token a fronting proxy adds as X-Rigkit-Access: from the env var
+// --access-token-env names (or RIGKIT_ACCESS_TOKEN when it's set).
+const accessToken = () => {
+  const name = opt('--access-token-env');
+  if (name) { const t = process.env[name]; if (!t) throw new Error(`${name} isn't set (--access-token-env)`); return t; }
+  return process.env.RIGKIT_ACCESS_TOKEN || '';
+};
 const where = () => ({
+  accessToken: accessToken(),
+  mcp: flag('--mcp') ? { token: require('../js/lib/mcp').readToken(opt('--token-file')) } : null,
   base: opt('--base', process.env.RIGKIT_BASE || ''),
   host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'),
   trustProxy: flag('--trust-proxy') || /^(1|true|yes)$/i.test(process.env.RIGKIT_TRUST_PROXY || ''),
@@ -421,14 +471,37 @@ try {
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
   else if (cmd === 'source') source().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
-  else if (['parts', 'anim', 'behavior', 'ask', 'draw', 'previews'].includes(cmd)) {
+  else if (['parts', 'anim', 'rig', 'behavior', 'ask', 'draw', 'previews'].includes(cmd)) {
     const C = require('../js/lib/cli');
     const rest = args.slice(1);
     const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
-    const run = cmd === 'parts' ? () => C.partsCmd(rest) : cmd === 'anim' ? () => C.animCmd(rest) : cmd === 'behavior' ? () => C.behaviorCmd(rest)
+    const run = cmd === 'parts' ? () => C.partsCmd(rest) : cmd === 'anim' ? () => C.animCmd(rest) : cmd === 'rig' ? () => C.rigCmd(rest) : cmd === 'behavior' ? () => C.behaviorCmd(rest)
       : cmd === 'ask' ? () => C.askCmd(rest, { config: path.resolve(opt('--config') || 'rigkit.config.js'), env: envs, chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model') })
       : () => C.drawCmd(rest, cmd);
     Promise.resolve().then(run).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'render' || cmd === 'verify') {
+    // Frames on a virtual clock (headless Chromium, set up once with --setup).
+    const C = require('../js/lib/cli');
+    const { pos, opt: o } = C.parseArgs(args.slice(1));
+    const V = require('../js/lib/verify');
+    if (o.setup) { require('../js/lib/render').setup({ download: !!o['download-chromium'] }); }
+    else if (cmd === 'render') V.render(o, pos).then((r) => console.log(`${r.files.length} frame${r.files.length === 1 ? '' : 's'} in ${path.relative(process.cwd(), r.out) || '.'}`)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+    else V.verify(o, pos, { log: o.json ? () => {} : console.log }).then((r) => {
+      if (o.json) console.log(JSON.stringify(r, null, 2));
+      else { for (const n of r.notes) console.log(`note  ${n}`); console.log(`\nrigkit verify: ${r.pass ? 'pass' : 'FAIL'} (report: ${path.relative(process.cwd(), o.out ? path.resolve(o.out) : path.join(require('../js/lib/config').load(o.config).root, 'rigkit-verify')) || '.'}/report.json, index.html, sheets/)`); }
+      if (!r.pass) process.exitCode = 1;
+    }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'mcp') {
+    // An MCP server for agents and harnesses: stdio, or HTTP with a bearer token.
+    const root = path.resolve(positional()[0] || '.');
+    const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
+    process.chdir(root);
+    const M = require('../js/lib/mcp');
+    const allowOrigins = args.map((x, i) => (args[i - 1] === '--allow-origin' ? x : null)).filter(Boolean);
+    if (flag('--http')) M.http({ root, config, port: +opt('--port', 8792), host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'), base: opt('--base', process.env.RIGKIT_BASE || ''), token: M.readToken(opt('--token-file')), allowOrigins, accessToken: accessToken() });
+    else M.stdio({ root, config });
   }
   else if (cmd === 'demo') {
     let out = path.resolve('rigkit-build');
@@ -440,10 +513,21 @@ try {
     }
     serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html', ...where() });
   } else if (cmd === 'editor') {
-    const root = path.resolve(positional()[0] || '.');
+    let root = path.resolve(positional()[0] || '.');
+    // A working copy from Git (a hosted studio): clone, then save to a draft branch.
+    let git = null;
+    const repo = opt('--repo', process.env.RIGKIT_REPO);
+    if (repo) {
+      const GS = require('../js/lib/gitsync');
+      const wc = GS.clone({ repo, base: opt('--branch', process.env.RIGKIT_BRANCH || 'main'), draft: opt('--draft-branch'), workdir: opt('--workdir', process.env.RIGKIT_WORKDIR) });
+      root = positional()[0] ? path.resolve(wc.dir, positional()[0]) : wc.dir;
+      git = GS.syncer({ ...wc, debounceMs: +(process.env.RIGKIT_SYNC_DEBOUNCE_MS || 15000) });
+      git.hook();
+      console.log(`rigkit: saving to ${wc.draft} (never ${wc.base}); a pull request opens on the first push`);
+    }
     const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
     const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
-    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model'), ...where() });
+    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model'), ...where(), git });
   } else console.log(HELP);
 } catch (e) {
   console.error('rigkit:', e.message);

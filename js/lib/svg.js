@@ -234,6 +234,41 @@ function css(rig, R, prefix, blendParts, blendMs = 110) {
   return out.join('\n');
 }
 
+// One frame of a state as a still SVG, posed by rigkit itself (no CSS, no
+// runtime): each part's channels at the frame from the same keys and easings
+// the animated SVG plays, as transform / opacity attributes. Inputs stay at
+// rest (toggles off, blends at their first pose). For renderers without CSS
+// animation (render.js's resvg fallback).
+function poseFrame(rig, setup, ch, state, frame) {
+  const R = resolve(rig, setup, ch.options);
+  const s = R.states.find((x) => x.name === state);
+  if (!s) throw new Error(`${rig.name} has no state "${state}"`);
+  const t = s.entry.frames > 0 ? Math.min(1, frame / s.entry.frames) : 0;
+  const attrs = {};
+  for (const [name, p] of Object.entries(R.parts)) {
+    const c = {};
+    for (const [chn, v] of Object.entries((s.full && s.full[name]) || {})) c[chn] = valueAt(v, t, s.entry.frames);
+    const x = c.x || 0, y = c.y || 0, rot = c.rot || 0, sx = c.sx == null ? 1 : c.sx, sy = c.sy == null ? 1 : c.sy;
+    const [px, py] = p.pivot;
+    // CSS: origin, then translate, rotate, scale (as the animated SVG's separate properties).
+    const tr = x || y || rot || sx !== 1 || sy !== 1 ? ` transform="translate(${n(px + x)} ${n(py + y)}) rotate(${n(rot)}) scale(${n(sx)} ${n(sy)}) translate(${n(-px)} ${n(-py)})"` : '';
+    const op = c.opacity != null ? c.opacity : p.opacity;
+    attrs[name] = tr + (op !== 1 ? ` opacity="${n(op)}"` : '');
+  }
+  const defs = [];
+  const prefix = `rk-${rig.name}`;
+  const node = (p) => {
+    if (p.kind !== 'part') return p.maskName ? '' : shapeSvg(p);
+    for (const m of p.children.filter((c) => c.maskName)) defs.push(`<clipPath id="${prefix}-${m.maskName}" clipPathUnits="userSpaceOnUse"><polygon points="${m.points.map(pt).join(' ')}"${(attrs[p.name] || '').replace(/ opacity="[^"]*"/, '')}/></clipPath>`);
+    let g = `<g${attrs[p.name] || ''}>${p.children.map(node).join('')}</g>`;
+    if (p.clipBy) g = `<g clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
+    return g;
+  };
+  const body = treeOf(rig).map(node).join('');
+  const [w, h] = rig.box;
+  return `<svg viewBox="0 0 ${n(w)} ${n(h)}" xmlns="http://www.w3.org/2000/svg" width="${n(w)}" height="${n(h)}">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}${body}</svg>`;
+}
+
 // -> {svg, css, meta}: what the runtime needs for one character.
 function build(rig, setup, ch, frame, scene = null) {
   const R = resolve(rig, setup, ch.options);
@@ -267,4 +302,4 @@ function build(rig, setup, ch, frame, scene = null) {
   return { svg, css: css(rig, R, prefix, blendParts, meta.blendMs), meta };
 }
 
-module.exports = { build, valueAt };
+module.exports = { build, valueAt, poseFrame };

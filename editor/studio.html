@@ -211,6 +211,8 @@
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
   <span id="aiWho" class="hint" title="The AI the studio uses: your project's own keys stay on the server"></span>
+  <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
+  <span id="agentWho" class="chip" hidden title="An agent connected through rigkit mcp: the studio sends it the AI work"></span>
   <span id="status" role="status"></span>
 </header>
 <dialog id="dlg"></dialog>
@@ -339,6 +341,7 @@
     </div>
     <p class="hint" style="margin:0">What <code>rigkit check</code> sees: each character's art (and its copy in the app), and the project's runtime and behavior outputs. Build brings them up to date.</p>
     <div class="bcards" id="bCards"></div>
+    <div class="bcards" id="bRemote"></div>
     <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:4px 0 0">Log</h2>
     <pre id="log">Nothing run yet.</pre>
   </div></section>
@@ -402,7 +405,7 @@ async function show(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + name));
   if (name === 'generate') return say('');
   if (name === 'parts') { partsTab(); return say(''); }
-  if (name === 'build') { buildCards(); refreshStatus(); return say(''); }
+  if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
   if (name === 'behavior') return behaviorTab();
   if (cur.noConfig) { say(`${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
   if (!D) await loadChar();
@@ -909,6 +912,7 @@ async function aiStatus() {
 function chatHeader() {
   const c = AI && AI.chat;
   $('chatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
+    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
     : c.kind === 'command' ? 'Uses your project\'s chat command (chat: in rigkit.config.js).'
     : c.ready ? `${esc(c.label)}. Each message is one paid request to your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account; nothing changes until you Apply.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key: a <code>.env</code> beside <code>rigkit.config.js</code>, <code>env:</code> in the config, or <code>rigkit editor --env &lt;file&gt;</code>. The page never sees it.`;
@@ -945,6 +949,24 @@ function describe(p) {
 }
 $('chatOpen').onclick = () => { $('chat').hidden = false; chatHeader(); $('chatIn').focus(); };
 $('chatClose').onclick = () => ($('chat').hidden = true);
+// One assistant message. The page says which AI it told the user about
+// (expect); if that was the agent and it went away, the server refuses (409)
+// rather than make a paid call, and the user is asked before it's re-sent as one.
+async function askServer(url, body) {
+  const c = AI && AI.chat;
+  let expect = c ? c.kind : undefined;
+  for (;;) {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, expect }) });
+    if (r.status === 409) {
+      const j = await r.json();
+      if (j.fallbackKind === 'provider' && !confirm(`${j.error}\n\nSend it as a paid request to ${j.fallback} instead?`)) throw new Error('Not sent: your agent went away, and you chose not to make a paid request.');
+      expect = j.fallbackKind; aiStatus(); continue;
+    }
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+}
+window.askServer = askServer;
 $('chatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('chatSend').click(); };
 $('chatSend').onclick = async () => {
   const text = $('chatIn').value.trim(); if (!text) return;
@@ -955,9 +977,7 @@ $('chatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('chatIn').value = ''; chatHeader();
   $('chatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/assist`), { method: 'POST', body: JSON.stringify({ message: text, state: A.state, history }) });
-    if (!r.ok) throw new Error(await r.text());
-    const a = await r.json();
+    const a = await askServer(U(`/studio/${encodeURIComponent(cur.name)}/assist`), { message: text, state: A.state, history });
     const proposal = { poses: a.poses, inputs: a.inputs };
     const empty = !Object.keys(a.poses).length && !Object.keys(a.inputs).length;
     for (const m of log) m.live = false;
@@ -1004,7 +1024,8 @@ async function pOpen() {
   $('pView').innerHTML = ''; for (const v of D.views) $('pView').add(new Option(v, v));
   if (D.views.includes(keep)) $('pView').value = keep;
   const c = AI && AI.chat;
-  $('pChatWho').innerHTML = !c ? '' : c.kind === 'command' ? 'Uses your project\'s chat command.'
+  $('pChatWho').innerHTML = !c ? '' : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
+    : c.kind === 'command' ? 'Uses your project\'s chat command.'
     : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, splits (paths moved out of a part, exactly as drawn), redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as parts edits, never to draw.py.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
   $('pChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
@@ -1072,9 +1093,7 @@ $('pChatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('pChatIn').value = ''; pLog();
   $('pChatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/parts-assist`), { method: 'POST', body: JSON.stringify({ message: text, view: $('pView').value, history }) });
-    if (!r.ok) throw new Error(await r.text());
-    const a = await r.json();
+    const a = await askServer(U(`/studio/${encodeURIComponent(cur.name)}/parts-assist`), { message: text, view: $('pView').value, history });
     for (const m of log) m.live = false;
     const has = a.summary && a.summary.length;
     const msg = { role: 'ai', text: a.reply || '(no reply)', summary: has ? a.summary : null, notes: a.notes, live: !!has, prop: a };
@@ -1257,6 +1276,129 @@ function newCharacter() {
 setInterval(refreshStatus, 15000);
 
 // After every script on the page has run (the Behavior tab's comes after this one).
+// ---- live updates: edits made outside the studio (CLI, MCP, another tab) show here ----
+// The page's own writes (and the parts editor's) are ignored for a moment.
+let OWN = 0;
+{ const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') OWN = Date.now(); return f0(u, o); }; }
+function liveUpdates() {
+  if (!window.EventSource) return;
+  const es = new EventSource(U('/studio/events'));
+  es.onmessage = async (ev) => {
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    const frame = $('partsFrame').contentWindow;
+    const own = Math.max(OWN, (frame && frame.RIGKIT_OWN) || 0);
+    if (Date.now() - own < 2500) return;
+    const files = msg.files || [];
+    refreshStatus();
+    const mine = cur && files.some((f) => f.startsWith(cur.dir + '/'));
+    const behaviorFile = window.BV && BV.data && (BV.data.files.find((x) => x.id === BV.id) || {}).file;
+    const notes = [];
+    if (mine) {
+      D = null;
+      if (tab === 'rig' && !$('jSave').disabled) notes.push('the joints have unsaved changes here, so the Rig tab wasn\'t reloaded');
+      else if (tab === 'rig' || tab === 'animate') await show(tab);
+      let dirty = false; try { dirty = frame && frame.eval('dirty'); } catch (e) { /* not loaded */ }
+      if (tab === 'parts' && frame && !dirty && !frame.document.querySelector('#vedit:not([hidden])')) frame.location.reload();
+      else if (tab === 'parts') notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
+    }
+    if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
+    if (mine || (behaviorFile && files.includes(behaviorFile))) say(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
+  };
+}
+// ---- the Git working copy (rigkit editor --repo), verify on GitHub, publish ----
+let GIT = null, PUB = null, VER = null;
+async function gitWatch() {
+  try { const r = await fetch(U('/studio/git')); if (r.ok) GIT = await r.json(); } catch (e) { return; }
+  const chip = $('gitWho');
+  chip.hidden = !(GIT && GIT.enabled);
+  if (GIT && GIT.enabled) {
+    const ago = GIT.lastSync ? Math.max(0, Math.round((Date.now() - Date.parse(GIT.lastSync)) / 60000)) : null;
+    chip.className = 'chip ' + (GIT.state === 'error' || GIT.rescue ? 'stale' : 'ok');
+    chip.textContent = GIT.rescue ? `⎇ edits rescued to ${GIT.rescue.branch}` : `⎇ ${GIT.draft} · ${GIT.state === 'synced' ? `saved${ago != null ? ago ? ` ${ago} min ago` : ' just now' : ''}` : GIT.state === 'pending' ? 'saving soon' : GIT.state === 'syncing' ? 'saving…' : GIT.state === 'error' ? 'save failed' : 'up to date'}${GIT.pr ? ` · PR #${GIT.pr.number}` : ''}`;
+    chip.title = `Saves go to ${GIT.draft} (never ${GIT.base}) in ${GIT.repo}${GIT.pr ? `; pull request ${GIT.pr.url}` : ''}${GIT.error ? `\n${GIT.error}` : ''}`;
+    if (GIT.pr) chip.href = GIT.pr.url; else chip.removeAttribute('href');
+  }
+  if (tab === 'build') remoteCards();
+}
+async function remoteCards() {
+  const box = $('bRemote'); if (!box) return;
+  if (!PUB) { try { PUB = await (await fetch(U('/studio/publish'))).json(); } catch (e) { PUB = { enabled: false }; } }
+  box.innerHTML = '';
+  if (GIT && GIT.enabled) {
+    const k = document.createElement('div'); k.className = 'bcard';
+    k.innerHTML = `<h3>Git working copy <span class="badge ${GIT.state === 'error' ? 'stale' : 'ok'}">${esc(GIT.state)}</span></h3>
+      <div class="brow"><span></span><span>repository</span><span class="f">${esc(GIT.repo)}</span></div>
+      <div class="brow"><span></span><span>base</span><span class="f">${esc(GIT.base)} (never pushed to)</span></div>
+      <div class="brow"><span></span><span>draft branch</span><span class="f">${esc(GIT.draft)}${GIT.commit ? ' @ ' + esc(GIT.commit.slice(0, 8)) : ''}</span></div>
+      <div class="brow"><span></span><span>pull request</span><span class="f">${GIT.pr ? `<a href="${esc(GIT.pr.url)}" target="_blank" rel="noopener">#${GIT.pr.number}</a>` : 'opens on the first save'}</span></div>
+      <div class="brow"><span></span><span>last saved</span><span class="f">${GIT.lastSync ? esc(new Date(GIT.lastSync).toLocaleString()) : 'not yet'}</span></div>
+      ${GIT.error ? `<div class="brow"><span>●</span><span>error</span><span class="p">${esc(GIT.error)}</span></div>` : ''}
+      ${GIT.rescue ? `<div class="brow"><span>●</span><span>rescued</span><span class="p">your edits are safe on ${esc(GIT.rescue.branch)} (${esc(new Date(GIT.rescue.at).toLocaleString())}): merge them into ${esc(GIT.draft)} by hand</span></div>` : ''}
+      ${GIT.prError ? `<div class="brow"><span>·</span><span>pull request</span><span class="n">couldn't open or check it: ${esc(GIT.prError)} (saving still works)</span></div>` : ''}
+      <div class="row"><button class="b" id="gSync">Save to ${esc(GIT.draft)} now</button><button class="b" id="gVerify" title="Run the project's verify workflow (${esc(GIT.verifyWorkflow)}) on GitHub, on the draft branch">Verify on GitHub</button></div>
+      <div id="gVer"></div>`;
+    box.append(k);
+    $('gSync').onclick = async () => { $('gSync').disabled = true; const r = await fetch(U('/studio/git/sync'), { method: 'POST' }); say(r.ok ? 'Saved to the draft branch.' : await r.text(), !r.ok); gitWatch(); };
+    $('gVerify').onclick = async () => {
+      $('gVerify').disabled = true;
+      const r = await fetch(U('/studio/git/verify'), { method: 'POST' });
+      if (!r.ok) { say(await r.text(), true); $('gVerify').disabled = false; return; }
+      VER = await r.json(); verifyPoll();
+    };
+    verifyView();
+  }
+  if (PUB && PUB.enabled) {
+    const k = document.createElement('div'); k.className = 'bcard';
+    k.innerHTML = `<h3>Publish</h3><p class="hint">Tells ${esc(PUB.host)} to build and publish the ${GIT && GIT.enabled ? 'draft branch\'s' : 'current'} commit.${PUB.ready ? '' : ` <b>${esc(PUB.tokenEnv)} isn't set on the server.</b>`}</p>
+      <div class="row"><label class="tick">channel <select id="pubCh">${PUB.channels.map((c) => `<option${c === PUB.channel ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><button class="b primary" id="pubGo" ${PUB.ready ? '' : 'disabled'}>Publish</button></div><div id="pubOut" class="hint"></div>`;
+    box.append(k);
+    $('pubGo').onclick = async () => {
+      if (!confirm(`Publish to the ${$('pubCh').value} channel?`)) return;
+      $('pubGo').disabled = true; $('pubOut').textContent = 'Publishing…';
+      const r = await fetch(U('/studio/publish'), { method: 'POST', body: JSON.stringify({ channel: $('pubCh').value }) });
+      const a = r.ok ? await r.json() : { ok: false, status: r.status, body: await r.text() };
+      $('pubOut').textContent = a.ok ? `Published (${a.status}): commit ${a.sent && a.sent.commit ? a.sent.commit.slice(0, 8) : '?'} to ${a.sent ? a.sent.channel : ''}. ${typeof a.body === 'string' ? a.body : JSON.stringify(a.body)}`.slice(0, 400) : `Failed (${a.status}): ${typeof a.body === 'string' ? a.body : JSON.stringify(a.body)}`.slice(0, 400);
+      $('pubGo').disabled = false; gitWatch();
+    };
+  }
+}
+async function verifyPoll() {
+  for (;;) {
+    const r = await fetch(U('/studio/git/verify'));
+    VER = r.ok ? await r.json() : { state: 'error', note: await r.text() };
+    verifyView();
+    if (VER.state === 'completed' || VER.state === 'error' || VER.state === 'none') break;
+    await new Promise((ok) => setTimeout(ok, 5000));
+  }
+  const b = $('gVerify'); if (b) b.disabled = false;
+}
+function verifyView() {
+  const box = $('gVer'); if (!box || !VER) return;
+  const rep = VER.report;
+  box.innerHTML = `<p class="hint">Verify on GitHub: ${esc(VER.state === 'completed' ? (VER.conclusion || 'done') : VER.state)}${VER.url ? ` · <a href="${esc(VER.url)}" target="_blank" rel="noopener">the run</a>` : ''}${VER.note ? ' · ' + esc(VER.note) : ''}</p>` +
+    (rep ? `<p><b class="${rep.pass ? '' : 'p'}">${rep.pass ? 'pass' : 'mismatch'}</b> · ${esc(rep.renderer ? rep.renderer.label : '')}</p>${rep.notes.map((n) => `<p class="hint">${esc(n)}</p>`).join('')}` +
+      rep.characters.map((c) => c.states.map((st) => `<div class="brow"><span>${st.pass ? '✓' : '●'}</span><span>${esc(c.name)} ${esc(st.state)}</span><span class="f">${st.worstBaseline != null ? `baseline ${st.worstBaseline}%` : ''} ${st.worstRive != null ? `Rive ${st.worstRive}%` : ''}</span></div>${st.pass ? '' : `<img src="${U('/studio/git/verify/file/' + st.sheet)}" alt="${esc(c.name)} ${esc(st.state)}" style="max-width:100%;border:1px solid var(--line)">`}`).join('')).join('') : '');
+}
+addEventListener('DOMContentLoaded', () => { gitWatch(); setInterval(gitWatch, 4000); });
+
+// ---- the harness bridge: an agent connected through rigkit mcp takes the AI work ----
+// (the assistants and Generate become tasks for it; with none, the project's keys).
+let AGENT = null;
+async function agentWatch() {
+  let a; try { const r = await fetch(U('/studio/agent')); if (!r.ok) return; a = await r.json(); } catch (e) { return; }
+  const was = AGENT && !!AGENT.connected;
+  AGENT = a;
+  if (was !== !!a.connected) aiStatus(); // the assistants switch between the agent and the keys
+  const chip = $('agentWho');
+  const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
+  chip.hidden = !a.connected && !live.length;
+  chip.className = 'chip ' + (a.connected ? 'ok' : 'stale');
+  const t = live[live.length - 1];
+  chip.textContent = !a.connected ? 'agent disconnected' : t ? `${a.connected.client}: ${t.title} · ${t.state === 'open' ? 'waiting for it to pick up' : t.progress || 'working'}` : `agent: ${a.connected.client}`;
+  chip.title = (a.connected ? `${a.connected.client} is connected through rigkit mcp; the studio sends it the AI work instead of a paid call.` : 'No agent: the studio uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+}
+addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
+addEventListener('DOMContentLoaded', liveUpdates);
 addEventListener('DOMContentLoaded', boot);
 </script>
 <script src="/rigkit/editor/behavior-tab.js"></script>

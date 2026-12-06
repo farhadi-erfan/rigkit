@@ -656,6 +656,7 @@ $('bStop').onclick = bStop;
 function bChatHeader() {
   const c = AI && AI.chat;
   $('bChatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
+    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
     : c.kind === 'command' ? 'Uses your project\'s chat command.'
     : c.ready ? `${esc(c.label)}: it sees this behavior, the actors' states and the project's actions and events, and proposes a revised behavior. Each message is one paid request; nothing changes until you Apply.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
@@ -683,9 +684,7 @@ $('bChatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('bChatIn').value = ''; bChatHeader();
   $('bChatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(U('/studio/behavior/assist'), { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc, message: text, history }) });
-    if (!r.ok) throw new Error(await r.text());
-    const a = await r.json();
+    const a = await window.askServer(U('/studio/behavior/assist'), { id: BV.id, doc: BV.doc, message: text, history });
     for (const m of log) m.live = false;
     const msg = { role: 'ai', text: a.reply || '(no reply)', summary: a.doc ? (a.summary.length ? a.summary : ['no changes']) : null, notes: a.notes, problems: a.problems, live: !!a.doc, doc: a.doc };
     log.push(msg);
@@ -704,5 +703,13 @@ function bApply(m) {
 function bDiscard(m) { m.live = false; BV.prop = null; bRender(); bChatHeader(); say('Discarded.'); }
 addEventListener('resize', () => { if ($('tab-behavior').classList.contains('on')) bRender(); });
 window.behaviorTab = behaviorTab;
+// A live update to the open behavior file: reload it unless it has unsaved changes. -> reloaded?
+window.behaviorReload = () => {
+  if (bDirty() || BV.prop) return false;
+  const id = BV.id, sel = BV.sel, view = { ...BV.view };
+  BV.data = null; BV.doc = null;
+  bLoad().then(() => { if (!BV.data) return; BV.char = cur && cur.name; bOpen(id); BV.sel = sel; requestAnimationFrame(() => { BV.view = view; bRender(); }); });
+  return true;
+};
 window.BV = BV; // for debugging
 })();

@@ -112,12 +112,78 @@ function normBase(b) {
 }
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 
+// Live updates for an open studio: GET /studio/events is a server-sent stream
+// of {files: [...]} whenever a character's edit files, rig, parts layout or a
+// behavior file change on disk (a CLI, MCP or other edit; the studio's own
+// writes come through too and the page ignores those). Polled once a second
+// while someone listens.
+function liveEvents(root, config, onChange) {
+  const clients = new Set();
+  let timer = null, last = null;
+  const watched = () => {
+    const files = [];
+    try {
+      const cfg = require('./config').load(config);
+      const add = (f) => { try { files.push([f, fs.statSync(f).mtimeMs]); } catch (e) { /* gone */ } };
+      for (const ch of cfg.characters) {
+        const d = path.dirname(ch.rig);
+        add(ch.rig); add(path.join(d, 'parts', 'layout.json')); add(path.join(d, 'behavior.json'));
+        for (const sub of ['edits', path.join('edits', 'parts')]) { const e = path.join(d, sub); if (fs.existsSync(e)) for (const f of fs.readdirSync(e)) if (/\.(json|svg)$/.test(f)) add(path.join(e, f)); }
+      }
+      for (const e of require('./behavior').files(cfg)) if (e.project) add(e.file);
+    } catch (e) { /* no config */ }
+    return new Map(files);
+  };
+  const tick = () => {
+    const now = watched();
+    if (last) {
+      const changed = [];
+      for (const [f, t] of now) if (last.get(f) !== t) changed.push(f);
+      for (const f of last.keys()) if (!now.has(f)) changed.push(f);
+      if (changed.length) {
+        if (onChange) onChange(changed);
+        const msg = `data: ${JSON.stringify({ files: changed.map((f) => path.relative(root, f).split(path.sep).join('/')) })}\n\n`;
+        for (const res of clients) res.write(msg);
+      }
+    }
+    last = now;
+  };
+  return (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write(': rigkit live updates\n\n');
+    clients.add(res);
+    if (!timer) { last = watched(); timer = setInterval(tick, 1000); }
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clients.delete(res); clearInterval(ping); if (!clients.size) { clearInterval(timer); timer = null; } });
+  };
+}
+
 // base: the path the studio is served under (its pages, fetches and assets
 // all follow it); host: the interface to listen on (127.0.0.1 unless asked);
 // trustProxy: honour X-Forwarded-Prefix (the base a proxy strips) - off unless asked.
-function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false }) {
+// The access check for a studio a proxy fronts (rigkit editor --access-token-env):
+// every request must carry X-Rigkit-Access: <token>. -> (req) => allowed?
+function accessCheck(token) {
+  if (!token) return () => true;
+  if (token.length < 16) throw new Error('the access token must be 16+ characters');
+  const want = Buffer.from(token);
+  return (req) => {
+    const got = Buffer.from(String(req.headers['x-rigkit-access'] || ''));
+    return got.length === want.length && require('crypto').timingSafeEqual(got, want);
+  };
+}
+
+function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false, mcp = null, git = null, accessToken = '' }) {
+  const allowed = accessCheck(accessToken);
   ENV_FILES = projectEnv({ root, config, env, provider, model, chatProvider, chatModel });
   const BASE = normBase(base);
+  const projectRootOf = () => (config ? path.dirname(config) : root);
+  const mcpHandler = mcp ? require('./mcp').httpHandler({ root, config, token: mcp.token, allowOrigins: mcp.allowOrigins }) : null;
+  const events = liveEvents(root, config, git ? () => git.mark() : null);
+  // The studio sends its AI work to a connected agent (rigkit mcp), keys otherwise.
+  const AG = require('./agent');
+  const projectRoot = config ? path.dirname(config) : root;
+  if (config && fs.existsSync(config)) AG.enable(projectRoot);
   // The base for one request: the configured one, or (only with trustProxy) the proxy's X-Forwarded-Prefix.
   const baseOf = (req) => {
     if (trustProxy && req.headers['x-forwarded-prefix']) { try { return normBase(req.headers['x-forwarded-prefix']); } catch (e) { /* ignored */ } }
@@ -168,12 +234,57 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     const conf = source.generator(d);
     G.loadEnv(conf.root);
     const configured = conf.command ? (G.PROVIDERS[conf.command] ? conf.command : 'command') : null;
-    return { ...source.read(d), generator: !!conf.command, configured, providers: G.available() };
+    const agent = require('./agent').connected(projectRootOf());
+    return { ...source.read(d), generator: !!conf.command || !!agent, configured: agent ? 'agent' : configured, agent, providers: G.available() };
   };
   const partsDir = (id) => {
     const d = inside(root, decodeURIComponent(id));
     return d && fs.existsSync(path.join(d, 'parts', 'layout.json')) ? path.join(d, 'parts') : null;
   };
+
+  // The working copy, verify on GitHub, publish.
+  const GS = require('./gitsync');
+  // The publish hook's token leaves the environment now, before any job runs.
+  try { if (config && fs.existsSync(config)) GS.publishSettings(require('./config').load(config)); } catch (e) { /* reported when used */ }
+  let verifyJob = null;
+  const verifyDir = path.join(require('os').tmpdir(), `rigkit-verify-${process.pid}`);
+  const sendJson = (res, o) => send(res, 200, JSON.stringify(o), 'application/json');
+  async function gitRoutes(req, res, p) {
+    const cfg = config && fs.existsSync(config) ? require('./config').load(config) : null;
+    if (p === '/studio/git' ) return sendJson(res, git ? { enabled: true, ...git.status(), verifyWorkflow: (cfg && cfg.verify && cfg.verify.workflow) || 'verify.yml' } : { enabled: false });
+    if (p === '/studio/publish') {
+      const ps = GS.publishSettings(cfg);
+      if (req.method !== 'POST') return sendJson(res, ps ? { enabled: true, host: new URL(ps.url).host, channel: ps.channel, channels: ps.channels, ready: ps.ready, tokenEnv: ps.tokenEnv } : { enabled: false });
+      if (!ps) throw new Error('no publish hook: set publish.url in rigkit.config.js (or RIGKIT_PUBLISH_URL)');
+      const a = JSON.parse((await body(req)) || '{}');
+      // The draft branch first, so the hook builds what was saved.
+      let info = {};
+      if (git) { await git.sync(); const st = git.status(); if (st.state === 'error') throw new Error(`saving to ${st.draft} failed first: ${st.error}`); info = { repo: st.repo, branch: st.draft, base: st.base, commit: st.commit, pr: st.pr ? st.pr.url : null }; }
+      else { const r = GS.git(root, ['rev-parse', 'HEAD'], { allowFail: true }); info = { commit: r.status === 0 ? r.stdout.trim() : null, branch: (GS.git(root, ['rev-parse', '--abbrev-ref', 'HEAD'], { allowFail: true }).stdout || '').trim() || null }; }
+      const channel = /^[\w.-]{1,40}$/.test(a.channel || '') ? a.channel : ps.channel;
+      const r = await GS.publish(ps, { ...info, channel, characters: Array.isArray(a.characters) ? a.characters : undefined, requestedAt: new Date().toISOString() });
+      return sendJson(res, { ...r, sent: { ...info, channel } });
+    }
+    if (!git) throw new Error('the studio isn\'t on a Git working copy (rigkit editor --repo)');
+    if (p === '/studio/git/sync') { await git.sync(); return sendJson(res, git.status()); }
+    if (p === '/studio/git/verify') {
+      const st = git.status();
+      const workflow = (cfg && cfg.verify && cfg.verify.workflow) || 'verify.yml';
+      if (req.method === 'POST') {
+        await git.sync();
+        if (git.status().state === 'error') throw new Error(`saving to ${st.draft} failed first: ${git.status().error}`);
+        verifyJob = { ...(await GS.verifyStart({ repo: git.repoUrl, ref: st.draft, workflow })), commit: git.status().commit };
+        return sendJson(res, { state: 'queued', ...verifyJob });
+      }
+      if (!verifyJob) return sendJson(res, { state: 'none' });
+      const v = await GS.verifyStatus({ repo: git.repoUrl, ref: verifyJob.ref, workflow: verifyJob.workflow, since: verifyJob.since, extractTo: verifyDir });
+      if (v.state === 'completed') verifyJob.done = v;
+      return sendJson(res, { ...verifyJob, ...v });
+    }
+    const fm = p.match(/^\/studio\/git\/verify\/file\/(.+)$/);
+    if (fm) return file(res, inside(verifyDir, decodeURIComponent(fm[1])));
+    return send(res, 404, 'not found');
+  }
 
   // The Layers panel: the character's parts as a tree per view (final names,
   // the editor's files for each), and renaming a part. -> handled?
@@ -204,12 +315,24 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     const url = new URL(req.url, 'http://x');
     const B = baseOf(req);
     let p = url.pathname;
+    // /health stays open (a host's health check; nothing in it), under the base or not.
+    if (p === '/health' || p === `${B}/health`) { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end('{"ok":true}'); }
+    // Everything else (pages, assets, the live stream, MCP) needs the proxy's header when an access token is set.
+    if (!allowed(req)) { res.writeHead(403); return res.end(); }
     // Under a base: /base -> /base/; /base/x is served as /x. A path without the
     // base is served too, for a proxy that strips it.
     if (B) {
       if (p === B) { res.writeHead(301, { Location: B + '/' + url.search }); return res.end(); }
       if (p.startsWith(B + '/')) p = p.slice(B.length);
     }
+    // A Git working copy (rigkit editor --repo): every successful write is saved to the draft branch, debounced.
+    if (git && req.method === 'POST' && !p.startsWith('/studio/git') && p !== '/studio/publish') res.on('finish', () => { if (res.statusCode < 400) git.mark(); });
+    if (p.startsWith('/studio/git') || p === '/studio/publish') return gitRoutes(req, res, p).catch((e) => send(res, 400, e.message));
+    // MCP for a remote harness (rigkit editor --mcp): <base>/mcp, bearer token.
+    if (p === '/mcp' && mcpHandler) return mcpHandler(req, res).catch((e) => send(res, 500, e.message)); // checks its token before reading the body
+    if (p === '/studio/events') return events(req, res);
+    // The connected agent and its tasks (the studio shows them).
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {
@@ -236,7 +359,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         try { OPS.saveSvg(path.dirname(d), m[2], svg, url.searchParams.get('from')); } catch (e) { return send(res, 400, e.message); }
         return send(res, 200, 'saved');
       }
-      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
+      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, 400, e.message)));
       m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use)$/);
       if (m) {
         const d = sourceDir(m[1]);
@@ -257,8 +380,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
             const a = JSON.parse((await body(req)) || '{}');
             if (m[2] === 'frame') source.pickFrame(d, { index: a.index, time: a.time });
             if (m[2] === 'generate') {
-              const provider = a.provider && a.provider !== 'command' ? String(a.provider) : undefined;
-              await source.generate(d, { prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
+              const provider = a.provider && a.provider !== 'command' && a.provider !== 'agent' ? String(a.provider) : undefined;
+              const agent = a.provider === 'agent' ? (require('./agent').connected(projectRootOf()) ? projectRootOf() : null) : null;
+              if (a.provider === 'agent' && !agent) throw new Error('no agent is connected (rigkit mcp); pick a provider');
+              await source.generate(d, { agent, prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
             }
             if (m[2] === 'choose') source.choose(d, a.pick);
             if (m[2] === 'use') source.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });
@@ -274,7 +399,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (p === '/') return pageFile(res, path.join(KIT, page), B);
     if (p === '/source') return pageFile(res, path.join(KIT, 'editor', 'source.html'), B);
     if (p === '/parts') return pageFile(res, path.join(KIT, 'editor', 'editor.html'), B);
-    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
+    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, 400, e.message)));
     if (p === '/source-dirs') return send(res, 200, JSON.stringify(findSources(root)), 'application/json');
     let s = p.match(/^\/source\/([^/]+)$/);
     if (s) {
@@ -445,7 +570,7 @@ async function studio(req, res, p, configFile, root) {
       OPS.saveBehavior(e, a.doc);
       return json({ saved: rel(e.file), problems: BH.validate(a.doc, ctx) });
     }
-    return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [] }));
+    return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
   const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset|apply-anim))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
@@ -474,7 +599,7 @@ async function studio(req, res, p, configFile, root) {
   if (m[2] === 'parts-assist') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
-    return json(await OPS.askParts(cfg, ch, a.message, { view: a.view, history: a.history || [] }));
+    return json(await OPS.askParts(cfg, ch, a.message, { view: a.view, history: a.history || [], expect: a.expect }));
   }
   // A proposal (poses / inputs edits on top of the saved ones), unsaved: the
   // preview and the assistant's view of the character.
@@ -512,7 +637,7 @@ async function studio(req, res, p, configFile, root) {
     walk(rootNode, 0);
   }
   const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
-  if (ask) return json(await OPS.askAnim(cfg, ch, ask.message, { history: ask.history || [], state: ask.state })); // one paid call (ops.js)
+  if (ask) return json(await OPS.askAnim(cfg, ch, ask.message, { history: ask.history || [], state: ask.state, expect: ask.expect })); // one paid call (ops.js)
   const riv = path.join(cfg.out, `${ch.name}.riv`);
   const riveUrl = fs.existsSync(riv) && riv.startsWith(root + path.sep) ? '/' + rel(riv) : null;
   return json({
@@ -533,4 +658,4 @@ async function studio(req, res, p, configFile, root) {
   });
 }
 
-module.exports = { serve, projectEnv, normBase, findParts, findSources };
+module.exports = { serve, projectEnv, normBase, accessCheck, findParts, findSources };

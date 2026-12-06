@@ -608,7 +608,33 @@ rigkit editor . --base /admin-rigkit --host 127.0.0.1 --port 8791
 - **`--base /admin-rigkit`** (or `RIGKIT_BASE`): every page, fetch, iframe and asset is served under the path, and `/admin-rigkit` redirects to `/admin-rigkit/`. Requests without the prefix are served too, for a proxy that strips it. With no base, the studio is exactly as before.
 - **`--host`** (or `RIGKIT_HOST`): the interface to listen on. It's 127.0.0.1 by default, so put the proxy on the same machine. Any other address prints a warning.
 - **`--trust-proxy`** (or `RIGKIT_TRUST_PROXY=1`): take the base from the proxy's `X-Forwarded-Prefix` header. Forwarded headers are ignored without it.
-- `rigkit demo` takes the same three options.
+- **`--access-token-env NAME`** (or `RIGKIT_ACCESS_TOKEN`): for a studio that's also reachable without the proxy, such as a host's public URL.
+  - Every request (pages, assets, the live stream, MCP) must carry `X-Rigkit-Access: <the token>`, which the proxy adds. Anything else gets a bare 403.
+  - The token must be 16+ characters and is compared in constant time.
+  - `/health` stays open for the host's health check, and has nothing in it.
+  - MCP's bearer token is a separate check on top.
+- `rigkit demo` takes the same options.
+
+#### A hosted studio on a Git working copy
+
+A hosted studio usually has no disk that survives (a free-tier instance sleeps, and its files go with it). So it can work on a clone, and save into Git:
+
+```bash
+GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branch main \
+  [--draft-branch rigkit-studio/main] [--workdir /tmp/studio] --base /admin-rigkit
+```
+
+- **On start** it clones the base branch into temporary storage and runs `npm ci` when there's a lockfile. If the draft branch exists, it carries on from it.
+- **Saving:**
+  - Every save is committed and pushed to the **draft branch**, debounced (`RIGKIT_SYNC_DEBOUNCE_MS`, default 15 s; at most a minute behind). It's flushed on SIGTERM / SIGINT, so an instance going to sleep loses nothing saved.
+  - A pull request from the draft branch to the base opens on the first push, and every push updates it.
+  - The base branch is never pushed to.
+  - The header shows the branch and its save state, linking to the pull request, and the Build tab shows the details with **Save now**.
+- **The token** (`GITHUB_TOKEN` or `RIGKIT_GITHUB_TOKEN`) reaches git as a per-command header through its environment, never in a URL or a config file. It's redacted from anything printed.
+- **Verify on GitHub** (Build tab): saves, then runs the project's verify workflow on the draft branch, and shows the result with the failing contact sheets.
+  - The workflow is `verify.workflow` in `rigkit.config.js`, default `verify.yml`. It should call `rigkit-verify.yml` and allow `workflow_dispatch`.
+  - Chromium never runs on the studio's server.
+- **Publish** (Build tab): an optional hook. With `publish: { url, tokenEnv: 'RIGKIT_PUBLISH_TOKEN', channel: 'beta', channels: ['beta', 'stable'] }` in `rigkit.config.js` (or `RIGKIT_PUBLISH_URL`), the button saves first, then POSTs `{repo, branch, base, commit, pr, channel}` to the URL with `Authorization: Bearer <token>`. Your server builds, signs and publishes; rigkit only calls it.
 
 ### Editing from the command line
 
@@ -661,6 +687,86 @@ rigkit previews cat                          # draw.py --preview --turn, then th
   - It prints the trace of nodes, states, actions and events, with times, which makes it good for tests (`--json` for the raw trace).
 - **`ask`** is one paid request to your OpenAI or Gemini account, with the keys the studio uses (`.env`, `env:`, `--env`; `--chat-provider` and `--chat-model`). So it stops and asks for `--yes` first. A chat command (`chat:` in the config) needs none. Nothing is written without `--apply`.
 - **`parts hide` / `show`** don't exist. They're the studio's look-behind toggle and aren't saved. To hide a part in the app, animate its opacity (`anim key ... --opacity 0`).
+
+### Rendering frames and verifying the art
+
+`rigkit render` and `rigkit verify` draw the built art's frames in headless Chromium on a virtual clock, so a state's frame comes out pixel-identical every time.
+- **The clock:** frame callbacks and time are stepped one 60 fps frame at a time, and the SVG's CSS animations are paused at the frame's time.
+- **The Rive export** (`--rive`) is drawn the same way with the Rive web runtime. A Free-plan file's opening splash is stepped past.
+- **Setup:** it needs pieces rigkit doesn't install by default. Run `rigkit render --setup` once:
+  - it installs `playwright-core` (about 14 MB), the Rive web runtime (about 6 MB) and resvg (about 4 MB) into `~/.cache/rigkit/render` (or `RIGKIT_RENDER_CACHE`);
+  - it uses an installed Chrome or Edge, and downloads Chromium's headless shell (about 100 MB, Playwright's cache) only when neither is installed, or with `--download-chromium`;
+  - nothing else in rigkit uses them.
+- **Two renderers:** `--engine chromium | resvg | auto` (or `RIGKIT_RENDER_ENGINE`).
+  - **Chromium** is the main one: the animated SVG's own CSS animation, and the Rive export.
+  - **resvg** is a lightweight fallback with no browser. rigkit poses each frame itself from the same keys and easings, with inputs at rest. So it covers the SVG only: there's no CSS animation and no Rive, and reports say so.
+  - `auto` (the default) uses Chromium when it can start, else resvg. `--browser chrome | msedge | chromium` (or `RIGKIT_RENDER_BROWSER`) picks the browser.
+  - A baseline records its renderer, and verify points out when a run uses a different one.
+
+```bash
+rigkit render --setup                                  # once
+rigkit render cat --states wave --every 30             # PNGs in rigkit-render/cat/wave/f0030.png …
+rigkit verify cat --save-baseline                      # the current frames become the baseline (rigkit-baseline/: commit it)
+rigkit verify cat                                      # later: the build against the baseline; exit 1 on a mismatch
+rigkit verify cat --rive                               # SVG against the Rive export, state by state
+```
+
+- **Mismatch:** a frame's mismatch is the share of its drawn pixels (not the white page) whose colour differs by more than `--tolerance`. A frame passes at or under `--threshold` (a percentage).
+  - Against a baseline (the same renderer), the defaults are tolerance 8 and threshold 0.5%.
+  - SVG against Rive, the defaults are tolerance 48 and threshold 20%, since the renderers anti-alias and interpolate differently. Rive cross-fades into a state, so frames inside the blend are skipped.
+- **The report:** in `rigkit-verify/`:
+  - `report.json`: per character, state and frame, with mismatch, pass, and the diff image of a failing frame;
+  - `index.html`;
+  - `sheets/<char>-<state>.png`: contact sheets of the frames, the baseline or Rive frames, and their diffs, with mismatches in red;
+  - `diffs/`.
+- **In GitHub Actions:** rigkit ships a reusable workflow, so verify runs headless on GitHub's runners (with their Chrome) instead of on your server:
+
+  ```yaml
+  # .github/workflows/verify.yml in your project
+  on: [pull_request, workflow_dispatch]
+  jobs:
+    verify:
+      uses: farhadi-erfan/rigkit/.github/workflows/rigkit-verify.yml@main
+      with:
+        args: --every 15            # rigkit verify's arguments; also: engine, working-directory, ref, fail-on-mismatch
+  ```
+
+  It builds the art, verifies, writes a summary table on the run's page, uploads the report as the `rigkit-verify` artifact, sets the `pass` output, and fails on a mismatch.
+- **Agents:** the loop is change, `rigkit build`, `rigkit verify`, until it passes. Over MCP, `rigkit_verify` returns the report with the failing contact sheets as images, and `rigkit_render_frame` returns one frame as an image.
+
+### Driving rigkit from an agent (MCP)
+
+`rigkit mcp` is an MCP server (Model Context Protocol), so an agent or harness can work on a project directly.
+- **Tools:** `rigkit_characters`, `rigkit_status` (what `rigkit check` sees), `rigkit_build`, `rigkit_rig`, `rigkit_parts`, `rigkit_anim` and `rigkit_behavior`.
+- **Same code as the CLI:** the editing tools take the CLI's arguments (`{"character": "cat", "args": ["key", "wave", "armR", "--at", "30", "--rot", "-150"]}`) and run its code, so they write the same files the studio and CLI write.
+- **An open studio shows the edits as they land:** it watches the project's edit files and reloads, unless the view has unsaved changes. CLI edits show the same way.
+- **No paid calls:** the paid assistant calls (`rigkit ask`) aren't tools, since the connected agent is the assistant.
+
+```jsonc
+// .mcp.json (Claude Code) or your harness's MCP config: stdio, started in the project
+{ "mcpServers": { "rigkit": { "command": "npx", "args": ["rigkit", "mcp", "."] } } }
+```
+
+A remote harness can drive a hosted studio over HTTP with a bearer token:
+
+```bash
+RIGKIT_MCP_TOKEN=... rigkit editor . --base /admin-rigkit --mcp    # the studio also answers POST /admin-rigkit/mcp
+RIGKIT_MCP_TOKEN=... rigkit mcp . --http --port 8792              # or a server of its own: POST /mcp
+```
+
+- **The token** comes from `RIGKIT_MCP_TOKEN` or `--token-file`, and must be 16+ characters. Requests without it get 401, and the token is never printed.
+- **Browser pages can't call it:** a request with an `Origin` header is refused unless `--allow-origin` lists that origin.
+- **Transport:** MCP's streamable HTTP, answering with JSON (no server-sent stream).
+
+#### Sending the studio's AI work to your agent
+
+When an agent is connected through `rigkit mcp`, the studio sends it the AI work instead of making a paid call with the project's keys. That covers the Animate, Parts and Behavior assistants and Generate.
+- **Connected** means the agent called any rigkit tool in the last 30 seconds. While it's connected, the header shows a chip with the agent's name and the task it's on.
+- **How the agent works a task:** it polls `rigkit_agent_tasks`, claims a task (`rigkit_agent_claim`), reports progress (`rigkit_agent_progress`), then completes it (`rigkit_agent_complete`) or gives up (`rigkit_agent_fail`).
+  - A `chat` task carries the assistant's prompt and JSON schema, and the agent answers `{"json": {...}}`. The studio then checks and previews the answer exactly as it would a provider's.
+  - An `images` task asks for `count` images for a prompt, returned as base64 PNGs or written into `input.out`.
+- **Fallbacks:** with no agent connected, or if it doesn't pick a task up within 30 seconds, the studio uses the project's keys as before (`chat: { agent: false }` in the config, or `RIGKIT_CHAT_AGENT=0`, turns the bridge off). Only the studio sends tasks; `rigkit ask` never does.
+- **Where tasks live:** in `.rigkit/agent/` in the project, which rigkit adds to an existing `.gitignore`. So a stdio `rigkit mcp` in another process and the studio share them.
 
 ### The Claude Code skill
 
