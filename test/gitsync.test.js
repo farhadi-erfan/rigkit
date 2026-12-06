@@ -23,6 +23,19 @@ G(seed, 'init', '--quiet', '-b', 'main'); G(seed, 'add', '-A');
 G(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'seed');
 G(seed, 'remote', 'add', 'origin', bare); G(seed, 'push', '--quiet', 'origin', 'main');
 const mainHead = G(bare, 'rev-parse', 'main');
+// The remote's pre-receive hook: slow while <tmp>/slow exists, refusing while <tmp>/reject exists.
+const SLOW = path.join(tmp, 'slow'), REJECT = path.join(tmp, 'reject');
+fs.writeFileSync(path.join(bare, 'hooks', 'pre-receive'), `#!/bin/sh\ncat >/dev/null\n[ -f '${SLOW}' ] && sleep 3\n[ -f '${REJECT}' ] && { echo 'refused for the test' >&2; exit 1; }\nexit 0\n`, { mode: 0o755 });
+// Someone else's commit on a branch of the remote.
+function otherPush(branch, file, text) {
+  const o = path.join(tmp, 'other-' + Math.random().toString(36).slice(2));
+  G(tmp, 'clone', '--quiet', '--branch', branch, bare, o);
+  fs.mkdirSync(path.dirname(path.join(o, file)), { recursive: true });
+  fs.writeFileSync(path.join(o, file), text);
+  G(o, 'add', '-A'); G(o, '-c', 'user.name=o', '-c', 'user.email=o@o', 'commit', '--quiet', '-m', 'other');
+  G(o, 'push', '--quiet', 'origin', branch);
+}
+const remoteFile = (branch, file) => G(bare, 'show', `${branch}:${file}`);
 
 // A zip (stored), for the verify artifact.
 function zip(files) {
@@ -106,24 +119,86 @@ const api = http.createServer((req, res) => {
   assert.strictEqual(seen.publish[0].auth, 'Bearer pub-token-123');
   assert.strictEqual(seen.publish[0].body.commit, G(bare, 'rev-parse', 'rigkit-studio/main'));
   assert.strictEqual(seen.publish[0].body.branch, 'rigkit-studio/main'); assert.strictEqual(seen.publish[0].body.channel, 'beta');
+
+  // 3b. Someone else pushed to the draft branch: the studio's save goes on top of it.
+  otherPush('rigkit-studio/main', 'NOTES.md', 'from a reviewer\n');
+  await fetch(`${B}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify({ tail: [22, 100] }) });
+  st = await (await fetch(`${B}/studio/git/sync`, { method: 'POST' })).json();
+  st = await (await fetch(`${B}/studio/git`)).json();
+  assert.strictEqual(st.state, 'synced', JSON.stringify(st));
+  assert.strictEqual(remoteFile('rigkit-studio/main', 'NOTES.md'), 'from a reviewer');
+  assert.deepStrictEqual(JSON.parse(remoteFile('rigkit-studio/main', 'examples/cat/edits/pivots.json')).tail, [22, 100]);
+  assert.strictEqual(G(bare, 'rev-list', '--count', 'main..rigkit-studio/main'), '4');
+
+  // 3c. A conflicting push: the studio's edits go to a rescue branch; nothing is overwritten.
+  otherPush('rigkit-studio/main', 'examples/cat/edits/pivots.json', JSON.stringify({ tail: [1, 1] }, null, 2) + '\n');
+  const theirs = G(bare, 'rev-parse', 'rigkit-studio/main');
+  await fetch(`${B}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify({ tail: [23, 100] }) });
+  await (await fetch(`${B}/studio/git/sync`, { method: 'POST' })).json();
+  st = await (await fetch(`${B}/studio/git`)).json();
+  assert.strictEqual(st.state, 'error'); assert.ok(st.rescue && /^rigkit-studio\/main-rescue-/.test(st.rescue.branch), JSON.stringify(st));
+  assert.ok(st.error.includes(st.rescue.branch));
+  assert.strictEqual(G(bare, 'rev-parse', 'rigkit-studio/main'), theirs, 'the draft branch was overwritten');
+  assert.deepStrictEqual(JSON.parse(remoteFile(st.rescue.branch, 'examples/cat/edits/pivots.json')).tail, [23, 100]);
+  // A later save joins the same rescue branch.
+  const rescue = st.rescue.branch;
+  await fetch(`${B}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify({ tail: [24, 100] }) });
+  await (await fetch(`${B}/studio/git/sync`, { method: 'POST' })).json();
+  st = await (await fetch(`${B}/studio/git`)).json();
+  assert.strictEqual(st.rescue.branch, rescue);
+  assert.deepStrictEqual(JSON.parse(remoteFile(rescue, 'examples/cat/edits/pivots.json')).tail, [24, 100]);
+  assert.strictEqual(G(bare, 'branch', '--list', 'rigkit-studio/main-rescue-*').split('\n').length, 1);
   s.close();
 
-  // 4. A real `rigkit editor --repo`: a save, then SIGTERM before the debounce: it's pushed first.
-  const port = 18000 + Math.floor(Math.random() * 2000);
-  const p = spawn(process.execPath, [path.join(ROOT, 'bin', 'rigkit.js'), 'editor', '--repo', bare, '--branch', 'main', '--draft-branch', 'studio/sleepy', '--workdir', path.join(tmp, 'wc2'), '--port', String(port)], { env: { ...process.env, RIGKIT_SYNC_DEBOUNCE_MS: '600000' }, stdio: ['ignore', 'pipe', 'pipe'] });
-  let out = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
-  for (let i = 0; i < 100 && !out.includes('Ctrl+C'); i++) await sleep(100);
-  r = await fetch(`http://127.0.0.1:${port}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify({ head: [60, 50] }) });
-  assert.ok(r.ok);
+  // 4. A real `rigkit editor --repo` (the secrets left this process's environment, so they're passed on).
+  async function editor(draft, debounce) {
+    const port = 18000 + Math.floor(Math.random() * 2000);
+    const p = spawn(process.execPath, [path.join(ROOT, 'bin', 'rigkit.js'), 'editor', '--repo', bare, '--branch', 'main', '--draft-branch', draft, '--workdir', path.join(tmp, 'wc-' + draft.replace(/\W/g, '-')), '--port', String(port)], { env: { ...process.env, GITHUB_TOKEN: TOKEN, RIGKIT_SYNC_DEBOUNCE_MS: String(debounce) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const e = { p, out: '', url: `http://127.0.0.1:${port}` };
+    p.stdout.on('data', (d) => (e.out += d)); p.stderr.on('data', (d) => (e.out += d));
+    e.exit = new Promise((ok) => p.on('exit', ok));
+    for (let i = 0; i < 150 && !e.out.includes('Ctrl+C'); i++) await sleep(100);
+    e.save = async (body) => assert.ok((await fetch(`${e.url}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify(body) })).ok);
+    e.state = async () => (await (await fetch(`${e.url}/studio/git`)).json());
+    return e;
+  }
+  const pivots = (branch) => JSON.parse(remoteFile(branch, 'examples/cat/edits/pivots.json'));
+  // 4a. A save, then SIGTERM before the debounce: it's pushed first.
+  let e = await editor('studio/sleepy', 600000);
+  await e.save({ head: [60, 50] });
   await sleep(200);
-  p.kill('SIGTERM');
-  const code = await new Promise((ok) => p.on('exit', ok));
-  assert.strictEqual(code, 0, out);
-  assert.ok(G(bare, 'show', '--name-only', '--format=%s', 'studio/sleepy').includes('examples/cat/edits/pivots.json'), 'the SIGTERM flush pushed the save');
-  assert.ok(!out.includes(TOKEN), 'the token was printed');
+  e.p.kill('SIGTERM');
+  assert.strictEqual(await e.exit, 0, e.out);
+  assert.deepStrictEqual(pivots('studio/sleepy').head, [60, 50], 'the SIGTERM flush pushed the save');
+  assert.ok(!e.out.includes(TOKEN), 'the token was printed');
 
-  // 5. A failing push names no token.
-  process.env.GITHUB_TOKEN = TOKEN;
+  // 4b. SIGTERM while a sync is pushing, with a newer save waiting: both are pushed before exit.
+  e = await editor('studio/busy', 100);
+  fs.writeFileSync(SLOW, '');
+  await e.save({ head: [61, 50] });
+  for (let i = 0; i < 40 && (await e.state()).state !== 'syncing'; i++) await sleep(50);
+  assert.strictEqual((await e.state()).state, 'syncing');
+  await e.save({ head: [62, 50] });
+  e.p.kill('SIGTERM');
+  assert.strictEqual(await e.exit, 0, e.out);
+  fs.rmSync(SLOW);
+  assert.deepStrictEqual(pivots('studio/busy').head, [62, 50], 'the save made during a sync was lost');
+
+  // 4c. A push that failed, then SIGTERM: the final save pushes it.
+  e = await editor('studio/refused', 100);
+  fs.writeFileSync(REJECT, '');
+  await e.save({ head: [63, 50] });
+  for (let i = 0; i < 80 && (await e.state()).state !== 'error'; i++) await sleep(100);
+  assert.strictEqual((await e.state()).state, 'error');
+  fs.rmSync(REJECT);
+  e.p.kill('SIGTERM');
+  assert.strictEqual(await e.exit, 0, e.out);
+  assert.deepStrictEqual(pivots('studio/refused').head, [63, 50], 'the edit behind a failed push was lost');
+  assert.ok(!e.out.includes(TOKEN), 'the token was printed');
+
+  // 5. The token left the environment (children don't inherit it); a failing push names no token.
+  assert.strictEqual(process.env.GITHUB_TOKEN, undefined);
+  assert.strictEqual(process.env.RIGKIT_PUBLISH_TOKEN, undefined);
   const bad = GS.syncer({ dir: wc.dir, base: 'main', draft: 'rigkit-studio/main', repo: 'https://github.com/o/does-not-exist-' + TOKEN, log: quiet });
   assert.ok(!GS.redact(`x ${TOKEN} y AUTHORIZATION: basic abc`).includes(TOKEN));
   assert.ok(bad);

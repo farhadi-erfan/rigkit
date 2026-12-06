@@ -244,6 +244,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
 
   // The working copy, verify on GitHub, publish.
   const GS = require('./gitsync');
+  // The publish hook's token leaves the environment now, before any job runs.
+  try { if (config && fs.existsSync(config)) GS.publishSettings(require('./config').load(config)); } catch (e) { /* reported when used */ }
   let verifyJob = null;
   const verifyDir = path.join(require('os').tmpdir(), `rigkit-verify-${process.pid}`);
   const sendJson = (res, o) => send(res, 200, JSON.stringify(o), 'application/json');
@@ -290,49 +292,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     const m = p.match(/^\/edit\/([^/]+)\/(layers\.json|rename)$/);
     if (!m) return false;
     {
-      // The working copy, verify on GitHub, publish.
-  const GS = require('./gitsync');
-  let verifyJob = null;
-  const verifyDir = path.join(require('os').tmpdir(), `rigkit-verify-${process.pid}`);
-  const sendJson = (res, o) => send(res, 200, JSON.stringify(o), 'application/json');
-  async function gitRoutes(req, res, p) {
-    const cfg = config && fs.existsSync(config) ? require('./config').load(config) : null;
-    if (p === '/studio/git' ) return sendJson(res, git ? { enabled: true, ...git.status(), verifyWorkflow: (cfg && cfg.verify && cfg.verify.workflow) || 'verify.yml' } : { enabled: false });
-    if (p === '/studio/publish') {
-      const ps = GS.publishSettings(cfg);
-      if (req.method !== 'POST') return sendJson(res, ps ? { enabled: true, host: new URL(ps.url).host, channel: ps.channel, channels: ps.channels, ready: ps.ready, tokenEnv: ps.tokenEnv } : { enabled: false });
-      if (!ps) throw new Error('no publish hook: set publish.url in rigkit.config.js (or RIGKIT_PUBLISH_URL)');
-      const a = JSON.parse((await body(req)) || '{}');
-      // The draft branch first, so the hook builds what was saved.
-      let info = {};
-      if (git) { await git.sync(); const st = git.status(); if (st.state === 'error') throw new Error(`saving to ${st.draft} failed first: ${st.error}`); info = { repo: st.repo, branch: st.draft, base: st.base, commit: st.commit, pr: st.pr ? st.pr.url : null }; }
-      else { const r = GS.git(root, ['rev-parse', 'HEAD'], { allowFail: true }); info = { commit: r.status === 0 ? r.stdout.trim() : null, branch: (GS.git(root, ['rev-parse', '--abbrev-ref', 'HEAD'], { allowFail: true }).stdout || '').trim() || null }; }
-      const channel = /^[\w.-]{1,40}$/.test(a.channel || '') ? a.channel : ps.channel;
-      const r = await GS.publish(ps, { ...info, channel, characters: Array.isArray(a.characters) ? a.characters : undefined, requestedAt: new Date().toISOString() });
-      return sendJson(res, { ...r, sent: { ...info, channel } });
-    }
-    if (!git) throw new Error('the studio isn\'t on a Git working copy (rigkit editor --repo)');
-    if (p === '/studio/git/sync') { await git.sync(); return sendJson(res, git.status()); }
-    if (p === '/studio/git/verify') {
-      const st = git.status();
-      const workflow = (cfg && cfg.verify && cfg.verify.workflow) || 'verify.yml';
-      if (req.method === 'POST') {
-        await git.sync();
-        if (git.status().state === 'error') throw new Error(`saving to ${st.draft} failed first: ${git.status().error}`);
-        verifyJob = { ...(await GS.verifyStart({ repo: git.repoUrl, ref: st.draft, workflow })), commit: git.status().commit };
-        return sendJson(res, { state: 'queued', ...verifyJob });
-      }
-      if (!verifyJob) return sendJson(res, { state: 'none' });
-      const v = await GS.verifyStatus({ repo: git.repoUrl, ref: verifyJob.ref, workflow: verifyJob.workflow, since: verifyJob.since, extractTo: verifyDir });
-      if (v.state === 'completed') verifyJob.done = v;
-      return sendJson(res, { ...verifyJob, ...v });
-    }
-    const fm = p.match(/^\/studio\/git\/verify\/file\/(.+)$/);
-    if (fm) return file(res, inside(verifyDir, decodeURIComponent(fm[1])));
-    return send(res, 404, 'not found');
-  }
-
-  // The Layers panel: the character's parts as a tree per view (final
+      // The Layers panel: the character's parts as a tree per view (final
       // names, the editor's files for each), and renaming a part.
       const d = inside(root, decodeURIComponent(m[1]));
       try {

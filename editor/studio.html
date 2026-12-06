@@ -1313,8 +1313,8 @@ async function gitWatch() {
   chip.hidden = !(GIT && GIT.enabled);
   if (GIT && GIT.enabled) {
     const ago = GIT.lastSync ? Math.max(0, Math.round((Date.now() - Date.parse(GIT.lastSync)) / 60000)) : null;
-    chip.className = 'chip ' + (GIT.state === 'error' ? 'stale' : 'ok');
-    chip.textContent = `⎇ ${GIT.draft} · ${GIT.state === 'synced' ? `saved${ago != null ? ago ? ` ${ago} min ago` : ' just now' : ''}` : GIT.state === 'pending' ? 'saving soon' : GIT.state === 'syncing' ? 'saving…' : GIT.state === 'error' ? 'save failed' : 'up to date'}${GIT.pr ? ` · PR #${GIT.pr.number}` : ''}`;
+    chip.className = 'chip ' + (GIT.state === 'error' || GIT.rescue ? 'stale' : 'ok');
+    chip.textContent = GIT.rescue ? `⎇ edits rescued to ${GIT.rescue.branch}` : `⎇ ${GIT.draft} · ${GIT.state === 'synced' ? `saved${ago != null ? ago ? ` ${ago} min ago` : ' just now' : ''}` : GIT.state === 'pending' ? 'saving soon' : GIT.state === 'syncing' ? 'saving…' : GIT.state === 'error' ? 'save failed' : 'up to date'}${GIT.pr ? ` · PR #${GIT.pr.number}` : ''}`;
     chip.title = `Saves go to ${GIT.draft} (never ${GIT.base}) in ${GIT.repo}${GIT.pr ? `; pull request ${GIT.pr.url}` : ''}${GIT.error ? `\n${GIT.error}` : ''}`;
     if (GIT.pr) chip.href = GIT.pr.url; else chip.removeAttribute('href');
   }
@@ -1333,6 +1333,8 @@ async function remoteCards() {
       <div class="brow"><span></span><span>pull request</span><span class="f">${GIT.pr ? `<a href="${esc(GIT.pr.url)}" target="_blank" rel="noopener">#${GIT.pr.number}</a>` : 'opens on the first save'}</span></div>
       <div class="brow"><span></span><span>last saved</span><span class="f">${GIT.lastSync ? esc(new Date(GIT.lastSync).toLocaleString()) : 'not yet'}</span></div>
       ${GIT.error ? `<div class="brow"><span>●</span><span>error</span><span class="p">${esc(GIT.error)}</span></div>` : ''}
+      ${GIT.rescue ? `<div class="brow"><span>●</span><span>rescued</span><span class="p">your edits are safe on ${esc(GIT.rescue.branch)} (${esc(new Date(GIT.rescue.at).toLocaleString())}): merge them into ${esc(GIT.draft)} by hand</span></div>` : ''}
+      ${GIT.prError ? `<div class="brow"><span>·</span><span>pull request</span><span class="n">couldn't open or check it: ${esc(GIT.prError)} (saving still works)</span></div>` : ''}
       <div class="row"><button class="b" id="gSync">Save to ${esc(GIT.draft)} now</button><button class="b" id="gVerify" title="Run the project's verify workflow (${esc(GIT.verifyWorkflow)}) on GitHub, on the draft branch">Verify on GitHub</button></div>
       <div id="gVer"></div>`;
     box.append(k);

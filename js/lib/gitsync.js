@@ -26,8 +26,19 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 
 const API = () => (process.env.RIGKIT_GITHUB_API || 'https://api.github.com').replace(/\/$/, '');
-const tokenOf = () => process.env.RIGKIT_GITHUB_TOKEN || process.env.GITHUB_TOKEN || '';
-const redact = (s) => { const t = tokenOf(); let out = String(s); if (t) out = out.split(t).join('<token>'); return out.replace(/(AUTHORIZATION: basic )\S+/gi, '$1<token>').replace(/\/\/[^/@\s]*@/g, '//<credentials>@'); };
+// Secrets leave the environment on first use, so the studio's other children
+// (npm ci, rigkit build, draw.py, a project's commands) never inherit them;
+// git gets the GitHub token as a header, the publish hook its own token.
+const SECRETS = {};
+function secret(...names) {
+  for (const n of names) {
+    if (process.env[n]) { SECRETS[n] = process.env[n]; delete process.env[n]; }
+    if (SECRETS[n]) return SECRETS[n];
+  }
+  return '';
+}
+const tokenOf = () => secret('RIGKIT_GITHUB_TOKEN', 'GITHUB_TOKEN');
+const redact = (s) => { let out = String(s); for (const t of Object.values(SECRETS).concat(tokenOf())) if (t) out = out.split(t).join('<token>'); return out.replace(/(AUTHORIZATION: basic )\S+/gi, '$1<token>').replace(/\/\/[^/@\s]*@/g, '//<credentials>@'); };
 
 // owner/repo of a GitHub URL (https or git@), else null.
 function ghRepo(url) {
@@ -71,11 +82,18 @@ async function gh(method, p, body) {
   return text ? JSON.parse(text) : null;
 }
 
+// A branch name git accepts, not an option in disguise.
+function checkBranch(b) {
+  if (!b || String(b).startsWith('-') || spawnSync('git', ['check-ref-format', '--branch', String(b)], { encoding: 'utf8' }).status !== 0) throw new Error(`"${b}" isn't a valid branch name`);
+}
+
 // Clone (or reuse) the working copy. -> {dir, base, draft, repo}
 function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
   if (!repo) throw new Error('--repo <git url> is needed');
   draft = draft || process.env.RIGKIT_DRAFT_BRANCH || `rigkit-studio/${base}`;
   if (draft === base) throw new Error(`the draft branch can't be the base branch (${base}): the studio never pushes to it`);
+  for (const b of [base, draft]) checkBranch(b);
+  tokenOf(); // out of the environment before npm ci runs
   const dir = path.resolve(workdir || path.join(os.tmpdir(), `rigkit-studio-${crypto.createHash('sha1').update(`${repo}#${base}#${draft}`).digest('hex').slice(0, 10)}`));
   if (fs.existsSync(path.join(dir, '.git'))) {
     log(`rigkit: reusing the working copy in ${dir}`);
@@ -91,6 +109,11 @@ function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
     git(dir, ['fetch', '--quiet', 'origin', `+refs/heads/${draft}:refs/remotes/origin/${draft}`]);
     git(dir, ['checkout', '--quiet', '-B', draft, `origin/${draft}`]);
   } else git(dir, ['checkout', '--quiet', '-B', draft, `origin/${base}`]);
+  // Output and per-machine state never go into a commit, .gitignore or not.
+  const ex = path.join(dir, '.git', 'info', 'exclude');
+  const have = fs.existsSync(ex) ? fs.readFileSync(ex, 'utf8') : '';
+  const want = ['rigkit-verify/', 'rigkit-render/', '.rigkit/', 'node_modules/', '.env', '.env.*'].filter((l) => !have.split('\n').includes(l));
+  if (want.length) { fs.mkdirSync(path.dirname(ex), { recursive: true }); fs.appendFileSync(ex, `${have && !have.endsWith('\n') ? '\n' : ''}# rigkit studio\n${want.join('\n')}\n`); }
   // The project's packages (presets come from rigkit itself), when it has a lockfile.
   if (fs.existsSync(path.join(dir, 'package-lock.json')) && !fs.existsSync(path.join(dir, 'node_modules'))) {
     log('rigkit: npm ci');
@@ -106,16 +129,68 @@ function syncer({ dir, base, draft, repo, debounceMs = 15000, maxWaitMs = 60000,
   if (draft === base) throw new Error('the draft branch can\'t be the base branch');
   const gr = ghRepo(repo);
   const st = { repo: redact(repo), base, draft, state: 'clean', lastSync: null, error: null, pr: null, commit: null, pending: false };
-  let timer = null, first = 0, running = null;
+  let timer = null, first = 0, running = null, exiting = false;
   st.commit = git(dir, ['rev-parse', 'HEAD']).stdout.trim();
   const findPr = async () => {
-    if (!gr || st.pr) return;
+    if (!gr || st.pr || !tokenOf()) return;
     try {
       const list = await gh('GET', `/repos/${gr.owner}/${gr.repo}/pulls?state=open&head=${encodeURIComponent(`${gr.owner}:${draft}`)}&base=${encodeURIComponent(base)}`);
       if (list && list[0]) st.pr = { number: list[0].number, url: list[0].html_url };
     } catch (e) { /* no token or no network: fine for now */ }
   };
   findPr();
+  // Commit what changed, put it on top of the remote draft branch (someone
+  // else may have pushed), push; retry if the branch moved meanwhile. A real
+  // conflict: the local work goes to a rescue branch instead (never a force
+  // push), and the header says where.
+  async function pushWork() {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const remoteHas = git(dir, ['ls-remote', '--heads', 'origin', draft]).stdout.trim();
+      if (remoteHas) {
+        git(dir, ['fetch', '--quiet', 'origin', `+refs/heads/${draft}:refs/remotes/origin/${draft}`]);
+        const behind = git(dir, ['rev-list', '--count', `HEAD..origin/${draft}`]).stdout.trim();
+        if (behind !== '0') {
+          const r = git(dir, [...ident(), 'rebase', '--quiet', `origin/${draft}`], { allowFail: true });
+          if (r.status !== 0) {
+            git(dir, ['rebase', '--abort'], { allowFail: true });
+            const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
+            const rescue = st.rescue ? st.rescue.branch : `${draft}-rescue-${stamp}`; // later saves join the same rescue branch
+            await gitAsync(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${rescue}`]);
+            st.rescue = { branch: rescue, at: new Date().toISOString() };
+            throw new Error(`${draft} changed on GitHub in a way that conflicts with the studio's edits: they were pushed to ${rescue} instead (nothing was overwritten). Merge them by hand, then restart the studio.`);
+          }
+        }
+      }
+      const head = git(dir, ['rev-parse', 'HEAD']).stdout.trim();
+      const remote = git(dir, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${draft}`], { allowFail: true }).stdout.trim();
+      if (head === remote) return head;
+      try {
+        await gitAsync(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${draft}`]); // only ever the draft branch, never forced
+        git(dir, ['update-ref', `refs/remotes/origin/${draft}`, head]);
+        return head;
+      } catch (e) {
+        if (attempt === 2 || !/rejected|non-fast-forward|fetch first|stale/i.test(e.message)) throw e;
+      }
+    }
+  }
+  // The pull request: opened once, a new one after it's merged or closed. Its trouble doesn't stop saving.
+  async function prFor(head) {
+    if (!gr || !tokenOf()) return;
+    try {
+      if (st.pr) {
+        const pr = await gh('GET', `/repos/${gr.owner}/${gr.repo}/pulls/${st.pr.number}`);
+        if (pr && pr.state !== 'open') st.pr = null;
+      }
+      if (!st.pr && head !== git(dir, ['rev-parse', `origin/${base}`]).stdout.trim()) {
+        await findPr();
+        if (!st.pr) {
+          const pr = await gh('POST', `/repos/${gr.owner}/${gr.repo}/pulls`, { title: `Studio edits (${draft})`, head: draft, base, body: 'Edits saved in the rigkit studio. Each save pushes to this branch.\n\nMerge to take them into the base branch.', draft: false });
+          st.pr = { number: pr.number, url: pr.html_url };
+        }
+      }
+      st.prError = null;
+    } catch (e) { st.prError = redact(e.message); }
+  }
   async function sync() {
     if (running) return running;
     running = (async () => {
@@ -128,28 +203,17 @@ function syncer({ dir, base, draft, repo, debounceMs = 15000, maxWaitMs = 60000,
           const summary = changed.length <= 3 ? changed.join(', ') : `${changed.slice(0, 3).join(', ')} and ${changed.length - 3} more`;
           git(dir, [...ident(), 'commit', '--quiet', '-m', `studio: ${summary}`, '-m', 'Saved in the rigkit studio.']);
         }
-        const head = git(dir, ['rev-parse', 'HEAD']).stdout.trim();
-        const remote = git(dir, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${draft}`], { allowFail: true }).stdout.trim();
-        if (head !== remote) {
-          // Only ever the draft branch.
-          await gitAsync(dir, ['push', '--quiet', 'origin', `HEAD:refs/heads/${draft}`]);
-          git(dir, ['update-ref', `refs/remotes/origin/${draft}`, head]);
-        }
+        const head = await pushWork();
         st.commit = head;
-        if (gr && !st.pr && head !== git(dir, ['rev-parse', `origin/${base}`]).stdout.trim()) {
-          await findPr();
-          if (!st.pr && tokenOf()) {
-            const pr = await gh('POST', `/repos/${gr.owner}/${gr.repo}/pulls`, { title: `Studio edits (${draft})`, head: draft, base, body: 'Edits saved in the rigkit studio. Each save pushes to this branch.\n\nMerge to take them into the base branch.', draft: false });
-            st.pr = { number: pr.number, url: pr.html_url };
-          }
-        }
+        st.rescue = null;
+        await prFor(head);
         st.state = st.pending ? 'pending' : 'synced';
         st.lastSync = new Date().toISOString();
       } catch (e) {
         st.state = 'error'; st.error = redact(e.message);
         log(`rigkit: sync failed: ${st.error}`);
       } finally { running = null; }
-      if (st.pending) { st.pending = false; schedule(); }
+      if (st.pending && !exiting) { st.pending = false; schedule(); }
     })();
     return running;
   }
@@ -160,14 +224,21 @@ function syncer({ dir, base, draft, repo, debounceMs = 15000, maxWaitMs = 60000,
     clearTimeout(timer);
     timer = setTimeout(sync, Math.max(0, Math.min(debounceMs, first + maxWaitMs - Date.now())));
   }
-  // Flush on shutdown: a sleeping free-tier instance gets SIGTERM.
-  let exiting = false;
-  const flushAndExit = (sig) => {
+  // Flush on shutdown (a sleeping free-tier instance gets SIGTERM): wait for
+  // a sync in flight, then always a final one, which commits a dirty tree and
+  // pushes unpushed commits whatever state it was in (an earlier failed push
+  // included); a second try if that fails; all within about 25 s.
+  const flushAndExit = async (sig) => {
     if (exiting) return; exiting = true;
     log(`rigkit: ${sig}: saving to ${draft} first`);
-    const done = () => process.exit(0);
-    (timer || st.state === 'pending' ? sync() : Promise.resolve()).then(done, done);
-    setTimeout(done, 25000).unref();
+    const done = (code) => process.exit(code);
+    setTimeout(() => { log(`rigkit: gave up saving after 25 s (state ${st.state})`); done(1); }, 25000).unref();
+    clearTimeout(timer); timer = null;
+    try { if (running) await running; } catch (e) { /* the final sync reports */ }
+    st.pending = false;
+    await sync();
+    if (st.state === 'error') { log('rigkit: retrying the save once'); await sync(); }
+    done(st.state === 'error' ? 1 : 0);
   };
   const hook = () => { process.on('SIGTERM', () => flushAndExit('SIGTERM')); process.on('SIGINT', () => flushAndExit('SIGINT')); };
   return { status: () => ({ ...st }), mark: schedule, sync, hook, dir, repoUrl: repo };
@@ -240,11 +311,11 @@ function publishSettings(cfg) {
   if (!url) return null;
   if (!/^https?:\/\//.test(url)) throw new Error('publish.url must be an http(s) URL');
   const tokenEnv = p.tokenEnv || 'RIGKIT_PUBLISH_TOKEN';
-  return { url, tokenEnv, channel: p.channel || 'beta', channels: p.channels || [p.channel || 'beta'], ready: !!process.env[tokenEnv] };
+  return { url, tokenEnv, channel: p.channel || 'beta', channels: p.channels || [p.channel || 'beta'], ready: !!secret(tokenEnv) };
 }
 // POST {repo, branch, commit, channel, character?} with the bearer token. -> {status, body}
 async function publish(settings, payload) {
-  const token = process.env[settings.tokenEnv];
+  const token = secret(settings.tokenEnv);
   if (!token) throw new Error(`${settings.tokenEnv} isn't set: the publish hook needs its bearer token`);
   const r = await fetch(settings.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'User-Agent': 'rigkit-studio' }, body: JSON.stringify(payload) });
   const text = (await r.text()).slice(0, 2000).split(token).join('<token>');
@@ -252,4 +323,4 @@ async function publish(settings, payload) {
   return { ok: r.ok, status: r.status, body };
 }
 
-module.exports = { clone, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
+module.exports = { secret, checkBranch, clone, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
