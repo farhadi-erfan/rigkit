@@ -12,7 +12,8 @@
 //                   "group": "mouth", "option": "frown", "base": [...], "shapes": true }
 //     },
 //     "order": ["front|tail", "front|torso", ...]     (only if parts were restacked)
-//   }
+//     "drawRules": { "armL": { "above": "legL" } }    (drawn above / below a part
+//   }                                                   outside its own group)
 //   <character folder>/edits/parts/<part>.svg       a part's edited shapes (stage pixels)
 //
 // Names are the parts editor's: the part's name, or <name>-2, -3, ... for the
@@ -28,7 +29,13 @@
 // part (an expression option, a hat): under `parent`, after `after`, turning
 // about `pivot` (stage pixels), at rest opacity `opacity`; group/option put it
 // in an expression group (see edits/expressions.json). order: the
-// editor's stacking order; it reorders sibling parts.
+// editor's stacking order; it reorders sibling parts. drawRules (Rive's Draw
+// Order rules; Spine keeps draw order apart from bones the same way): a part
+// drawn above or below a part in another group, while it still moves with its
+// own: it's taken out of its group and wrapped in follow
+// groups (<group>-for-<part>, one per group it left) that play their group's
+// motion (states.js), placed next to that part. So a biped's arms, children of
+// the torso, can be drawn over the legs, which are drawn over the torso.
 //
 // parts/ stays what draw.py --parts wrote, so re-running it never loses these;
 // an edit whose part has gone is reported and skipped.
@@ -51,14 +58,15 @@ function read(charDir) {
   pe.parts = pe.parts || {};
   return pe;
 }
+const hasRules = (pe) => !!(pe.drawRules && Object.keys(pe.drawRules).length);
 function write(charDir, pe) {
   const f = fileOf(charDir);
-  if (!Object.keys(pe.parts).length && !pe.order) {
+  if (!Object.keys(pe.parts).length && !pe.order && !hasRules(pe)) {
     fs.rmSync(f, { force: true });
     return null;
   }
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, JSON.stringify({ 'rigkit-parts': 1, parts: pe.parts, ...(pe.order ? { order: pe.order } : {}) }, null, 2) + '\n');
+  fs.writeFileSync(f, JSON.stringify({ 'rigkit-parts': 1, parts: pe.parts, ...(pe.order ? { order: pe.order } : {}), ...(hasRules(pe) ? { drawRules: pe.drawRules } : {}) }, null, 2) + '\n');
   return f;
 }
 
@@ -119,7 +127,7 @@ function record(fresh, posted, pe, sizeOf) {
   const common = names.filter((n) => natural.includes(n));
   const naturalCommon = natural.filter((n) => names.includes(n));
   const restacked = common.some((n, i) => n !== naturalCommon[i]);
-  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: names } : {}) };
+  return { 'rigkit-parts': 1, parts, ...(restacked ? { order: names } : {}), ...(hasRules(pe) ? { drawRules: pe.drawRules } : {}) }; // draw rules aren't the editor's layout to change
 }
 
 // The layout the editor should show: what draw.py --parts wrote, with the edits
@@ -199,7 +207,7 @@ function runsOf(rig) {
 // The rig with the parts edits applied (a copy). warn(message) for skipped ones.
 function apply(rig, charDir, warn = () => {}) {
   const pe = read(charDir);
-  if (!Object.keys(pe.parts).length && !pe.order) return rig;
+  if (!Object.keys(pe.parts).length && !pe.order && !hasRules(pe)) return rig;
   if (!rig.views_meta) {
     warn('parts edits skipped: this rig.json has no views_meta (re-run its draw.py with rigkit 0.7 or later)');
     return rig;
@@ -314,7 +322,50 @@ function apply(rig, charDir, warn = () => {}) {
     };
     Object.values(out.views).forEach(walk);
   }
+  if (hasRules(pe)) drawRules(out, pe.drawRules, unnamed, warn);
   return out;
+}
+
+// Draw rules (see the top): each part out of its group, into follow groups,
+// next to its target in the nearest group the two share.
+function drawRules(rig, rules, unnamed, warn) {
+  const placed = new Map(); // target's slot -> wrappers put after it so far (they keep their file order)
+  for (const [name, spec] of Object.entries(rules)) {
+    const targetName = spec.above || spec.below;
+    let P = null, T = null;
+    for (const root of Object.values(rig.views)) {
+      const walk = (n, chain) => {
+        if (n.kind !== 'part') return;
+        if (n.name === name || n.name === unnamed[name]) P = P || { n, chain };
+        if (n.name === targetName || n.name === unnamed[targetName]) T = T || { n, chain, root };
+        n.children.forEach((c) => walk(c, [...chain, n]));
+      };
+      walk(root, []);
+    }
+    if (!P || !T) { warn(`edits/parts.json: draw rule "${name}" ${spec.above ? 'above' : 'below'} "${targetName}": ${!P ? name : targetName} isn't in this rig any more; skipped`); continue; }
+    let i = 0;
+    while (i < P.chain.length && i < T.chain.length && P.chain[i] === T.chain[i]) i++;
+    if (i === 0) { warn(`edits/parts.json: draw rule for "${name}": "${targetName}" is in another view; skipped`); continue; }
+    if (P.chain.includes(T.n) || T.chain.includes(P.n)) { warn(`edits/parts.json: draw rule for "${name}": one of "${name}" and "${targetName}" holds the other; skipped`); continue; }
+    const C = P.chain[i - 1];
+    const slot = T.chain.length > i ? T.chain[i] : T.n; // what holds the target, in C
+    const leaders = P.chain.slice(i); // the groups the part leaves, outermost first
+    const parent = P.chain[P.chain.length - 1];
+    parent.children.splice(parent.children.indexOf(P.n), 1);
+    let node = P.n;
+    for (const g of leaders.slice().reverse()) {
+      node = { kind: 'part', name: `${g.name}-for-${P.n.name}`, pivot: g.pivot, follows: g.name, children: [node] };
+      if (g.opacity != null && g.opacity !== 1) node.opacity = g.opacity;
+    }
+    if (!leaders.length) { // already in the same group: a plain restack
+      node = P.n;
+    }
+    const key = `${spec.above ? 'a' : 'b'}:${slot.name}`;
+    const before = placed.get(key) || 0;
+    const at = C.children.indexOf(slot) + (spec.above ? 1 + before : 0);
+    C.children.splice(at, 0, node);
+    placed.set(key, before + 1);
+  }
 }
 
 // ---- splitting a part ---------------------------------------------------------
@@ -347,4 +398,4 @@ function splitSvg(svg, indices) {
   return { piece, rest };
 }
 
-module.exports = { pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };
+module.exports = { drawRules, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };

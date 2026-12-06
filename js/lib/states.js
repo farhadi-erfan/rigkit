@@ -17,7 +17,7 @@ function partsOf(rig) {
   const walk = (n) => {
     if (n.kind !== 'part') return;
     if (out[n.name]) throw new Error(`${rig.name}: part "${n.name}" appears twice`);
-    out[n.name] = { pivot: n.pivot, opacity: n.opacity == null ? 1 : n.opacity };
+    out[n.name] = { pivot: n.pivot, opacity: n.opacity == null ? 1 : n.opacity, ...(n.follows ? { follows: n.follows } : {}) };
     n.children.forEach(walk);
   };
   const views = Object.keys(rig.views);
@@ -68,6 +68,24 @@ function resolve(rig, setup, opts = {}) {
     for (const v of d.views) if (!views.includes(v.view)) throw new Error(`input ${name}: ${rig.name} has no view "${v.view}"`);
   }
   const viewByInput = viewInputs.length > 0;
+  // Follow groups (a draw rule's wrappers, partedits.js): the same motion as
+  // the group they stand in for, in every state and input.
+  const followers = Object.entries(parts).filter(([, p]) => p.follows).map(([name, p]) => [name, p.follows]);
+  for (const [f, leader] of followers) if (!parts[leader]) throw new Error(`${rig.name}: "${f}" follows "${leader}", which isn't a part`);
+  const follow = (pose) => {
+    if (!followers.length || !pose) return pose;
+    const out = { ...pose };
+    for (const [f, leader] of followers) if (pose[leader]) out[f] = { ...pose[leader] };
+    return out;
+  };
+  const inputsOut = {};
+  for (const [name, d] of Object.entries(inputs)) {
+    if (!followers.length || d.views) { inputsOut[name] = d; continue; }
+    const e = { ...d };
+    if (d.toggle) e.toggle = { ...d.toggle, ...(d.toggle.on ? { on: follow(d.toggle.on) } : {}), ...(d.toggle.off ? { off: follow(d.toggle.off) } : {}) };
+    if (d.blend) e.blend = { ...d.blend, poses: d.blend.poses.map(follow) };
+    inputsOut[name] = e;
+  }
 
   const states = [];
   const used = {}; // part -> Set(channels) keyed by any state
@@ -86,6 +104,7 @@ function resolve(rig, setup, opts = {}) {
       const all = new Set(Object.values(def.options).flat());
       for (const p of all) if (parts[p]) pose[p] = { ...(pose[p] || {}), opacity: def.options[option].includes(p) ? 1 : 0 };
     }
+    for (const [f, leader] of followers) { if (pose[leader]) pose[f] = { ...pose[leader] }; else delete pose[f]; }
     states.push({ name, entry, pose });
     for (const [part, ch] of Object.entries(pose)) {
       used[part] = used[part] || new Set();
@@ -105,7 +124,7 @@ function resolve(rig, setup, opts = {}) {
     s.full = full;
   }
 
-  return { parts, names, states, inputs, rest, viewByInput };
+  return { parts, names, states, inputs: inputsOut, rest, viewByInput };
 }
 
 module.exports = { resolve, partsOf, treeOf, REST };

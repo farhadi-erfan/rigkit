@@ -112,7 +112,8 @@ function partsCmd(argv) {
   }
   // Layout edits: the parts editor's moves, saved the way its Save layout saves them.
   if (['move', 'scale', 'rotate', 'mirror', 'order'].includes(sub)) {
-    const p = findPart(cfg, ch, pos[2]);
+    let p = findPart(cfg, ch, pos[2]);
+    let rule = null; // order: a draw rule, for a part outside the group
     let { layout } = OPS.layoutOf(charDir);
     const mine = layout.filter((e) => p.files.includes(fileName(e)));
     if (!mine.length) throw new Error(`${pos[2]} has no layout entry (no art of its own)`);
@@ -123,8 +124,26 @@ function partsCmd(argv) {
     else if (sub === 'mirror') for (const e of mine) { const [sx, sy] = scl(e); e[3] = [-sx, sy]; }
     else {
       // Restack among siblings (the Layers panel's drag): --front, --back, --before p (behind p), --after p (in front of p).
-      const sibs = p.parent ? p.parent.children : [];
+      // A part outside the group (--before/--after only): a draw rule (partedits.js, like Rive's
+      // Draw Order rules), so it's drawn there and still moves with its own group. Any other
+      // restack drops an earlier rule.
       const target = opt.before || opt.after || opt.behind || opt['in-front-of'];
+      const pe0 = PE.read(charDir);
+      if (pe0.drawRules && pe0.drawRules[p.node.name]) {
+        delete pe0.drawRules[p.node.name];
+        PE.write(charDir, pe0);
+        p = findPart(cfg, ch, pos[2]);
+        layout = OPS.layoutOf(charDir).layout;
+      }
+      let sibs = p.parent ? p.parent.children : [];
+      if (target && !sibs.some((n) => n.name === target)) {
+        const t = findPart(cfg, ch, target);
+        if (t.view !== p.view) throw new Error(`${target} is in the ${t.view} view and ${p.node.name} in the ${p.view} view`);
+        const holds = (a, b) => { const w = (n) => n.name === b.name || n.children.some(w); return w(a); };
+        if (holds(p.node, t.node) || holds(t.node, p.node)) throw new Error(`one of ${p.node.name} and ${target} holds the other`);
+        rule = { [opt.after || opt['in-front-of'] ? 'above' : 'below']: t.node.name };
+        sibs = [p.node, t.node]; // the editor's flat order: right next to it
+      }
       const subtree = (n) => [...n.files, ...n.children.flatMap(subtree)];
       const af = subtree(p.node);
       const moving = layout.filter((e) => af.includes(fileName(e)));
@@ -132,7 +151,6 @@ function partsCmd(argv) {
       let at;
       if (target) {
         const t = sibs.find((n) => n.name === target);
-        if (!t) throw new Error(`${target} isn't a sibling of ${p.node.name} (${sibs.filter((n) => n !== p.node).map((n) => n.name).join(', ') || 'none'}): moving a part to another parent isn't supported`);
         const idx = rest.map((e, i) => (subtree(t).includes(fileName(e)) ? i : -1)).filter((i) => i >= 0);
         at = opt.after || opt['in-front-of'] ? idx[idx.length - 1] + 1 : idx[0];
       } else if (opt.front || opt.back) {
@@ -144,7 +162,13 @@ function partsCmd(argv) {
       rest.splice(at, 0, ...moving);
       layout = rest;
     }
-    const f = OPS.saveLayout(charDir, layout.map((e) => [e[0], +(+e[1]).toFixed(1), +(+e[2]).toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]));
+    let f = OPS.saveLayout(charDir, layout.map((e) => [e[0], +(+e[1]).toFixed(1), +(+e[2]).toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]));
+    if (sub === 'order' && rule) {
+      const pe = PE.read(charDir);
+      pe.drawRules = { ...(pe.drawRules || {}), [p.node.name]: rule };
+      f = PE.write(charDir, pe);
+      return say(`draw rule: ${p.node.name} ${rule.above ? 'above' : 'below'} ${rule.above || rule.below} (outside its group: it still moves with ${p.parent ? p.parent.name : 'its group'}); saved to ${rel(f)}. rigkit build puts it in the app.`);
+    }
     return say(`${sub === 'order' ? 'restacked' : sub === 'move' ? 'moved' : sub === 'scale' ? 'scaled' : sub === 'mirror' ? 'mirrored' : 'rotated'} ${p.node.name}${p.files.length > 1 ? ` (${p.files.length} runs)` : ''}; saved to ${f ? rel(f) : 'edits (no change from draw.py)'}. rigkit build puts it in the app.`);
   }
   // Edit shapes: move / scale / rotate paths inside one part's SVG.
