@@ -63,8 +63,8 @@ def side(S, J, far_arm_clip=None):
     heading left). far_arm_clip: an optional Mask the far arm is clipped to,
     held by a part named sEdge in the torso (e.g. so a paw reaching round a
     wall's edge goes behind it). The preset's climb pose moves sEdge by
-    -maskPark, so give the mask park=(maskPark, 0) to keep it out of the way
-    in every other state."""
+    -maskPark, so give the mask park=(maskPark, 0): it clips in climb only,
+    and every other state shows the far arm whole (see Mask)."""
     a = lambda n: S.get(n, [])
     pt = lambda name: J[name]
     leg = lambda s, l: Part(f'sLeg{s}', pt(f'sLeg{s}'), [a(f's-thigh-{l}'), Part(f'sShin{s}', pt(f'sShin{s}'), a(f's-shin-{l}'))])
