@@ -50,6 +50,11 @@
   #vbar .sp { flex: 1; }
   #vtitle { font-weight: 700; margin-right: 6px; }
   #vstatus { font-size: 12px; color: var(--warn-ink); }
+  #vdrawn { display: flex; gap: 8px; align-items: center; padding: 6px 8px; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--field); }
+  #vdrawn[hidden] { display: none; }
+  #vdrawn.changed { background: var(--warn-bg); color: var(--warn-ink); }
+  #vdrawn button { width: auto; margin: 0; }
+  #sel .drawn { color: var(--warn-ink); }
   #vbody { flex: 1; display: flex; min-height: 0; }
   #vstage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; min-width: 0;
     background: var(--stage-bg); }
@@ -106,7 +111,7 @@
     <b>[ ]</b> back / front · <b>Tab</b> next part · <b>Ctrl/⌘ S</b> save<br>
     <b>H</b> hide the part (for checking what it covers; not saved)<br>
     <b>Ctrl/⌘ Z</b> undo · <b>Shift+Ctrl/⌘ Z</b> or <b>Ctrl Y</b> redo<br>
-    <b>E</b> or <b>Edit shapes…</b> to break up or trim the selected part<br>
+    <b>E</b>, <b>Edit shapes…</b> or <b>double-click</b>: the part alone (isolation mode), to edit its shapes and points<br>
     <b>S</b> or <b>Split…</b>: click the shapes that go to a new part
   </div>
   <button class="primary" id="save">Save layout</button>
@@ -119,6 +124,8 @@
     <button id="vDelete">Delete</button><button id="vSplit">Split off as new part</button><button id="vBreak">Break into pieces</button>
     <input id="vColor" type="color" value="#7c7993" title="Colour for Recolour and drawing"><button id="vRecolor">Recolour</button>
     <button id="vPoints" title="Move the points of the selected shape (one shape)">Edit points</button>
+    <button id="vSmooth" title="Make the selected point smooth (curve handles in line) or a corner (no handles). Double-click a point does the same.">Smooth / corner</button>
+    <button id="vClose" title="Close the selected point's path, or open it at that point">Close / open path</button>
     <button id="vDraw" title="Draw a new shape with the pen">Draw</button>
     <label style="display:flex;align-items:center;gap:4px;font-size:12px">outline <input id="vStroke" type="number" min="0" max="20" step="0.5" value="0" style="width:52px"></label>
     <button id="vUndo" title="Undo (Ctrl/⌘ Z). While drawing, removes the last point.">Undo</button>
@@ -126,10 +133,11 @@
     <span class="sp"></span>
     <button id="vCancel">Cancel</button><button class="primary" id="vSave">Save</button>
   </div>
+  <div id="vdrawn" hidden><span id="vdrawnText"></span><span class="sp"></span><button id="vKeep" title="Keep your edited shapes; stop the note until draw.py changes the part again">Keep my edit</button><button id="vRevert" title="Drop the edited shapes: the part goes back to how draw.py draws it (Undo brings the edit back)">Revert to drawing</button></div>
   <div id="vbody"><div id="vstage"></div><div id="vlist"></div></div>
   <div id="vhelp">Click a shape to select it (Shift/⌘-click adds or removes). The list on the right shows every shape, top of the stack last, including hidden ones. Delete removes shapes · Split off moves the selection into a new part in the same place · Break into pieces makes one part per separate piece · Recolour sets the fill of the selected shapes.<br>
   Moving shapes: drag a shape (or the selected ones) · arrow keys nudge them (Shift ×10) · wheel scales · Shift+wheel rotates, about the middle of the selection.<br>
-  Edit points: drag the red points and blue handles · Alt-click the outline to add a point · Delete removes the red one. Draw: click for corners, click-and-drag for curves, click the first point (or Enter) to finish · Undo removes the last point · Esc leaves either mode.<br>
+  Edit points: drag the red points and blue handles · Alt-click the outline to add a point · Delete removes the red one · double-click a point (or Smooth / corner) to switch it between smooth and corner · Close / open path closes the selected point's path, or opens it there. Draw: click for corners, click-and-drag for curves, click the first point (or Enter) to finish · Undo removes the last point · Esc leaves either mode.<br>
   Undo history is kept per part for this page session: after Save, reopening the part and pressing Undo steps back to the shapes from before the save (Save again to write them back).</div>
 </div></div>
 <script>
@@ -180,7 +188,7 @@ async function open(name) {
   shown = {};
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
   hidden.clear(); locked.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
-  loadLayers();
+  window.RIGKIT_READY = null; await loadLayers(); await loadDrawing(); window.RIGKIT_READY = name;
   if (warn) status('Some edits no longer match draw.py\'s parts: ' + warn);
 }
 
@@ -263,6 +271,8 @@ function showSel() {
   nm.className = ''; nm.textContent = file(e);
   if (option(e) || group(e)) { const sm = document.createElement('small'); sm.textContent = group(e) === 'view' ? `${option(e)} view` : `${group(e) || 'option'}: ${option(e)}`; nm.append(sm); }
   $('sel').textContent = `left ${e[1].toFixed(1)}  top ${e[2].toFixed(1)}\nscale ${Math.abs(sx).toFixed(3)}${sx < 0 ? '  mirrored' : ''}\nrotate ${e[4].toFixed(1)}°\nlayer ${sel + 1} of ${layout.length}`;
+  const dr = DRW[file(e)];
+  if (dr) { const d = document.createElement('div'); d.className = dr.changed ? 'drawn' : ''; d.textContent = dr.made ? 'shapes: made in the studio' : dr.changed ? 'shapes: edited; the drawing changed since (double-click)' : 'shapes: edited (not draw.py\'s)'; $('sel').append(d); }
 }
 
 const toStage = (ev) => {
@@ -412,6 +422,15 @@ async function save() {
 // files (this editor's entries for it), studio, expr?, children}. Without a
 // config entry the panel lists the layout's entries flat.
 const LY = { tree: null, open: new Set(), collapsed: new Set(), dragging: null, editing: null };
+// The parts whose shapes are edited, and whether draw.py's drawing of each
+// changed since (/edit/<id>/drawing.json): {file: {changed, made}}.
+let DRW = {};
+async function loadDrawing() {
+  try { DRW = await (await fetch(`${base()}/drawing.json`)).json(); } catch (e) { DRW = {}; }
+  const changed = Object.keys(DRW).filter((f) => DRW[f].changed);
+  if (changed.length) status(`draw.py draws ${changed.join(', ')} differently since ${changed.length > 1 ? 'their' : 'its'} shapes were edited (your edit is kept). Double-click ${changed.length > 1 ? 'one' : 'it'} to keep the edit or revert to the drawing.`);
+  showSel();
+}
 async function loadLayers() {
   LY.tree = null;
   try { const r = await fetch(`${base()}/layers.json`); if (r.ok) LY.tree = await r.json(); else LY.note = await r.text(); } catch (e) { LY.note = e.message; }
@@ -633,7 +652,7 @@ async function openShapes({ split = false } = {}) {
   $('vedit').hidden = false;
   V.splitting = split;
   $('vSplit').classList.toggle('on', split);
-  vrender();
+  vrender(); vdrawnShow();
   if (split) vsay(vpaths().length < 2 ? `${V.file} is one shape: there is nothing to split off (Edit points or Draw can change it).` : 'Split: click the shapes that go to the new part (Shift/⌘-click for more), then press "Split off as new part" and Save. They keep their exact drawing; the new part goes inside this one and can move on its own.');
 }
 
@@ -651,7 +670,7 @@ function vrender() {
     r.onclick = (ev) => vpick(p, ev);
     list.append(r);
   });
-  $('vtitle').textContent = `${V.file} — ${ps.length} shapes, ${V.sel.size} selected`;
+  $('vtitle').textContent = `Isolation · ${V.file} — ${ps.length} shapes, ${V.sel.size} selected`;
 }
 
 function vpick(p, ev) {
@@ -757,6 +776,9 @@ async function vpost(name, svg, from = null) {
 // before (or after) that Save, and put its shape history back to match.
 async function vrestore(rec, redo) {
   const saved = await vpost(rec.file, redo ? rec.after : rec.before);
+  // Undoing a Revert to drawing: the edit was made on the drawing it had then.
+  if (!redo && rec.drawn) await fetch(U(`/drawing/${encodeURIComponent(ch)}/${rec.file}?do=keep&hash=${rec.drawn}`), { method: 'POST' });
+  if (rec.drawn) loadDrawing();
   VH.set(rec.key, { hist: (redo ? rec.histAfter : rec.histBefore).slice(), saved });
   await loadImage(rec.file);
 }
@@ -785,7 +807,39 @@ $('vSave').onclick = async () => {
   }
   $('vedit').hidden = true;
   status(`Saved ${V.file}` + (V.pending.length ? ` and ${V.pending.length} new part(s); save the layout to keep them placed` : ''));
-  dirty = true; draw();
+  dirty = true; draw(); loadDrawing();
+};
+
+// ---- The drawing an edit was made on ---------------------------------------------
+// Edited shapes replace draw.py's for that part. If draw.py draws the part
+// differently later, say so: Keep my edit, or Revert to drawing (Undo in the
+// layout brings the edit back).
+function vdrawnShow() {
+  const d = DRW[V.file], bar = $('vdrawn');
+  bar.hidden = !d || d.made;
+  if (bar.hidden) return;
+  bar.classList.toggle('changed', !!d.changed);
+  $('vdrawnText').textContent = d.changed ? `draw.py draws ${V.file} differently since you edited its shapes. The build keeps your edit.` : `${V.file}'s shapes are your edit, not draw.py's: later changes to its drawing won't show until you revert.`;
+  $('vKeep').hidden = !d.changed;
+}
+$('vKeep').onclick = async () => {
+  const r = await fetch(U(`/drawing/${encodeURIComponent(ch)}/${V.file}?do=keep`), { method: 'POST' });
+  if (!r.ok) return alert(await r.text());
+  DRW = await r.json(); vdrawnShow(); showSel(); vsay('Kept: your edit, on today\'s drawing.'); status('');
+};
+$('vRevert').onclick = async () => {
+  if (V.touched && !confirm('Revert to the drawing and drop the changes you made here too?')) return;
+  const before = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
+  const drawn = (DRW[V.file] || {}).hash;
+  const r = await fetch(U(`/drawing/${encodeURIComponent(ch)}/${V.file}?do=revert`), { method: 'POST' });
+  if (!r.ok) return alert(await r.text());
+  DRW = await r.json();
+  const after = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
+  const key = vkey(), histBefore = (VH.get(key) || { hist: [] }).hist;
+  VH.set(key, { hist: [], saved: after });
+  snapshot('', { file: V.file, key, before, after, histBefore, histAfter: [], drawn });
+  await loadImage(V.file);
+  $('vedit').hidden = true; status(`${V.file} is back to its drawing (Undo brings your edit back)`); draw(); showSel();
 };
 
 
@@ -1022,6 +1076,44 @@ $('vPoints').onclick = () => {
   if (V.sel.size !== 1) return alert('Select exactly one shape first.');
   vmode('points'); V.edit = [...V.sel][0]; V.editIndex = vpaths().indexOf(V.edit); vparse(); vhandles();
 };
+// Smooth <-> corner: a corner loses its handles; a smooth point gets handles in
+// line, along its neighbours (a third of the way to each).
+function vsmooth(si, ni) {
+  const sp = V.subs[si], ns = sp.nodes, n = ns[ni];
+  vsnap();
+  if (n.in || n.out) { n.in = null; n.out = null; }
+  else {
+    const prev = ns[ni - 1] || (sp.closed ? ns[ns.length - 1] : null), next = ns[ni + 1] || (sp.closed ? ns[0] : null);
+    const a = prev || n, b = next || n;
+    let tx = b.x - a.x, ty = b.y - a.y; const len = Math.hypot(tx, ty) || 1; tx /= len; ty /= len;
+    const li = prev ? Math.hypot(n.x - prev.x, n.y - prev.y) / 3 : 0, lo = next ? Math.hypot(next.x - n.x, next.y - n.y) / 3 : 0;
+    if (prev) n.in = { x: n.x - tx * li, y: n.y - ty * li };
+    if (next) n.out = { x: n.x + tx * lo, y: n.y + ty * lo };
+  }
+  V.on = [si, ni]; vcommit();
+}
+$('vSmooth').onclick = () => {
+  if (V.mode !== 'points' || !V.on) return vsay('Edit points, then click a point first.');
+  vsmooth(V.on[0], V.on[1]);
+};
+// Close the selected point's path, or open it at that point (the segment
+// arriving at it goes; the point becomes the path's start).
+$('vClose').onclick = () => {
+  if (V.mode !== 'points' || !V.on) return vsay('Edit points, then click a point first.');
+  const [si, ni] = V.on, sp = V.subs[si];
+  if (sp.nodes.length < 2) return;
+  vsnap();
+  if (sp.closed) { sp.nodes = sp.nodes.slice(ni).concat(sp.nodes.slice(0, ni)); sp.nodes[0].in = null; sp.nodes[sp.nodes.length - 1].out = null; sp.closed = false; V.on = [si, 0]; vsay('Opened the path at that point.'); }
+  else { sp.closed = true; vsay('Closed the path.'); }
+  vcommit();
+};
+$('vstage').addEventListener('dblclick', (ev) => {
+  if (V.mode !== 'points') return;
+  const t = ev.target.closest && ev.target.closest('[data-k]');
+  if (!t) return;
+  const [si, ni, h] = t.dataset.k.split(',');
+  if (h === 'a') { ev.preventDefault(); vsmooth(+si, +ni); }
+});
 $('vDraw').onclick = () => { if (V.mode === 'draw') return vfinishPen(false); vmode('draw'); V.pen = { nodes: [] }; vhandles(); };
 
 // Dragging points and handles.
@@ -1149,6 +1241,24 @@ addEventListener('keydown', (ev) => {
 }, true);
 
 $('editShapes').onclick = () => openShapes();
+// Isolation mode: double-click a part to edit it alone.
+cv.addEventListener('dblclick', (ev) => { const n = hit(toStage(ev)); if (n >= 0) { sel = n; draw(); openShapes(); } });
+// The studio's Animate stage: double-click a part there opens it here, at rest.
+// part: its name (after renames); run: one of its files, if the studio knows.
+addEventListener('message', async (ev) => {
+  if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'isolate') return;
+  if (!LY.tree) await loadLayers();
+  let files = [];
+  const walk = (n) => { if (n.name === ev.data.part || n.orig === ev.data.part) files = n.files; n.children.forEach(walk); };
+  if (LY.tree) Object.values(LY.tree.views).forEach(walk);
+  if (!files.length) files = [ev.data.part];
+  const want = ev.data.run && files.includes(ev.data.run) ? ev.data.run : files[0];
+  const n = layout.findIndex((e) => file(e) === want);
+  if (n < 0) return status(`No part ${ev.data.part} in the parts layout.`);
+  if (!visible(layout[n])) { const e = layout[n]; if (group(e)) shown[group(e)] = option(e); if (e[6] && 'view' in shown) shown.view = e[6]; hidden.delete(e[0]); buildGroups(); renderLayers(); }
+  sel = n; draw(); await openShapes();
+  if (files.length > 1) vsay(`${ev.data.part} is drawn in ${files.length} runs (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
+});
 $('splitPart').onclick = () => openShapes({ split: true });
 $('askPart').onclick = () => {
   if (sel < 0) return status('Select a part first.');

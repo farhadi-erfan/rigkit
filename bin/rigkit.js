@@ -152,6 +152,13 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  Order rules)
       shapes <part> move <i,j> --dx N --dy N | scale <i> --by K | rotate <i> --by DEG
                                  Edit shapes: paths inside one part
+      path <part> <i> --d "M..."  one path's outline (the point editor's edit;
+                                 stage pixels, as paths --json lists them)
+      edited                     the parts with edited shapes, and whether
+                                 draw.py draws them differently since
+      revert <part> | keep <part>
+                                 Revert to drawing (drop the edited shapes), or
+                                 keep the edit on today's drawing
       expressions [list] | add <group> <option> <part>... [--default]
                   | set-default <group> <option>
   rigkit rig <char> show | pivot <part> <x> <y> | reset <part>

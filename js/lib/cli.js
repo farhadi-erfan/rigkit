@@ -255,6 +255,34 @@ function partsCmd(argv) {
     }
     return say(`${sub === 'order' ? 'restacked' : sub === 'move' ? 'moved' : sub === 'scale' ? 'scaled' : sub === 'mirror' ? 'mirrored' : 'rotated'} ${p.node.name}${p.files.length > 1 ? ` (${p.files.length} runs)` : ''}; saved to ${f ? rel(f) : 'edits (no change from draw.py)'}. rigkit build puts it in the app.`);
   }
+  // Path editing (the shape editor's Edit points): one path's data; and the
+  // drawing an edit was made on (edited, revert, keep).
+  if (sub === 'path') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    const file = p.files[0], i = pos[3];
+    if (i === undefined || !/^\d+$/.test(i)) throw new Error(`path <part> <path number> --d "M..." (rigkit parts ${ch.name} paths ${file} lists them, with their data)`);
+    if (opt.d === undefined || opt.d === true) throw new Error('path: --d "M... " (SVG path data, the part\'s stage pixels)');
+    const f = OPS.setPathD(charDir, file, +i, String(opt.d));
+    return say(`${file} path ${i}: new outline; saved to ${rel(f)}. Its shapes are now this edit, not draw.py's (rigkit parts ${ch.name} revert ${file} goes back). rigkit build puts it in the app.`);
+  }
+  if (sub === 'edited') {
+    const PE = require('./partedits');
+    const d = PE.drawing(charDir);
+    return out(d, opt.json, () => {
+      const rows = Object.entries(d).map(([f, x]) => `${f}  ${x.made ? 'made in the studio' : x.changed ? 'DRAWING CHANGED since the edit (revert or keep)' : x.changed === false ? 'edited; drawing unchanged' : 'edited (whether the drawing changed is unknown: run draw.py --parts, or keep to start tracking)'}`);
+      return rows.length ? rows.join('\n') : `${ch.name} has no edited shapes: every part is as drawn`;
+    });
+  }
+  if (sub === 'revert' || sub === 'keep') {
+    if (!pos[2]) throw new Error(`${sub} <part> (rigkit parts ${ch.name} edited lists the edited ones)`);
+    const p = findPart(cfg, ch, pos[2]);
+    const files = p.files.length === 1 ? p.files : p.files.filter((f) => f === pos[2]);
+    if (files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    if (sub === 'revert') { OPS.revertShapes(charDir, files[0]); return say(`${files[0]} is back to its drawing (draw.py's shapes; its move, if any, stays). rigkit build puts it in the app.`); }
+    OPS.keepShapes(charDir, files[0]);
+    return say(`${files[0]}: your edited shapes stay, now counted as made on today's drawing`);
+  }
   // Edit shapes: move / scale / rotate paths inside one part's SVG.
   if (sub === 'shapes') {
     const p = findPart(cfg, ch, pos[2]);
@@ -302,7 +330,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its

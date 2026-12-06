@@ -549,7 +549,7 @@ The tabs:
   "rigkit-parts": 1,
   "parts": {
     "earL":   { "base": [168, 26, 148, 218], "layout": [198, 26, [-1, 1], 0] },  // moved 30 px and mirrored
-    "torso":  { "shapes": true },                                                // edits/parts/torso.svg replaces its shapes
+    "torso":  { "shapes": true, "drawn": "645d8ed050e0" },                        // edits/parts/torso.svg replaces its shapes; drawn: the drawing it was edited on
     "sBrow":  { "split": "sHead-2", "pivot": [403, 154], "base": [364, 132, 178, 216], "shapes": true }  // split off sHead-2: a child of sHead
   },
   "order": ["front|tail", "front|torso", "..."]                                  // only if parts were restacked
@@ -606,6 +606,9 @@ It shows every part over the reference, with menus for each view and each expres
 - **Split…** (S) moves the shapes you click into a new part (see *Parts* above).
 - **Edit shapes…** moves shapes within the part (drag a shape or the selected ones, arrow keys nudge with Shift ×10, the wheel scales and Shift+wheel rotates about the selection's middle), splits a part into pieces, recolours it, edits its points, or draws new shapes. Thin lines can be picked within a few pixels. A move is written into the path data (arcs become curves), so it builds into the app; this saves the part's SVG and keeps the original as `.orig.svg`.
 - **Undo:** Ctrl/⌘+Z undoes. In the layout, Shift+Ctrl/⌘+Z redoes, and undoing a shape Save also writes that part's SVG back as it was. In Edit shapes, Undo takes back pen points one at a time while drawing. Each part keeps its own history for the page session, so after you Save and reopen it, Undo can still step back to the earlier shapes (Save writes them back). If there's nothing left to undo, the editor says so.
+
+- **Isolation mode:** double-click a part (here, or on the Animate tab's stage) to edit it alone, at rest; it's **Edit shapes…** for that part. In **Edit points**, drag points and handles, Alt-click the outline to add a point, Delete removes one, double-click a point (or **Smooth / corner**) to switch it between smooth and corner, and **Close / open path** closes the selected point's path or opens it there. Shapes are the same in every state.
+- **The drawing an edit was made on:** edited shapes replace `draw.py`'s for that part, so later changes to its drawing don't show. rigkit keeps a hash of the drawing the part was edited on (`"drawn"` in `edits/parts.json`). When `draw.py` draws the part differently, the build and `rigkit check` note it, the layout says so, and isolation mode offers **Keep my edit** or **Revert to drawing** (Undo brings the edit back). From the terminal: `rigkit parts <char> edited`, `revert <part>`, `keep <part>`.
 
 Its changes are saved as edits (`edits/parts.json`, `edits/parts/`) and reach the app with the next Build. `parts/` keeps what `draw.py --parts` wrote. To change a part for good, change `draw.py`.
 
@@ -683,6 +686,9 @@ rigkit parts cat order sEyes --after sBrow   # restack among siblings: --front, 
 rigkit parts cat order armL --after legR     # outside its group: a draw rule (drawn above legR, still moves with the torso)
 rigkit parts cat parent sTail sTorso         # under another part: moves with it, rest pose and drawing slot kept; --clear undoes
 rigkit parts cat shapes sHead-2 rotate 0,1 --by 10       # Edit shapes: move --dx --dy, scale --by, rotate --by
+rigkit parts cat path sTorso 0 --d "M300 300C320 280 360 280 380 300L380 360Z"   # one path's outline (paths --json lists them)
+rigkit parts cat edited                      # parts with edited shapes; DRAWING CHANGED when draw.py differs since
+rigkit parts cat revert sTorso               # Revert to drawing (keep sTorso: keep the edit on today's drawing)
 rigkit parts cat expressions add mouth frown mFrown smFlat
 
 # Animation (the Animate tab)

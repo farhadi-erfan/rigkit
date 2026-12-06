@@ -61,11 +61,13 @@ function saveSvg(charDir, file, svg, from = null) {
   const same = fs.existsSync(drawn) && norm(fs.readFileSync(drawn, 'utf8')) === norm(svg);
   if (same) {
     fs.rmSync(f, { force: true });
-    if (pe.parts[file]) { delete pe.parts[file].shapes; if (!pe.parts[file].layout && !pe.parts[file].split) delete pe.parts[file]; }
+    if (pe.parts[file]) { delete pe.parts[file].shapes; delete pe.parts[file].drawn; if (!pe.parts[file].layout && !pe.parts[file].split) delete pe.parts[file]; }
   } else {
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, svg);
     const e = (pe.parts[file] = pe.parts[file] || {});
+    // The drawing this edit is made on (kept from the first edit; Keep renews it).
+    if (!e.shapes || !e.drawn) { const h = PE.drawnHash(charDir, file); if (h) e.drawn = h; }
     e.shapes = true;
     if (!fs.existsSync(drawn) && from && !e.split) {
       // Split off another part: a child of that part, turning about the
@@ -80,6 +82,41 @@ function saveSvg(charDir, file, svg, from = null) {
   }
   PE.write(charDir, pe);
   return f;
+}
+// Revert to drawing: drop a part's edited shapes (its move, if any, stays).
+function revertShapes(charDir, file) {
+  const pe = PE.read(charDir), e = pe.parts[file];
+  if (!e || !e.shapes) throw new Error(`${file}'s shapes aren't edited: it is as drawn`);
+  if (e.split || e.add) throw new Error(`${file} was made in the studio: it has no drawing to go back to`);
+  if (!fs.existsSync(path.join(partsDirOf(charDir), file + '.svg'))) throw new Error(`no drawing of ${file} in parts/ (run its draw.py --parts first)`);
+  fs.rmSync(PE.svgOf(charDir, file), { force: true });
+  delete e.shapes; delete e.drawn;
+  if (!e.layout) delete pe.parts[file];
+  return PE.write(charDir, pe);
+}
+// Keep: the edit stays, made on today's drawing (the note goes). With hash: that
+// drawing instead (the studio's Undo of a Revert puts the old one back).
+function keepShapes(charDir, file, hash = null) {
+  const pe = PE.read(charDir), e = pe.parts[file];
+  if (!e || !e.shapes) throw new Error(`${file}'s shapes aren't edited`);
+  if (hash != null && !/^[0-9a-f]{12}$/.test(hash)) throw new Error('hash: 12 hex digits');
+  const h = hash || PE.drawnHash(charDir, file);
+  if (!h) throw new Error(`no drawing of ${file} in parts/ (run its draw.py --parts first)`);
+  e.drawn = h;
+  return PE.write(charDir, pe);
+}
+// One path's data, as the point editor saves it (the CLI's parts path).
+function setPathD(charDir, file, i, d) {
+  const svg = svgText(charDir, file);
+  if (!svg) throw new Error(`no part "${file}"`);
+  const tags = PE.pathTags(svg);
+  if (!(i >= 0 && i < tags.length)) throw new Error(`${file} has paths 0 to ${tags.length - 1}`);
+  d = String(d).trim();
+  if (!/^[Mm][-+0-9.eE\s,MmLlHhVvCcSsQqTtAaZz]*$/.test(d) || !/\d/.test(d)) throw new Error('--d: SVG path data starting with M (e.g. "M0 0L10 0L10 10Z")');
+  const tag = tags[i], next = / d="[^"]*"/.test(tag) ? tag.replace(/ d="[^"]*"/, ` d="${d}"`) : tag.replace('<path', `<path d="${d}"`);
+  let k = 0;
+  const out = svg.replace(new RegExp(PE.PATH_RE), (m) => (k++ === i ? next : m));
+  return saveSvg(charDir, file, out);
 }
 // A part's paths, by number, as the shape editor lists them: [{i, paint, box, d}]
 function pathList(svg) {
@@ -268,4 +305,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { sizeOf, layoutOf, saveLayout, svgText, saveSvg, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, saveBehavior, previewsOf };
+module.exports = { sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, saveBehavior, previewsOf };

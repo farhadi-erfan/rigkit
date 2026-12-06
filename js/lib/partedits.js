@@ -17,6 +17,11 @@
 //     "parents": { "sTail": "sTorso" }                 (a part moved under another)
 //   }
 //   <character folder>/edits/parts/<part>.svg       a part's edited shapes (stage pixels)
+//   "drawn": "3f9a0c1b2d4e"   on a part with shapes: a hash of draw.py's SVG of it
+//                             when it was first edited. If draw.py draws it
+//                             differently later, the build, rigkit check and the
+//                             studio say so (the edit still wins); Revert to
+//                             drawing drops the edit, Keep takes the new hash.
 //
 // Names are the parts editor's: the part's name, or <name>-2, -3, ... for the
 // later runs of a part whose art is split by its children (draw.py --parts).
@@ -58,6 +63,30 @@ const dirOf = (charDir) => path.join(charDir, 'edits');
 const fileOf = (charDir) => path.join(dirOf(charDir), 'parts.json');
 const svgOf = (charDir, part) => path.join(dirOf(charDir), 'parts', `${part}.svg`);
 const empty = () => ({ 'rigkit-parts': 1, parts: {} });
+// ---- the drawing an edit was made on -----------------------------------------------
+const drawnOf = (charDir, file) => path.join(charDir, 'parts', `${file}.svg`);
+const normSvg = (s) => String(s).replace(/\s+/g, ' ').replace(/ class="[^"]*"/g, '').trim();
+const hashOf = (svg) => require('crypto').createHash('sha1').update(normSvg(svg)).digest('hex').slice(0, 12);
+// draw.py's SVG of a part, hashed; null when parts/ hasn't been drawn (a fresh checkout).
+function drawnHash(charDir, file) {
+  const f = drawnOf(charDir, file);
+  return fs.existsSync(f) ? hashOf(fs.readFileSync(f, 'utf8')) : null;
+}
+// Every part whose shapes were edited: {file: {changed, drawn, split}}. changed:
+// true when draw.py's drawing of it differs from the one it was edited on, false
+// when it's the same, null when that can't be told (no parts/ yet, an edit made
+// before rigkit kept the hash, or a part made in the studio, which has no drawing).
+function drawing(charDir, pe = read(charDir)) {
+  const out = {};
+  for (const [file, e] of Object.entries(pe.parts)) {
+    if (!e.shapes) continue;
+    const made = !!(e.split || e.add);
+    const now = made ? null : drawnHash(charDir, file);
+    out[file] = { changed: made || !e.drawn || !now ? null : now !== e.drawn, made, hash: e.drawn || null };
+  }
+  return out;
+}
+
 const fileName = (entryName) => entryName.split('|').pop();
 const scl = (s) => (Array.isArray(s) ? s : [s == null ? 1 : s, s == null ? 1 : s]);
 
@@ -258,10 +287,12 @@ function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
   // What follows each run (a child part, a mask, or the end): split-off
   // children go right before it, after the run's (remaining) shapes.
   for (const run of runs.values()) run.next = run.node.children[run.to] || null;
+  const drew = drawing(charDir, pe);
   for (const [file, edit] of Object.entries(pe.parts)) {
     if (edit.split || edit.add) continue;
     const run = runs.get(file);
     if (!run) { warn(`edits/parts.json: "${file}" isn't a part of this rig any more; skipped`); continue; }
+    if (drew[file] && drew[file].changed) warn(`edits/parts/${file}.svg: draw.py draws ${file} differently since its shapes were edited; the edit is kept. rigkit parts <char> revert ${file} goes back to the drawing, keep ${file} keeps the edit and stops this note`);
     let shapes = (edit.shapes && shapesFor(file, run.view)) || run.node.children.slice(run.from, run.to);
     if (edit.layout && edit.base) {
       const A = moveOf(edit);
@@ -485,4 +516,4 @@ function splitSvg(svg, indices) {
   return { piece, rest };
 }
 
-module.exports = { drawRules, reparent, renameIn, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };
+module.exports = { PATH_RE, drawing, drawnHash, hashOf, drawRules, reparent, renameIn, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };

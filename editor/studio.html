@@ -1108,6 +1108,23 @@ function partAt(target) {
   }
   return null;
 }
+// The part under the pointer, among the art that shows: the other views (and
+// parked or faded parts) are there at opacity 0 and would catch it otherwise.
+function artShown(el) {
+  for (let g = el; g && g !== A.p.svg; g = g.parentNode) {
+    const cs = g.nodeType === 1 && getComputedStyle(g);
+    if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0)) return false;
+  }
+  return true;
+}
+function partUnder(ev) {
+  for (const el of document.elementsFromPoint(ev.clientX, ev.clientY)) {
+    if (!A.p.svg.contains(el) || el === A.p.svg) continue;
+    const part = partAt(el);
+    if (part && artShown(el)) return part;
+  }
+  return null;
+}
 const mat = (M, x, y) => new DOMPoint(x, y).matrixTransform(M);
 // A part's box, After Effects' way: around its own art (not its child parts'),
 // in its own coordinates; a part with no art of its own (a group) gets all of it.
@@ -1147,13 +1164,29 @@ function drawStage() {
     `<path class="oxhair" d="M${pv[0] - 11} ${pv[1]}h22M${pv[0]} ${pv[1] - 11}v22"/>`;
 }
 addEventListener('resize', () => { if (tab === 'animate') drawStage(); });
+// Double-click a part on the stage: its shapes and points in the Parts tab's
+// isolation mode, at rest (shapes are the same in every state).
+$('aStage').addEventListener('dblclick', (ev) => {
+  if (!A.p || D.preview) return;
+  const part = partUnder(ev); if (!part) return;
+  isolatePart(part);
+});
+async function isolatePart(part) {
+  if (!cur.parts) return say(`${cur.dir} has no parts to edit yet: From drawing in the Build tab runs draw.py --parts.`, true);
+  if (A.playing && A.p) pause();
+  await show('parts');
+  const f = $('partsFrame');
+  // The frame may still be loading its character (it sets RIGKIT_READY when it has).
+  for (let i = 0; i < 100 && !(f.contentWindow && f.contentWindow.RIGKIT_READY === cur.dir); i++) await new Promise((r) => setTimeout(r, 50));
+  f.contentWindow.postMessage({ rigkit: 'isolate', part }, location.origin);
+}
 // A drag on the stage: art (move, selecting it first), or a handle.
 $('aStage').addEventListener('pointerdown', (ev) => {
   if (ev.button !== 0 || !A.p || D.preview) return;
   const h = ev.target.closest && ev.target.closest('#aOver .oh');
   let part = A.layer, kind = h ? h.dataset.h : null;
   if (!h) {
-    part = A.p.svg.contains(ev.target) ? partAt(ev.target) : null;
+    part = partUnder(ev);
     if (!part) { if (A.layer) { A.layer = null; A.sel.clear(); timeline(); } return; }
     kind = 'move';
     if (A.layer !== part) { A.layer = part; A.sel.clear(); timeline(); }
