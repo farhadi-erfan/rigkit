@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey']);
+const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -400,7 +400,7 @@ function animCmd(argv) {
   // (a key at --at if the channel is keyed, else held; --autokey keys a held one),
   // the stopwatch (on: one key at --at; off: hold the value at --at), and reset
   // (drop the edits, back to the project's pose).
-  if (sub === 'set' || sub === 'stopwatch' || sub === 'reset') {
+  if (sub === 'set' || sub === 'stopwatch' || sub === 'reset' || sub === 'ease') {
     const PR = require('../../editor/props');
     const [st, part] = pos.slice(2);
     const e = table[st];
@@ -438,6 +438,25 @@ function animCmd(argv) {
       }
       E.write(ch, 'poses', poses);
       return say(`${part} in ${st}: ${said.join(', ')}; saved to ${where}`);
+    }
+    // ease <state> <part> <prop|chan> <easy|easeIn|easeOut|linear|hold> --at T | --all:
+    // After Effects' keyframe assistants on the keys there (editor/props.js easeKeys).
+    if (sub === 'ease') {
+      const which = pos[4], mode = { 'easy-ease': 'easy', 'ease-in': 'easeIn', 'ease-out': 'easeOut', easein: 'easeIn', easeout: 'easeOut' }[String(pos[5]).toLowerCase()] || pos[5];
+      if (!which || !PR.ASSISTS.includes(mode)) throw new Error('ease <state> <part> <position|scale|rotation|opacity|channel> <easy|easeIn|easeOut|linear|hold> (--at T | --all)');
+      if (t === null && !opt.all) throw new Error('ease: which keys? --at <frame> (the key there) or --all');
+      const said = [];
+      for (const c of chansOf(which)) {
+        const cur = curOf(c);
+        if (!PR.keyed(cur)) { said.push(`${c} isn't animated`); continue; }
+        const idx = cur.map((k, i) => i).filter((i) => opt.all || Math.abs(cur[i].t - t) < 0.5 / e.frames);
+        if (!idx.length) { said.push(`${c} has no key at ${fr(t)}`); continue; }
+        pp[c] = PR.easeKeys(cur, idx, mode);
+        said.push(`${c}: ${pp[c].map((k, i) => `${fr(k.t)}${i < pp[c].length - 1 ? ` ${k.ease || 'inout'}` : ''}`).join(' → ')}`);
+      }
+      if (!said.some((x) => x.includes(': '))) throw new Error(`${part} in ${st}: ${said.join(', ')}`);
+      E.write(ch, 'poses', poses);
+      return say(`${part} in ${st}, ${mode}: ${said.join('; ')}; saved to ${where}`);
     }
     if (sub === 'stopwatch') {
       const which = pos[4], mode = pos[5];
@@ -583,7 +602,7 @@ function animCmd(argv) {
     }
     throw new Error('inputs: list, add or remove');
   }
-  throw new Error(`anim: unknown command "${sub}" (states, show, set, stopwatch, reset, timing, timing-set, from-clip, key, unkey, new-state, inputs)`);
+  throw new Error(`anim: unknown command "${sub}" (states, show, set, stopwatch, reset, ease, timing, timing-set, from-clip, key, unkey, new-state, inputs)`);
 }
 
 // ---- rig (the Rig tab: joints) ---------------------------------------------------------------

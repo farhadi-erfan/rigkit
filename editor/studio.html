@@ -68,7 +68,7 @@
   .tlrow.grp .tllab { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .tllab button.tw { border: 0; background: none; padding: 0 2px; width: 16px; color: var(--faint); font-size: 11px; }
   .pctl { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font: 12px system-ui, sans-serif; }
-  .pctl .pname { width: 62px; flex: none; color: var(--ink); }
+  .pctl .pname { width: 76px; flex: none; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pctl.ed .pname { color: var(--edit); font-weight: 600; }
   .pctl .vals { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
   .pctl .unit, .pctl .sep { color: var(--muted); }
@@ -193,6 +193,17 @@
   .msg.err { background: var(--err-bg); color: var(--err-ink); }
   .msg .prop { margin-top: 6px; font: 11.5px ui-monospace, monospace; color: var(--muted); }
   #chatIn { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }
+  #aOver { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #aOver .obox { fill: none; stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  #aOver .oh { fill: var(--stage-halo); stroke: var(--accent); stroke-width: 1.5; pointer-events: all; }
+  #aOver .oh.scale { cursor: nwse-resize; }
+  #aOver .oh.rot { cursor: grab; }
+  #aOver .oh.anchor { cursor: move; fill: none; }
+  #aOver .oline { stroke: var(--accent); stroke-width: 1; }
+  #aOver .oxhair { stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+  #aHold svg path, #aHold svg polygon { cursor: move; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .menu .kb { float: right; margin-left: 18px; color: var(--muted); font-size: 11px; }
   .menu { position: fixed; z-index: 30; background: var(--field); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px var(--shadow); padding: 4px; }
   .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 4px; }
   .menu button:hover, .menu button.on { background: var(--sel); }
@@ -643,6 +654,7 @@ function animate() {
   const [w, h] = D.art.meta.box, st = $('aStage').getBoundingClientRect();
   hold.firstChild.style.width = Math.max(80, Math.min((st.width * 0.8) / w, (st.height - 20) / (h * 1.3)) * w) + 'px';
   A.p = puppet(hold.firstChild);
+  if (!$('aOver')) $('aStage').insertAdjacentHTML('beforeend', '<svg id="aOver" aria-hidden="true"></svg>');
   if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
   $('aBanner').hidden = !D.preview;
   $('aBanner').textContent = D.preview ? 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.' : '';
@@ -706,6 +718,7 @@ function tick() {
   const f = A.t * st.frames;
   $('aTime').textContent = `frame ${f.toFixed(0)} / ${st.frames} · ${(f / 60).toFixed(2)} s`;
   const ph = $('playhead'); if (ph) ph.style.left = LABW + A.t * st.frames * A.zoom + 'px';
+  drawStage();
   for (const h of document.querySelectorAll('#tab-animate .hot[data-chan]:not(.drag)')) h.textContent = fmt(PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
   for (const c of document.querySelectorAll('#tab-animate .pctl[data-prop]')) {
     const prop = PR.propOf(c.dataset.prop), ts = PR.keyTimes(propChans(c.dataset.part, prop), st.frames);
@@ -776,6 +789,7 @@ function timingTable() {
 // After Effects shows them. The rules for editing (stopwatch, auto-key, keys at
 // the playhead) are editor/props.js's, shared with `rigkit anim set|stopwatch`.
 const PR = window.rigkitProps;
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 A.layer = null;
 try { A.autokey = localStorage.getItem('rigkit-autokey') === '1'; } catch (e) { A.autokey = false; }
 A.unlinked = new Set(); // parts whose scale chain is off (on by default)
@@ -795,6 +809,11 @@ const editedChan = (part, c) => { const e = (D.edits.poses[A.state] || {}).parts
 const linked = (part) => !A.unlinked.has(part);
 const nearT = (a, b) => Math.abs(a - b) < 0.5 / stateOf().frames;
 
+// The Anchor Point row (the joint: not animated, the same in every state).
+function anchorCtl(p) {
+  const vals = anchorOf(p).map((v, i) => `<span class="hot" tabindex="0" role="spinbutton" data-part="${esc(p)}" data-anchor="${i}" aria-label="${esc(labelOf(p))} anchor point ${'XY'[i]}" title="Anchor point ${'XY'[i]} (rig units): the joint it turns and scales about, in every state. Drag to change, click to type, or drag the crosshair on the stage">${fmt(v)}</span>`).join('<span class="sep">,</span>');
+  return `<span class="pctl${(D.edits.pivots || {})[p] ? ' ed' : ''}"><button disabled title="The anchor point isn't animated: it's the joint, the same in every state">⏱</button><span class="pname" title="The joint this part turns and scales about (rig units); the Rig tab's joints (A)">Anchor Point</span><span class="vals">${vals}</span></span>`;
+}
 // One property's controls: stopwatch, name, values (hot text), the scale
 // chain, the key arrows (when animated) and reset (when edited here).
 function propCtl(part, prop) {
@@ -831,6 +850,18 @@ function propTrack(part, prop, W) {
   }
   return `<svg width="${W}" height="${H}">${svg}</svg>`;
 }
+// Which property rows a layer shows: 'all' (opened with its triangle), a list
+// (P/S/R/T/A reveal one property, U the animated ones, for the selected layer or
+// every layer, as After Effects does), or none.
+A.reveal = null; // {props: Set(ids, or 'keyed'), layer: name | null}
+function rowsOf(p, chs, open) {
+  const rv = A.reveal && (!A.reveal.layer || A.reveal.layer === p);
+  if (rv) {
+    if (A.reveal.props.has('keyed')) { const ids = PR.PROPS.filter((x) => x.chans.some((c) => PR.keyed(chs[c]))).map((x) => x.id); return ids.length ? ids : null; }
+    return ['anchor', ...PR.PROPS.map((x) => x.id)].filter((id) => A.reveal.props.has(id));
+  }
+  return open ? 'all' : null;
+}
 function timeline() {
   $('tlGrid').hidden = A.table; $('tlTable').hidden = !A.table;
   if (A.table) { propsPanel(); return timingTable(); }
@@ -844,14 +875,20 @@ function timeline() {
   for (let f = 0; f <= F; f += step) html += `<line x1="${f * A.zoom}" x2="${f * A.zoom}" y1="14" y2="22" style="stroke:var(--tick)"/><text x="${f * A.zoom + 2}" y="11" font-size="9" style="fill:var(--muted)">${f}${f % 60 === 0 ? ` · ${f / 60}s` : ''}</text>`;
   html += '</svg></div></div>';
   for (const l of L) {
-    const p = l.name, open = A.open.has(p), chs = st.parts[p] || {};
+    const p = l.name, chs = st.parts[p] || {}, open = A.open.has(p) || !!(rowsOf(p, chs, false) || []).length;
     let dias = '';
     for (const v of Object.values(chs)) if (PR.keyed(v)) for (const k of v) dias += `<rect class="dia sum" x="${k.t * W - 3}" y="8" width="6" height="6" transform="rotate(45 ${k.t * W} 11)"/>`;
     const animated = Object.values(chs).some(PR.keyed);
     html += `<div class="tlrow sum layer${A.layer === p ? ' on' : ''}${ed[p] ? ' ed' : ''}" data-layer="${esc(p)}"><div class="tllab" style="padding-left:${4 + l.depth * 12}px"><button class="tw" data-toggle="${esc(p)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the properties of ${esc(labelOf(p))}">${open ? '▾' : '▸'}</button><span class="lname" title="${esc(labelOf(p))} (id ${esc(p)}): click to select, double-click to rename">${esc(labelOf(p))}</span>${l.depth === 0 || viewsShown().length > 1 ? badge(p) : ''}${animated ? '<span class="anim" title="Animated in this state">◆</span>' : ''}</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">${dias}</svg></div></div>`;
-    if (!open) continue;
-    html += `<div class="tlrow grp"><div class="tllab" style="padding-left:${22 + l.depth * 12}px">Transform</div><div class="tltrack" style="width:${W}px"></div></div>`;
-    for (const prop of PR.PROPS) html += `<div class="tlrow ch prop"><div class="tllab" style="padding-left:${22 + l.depth * 12}px">${propCtl(p, prop)}</div><div class="tltrack" style="width:${W}px">${propTrack(p, prop, W)}</div></div>`;
+    const rows = rowsOf(p, chs, open);
+    if (!rows) continue;
+    const pad = `padding-left:${22 + l.depth * 12}px`;
+    if (rows === 'all') html += `<div class="tlrow grp"><div class="tllab" style="${pad}">Transform</div><div class="tltrack" style="width:${W}px"></div></div>`;
+    for (const id of rows === 'all' ? ['anchor', ...PR.PROPS.map((x) => x.id)] : rows) {
+      html += id === 'anchor'
+        ? `<div class="tlrow ch prop"><div class="tllab" style="${pad}">${anchorCtl(p)}</div><div class="tltrack" style="width:${W}px"></div></div>`
+        : `<div class="tlrow ch prop"><div class="tllab" style="${pad}">${propCtl(p, PR.propOf(id))}</div><div class="tltrack" style="width:${W}px">${propTrack(p, PR.propOf(id), W)}</div></div>`;
+    }
   }
   if (!L.length) html += '<div class="empty">This state shows no parts.</div>';
   html += `<div id="playhead" style="left:${LABW + A.t * W}px"></div>`;
@@ -905,7 +942,7 @@ function wireProps(box) {
   box.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b || !box.contains(b)) return;
     const d = b.dataset;
-    if (d.toggle) { A.open.has(d.toggle) ? A.open.delete(d.toggle) : A.open.add(d.toggle); return timeline(); }
+    if (d.toggle) { const was = d.toggle && b.getAttribute('aria-expanded') === 'true'; A.reveal = null; was ? A.open.delete(d.toggle) : A.open.add(d.toggle); return timeline(); }
     if (d.sw) { const [p, id] = d.sw.split('|'); return toggleStopwatch(p, PR.propOf(id)); }
     if (d.chain) { linked(d.chain) ? A.unlinked.add(d.chain) : A.unlinked.delete(d.chain); return timeline(); }
     if (d.ktog) { const [p, id] = d.ktog.split('|'); return toggleKey(p, PR.propOf(id)); }
@@ -1044,19 +1081,163 @@ function renameLayer(part, el) {
   inp.onblur = () => fin(true);
 }
 
+// ---- The stage: the selected layer's handles, After Effects style ------------------
+// Click the art to select its part and drag to move it (Position); the round
+// handle above the box turns it (Rotation, Shift: 15° steps); the corners scale
+// it (Scale; with the chain on, or Shift, X and Y together); the crosshair is the
+// Anchor Point (the joint: edits/pivots.json, every state). A drag shows live
+// and saves once on release: a key at the playhead where the property is
+// animated (or Auto-key is on), else a held value. Undo takes it back.
+const isLayer = (n) => !!(D.labels && D.labels[n]);
+function partEl(part) { return A.p && A.p.svg.querySelector(`.p-${CSS.escape(part)}`); }
+function partAt(target) {
+  for (let g = target; g && g !== A.p.svg; g = g.parentNode) {
+    const c = g.getAttribute && [...(g.classList || [])].find((k) => k.startsWith('p-') && isLayer(k.slice(2)));
+    if (c) return c.slice(2);
+  }
+  return null;
+}
+const mat = (M, x, y) => new DOMPoint(x, y).matrixTransform(M);
+// A part's box, After Effects' way: around its own art (not its child parts'),
+// in its own coordinates; a part with no art of its own (a group) gets all of it.
+function ownBox(el, part) {
+  const inv = el.getScreenCTM().inverse();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const sh of el.querySelectorAll('path, rect, ellipse, circle, polygon, polyline, line')) {
+    if (partAt(sh) !== part || sh.closest('clipPath, defs')) continue;
+    const b = sh.getBBox(); if (!b.width && !b.height) continue;
+    const M = inv.multiply(sh.getScreenCTM());
+    for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) {
+      const q = mat(M, x, y); x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
+    }
+  }
+  return x0 === Infinity ? el.getBBox() : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+function drawStage() {
+  const o = $('aOver'); if (!o) return;
+  const el = A.layer && tab === 'animate' ? partEl(A.layer) : null;
+  let bb = null;
+  try { bb = el && ownBox(el, A.layer); } catch (e) { bb = null; }
+  const shown = el && bb && (bb.width || bb.height) && getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length;
+  if (!shown) { o.innerHTML = ''; return; }
+  const M = el.getScreenCTM(), r = $('aStage').getBoundingClientRect();
+  const sc = (x, y) => { const q = mat(M, x, y); return [q.x - r.left, q.y - r.top]; };
+  const c = [sc(bb.x, bb.y), sc(bb.x + bb.width, bb.y), sc(bb.x + bb.width, bb.y + bb.height), sc(bb.x, bb.y + bb.height)];
+  const pv = sc(...anchorOf(A.layer));
+  const top = [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2], bot = [(c[2][0] + c[3][0]) / 2, (c[2][1] + c[3][1]) / 2];
+  let ux = top[0] - bot[0], uy = top[1] - bot[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+  const rh = [top[0] + ux * 24, top[1] + uy * 24];
+  const lab = esc(labelOf(A.layer));
+  o.innerHTML = `<polygon class="obox" points="${c.map((p) => p.join(',')).join(' ')}"/>` +
+    `<line class="oline" x1="${top[0]}" y1="${top[1]}" x2="${rh[0]}" y2="${rh[1]}"/>` +
+    `<circle class="oh rot" data-h="rot" cx="${rh[0]}" cy="${rh[1]}" r="5"><title>Rotate ${lab} (Shift: 15° steps)</title></circle>` +
+    c.map((p, i) => `<rect class="oh scale" data-h="scale" data-i="${i}" x="${p[0] - 4}" y="${p[1] - 4}" width="8" height="8"><title>Scale ${lab} (Shift: X and Y together)</title></rect>`).join('') +
+    `<circle class="oh anchor" data-h="anchor" cx="${pv[0]}" cy="${pv[1]}" r="7"><title>${lab}'s anchor point (its joint, in every state): drag to move it</title></circle>` +
+    `<path class="oxhair" d="M${pv[0] - 11} ${pv[1]}h22M${pv[0]} ${pv[1] - 11}v22"/>`;
+}
+addEventListener('resize', () => { if (tab === 'animate') drawStage(); });
+// A drag on the stage: art (move, selecting it first), or a handle.
+$('aStage').addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0 || !A.p || D.preview) return;
+  const h = ev.target.closest && ev.target.closest('#aOver .oh');
+  let part = A.layer, kind = h ? h.dataset.h : null;
+  if (!h) {
+    part = A.p.svg.contains(ev.target) ? partAt(ev.target) : null;
+    if (!part) { if (A.layer) { A.layer = null; A.sel.clear(); timeline(); } return; }
+    kind = 'move';
+    if (A.layer !== part) { A.layer = part; A.sel.clear(); timeline(); }
+  }
+  const el = partEl(part); if (!el) return;
+  ev.preventDefault();
+  if (A.playing) pause();
+  const parent = el.parentNode.getScreenCTM(), pinv = parent.inverse();
+  const v0 = Object.fromEntries(CHS.map((c) => [c, valueNow(part, c)]));
+  const pvScreen = mat(el.getScreenCTM(), ...anchorOf(part));
+  const elInv = el.getScreenCTM().inverse();
+  const start = [ev.clientX, ev.clientY];
+  const lin = (M, dx, dy) => [M.a * dx + M.c * dy, M.b * dx + M.d * dy];
+  const flip = parent.a * parent.d - parent.b * parent.c < 0 ? -1 : 1;
+  const rad = (v0.rot * Math.PI) / 180;
+  const unrot = ([x, y]) => [x * Math.cos(-rad) - y * Math.sin(-rad), x * Math.sin(-rad) + y * Math.cos(-rad)];
+  const pvParent = mat(pinv, pvScreen.x, pvScreen.y);
+  const local = (x, y) => { const q = mat(pinv, x, y); return unrot([q.x - pvParent.x, q.y - pvParent.y]); };
+  const l0 = local(...start);
+  const a0 = Math.atan2(start[1] - pvScreen.y, start[0] - pvScreen.x);
+  let next = null, moved = false;
+  const r2 = (v, k = 100) => Math.round(v * k) / k;
+  const mv = (e) => {
+    const dx = e.clientX - start[0], dy = e.clientY - start[1];
+    if (!moved && Math.hypot(dx, dy) < 3) return;
+    moved = true;
+    if (kind === 'move') {
+      let [px, py] = lin(pinv, dx, dy);
+      if (e.shiftKey) { if (Math.abs(px) > Math.abs(py)) py = 0; else px = 0; }
+      next = { x: r2(v0.x + px), y: r2(v0.y + py) };
+      el.style.setProperty('translate', `${next.x}px ${next.y}px`, 'important');
+    } else if (kind === 'rot') {
+      let d = ((Math.atan2(e.clientY - pvScreen.y, e.clientX - pvScreen.x) - a0) * 180) / Math.PI;
+      d = ((d + 540) % 360) - 180;
+      let rot = v0.rot + d * flip;
+      if (e.shiftKey) rot = Math.round(rot / 15) * 15;
+      next = { rot: r2(rot, 10) };
+      el.style.setProperty('rotate', `${next.rot}deg`, 'important');
+    } else if (kind === 'scale') {
+      const l1 = local(e.clientX, e.clientY);
+      let rx = Math.abs(l0[0]) > 1 ? l1[0] / l0[0] : 1, ry = Math.abs(l0[1]) > 1 ? l1[1] / l0[1] : 1;
+      if (linked(part) || e.shiftKey) { const k = (l1[0] * l0[0] + l1[1] * l0[1]) / (l0[0] ** 2 + l0[1] ** 2 || 1); rx = ry = k; }
+      next = { sx: r2(v0.sx * rx, 1000), sy: r2(v0.sy * ry, 1000) };
+      el.style.setProperty('scale', `${next.sx} ${next.sy}`, 'important');
+    } else if (kind === 'anchor') {
+      const q = mat(elInv, e.clientX, e.clientY);
+      next = { anchor: [r2(q.x), r2(q.y)] };
+      el.style.setProperty('transform-origin', `${next.anchor[0]}px ${next.anchor[1]}px`, 'important');
+      D.pivots[part] = next.anchor;
+    }
+    drawStage();
+  };
+  const up = () => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+    if (!moved || !next) return;
+    if (next.anchor) return setAnchorXY(part, next.anchor);
+    setChans(part, next);
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+});
+// Several channels at once (a stage drag), by the Properties rules: an animated
+// property (or Auto-key) keys all its channels at the playhead; else held.
+function setChans(part, vals) {
+  const st = stateOf(), F = st.frames, now = Object.fromEntries(CHS.map((c) => [c, valueNow(part, c)]));
+  st.parts[part] = st.parts[part] || {};
+  const touched = [];
+  for (const prop of PR.PROPS) {
+    const mine = prop.chans.filter((c) => c in vals); if (!mine.length) continue;
+    const on = prop.chans.some((c) => PR.keyed(chanOf(part, c)));
+    for (const c of on || A.autokey ? prop.chans : mine) {
+      st.parts[part][c] = PR.setValue(chanOf(part, c), { t: A.t, v: c in vals ? vals[c] : now[c], frames: F, autokey: A.autokey || on });
+      touched.push(c);
+    }
+  }
+  A.layer = part;
+  return commit(touched.map((c) => `${part}|${c}`));
+}
+function setAnchorXY(part, pv) {
+  const pivots = JSON.parse(JSON.stringify(D.edits.pivots || {}));
+  const drawn = D.drawnPivots[part];
+  if (drawn && Math.abs(drawn[0] - pv[0]) < 1e-6 && Math.abs(drawn[1] - pv[1]) < 1e-6) delete pivots[part]; else pivots[part] = pv;
+  return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, pivots });
+}
+
 // The Properties panel: the selected layer's Transform, and the selected keys.
 function propsPanel() {
   const box = $('aProps');
   if (!A.layer) {
-    box.innerHTML = '<p class="hint">Select a layer in the timeline to see its properties.</p><p class="hint">Drag a value to change it, or click it to type. ⏱ animates a property: then each change is a keyframe at the playhead.</p>';
+    box.innerHTML = '<p class="hint">Select a layer: click its art on the stage, or its row in the timeline.</p><p class="hint">On the stage, drag the art to move it, the round handle to turn it, a corner to scale it, the crosshair to move its anchor point. In the panel, drag a value or click it to type. ⏱ animates a property: then each change is a keyframe at the playhead.</p><p class="hint"><b>Keys:</b> P S R T A show Position, Scale, Rotation, Opacity, Anchor Point (Shift adds); U the animated ones; J K previous, next keyframe; Space plays; Home End; PageUp PageDown a frame; F9 Easy Ease (Shift: in, ' + (MAC ? '⌘' : 'Ctrl') + '+Shift: out); Esc deselects.</p>';
   } else {
     const p = A.layer, lab = D.labels[p] || {};
-    const anchor = anchorOf(p).map((v, i) => `<span class="hot" tabindex="0" role="spinbutton" data-part="${esc(p)}" data-anchor="${i}" aria-label="Anchor point ${'XY'[i]}" title="Anchor point ${'XY'[i]} (rig units): the joint it turns and scales about, in every state. Drag to change, click to type">${fmt(v)}</span>`).join('<span class="sep">,</span>');
-    const anchorEd = !!(D.edits.pivots || {})[p];
     box.innerHTML = `<div class="phead"><span class="lname" title="Double-click to rename (the id stays ${esc(p)})">${esc(labelOf(p))}</span>${badge(p)}<button class="b" data-rename="${esc(p)}" title="Rename this layer (a label: the part's id stays ${esc(p)})">Rename</button></div>
       <div class="pid">id ${esc(p)}${lab.auto === false ? ` · was “${esc(lab.made)}”` : ''}</div>
       <div class="group">Transform · ${esc(A.state)}</div>
-      <div class="prow"><span class="pctl${anchorEd ? ' ed' : ''}"><button disabled title="The anchor point isn't animated: it's the joint, the same in every state">⏱</button><span class="pname" title="The joint this part turns and scales about (rig units); the Rig tab's joints">Anchor Point</span><span class="vals">${anchor}</span></span></div>` +
+      <div class="prow">${anchorCtl(p)}</div>` +
       PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('');
   }
   keyPanel();
@@ -1083,17 +1264,37 @@ $('aAutokey').onclick = () => {
 };
 function autokeyButton() { $('aAutokey').classList.toggle('on', A.autokey); $('aAutokey').setAttribute('aria-pressed', String(A.autokey)); }
 autokeyButton();
+// After Effects' keyframe assistants (editor/props.js easeKeys; rigkit anim ease).
+const ASSISTS = [['easy', 'Easy Ease', 'F9'], ['easeIn', 'Easy Ease In', MAC ? '⇧F9' : 'Shift+F9'], ['easeOut', 'Easy Ease Out', MAC ? '⌘⇧F9' : 'Ctrl+Shift+F9'], ['linear', 'Linear', ''], ['hold', 'Toggle Hold Keyframe', MAC ? '⌘⌥H' : 'Ctrl+Alt+H']];
 function easeMenu(x, y) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
-  const cur0 = (() => { const [p, c, i] = [...A.sel][0].split('|'); return chanOf(p, c)[+i].ease || 'inout'; })();
-  for (const e of EASES) { const b = document.createElement('button'); b.setAttribute('role', 'menuitem'); b.textContent = e + (e === 'hold' ? ' (step)' : ''); b.classList.toggle('on', e === cur0); b.onclick = () => { m.remove(); setEase(e); }; m.append(b); }
+  const n = A.sel.size;
+  for (const [mode, label, kb] of ASSISTS) {
+    const b = document.createElement('button'); b.setAttribute('role', 'menuitem');
+    b.innerHTML = `${esc(label)}${kb ? `<span class="kb">${esc(kb)}</span>` : ''}`;
+    b.title = { easy: 'Slow into these keys and out of them', easeIn: 'Slow arriving at these keys', easeOut: 'Slow leaving these keys', linear: 'Constant speed on both sides of these keys', hold: 'Hold the value until the next key (again: back to linear)' }[mode];
+    b.onclick = () => { m.remove(); assist(mode); };
+    m.append(b);
+  }
+  m.append(document.createElement('hr'));
+  const info = document.createElement('div'); info.className = 'hint'; info.style.padding = '2px 10px'; info.textContent = `${n} key${n > 1 ? 's' : ''} selected`; m.append(info);
   m.style.left = x + 'px'; m.style.top = y + 'px'; document.body.append(m);
   const r = m.getBoundingClientRect(); // keep it on screen
   if (r.bottom > innerHeight - 4) m.style.top = Math.max(4, y - r.height) + 'px';
   if (r.right > innerWidth - 4) m.style.left = Math.max(4, x - r.width) + 'px';
   setTimeout(() => addEventListener('pointerdown', (ev) => { if (!m.contains(ev.target)) m.remove(); }, { once: true }));
   m.querySelector('button').focus();
+}
+function assist(mode) {
+  if (!A.sel.size) return say('Select keyframes first (click a diamond; Shift-click adds).', true);
+  const by = {};
+  for (const s of A.sel) { const [p, c, i] = s.split('|'); (by[`${p}|${c}`] = by[`${p}|${c}`] || []).push(+i); }
+  for (const [pc, idx] of Object.entries(by)) {
+    const [p, c] = pc.split('|'), ks = chanOf(p, c);
+    if (Array.isArray(ks)) stateOf().parts[p][c] = PR.easeKeys(ks, idx, mode);
+  }
+  return commit(Object.keys(by));
 }
 function setEase(e) {
   const touched = new Set();
@@ -1113,13 +1314,55 @@ function deleteKeys() {
 }
 $('tl').addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-  if ((e.key === 'Delete' || e.key === 'Backspace') && A.sel.size) { e.preventDefault(); deleteKeys(); }
-  if (e.key === ' ') { e.preventDefault(); A.playing ? pause() : play(); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); pause(); seek(A.t + (e.key === 'ArrowLeft' ? -1 : 1) / stateOf().frames); }
 });
+// The Animate tab's shortcuts, After Effects' where it has one:
+//   P S R T A  reveal Position, Scale, Rotation, Opacity, Anchor Point (Shift adds)
+//   U          reveal the animated properties          J / K   previous / next keyframe
+//   Space      play / pause      Home / End  first / last frame    PageUp / PageDown  a frame
+//   F9, Shift+F9, Ctrl/Cmd+Shift+F9, Ctrl/Cmd+Alt+H  easing of the selected keys
+//   Esc        deselect          Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z  undo, redo
+const REVEAL = { KeyP: 'position', KeyS: 'scale', KeyR: 'rotation', KeyT: 'opacity', KeyA: 'anchor', KeyU: 'keyed' };
+function reveal(id, add) {
+  const layer = A.layer || null;
+  const same = A.reveal && A.reveal.layer === layer;
+  let props = new Set(add && same ? A.reveal.props : []);
+  if (id === 'keyed') props = new Set(same && A.reveal.props.has('keyed') && !add ? [] : ['keyed']);
+  else { props.delete('keyed'); if (add && props.has(id)) props.delete(id); else if (!add && same && A.reveal.props.size === 1 && A.reveal.props.has(id)) props.clear(); else props.add(id); }
+  A.reveal = props.size ? { props, layer } : null;
+  if (!A.reveal && layer) A.open.delete(layer);
+  timeline();
+}
+function visibleKeyTimes() {
+  const F = stateOf().frames, ts = [];
+  for (const l of A.layer ? [{ name: A.layer }] : layers()) {
+    const chs = stateOf().parts[l.name] || {};
+    for (const t of PR.keyTimes(chs, F)) if (!ts.some((x) => nearT(x, t))) ts.push(t);
+  }
+  return ts.sort((a, b) => a - b);
+}
 addEventListener('keydown', (e) => {
-  if (tab !== 'animate' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  const tg = e.target instanceof Element ? e.target : document.body;
+  if (tab !== 'animate' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(tg.tagName) || tg.isContentEditable) return;
+  if (tg.closest('#chat, #aForm, .menu')) return;
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.code === 'KeyZ') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if (e.key === 'F9') { e.preventDefault(); return assist(mod && e.shiftKey ? 'easeOut' : e.shiftKey ? 'easeIn' : 'easy'); }
+  if (mod && e.altKey && e.code === 'KeyH') { e.preventDefault(); return assist('hold'); }
+  if (mod || e.altKey) return;
+  const hot = tg.closest('.hot');
+  if (REVEAL[e.code] && !hot) { e.preventDefault(); return reveal(REVEAL[e.code], e.shiftKey); }
+  if (e.code === 'KeyJ' || e.code === 'KeyK') {
+    e.preventDefault(); const ts = visibleKeyTimes(), F = stateOf().frames;
+    const t = e.code === 'KeyJ' ? PR.prevKey(ts, A.t, F) : PR.nextKey(ts, A.t, F);
+    if (t !== undefined) { pause(); seek(t); }
+    return;
+  }
+  if (e.key === ' ' && !tg.closest('button')) { e.preventDefault(); return A.playing ? pause() : play(); }
+  if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); pause(); return seek(e.key === 'Home' ? 0 : 1); }
+  if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); pause(); return seek(A.t + (e.key === 'PageUp' ? -1 : 1) / stateOf().frames); }
+  if (e.key === 'Escape') { if (A.sel.size) A.sel.clear(); else A.layer = null; A.reveal = null; return timeline(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && A.sel.size && !hot) { e.preventDefault(); return deleteKeys(); }
 });
 
 // Saving: the touched channels go into edits/poses.json (whole key lists), with undo.

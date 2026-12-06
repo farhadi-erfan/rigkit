@@ -164,6 +164,11 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  and drop the keys (--yes when there are several)
       reset <state> <part> [position|scale|rotation|opacity|channel]
                                  drop this state's edits there: the project's pose
+      ease <state> <part> <position|scale|rotation|opacity|channel> <easy|easeIn|easeOut|linear|hold> (--at T | --all)
+                                 After Effects' keyframe assistants on the keys at
+                                 --at (or all): easy = F9, slow into and out of the
+                                 key; easeIn = slow arriving; easeOut = slow leaving;
+                                 hold toggles a hold
       key <state> <part> --at <frame | 500ms | 0.5s | 0.5t> [--rot N] [--x N] [--y N]
           [--sx N] [--sy N] [--scale N] [--opacity N] [--ease inout|in|out|linear|hold]
       unkey <state> <part> --at T [--channel rot,x]

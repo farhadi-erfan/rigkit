@@ -108,5 +108,36 @@
   // Shown value <-> channel value (% for scale and opacity).
   const show = (prop, v) => round(v * prop.scale);
   const unshow = (prop, v) => round(+v / prop.scale);
-  return { PROPS, CHANNELS, EASES, REST, propOf, valueAt, keyed, keyAt, setValue, stopwatch, linkedScale, toggleKey, keyTimes, prevKey, nextKey, show, unshow, snap };
+
+  // After Effects' keyframe assistants on rigkit's easing. A key's ease is its
+  // outgoing segment's, which slows leaving the key, arriving at the next, both
+  // or neither: in = slow leaving (CSS ease-in), out = slow arriving, inout =
+  // both, linear = neither, hold = a step. The assistants act on one key's sides:
+  //   easy    (F9)              slow arriving at the key and slow leaving it
+  //   easeIn  (Shift+F9)        slow arriving (Easy Ease In: the segment before)
+  //   easeOut (Ctrl/Cmd+Shift+F9) slow leaving (Easy Ease Out: the segment after)
+  //   linear                    neither side
+  //   hold    (Ctrl/Cmd+Alt+H)  holds until the next key (again: back to linear)
+  // ks: a channel's keys; idx: the keys' indexes. -> new keys
+  const SIDES = { inout: [true, true], in: [true, false], out: [false, true], linear: [false, false], hold: [false, false] };
+  const ASSISTS = ['easy', 'easeIn', 'easeOut', 'linear', 'hold'];
+  const easeOf = (leave, arrive) => (leave && arrive ? 'inout' : leave ? 'in' : arrive ? 'out' : 'linear');
+  function easeKeys(ks, idx, mode) {
+    if (!ASSISTS.includes(mode)) throw new Error(`"${mode}": easy, easeIn, easeOut, linear or hold`);
+    const out = ks.map((k) => ({ ...k }));
+    const sides = (k) => SIDES[k.ease || 'inout'] || SIDES.inout;
+    const leave = (k, on) => { k.ease = easeOf(on, sides(k)[1]); };
+    const arrive = (k, on) => { k.ease = easeOf(sides(k)[0], on); };
+    const last = out.length - 1; // no segment after it: its ease plays no part
+    const allHold = idx.every((i) => i >= last || (out[i] && out[i].ease === 'hold'));
+    for (const i of idx) {
+      if (!out[i]) continue;
+      if (mode === 'hold') { if (i < last) out[i].ease = allHold ? 'linear' : 'hold'; continue; }
+      if (i > 0 && mode !== 'easeOut') arrive(out[i - 1], mode !== 'linear');
+      if (mode !== 'easeIn' && i < last) leave(out[i], mode !== 'linear');
+    }
+    for (const k of out) if (k.ease === 'inout') delete k.ease;
+    return out;
+  }
+  return { PROPS, CHANNELS, EASES, ASSISTS, REST, propOf, valueAt, keyed, keyAt, setValue, stopwatch, linkedScale, toggleKey, keyTimes, prevKey, nextKey, show, unshow, snap, easeKeys };
 });
