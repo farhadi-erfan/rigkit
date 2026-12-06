@@ -90,7 +90,7 @@ function project(name, files) {
   const DRAW = "import os, sys\nd = os.path.dirname(os.path.abspath(__file__))\nos.makedirs(os.path.join(d, 'parts'), exist_ok=True)\nopen(os.path.join(d, 'parts', 'layout.json'), 'w').write('{}')\nopen(os.path.join(d, 'pet.rig.json'), 'w').write('{\"redrawn\": true}')\n";
   const bare3 = project('drawn', { 'rigkit.config.js': CONFIG, '.gitignore': 'parts/\n' });
   const seed = path.join(tmp, 'drawn-seed');
-  G(tmp, 'clone', '--quiet', bare3, seed);
+  G(tmp, 'clone', '--quiet', '-b', 'main', bare3, seed);
   for (const [d, py] of [['cat', DRAW], ['broken', 'import shapely_nope\n'], ['done', 'raise SystemExit(3)\n']]) {
     fs.mkdirSync(path.join(seed, 'characters', d), { recursive: true });
     fs.writeFileSync(path.join(seed, 'characters', d, 'draw.py'), py);
