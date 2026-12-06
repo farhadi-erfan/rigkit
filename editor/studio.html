@@ -1257,6 +1257,36 @@ function newCharacter() {
 setInterval(refreshStatus, 15000);
 
 // After every script on the page has run (the Behavior tab's comes after this one).
+// ---- live updates: edits made outside the studio (CLI, MCP, another tab) show here ----
+// The page's own writes (and the parts editor's) are ignored for a moment.
+let OWN = 0;
+{ const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') OWN = Date.now(); return f0(u, o); }; }
+function liveUpdates() {
+  if (!window.EventSource) return;
+  const es = new EventSource(U('/studio/events'));
+  es.onmessage = async (ev) => {
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    const frame = $('partsFrame').contentWindow;
+    const own = Math.max(OWN, (frame && frame.RIGKIT_OWN) || 0);
+    if (Date.now() - own < 2500) return;
+    const files = msg.files || [];
+    refreshStatus();
+    const mine = cur && files.some((f) => f.startsWith(cur.dir + '/'));
+    const behaviorFile = window.BV && BV.data && (BV.data.files.find((x) => x.id === BV.id) || {}).file;
+    const notes = [];
+    if (mine) {
+      D = null;
+      if (tab === 'rig' && !$('jSave').disabled) notes.push('the joints have unsaved changes here, so the Rig tab wasn\'t reloaded');
+      else if (tab === 'rig' || tab === 'animate') await show(tab);
+      let dirty = false; try { dirty = frame && frame.eval('dirty'); } catch (e) { /* not loaded */ }
+      if (tab === 'parts' && frame && !dirty && !frame.document.querySelector('#vedit:not([hidden])')) frame.location.reload();
+      else if (tab === 'parts') notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
+    }
+    if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
+    if (mine || (behaviorFile && files.includes(behaviorFile))) say(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
+  };
+}
+addEventListener('DOMContentLoaded', liveUpdates);
 addEventListener('DOMContentLoaded', boot);
 </script>
 <script src="/rigkit/editor/behavior-tab.js"></script>

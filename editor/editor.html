@@ -132,7 +132,10 @@
   Undo history is kept per part for this page session: after Save, reopening the part and pressing Undo steps back to the shapes from before the save (Save again to write them back).</div>
 </div></div>
 <script>
-const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
+const U = (p) => (window.RIGKIT_BASE || '') + p;
+// The studio ignores live updates caused by this page's own writes.
+window.RIGKIT_OWN = 0;
+{ const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') window.RIGKIT_OWN = Date.now(); return f0(u, o); }; } // under the studio's base path (rigkit editor --base)
 
 // Layout entries: [name, left, top, scale, rotate?, group?] in stage pixels,
 // pivot at the part's top centre; scale is a number or [sx, sy] (negative sx

@@ -53,6 +53,8 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                                  an authenticating proxy before exposing it
       --trust-proxy              honour X-Forwarded-Prefix as the base (or
                                  RIGKIT_TRUST_PROXY=1); off by default
+      --mcp [--token-file f]     also answer MCP at <base>/mcp (bearer token from
+                                 RIGKIT_MCP_TOKEN or the file), for a remote harness
   rigkit source <step> <dir> ...
                              reference artwork for the character in <dir>,
                              recorded in <dir>/source/source.json (the editor's
@@ -106,6 +108,8 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  Edit shapes: paths inside one part
       expressions [list] | add <group> <option> <part>... [--default]
                   | set-default <group> <option>
+  rigkit rig <char> show | pivot <part> <x> <y> | reset <part>
+                             the joints (rig units), as the Rig tab edits them
   rigkit anim <char> <command>
       states                     every state: frames, loop, view, edited or new
       show <state>               its keys per part and channel (frames)
@@ -141,6 +145,14 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                              account (your key, from .env or --env): it asks for
                              --yes first. A chat command (chat: in the config) needs no --yes.
 
+  rigkit mcp [dir] [--http [--port 8792] [--host h] [--base /x] [--token-file f]]
+                             an MCP server for your agent or harness: the CLI's
+                             editing commands as tools (characters, status, build,
+                             rig, parts, anim, behavior). stdio by default; --http
+                             needs a bearer token (RIGKIT_MCP_TOKEN or --token-file).
+                             rigkit editor --mcp also answers MCP at <base>/mcp.
+                             An open studio shows the edits as they land.
+
   rigkit skill [dir]         install the Claude Code skill in <dir>/.claude/skills
                              (default: this project)
 
@@ -150,7 +162,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--base', '--host', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
+const VALUED = ['--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -403,6 +415,7 @@ async function source() {
 // Where the studio / demo is served: --base (RIGKIT_BASE), --host (RIGKIT_HOST),
 // --trust-proxy (RIGKIT_TRUST_PROXY=1).
 const where = () => ({
+  mcp: flag('--mcp') ? { token: require('../js/lib/mcp').readToken(opt('--token-file')) } : null,
   base: opt('--base', process.env.RIGKIT_BASE || ''),
   host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'),
   trustProxy: flag('--trust-proxy') || /^(1|true|yes)$/i.test(process.env.RIGKIT_TRUST_PROXY || ''),
@@ -421,14 +434,24 @@ try {
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
   else if (cmd === 'source') source().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
-  else if (['parts', 'anim', 'behavior', 'ask', 'draw', 'previews'].includes(cmd)) {
+  else if (['parts', 'anim', 'rig', 'behavior', 'ask', 'draw', 'previews'].includes(cmd)) {
     const C = require('../js/lib/cli');
     const rest = args.slice(1);
     const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
-    const run = cmd === 'parts' ? () => C.partsCmd(rest) : cmd === 'anim' ? () => C.animCmd(rest) : cmd === 'behavior' ? () => C.behaviorCmd(rest)
+    const run = cmd === 'parts' ? () => C.partsCmd(rest) : cmd === 'anim' ? () => C.animCmd(rest) : cmd === 'rig' ? () => C.rigCmd(rest) : cmd === 'behavior' ? () => C.behaviorCmd(rest)
       : cmd === 'ask' ? () => C.askCmd(rest, { config: path.resolve(opt('--config') || 'rigkit.config.js'), env: envs, chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model') })
       : () => C.drawCmd(rest, cmd);
     Promise.resolve().then(run).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'mcp') {
+    // An MCP server for agents and harnesses: stdio, or HTTP with a bearer token.
+    const root = path.resolve(positional()[0] || '.');
+    const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
+    process.chdir(root);
+    const M = require('../js/lib/mcp');
+    const allowOrigins = args.map((x, i) => (args[i - 1] === '--allow-origin' ? x : null)).filter(Boolean);
+    if (flag('--http')) M.http({ root, config, port: +opt('--port', 8792), host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'), base: opt('--base', process.env.RIGKIT_BASE || ''), token: M.readToken(opt('--token-file')), allowOrigins });
+    else M.stdio({ root, config });
   }
   else if (cmd === 'demo') {
     let out = path.resolve('rigkit-build');

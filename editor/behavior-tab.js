@@ -704,5 +704,13 @@ function bApply(m) {
 function bDiscard(m) { m.live = false; BV.prop = null; bRender(); bChatHeader(); say('Discarded.'); }
 addEventListener('resize', () => { if ($('tab-behavior').classList.contains('on')) bRender(); });
 window.behaviorTab = behaviorTab;
+// A live update to the open behavior file: reload it unless it has unsaved changes. -> reloaded?
+window.behaviorReload = () => {
+  if (bDirty() || BV.prop) return false;
+  const id = BV.id, sel = BV.sel, view = { ...BV.view };
+  BV.data = null; BV.doc = null;
+  bLoad().then(() => { if (!BV.data) return; BV.char = cur && cur.name; bOpen(id); BV.sel = sel; requestAnimationFrame(() => { BV.view = view; bRender(); }); });
+  return true;
+};
 window.BV = BV; // for debugging
 })();

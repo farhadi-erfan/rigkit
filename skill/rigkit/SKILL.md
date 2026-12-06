@@ -171,4 +171,6 @@ Every studio edit has a command that writes the same files through the same code
 - Assistants: `rigkit ask parts|animate|behavior <target> "<request>"` prints a proposal and diff; it is a paid request on the user's own key, so it needs `--yes` and the user's go-ahead; `--apply` writes it.
 - `rigkit draw <char>` (draw.py --parts) and `rigkit previews <char>` (draw.py --preview --turn).
 - Hosting the studio: `rigkit editor . --base /admin-rigkit` (or `RIGKIT_BASE`) serves every page and asset under the path; `--host` (default 127.0.0.1) and `--trust-proxy` (honour `X-Forwarded-Prefix`). It has no login: only expose it behind an authenticating proxy.
+- MCP: `rigkit mcp [dir]` (stdio) exposes rigkit_characters, rigkit_status, rigkit_build, rigkit_rig, rigkit_parts, rigkit_anim, rigkit_behavior; the editing tools take the CLI's arguments. `--http` (or `rigkit editor --mcp`) serves it at <base>/mcp with a bearer token (RIGKIT_MCP_TOKEN). An open studio reloads to show edits made this way.
+- `rigkit rig <char> show | pivot <part> <x> <y> | reset <part>` edits joints (rig units).
 

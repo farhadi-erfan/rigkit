@@ -331,6 +331,41 @@ function animCmd(argv) {
   throw new Error(`anim: unknown command "${sub}" (states, show, key, unkey, new-state, inputs)`);
 }
 
+// ---- rig (the Rig tab: joints) ---------------------------------------------------------------
+function rigCmd(argv) {
+  const { pos, opt } = parseArgs(argv);
+  const cfg = project(opt);
+  const ch = charOf(cfg, pos[0]);
+  const sub = pos[1] || 'show';
+  const { partsOf } = require('./states');
+  const now = partsOf(readRig(ch)), drawn = partsOf(readRig(ch, { edits: false }));
+  const piv = E.read(ch, 'pivots');
+  if (sub === 'show') {
+    const rig = readRig(ch);
+    const views = {};
+    for (const [v, root] of Object.entries(rig.views)) {
+      const walk = (n, depth) => { if (n.kind !== 'part') return; (views[v] = views[v] || []).push({ name: n.name, depth, pivot: n.pivot.map((x) => +x.toFixed(2)), edited: !!piv[n.name], drawn: drawn[n.name] ? drawn[n.name].pivot.map((x) => +x.toFixed(2)) : null }); n.children.forEach((c) => walk(c, depth + 1)); };
+      walk(root, 0);
+    }
+    return out({ character: ch.name, box: rig.box, views }, opt.json, () => `${ch.name}: box ${rig.box.join(' x ')} (rig units)\n` + Object.entries(views).map(([v, l]) => `${v}\n` + l.map((n) => `${'  '.repeat(n.depth + 1)}${n.name}  pivot ${n.pivot.join(', ')}${n.edited ? `  (edited; drawn ${n.drawn ? n.drawn.join(', ') : '?'})` : ''}`).join('\n')).join('\n'));
+  }
+  if (sub === 'pivot') {
+    const [part, x, y] = pos.slice(2);
+    if (!now[part]) throw new Error(`${ch.name} has no part "${part}"`);
+    const v = [num(x, 'x'), num(y, 'y')];
+    E.write(ch, 'pivots', { ...piv, [part]: v });
+    return console.log(`${part} turns about ${v.join(', ')} (rig units); saved to ${rel(path.join(E.dirOf(ch), 'pivots.json'))}`);
+  }
+  if (sub === 'reset') {
+    const part = pos[2];
+    if (!piv[part]) return console.log(`${part} has no pivot edit`);
+    delete piv[part];
+    E.write(ch, 'pivots', piv);
+    return console.log(`${part} turns about its drawn pivot again`);
+  }
+  throw new Error('rig: show, pivot <part> <x> <y>, reset <part>');
+}
+
 // ---- behavior ------------------------------------------------------------------------------
 function behaviorEntry(cfg, target) {
   const all = BH.files(cfg);
@@ -649,4 +684,4 @@ function drawCmd(argv, which) {
   if (bad) process.exitCode = 1;
 }
 
-module.exports = { parseArgs, partsCmd, animCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
+module.exports = { parseArgs, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };

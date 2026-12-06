@@ -112,12 +112,59 @@ function normBase(b) {
 }
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 
+// Live updates for an open studio: GET /studio/events is a server-sent stream
+// of {files: [...]} whenever a character's edit files, rig, parts layout or a
+// behavior file change on disk (a CLI, MCP or other edit; the studio's own
+// writes come through too and the page ignores those). Polled once a second
+// while someone listens.
+function liveEvents(root, config) {
+  const clients = new Set();
+  let timer = null, last = null;
+  const watched = () => {
+    const files = [];
+    try {
+      const cfg = require('./config').load(config);
+      const add = (f) => { try { files.push([f, fs.statSync(f).mtimeMs]); } catch (e) { /* gone */ } };
+      for (const ch of cfg.characters) {
+        const d = path.dirname(ch.rig);
+        add(ch.rig); add(path.join(d, 'parts', 'layout.json')); add(path.join(d, 'behavior.json'));
+        for (const sub of ['edits', path.join('edits', 'parts')]) { const e = path.join(d, sub); if (fs.existsSync(e)) for (const f of fs.readdirSync(e)) if (/\.(json|svg)$/.test(f)) add(path.join(e, f)); }
+      }
+      for (const e of require('./behavior').files(cfg)) if (e.project) add(e.file);
+    } catch (e) { /* no config */ }
+    return new Map(files);
+  };
+  const tick = () => {
+    const now = watched();
+    if (last) {
+      const changed = [];
+      for (const [f, t] of now) if (last.get(f) !== t) changed.push(f);
+      for (const f of last.keys()) if (!now.has(f)) changed.push(f);
+      if (changed.length) {
+        const msg = `data: ${JSON.stringify({ files: changed.map((f) => path.relative(root, f).split(path.sep).join('/')) })}\n\n`;
+        for (const res of clients) res.write(msg);
+      }
+    }
+    last = now;
+  };
+  return (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write(': rigkit live updates\n\n');
+    clients.add(res);
+    if (!timer) { last = watched(); timer = setInterval(tick, 1000); }
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.on('close', () => { clients.delete(res); clearInterval(ping); if (!clients.size) { clearInterval(timer); timer = null; } });
+  };
+}
+
 // base: the path the studio is served under (its pages, fetches and assets
 // all follow it); host: the interface to listen on (127.0.0.1 unless asked);
 // trustProxy: honour X-Forwarded-Prefix (the base a proxy strips) - off unless asked.
-function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false }) {
+function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false, mcp = null }) {
   ENV_FILES = projectEnv({ root, config, env, provider, model, chatProvider, chatModel });
   const BASE = normBase(base);
+  const mcpHandler = mcp ? require('./mcp').httpHandler({ root, config, token: mcp.token, allowOrigins: mcp.allowOrigins }) : null;
+  const events = liveEvents(root, config);
   // The base for one request: the configured one, or (only with trustProxy) the proxy's X-Forwarded-Prefix.
   const baseOf = (req) => {
     if (trustProxy && req.headers['x-forwarded-prefix']) { try { return normBase(req.headers['x-forwarded-prefix']); } catch (e) { /* ignored */ } }
@@ -210,6 +257,9 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       if (p === B) { res.writeHead(301, { Location: B + '/' + url.search }); return res.end(); }
       if (p.startsWith(B + '/')) p = p.slice(B.length);
     }
+    // MCP for a remote harness (rigkit editor --mcp): <base>/mcp, bearer token.
+    if (p === '/mcp' && mcpHandler) return mcpHandler(req, res, await body(req)).catch((e) => send(res, 500, e.message));
+    if (p === '/studio/events') return events(req, res);
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {

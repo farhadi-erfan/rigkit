@@ -662,6 +662,30 @@ rigkit previews cat                          # draw.py --preview --turn, then th
 - **`ask`** is one paid request to your OpenAI or Gemini account, with the keys the studio uses (`.env`, `env:`, `--env`; `--chat-provider` and `--chat-model`). So it stops and asks for `--yes` first. A chat command (`chat:` in the config) needs none. Nothing is written without `--apply`.
 - **`parts hide` / `show`** don't exist. They're the studio's look-behind toggle and aren't saved. To hide a part in the app, animate its opacity (`anim key ... --opacity 0`).
 
+### Driving rigkit from an agent (MCP)
+
+`rigkit mcp` is an MCP server (Model Context Protocol), so an agent or harness can work on a project directly.
+- **Tools:** `rigkit_characters`, `rigkit_status` (what `rigkit check` sees), `rigkit_build`, `rigkit_rig`, `rigkit_parts`, `rigkit_anim` and `rigkit_behavior`.
+- **Same code as the CLI:** the editing tools take the CLI's arguments (`{"character": "cat", "args": ["key", "wave", "armR", "--at", "30", "--rot", "-150"]}`) and run its code, so they write the same files the studio and CLI write.
+- **An open studio shows the edits as they land:** it watches the project's edit files and reloads, unless the view has unsaved changes. CLI edits show the same way.
+- **No paid calls:** the paid assistant calls (`rigkit ask`) aren't tools, since the connected agent is the assistant.
+
+```jsonc
+// .mcp.json (Claude Code) or your harness's MCP config: stdio, started in the project
+{ "mcpServers": { "rigkit": { "command": "npx", "args": ["rigkit", "mcp", "."] } } }
+```
+
+A remote harness can drive a hosted studio over HTTP with a bearer token:
+
+```bash
+RIGKIT_MCP_TOKEN=... rigkit editor . --base /admin-rigkit --mcp    # the studio also answers POST /admin-rigkit/mcp
+RIGKIT_MCP_TOKEN=... rigkit mcp . --http --port 8792              # or a server of its own: POST /mcp
+```
+
+- **The token** comes from `RIGKIT_MCP_TOKEN` or `--token-file`, and must be 16+ characters. Requests without it get 401, and the token is never printed.
+- **Browser pages can't call it:** a request with an `Origin` header is refused unless `--allow-origin` lists that origin.
+- **Transport:** MCP's streamable HTTP, answering with JSON (no server-sent stream).
+
 ### The Claude Code skill
 
 ```bash
