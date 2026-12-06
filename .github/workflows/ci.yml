@@ -14,6 +14,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Draw the examples' parts (draw.py --parts, as a user would)
+        run: |
+          pip install 'shapely>=2'
+          for f in examples/*/draw.py; do python3 "$f" --parts; done
+          git diff --exit-code -- examples   # the committed rigs match their drawings
       - name: Tests
         run: npm test
       - name: Build and check the examples
