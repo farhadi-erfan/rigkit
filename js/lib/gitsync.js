@@ -109,6 +109,7 @@ function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
     git(dir, ['fetch', '--quiet', 'origin', `+refs/heads/${draft}:refs/remotes/origin/${draft}`]);
     git(dir, ['checkout', '--quiet', '-B', draft, `origin/${draft}`]);
   } else git(dir, ['checkout', '--quiet', '-B', draft, `origin/${base}`]);
+  const caught = catchUp(dir, base, log);
   // Output and per-machine state never go into a commit, .gitignore or not.
   const ex = path.join(dir, '.git', 'info', 'exclude');
   const have = fs.existsSync(ex) ? fs.readFileSync(ex, 'utf8') : '';
@@ -118,14 +119,47 @@ function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
   // whatever NODE_ENV or npm's config say: projects keep rigkit (whose presets
   // rigkit.config.js requires) in devDependencies, and a host's production mode
   // would leave it out.
-  if (fs.existsSync(path.join(dir, 'package-lock.json')) && !fs.existsSync(path.join(dir, 'node_modules'))) {
-    log('rigkit: npm ci --include=dev');
-    const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', env: npmEnv() });
-    if (r.error || r.status !== 0) log(`rigkit: warning: npm ci failed in the working copy (${r.error ? r.error.message : `exit ${r.status}`}); the project's own packages may be missing`);
-  }
+  if (fs.existsSync(path.join(dir, 'package-lock.json')) && (!fs.existsSync(path.join(dir, 'node_modules')) || caught.files.includes('package-lock.json'))) npmCi(dir, log);
   ensureRigkit(dir, log);
-  drawParts(dir, log);
+  drawParts(dir, log, { redraw: caught.files });
   return { dir, base, draft, repo };
+}
+
+function npmCi(dir, log) {
+  log('rigkit: npm ci --include=dev');
+  const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', env: npmEnv() });
+  if (r.error || r.status !== 0) log(`rigkit: warning: npm ci failed in the working copy (${r.error ? r.error.message : `exit ${r.status}`}); the project's own packages may be missing`);
+}
+
+// The draft branch follows its base: once its edits are merged (or it has
+// none), it moves up to the base; with edits of its own still open, the base
+// is merged in when that's clean, and left alone on a conflict (the pull
+// request shows it). Never with unsaved changes in the working copy.
+// -> {how: 'current'|'fast-forward'|'merged'|'conflict'|'unsaved'|'failed', files: [changed paths]}
+function catchUp(dir, base, log) {
+  const none = (how) => ({ how, files: [] });
+  if (git(dir, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`], { allowFail: true }).status !== 0) return none('failed');
+  const ref = `origin/${base}`;
+  const has = (a, b) => git(dir, ['merge-base', '--is-ancestor', a, b], { allowFail: true }).status === 0;
+  if (has(ref, 'HEAD')) return none('current');
+  if (git(dir, ['status', '--porcelain']).stdout.trim()) return none('unsaved'); // new files too (ignored ones, like drawn parts, don't count)
+  const before = git(dir, ['rev-parse', 'HEAD']).stdout.trim();
+  let how;
+  if (has('HEAD', ref)) {
+    git(dir, ['merge', '--quiet', '--ff-only', ref]);
+    how = 'fast-forward';
+  } else {
+    const r = git(dir, [...ident(), 'merge', '--quiet', '--no-edit', '-m', `studio: merge ${base}`, ref], { allowFail: true });
+    if (r.status !== 0) {
+      git(dir, ['merge', '--abort'], { allowFail: true });
+      log(`rigkit: warning: ${base} moved on and doesn't merge cleanly into the draft branch; the studio stays on the draft's own version until the pull request is resolved`);
+      return none('conflict');
+    }
+    how = 'merged';
+  }
+  const files = git(dir, ['diff', '--name-only', before, 'HEAD']).stdout.split('\n').filter(Boolean);
+  log(`rigkit: the draft branch caught up with ${base} (${how}, ${files.length} file${files.length === 1 ? '' : 's'})`);
+  return { how, files };
 }
 
 // A character's drawn parts (characters/<name>/parts/, from draw.py --parts) are
@@ -133,14 +167,15 @@ function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
 // empty: draw the missing ones. draw.py also rewrites its rig.json; anything it
 // changes that Git tracks is put back, so a start never becomes a commit.
 // Python: RIGKIT_PYTHON, else python3 (rigkit's drawing needs shapely).
-function drawParts(dir, log) {
+function drawParts(dir, log, { redraw = [] } = {}) {
   const missing = [];
+  const changedDirs = new Set(redraw.filter((f) => /(^|\/)draw\.py$/.test(f) || /\.py$/.test(f)).map((f) => path.dirname(path.join(dir, f))));
   const walk = (d, depth) => {
     if (depth > 4) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       if (!e.isDirectory() || e.name.startsWith('.') || ['node_modules', 'parts', 'source', 'build', 'rigkit-build', 'rigkit-verify', 'rigkit-render'].includes(e.name)) continue;
       const sub = path.join(d, e.name), py = path.join(sub, 'draw.py');
-      if (fs.existsSync(py) && !fs.readFileSync(py, 'utf8').includes('__NAME__') && !fs.existsSync(path.join(sub, 'parts', 'layout.json'))) missing.push(py);
+      if (fs.existsSync(py) && !fs.readFileSync(py, 'utf8').includes('__NAME__') && (!fs.existsSync(path.join(sub, 'parts', 'layout.json')) || changedDirs.has(sub))) missing.push(py);
       walk(sub, depth + 1);
     }
   };
@@ -221,7 +256,7 @@ function isLink(p) { try { return fs.lstatSync(p).isSymbolicLink(); } catch (e) 
 
 // The sync loop: mark() after a write; commits and pushes after `debounceMs`
 // of quiet (at most `maxWaitMs` after the first unsynced write).
-function syncer({ dir, base, draft, repo, debounceMs = 15000, maxWaitMs = 60000, log = console.log }) {
+function syncer({ dir, base, draft, repo, debounceMs = 15000, maxWaitMs = 60000, followMs = +(process.env.RIGKIT_FOLLOW_MS || 60000), log = console.log }) {
   if (draft === base) throw new Error('the draft branch can\'t be the base branch');
   const gr = ghRepo(repo);
   const st = { repo: redact(repo), base, draft, state: 'clean', lastSync: null, error: null, pr: null, commit: null, pending: false };
@@ -337,7 +372,25 @@ function syncer({ dir, base, draft, repo, debounceMs = 15000, maxWaitMs = 60000,
     done(st.state === 'error' ? 1 : 0);
   };
   const hook = () => { process.on('SIGTERM', () => flushAndExit('SIGTERM')); process.on('SIGINT', () => flushAndExit('SIGINT')); };
-  return { status: () => ({ ...st }), mark: schedule, sync, hook, dir, repoUrl: repo };
+  // Follow the base while running (merged pull requests, other pushes): every
+  // followMs, when nothing is waiting to be saved. The open page sees the new
+  // files through its live updates.
+  function follow() {
+    if (running || timer || exiting || st.state === 'error') return { how: 'busy', files: [] };
+    let r;
+    try { r = catchUp(dir, base, log); } catch (e) { log(`rigkit: following ${base} failed: ${redact(e.message)}`); return { how: 'failed', files: [] }; }
+    st.follow = { how: r.how, at: new Date().toISOString() };
+    if (r.how === 'fast-forward' || r.how === 'merged') {
+      if (r.files.includes('package-lock.json')) npmCi(dir, log);
+      drawParts(dir, log, { redraw: r.files });
+      st.commit = git(dir, ['rev-parse', 'HEAD']).stdout.trim();
+      schedule(); // the draft branch on GitHub moves up too
+    }
+    return r;
+  }
+  const followTimer = followMs > 0 ? setInterval(follow, followMs) : null;
+  if (followTimer && followTimer.unref) followTimer.unref();
+  return { status: () => ({ ...st }), mark: schedule, sync, hook, follow, dir, repoUrl: repo };
 }
 
 // ---- verify on GitHub --------------------------------------------------------
@@ -419,4 +472,4 @@ async function publish(settings, payload) {
   return { ok: r.ok, status: r.status, body };
 }
 
-module.exports = { secret, checkBranch, clone, ensureRigkit, drawParts, rigkitFrom, npmEnv, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
+module.exports = { secret, checkBranch, clone, catchUp, ensureRigkit, drawParts, rigkitFrom, npmEnv, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
