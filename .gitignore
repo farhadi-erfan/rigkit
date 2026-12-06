@@ -12,3 +12,6 @@ examples/*/reference-*.png
 
 # API keys (rigkit source generate)
 .env
+
+# rigkit per-machine state (the agent bridge)
+.rigkit/

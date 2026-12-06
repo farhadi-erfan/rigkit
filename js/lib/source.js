@@ -180,9 +180,10 @@ function parseTime(t) {
 // turnaround: 'biped' | 'topdown' wraps the prompt (a description) into the
 // turnaround request rigkit draws from best. model: the provider's model, if
 // not its default. Returns the generation record; keys are never part of it.
-async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, quality, shape, command, cwd } = {}) {
+async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, quality, shape, command, cwd, agent = null } = {}) {
   const G = require('./generate');
   if (!prompt) throw new Error('give a prompt');
+  if (agent) return generateWith(dir, { prompt, count, reference, turnaround }, async (o) => ({ provider: 'agent', ...(await require('./agent').images(agent, o)) }));
   const conf = generator(cwd || dir);
   if (G.loadEnv(conf.root) && !G.envIgnored(conf.root)) console.warn('rigkit: WARNING: .env is not git-ignored; add .env to .gitignore so a key is never committed.');
   let use = provider ? { builtin: provider } : command ? { command, cwd } : conf;
@@ -225,6 +226,27 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
     fs.rmSync(out, { recursive: true, force: true });
     throw new Error('the generator returned no images');
   }
+  const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, files, at: new Date().toISOString() };
+  s.generations = (s.generations || []).concat(g);
+  write(dir, s);
+  return g;
+}
+
+// Generate through the connected agent (agent.js): the same record as a provider's.
+async function generateWith(dir, { prompt, count, reference, turnaround }, run) {
+  const G = require('./generate');
+  const full = turnaround ? G.turnaround(prompt, turnaround) : prompt;
+  const s = read(dir);
+  let ref = null;
+  if (reference === 'base' || reference === 'frame') { if (!s.base) throw new Error('nothing chosen to use as the reference yet'); ref = s.base.file; }
+  else if (reference) ref = rel(dir, path.resolve(dir, reference));
+  const id = 'g' + ((s.generations || []).reduce((m, g) => Math.max(m, +g.id.slice(1) || 0), 0) + 1);
+  const out = path.join(dir, 'source', 'gen', id);
+  fs.mkdirSync(out, { recursive: true });
+  let used;
+  try { used = await run({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, out }); } catch (e) { fs.rmSync(out, { recursive: true, force: true }); throw e; }
+  const files = fs.readdirSync(out).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => rel(dir, path.join(out, f)));
+  if (!files.length) { fs.rmSync(out, { recursive: true, force: true }); throw new Error('your agent returned no images'); }
   const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, files, at: new Date().toISOString() };
   s.generations = (s.generations || []).concat(g);
   write(dir, s);

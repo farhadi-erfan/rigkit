@@ -656,6 +656,7 @@ $('bStop').onclick = bStop;
 function bChatHeader() {
   const c = AI && AI.chat;
   $('bChatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
+    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
     : c.kind === 'command' ? 'Uses your project\'s chat command.'
     : c.ready ? `${esc(c.label)}: it sees this behavior, the actors' states and the project's actions and events, and proposes a revised behavior. Each message is one paid request; nothing changes until you Apply.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;

@@ -163,8 +163,13 @@ function liveEvents(root, config) {
 function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false, mcp = null }) {
   ENV_FILES = projectEnv({ root, config, env, provider, model, chatProvider, chatModel });
   const BASE = normBase(base);
+  const projectRootOf = () => (config ? path.dirname(config) : root);
   const mcpHandler = mcp ? require('./mcp').httpHandler({ root, config, token: mcp.token, allowOrigins: mcp.allowOrigins }) : null;
   const events = liveEvents(root, config);
+  // The studio sends its AI work to a connected agent (rigkit mcp), keys otherwise.
+  const AG = require('./agent');
+  const projectRoot = config ? path.dirname(config) : root;
+  if (config && fs.existsSync(config)) AG.enable(projectRoot);
   // The base for one request: the configured one, or (only with trustProxy) the proxy's X-Forwarded-Prefix.
   const baseOf = (req) => {
     if (trustProxy && req.headers['x-forwarded-prefix']) { try { return normBase(req.headers['x-forwarded-prefix']); } catch (e) { /* ignored */ } }
@@ -215,7 +220,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     const conf = source.generator(d);
     G.loadEnv(conf.root);
     const configured = conf.command ? (G.PROVIDERS[conf.command] ? conf.command : 'command') : null;
-    return { ...source.read(d), generator: !!conf.command, configured, providers: G.available() };
+    const agent = require('./agent').connected(projectRootOf());
+    return { ...source.read(d), generator: !!conf.command || !!agent, configured: agent ? 'agent' : configured, agent, providers: G.available() };
   };
   const partsDir = (id) => {
     const d = inside(root, decodeURIComponent(id));
@@ -260,6 +266,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     // MCP for a remote harness (rigkit editor --mcp): <base>/mcp, bearer token.
     if (p === '/mcp' && mcpHandler) return mcpHandler(req, res).catch((e) => send(res, 500, e.message)); // checks its token before reading the body
     if (p === '/studio/events') return events(req, res);
+    // The connected agent and its tasks (the studio shows them).
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {
@@ -307,8 +315,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
             const a = JSON.parse((await body(req)) || '{}');
             if (m[2] === 'frame') source.pickFrame(d, { index: a.index, time: a.time });
             if (m[2] === 'generate') {
-              const provider = a.provider && a.provider !== 'command' ? String(a.provider) : undefined;
-              await source.generate(d, { prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
+              const provider = a.provider && a.provider !== 'command' && a.provider !== 'agent' ? String(a.provider) : undefined;
+              const agent = a.provider === 'agent' ? (require('./agent').connected(projectRootOf()) ? projectRootOf() : null) : null;
+              if (a.provider === 'agent' && !agent) throw new Error('no agent is connected (rigkit mcp); pick a provider');
+              await source.generate(d, { agent, prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
             }
             if (m[2] === 'choose') source.choose(d, a.pick);
             if (m[2] === 'use') source.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });

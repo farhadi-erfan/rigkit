@@ -1,0 +1,130 @@
+// The harness bridge: the studio's AI work (the assistants, Generate) sent as
+// tasks to an agent connected through rigkit's MCP server, instead of a paid
+// call on the project's keys. Tasks live as files in the project, so the
+// studio and any MCP server for the project (stdio or HTTP, another process)
+// share them:
+//
+//   <project>/.rigkit/agent/heartbeat.json   {at, client}: the agent's last MCP call
+//   <project>/.rigkit/agent/tasks/<id>.json  {id, kind, title, state, input, progress, result, error}
+//
+// kind "chat":   input {prompt, schema, name, image?}: answer with a JSON object
+//                matching the schema (result {json}).
+// kind "images": input {prompt, count, reference?, out}: write PNGs into out
+//                (a local agent), or return them (result {images: [{data, mime}]},
+//                base64) for rigkit to write.
+// state: open -> claimed -> done | failed (or cancelled when nobody claims it).
+//
+// The studio uses an agent when one is connected (a heartbeat in the last 30 s)
+// and falls back to the project's keys otherwise. Only the studio's server
+// sends tasks (enable(root)); the CLI's `rigkit ask` never does, so an agent
+// using the CLI can't end up waiting on itself. A later "connect your account"
+// mode can be another source of the same tasks.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const FRESH_MS = 30000;
+let ENABLED = null; // the project root whose studio sends tasks to an agent
+
+const dirOf = (root) => path.join(root, '.rigkit', 'agent');
+const tasksDir = (root) => path.join(dirOf(root), 'tasks');
+const taskFile = (root, id) => {
+  if (!/^t[\w-]{6,40}$/.test(String(id))) throw new Error(`bad task id "${id}"`);
+  return path.join(tasksDir(root), `${id}.json`);
+};
+const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(o, null, 1)); fs.renameSync(tmp, f); };
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+
+function enable(root) { ENABLED = root; ignoreIt(root); }
+const enabledRoot = () => ENABLED;
+// .rigkit/ holds per-machine state: keep it out of git.
+function ignoreIt(root) {
+  const gi = path.join(root, '.gitignore');
+  try {
+    const t = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : null;
+    if (t != null && !/^\/?\.rigkit\/?$/m.test(t)) fs.appendFileSync(gi, `${t.endsWith('\n') || !t ? '' : '\n'}# rigkit's per-machine state (the agent bridge)\n.rigkit/\n`);
+  } catch (e) { /* read-only: fine */ }
+}
+
+// The agent: every MCP call counts as a heartbeat.
+function beat(root, client) { writeJson(path.join(dirOf(root), 'heartbeat.json'), { at: Date.now(), client: client || 'an agent' }); }
+function connected(root) {
+  const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'heartbeat.json'));
+  return h && Date.now() - h.at < FRESH_MS ? { client: h.client, at: h.at } : null;
+}
+
+function list(root, { all = false } = {}) {
+  const d = tasksDir(root);
+  if (!fs.existsSync(d)) return [];
+  return fs.readdirSync(d).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(d, f))).filter(Boolean)
+    .filter((t) => all || t.state === 'open' || t.state === 'claimed').sort((a, b) => a.created - b.created);
+}
+function get(root, id) { const t = readJson(taskFile(root, id)); if (!t) throw new Error(`no task ${id}`); return t; }
+function update(root, id, fn) { const f = taskFile(root, id); const t = readJson(f); if (!t) throw new Error(`no task ${id}`); fn(t); t.updated = Date.now(); writeJson(f, t); return t; }
+
+function submit(root, kind, input, title) {
+  const id = 't' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+  writeJson(taskFile(root, id), { id, kind, title: title || kind, state: 'open', created: Date.now(), input, progress: [] });
+  // Old finished tasks go after a day.
+  for (const t of list(root, { all: true })) if (t.state !== 'open' && t.state !== 'claimed' && Date.now() - (t.updated || t.created) > 864e5) fs.rmSync(taskFile(root, t.id), { force: true });
+  return id;
+}
+function claim(root, id, client) {
+  return update(root, id, (t) => {
+    if (t.state !== 'open') throw new Error(`task ${id} is ${t.state}`);
+    t.state = 'claimed'; t.claimedBy = client || 'an agent'; t.progress.push({ at: Date.now(), message: 'claimed' });
+  });
+}
+function progress(root, id, message) {
+  return update(root, id, (t) => { if (t.state !== 'claimed') throw new Error(`task ${id} is ${t.state}`); t.progress.push({ at: Date.now(), message: String(message).slice(0, 300) }); });
+}
+function complete(root, id, result) {
+  return update(root, id, (t) => { if (t.state !== 'claimed' && t.state !== 'open') throw new Error(`task ${id} is ${t.state}`); t.state = 'done'; t.result = result; });
+}
+function fail(root, id, error) {
+  return update(root, id, (t) => { if (t.state === 'done') throw new Error(`task ${id} is done`); t.state = 'failed'; t.error = String(error).slice(0, 1000); });
+}
+
+// Wait for a task: resolves its result; rejects if it fails, nobody claims it
+// in `claimMs`, or it isn't done in `timeoutMs`.
+function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 } = {}) {
+  const t0 = Date.now();
+  return new Promise((ok, no) => {
+    const tick = () => {
+      let t;
+      try { t = get(root, id); } catch (e) { return no(e); }
+      if (t.state === 'done') return ok(t.result);
+      if (t.state === 'failed') return no(new Error(`your agent couldn't do it: ${t.error || 'no reason given'}`));
+      if (t.state === 'open' && Date.now() - t0 > claimMs) { try { update(root, id, (x) => { x.state = 'cancelled'; }); } catch (e) { /* gone */ } return no(new Error('your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)')); }
+      if (Date.now() - t0 > timeoutMs) { try { fail(root, id, 'timed out'); } catch (e) { /* gone */ } return no(new Error('your agent took too long')); }
+      setTimeout(tick, every);
+    };
+    tick();
+  });
+}
+
+// The studio's assistants, through the agent: {prompt, schema, name, image} -> the JSON answer.
+async function chat(root, prompt, schema, name, image, title) {
+  const id = submit(root, 'chat', { prompt, schema, name, ...(image ? { image: `data:${image.mime};base64,${image.data}` } : {}) }, title || `assistant: ${name}`);
+  const r = await wait(root, id);
+  const j = r && (r.json !== undefined ? r.json : r);
+  if (typeof j === 'string') { try { return JSON.parse(j); } catch (e) { throw new Error('your agent\'s answer wasn\'t JSON'); } }
+  if (!j || typeof j !== 'object') throw new Error('your agent\'s answer wasn\'t a JSON object');
+  return j;
+}
+// Generate, through the agent: PNGs into `out`.
+async function images(root, { prompt, count, reference, out }) {
+  const id = submit(root, 'images', { prompt, count, reference: reference || null, out }, `generate ${count} image${count > 1 ? 's' : ''}`);
+  const r = await wait(root, id);
+  let n = 0;
+  for (const im of (r && r.images) || []) {
+    const buf = Buffer.from(String(im.data || '').replace(/^data:[^,]*,/, ''), 'base64');
+    if (buf.length < 8 || buf.length > 30e6) continue;
+    const ext = /jpe?g/.test(im.mime || '') ? 'jpg' : /webp/.test(im.mime || '') ? 'webp' : 'png';
+    fs.writeFileSync(path.join(out, `agent-${++n}.${ext}`), buf);
+  }
+  return { model: (r && r.model) || 'your agent' };
+}
+
+module.exports = { enable, enabledRoot, beat, connected, list, get, submit, claim, progress, complete, fail, wait, chat, images, FRESH_MS };

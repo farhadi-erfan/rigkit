@@ -211,6 +211,7 @@
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
   <span id="aiWho" class="hint" title="The AI the studio uses: your project's own keys stay on the server"></span>
+  <span id="agentWho" class="chip" hidden title="An agent connected through rigkit mcp: the studio sends it the AI work"></span>
   <span id="status" role="status"></span>
 </header>
 <dialog id="dlg"></dialog>
@@ -909,6 +910,7 @@ async function aiStatus() {
 function chatHeader() {
   const c = AI && AI.chat;
   $('chatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
+    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
     : c.kind === 'command' ? 'Uses your project\'s chat command (chat: in rigkit.config.js).'
     : c.ready ? `${esc(c.label)}. Each message is one paid request to your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account; nothing changes until you Apply.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key: a <code>.env</code> beside <code>rigkit.config.js</code>, <code>env:</code> in the config, or <code>rigkit editor --env &lt;file&gt;</code>. The page never sees it.`;
@@ -1004,7 +1006,8 @@ async function pOpen() {
   $('pView').innerHTML = ''; for (const v of D.views) $('pView').add(new Option(v, v));
   if (D.views.includes(keep)) $('pView').value = keep;
   const c = AI && AI.chat;
-  $('pChatWho').innerHTML = !c ? '' : c.kind === 'command' ? 'Uses your project\'s chat command.'
+  $('pChatWho').innerHTML = !c ? '' : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
+    : c.kind === 'command' ? 'Uses your project\'s chat command.'
     : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, splits (paths moved out of a part, exactly as drawn), redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as parts edits, never to draw.py.`
     : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
   $('pChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
@@ -1286,6 +1289,23 @@ function liveUpdates() {
     if (mine || (behaviorFile && files.includes(behaviorFile))) say(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
   };
 }
+// ---- the harness bridge: an agent connected through rigkit mcp takes the AI work ----
+// (the assistants and Generate become tasks for it; with none, the project's keys).
+let AGENT = null;
+async function agentWatch() {
+  let a; try { const r = await fetch(U('/studio/agent')); if (!r.ok) return; a = await r.json(); } catch (e) { return; }
+  const was = AGENT && !!AGENT.connected;
+  AGENT = a;
+  if (was !== !!a.connected) aiStatus(); // the assistants switch between the agent and the keys
+  const chip = $('agentWho');
+  const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
+  chip.hidden = !a.connected && !live.length;
+  chip.className = 'chip ' + (a.connected ? 'ok' : 'stale');
+  const t = live[live.length - 1];
+  chip.textContent = !a.connected ? 'agent disconnected' : t ? `${a.connected.client}: ${t.title} · ${t.state === 'open' ? 'waiting for it to pick up' : t.progress || 'working'}` : `agent: ${a.connected.client}`;
+  chip.title = (a.connected ? `${a.connected.client} is connected through rigkit mcp; the studio sends it the AI work instead of a paid call.` : 'No agent: the studio uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+}
+addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);
 addEventListener('DOMContentLoaded', boot);
 </script>

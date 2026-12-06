@@ -31,6 +31,12 @@ const TOOLS = [
   { name: 'rigkit_parts', description: 'The Parts tab: args like the CLI\'s `rigkit parts <character> ...`: ["list", "--view", "side", "--json"] | ["paths", part] | ["rename", part, new] | ["split", part, "--paths", "1,3", "--name", new] | ["move", part, "--dx", "4", "--dy", "-2"] | ["scale", part, "--by", "1.1"] | ["rotate", part, "--by", "5"] | ["mirror", part] | ["order", part, "--front" | "--back" | "--before", p | "--after", p] | ["shapes", part, "move"|"scale"|"rotate", "0,1", ...] | ["expressions", "list"|"add"|"set-default", ...].', inputSchema: { type: 'object', properties: { character: { type: 'string' }, args: argsProp('the `rigkit parts <character>` arguments') }, required: ['character', 'args'], additionalProperties: false } },
   { name: 'rigkit_anim', description: 'The Animate tab: args like `rigkit anim <character> ...`: ["states", "--json"] | ["show", state, "--json"] | ["key", state, part, "--at", "30", "--rot", "-150", "--ease", "out"] (--at: a frame, 500ms, 0.5s or 0.5t; values --rot --x --y --sx --sy --scale --opacity) | ["unkey", state, part, "--at", "30"] | ["new-state", name, "--from", state] | ["inputs", "list"|"add"|"remove", ...].', inputSchema: { type: 'object', properties: { character: { type: 'string' }, args: argsProp('the `rigkit anim <character>` arguments') }, required: ['character', 'args'], additionalProperties: false } },
   { name: 'rigkit_behavior', description: 'The Behavior tab: target is a character (its own behavior.json) or a project behavior by name or path; args like `rigkit behavior <target> ...`: ["show"] | ["graph"] (Mermaid) | ["validate"] | ["run", "--events", "shake@3000", "--vars", "k=v", "--seed", "1", "--json"] (simulated time, stubbed actions) | ["node", "add"|"rm"|"rename"|"set"|"start", ...] | ["edge", "add", from, to, "--on", "event", "--event", e] | ["edge", "rm", n] | ["step", "add", node, "state", actor, state] | ["step", "rm"|"move", ...]. Steps and edges count from 1. "to": "<back>" returns to what an interruption interrupted.', inputSchema: { type: 'object', properties: { target: { type: 'string' }, args: argsProp('the `rigkit behavior <target>` arguments; default ["show"]') }, required: ['target'], additionalProperties: false } },
+  // The harness bridge (agent.js): the studio's AI work, as tasks for this agent.
+  { name: 'rigkit_agent_tasks', description: 'Tasks the rigkit studio sent you (its assistants and Generate, instead of a paid call on the project\'s keys). Call it every few seconds while you are connected (any rigkit call keeps you connected; the studio falls back to keys 30 s after your last). Each task has id, kind ("chat": answer input.prompt with a JSON object matching input.schema; "images": make input.count images for input.prompt), title, state and input. Claim one, report progress, then complete or fail it.', inputSchema: { type: 'object', properties: { all: { type: 'boolean', description: 'include finished tasks' } }, additionalProperties: false } },
+  { name: 'rigkit_agent_claim', description: 'Claim an open task, so the studio shows you are working on it.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } },
+  { name: 'rigkit_agent_progress', description: 'A short progress note for a claimed task; the studio shows it.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, message: { type: 'string' } }, required: ['id', 'message'], additionalProperties: false } },
+  { name: 'rigkit_agent_complete', description: 'Finish a task. chat: {"json": <the answer object, matching input.schema>}. images: {"images": [{"data": "<base64 PNG>", "mime": "image/png"}]} (or write the PNGs into input.out yourself, on the same machine, and pass {}).', inputSchema: { type: 'object', properties: { id: { type: 'string' }, result: { type: 'object' } }, required: ['id', 'result'], additionalProperties: false } },
+  { name: 'rigkit_agent_fail', description: 'Give a task up, with the reason; the studio tells the user.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, error: { type: 'string' } }, required: ['id', 'error'], additionalProperties: false } },
 ];
 
 // One tool call at a time: the CLI code prints to the console, which is captured.
@@ -89,13 +95,27 @@ function core({ root, config }) {
         p.on('error', (e) => ok({ text: e.message, isError: true }));
       });
     }
+    if (name.startsWith('rigkit_agent_')) {
+      const AG = require('./agent');
+      const r = name === 'rigkit_agent_tasks' ? AG.list(root, { all: !!a.all })
+        : name === 'rigkit_agent_claim' ? AG.claim(root, a.id, state.client)
+        : name === 'rigkit_agent_progress' ? AG.progress(root, a.id, a.message)
+        : name === 'rigkit_agent_complete' ? AG.complete(root, a.id, a.result)
+        : name === 'rigkit_agent_fail' ? AG.fail(root, a.id, a.error) : null;
+      if (r === null) throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
+      const brief = (t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, ...(t.state === 'open' || t.state === 'claimed' ? { input: t.input } : {}), ...(t.error ? { error: t.error } : {}) });
+      return { text: JSON.stringify(Array.isArray(r) ? r.map(brief) : brief(r), null, 2), isError: false };
+    }
     if (name === 'rigkit_rig') return capture(() => C.rigCmd([String(a.character), ...strs(a.args, ['show', '--json']), ...cfgArgs]));
     if (name === 'rigkit_parts') return capture(() => C.partsCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
     if (name === 'rigkit_anim') return capture(() => C.animCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
     if (name === 'rigkit_behavior') return capture(() => C.behaviorCmd([String(a.target), ...strs(a.args, ['show']), ...cfgArgs]));
     throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
   }
-  return { tools: TOOLS, call };
+  // Every MCP call is a heartbeat: the studio sees an agent connected.
+  const state = { client: 'an agent' };
+  const beat = () => { try { require('./agent').beat(root, state.client); } catch (e) { /* read-only project */ } };
+  return { tools: TOOLS, call, state, beat };
 }
 
 // One JSON-RPC message -> its response (or null for a notification).
@@ -104,6 +124,8 @@ async function handle(c, msg) {
   const fail = (code, message) => (msg.id === undefined ? null : { jsonrpc: '2.0', id: msg.id, error: { code, message } });
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(-32600, 'invalid request');
   try {
+    if (msg.method === 'initialize' && msg.params && msg.params.clientInfo && msg.params.clientInfo.name) c.state.client = String(msg.params.clientInfo.name).slice(0, 60);
+    if (c.beat) c.beat();
     switch (msg.method) {
       case 'initialize': {
         const want = msg.params && msg.params.protocolVersion;

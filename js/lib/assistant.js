@@ -25,6 +25,11 @@ const CHANNELS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 const OPS = ['equal', 'notEqual', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual'];
 
 function settings(chat) {
+  // The studio sends the work to a connected agent first (agent.js), keys after.
+  const AG = require('./agent');
+  const root = AG.enabledRoot();
+  const agent = root && !(chat && chat.agent === false) && process.env.RIGKIT_CHAT_AGENT !== '0' && AG.connected(root);
+  if (agent) return { kind: 'agent', root, client: agent.client, label: `your agent (${agent.client})`, ready: true };
   let provider = process.env.RIGKIT_CHAT || null;
   let model = process.env.RIGKIT_CHAT_MODEL || null;
   let command = null;
@@ -53,6 +58,7 @@ async function post(url, headers, body) {
 
 // -> the JSON answer (an object matching `schema`).
 async function ask(set, prompt, schema, name = 'rigkit_change', image = null) {
+  if (set.kind === 'agent') return require('./agent').chat(set.root, prompt, schema, name, image);
   if (set.kind === 'command') {
     const { spawnSync } = require('child_process');
     const f = path.join(os.tmpdir(), `rigkit-chat-${process.pid}-${Date.now()}.json`);

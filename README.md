@@ -686,6 +686,16 @@ RIGKIT_MCP_TOKEN=... rigkit mcp . --http --port 8792              # or a server 
 - **Browser pages can't call it:** a request with an `Origin` header is refused unless `--allow-origin` lists that origin.
 - **Transport:** MCP's streamable HTTP, answering with JSON (no server-sent stream).
 
+#### Sending the studio's AI work to your agent
+
+When an agent is connected through `rigkit mcp`, the studio sends it the AI work instead of making a paid call with the project's keys. That covers the Animate, Parts and Behavior assistants and Generate.
+- **Connected** means the agent called any rigkit tool in the last 30 seconds. While it's connected, the header shows a chip with the agent's name and the task it's on.
+- **How the agent works a task:** it polls `rigkit_agent_tasks`, claims a task (`rigkit_agent_claim`), reports progress (`rigkit_agent_progress`), then completes it (`rigkit_agent_complete`) or gives up (`rigkit_agent_fail`).
+  - A `chat` task carries the assistant's prompt and JSON schema, and the agent answers `{"json": {...}}`. The studio then checks and previews the answer exactly as it would a provider's.
+  - An `images` task asks for `count` images for a prompt, returned as base64 PNGs or written into `input.out`.
+- **Fallbacks:** with no agent connected, or if it doesn't pick a task up within 30 seconds, the studio uses the project's keys as before (`chat: { agent: false }` in the config, or `RIGKIT_CHAT_AGENT=0`, turns the bridge off). Only the studio sends tasks; `rigkit ask` never does.
+- **Where tasks live:** in `.rigkit/agent/` in the project, which rigkit adds to an existing `.gitignore`. So a stdio `rigkit mcp` in another process and the studio share them.
+
 ### The Claude Code skill
 
 ```bash
