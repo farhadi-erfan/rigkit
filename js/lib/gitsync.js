@@ -124,7 +124,48 @@ function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
     if (r.error || r.status !== 0) log(`rigkit: warning: npm ci failed in the working copy (${r.error ? r.error.message : `exit ${r.status}`}); the project's own packages may be missing`);
   }
   ensureRigkit(dir, log);
+  drawParts(dir, log);
   return { dir, base, draft, repo };
+}
+
+// A character's drawn parts (characters/<name>/parts/, from draw.py --parts) are
+// usually git-ignored, so a fresh clone has none and the Parts tab would be
+// empty: draw the missing ones. draw.py also rewrites its rig.json; anything it
+// changes that Git tracks is put back, so a start never becomes a commit.
+// Python: RIGKIT_PYTHON, else python3 (rigkit's drawing needs shapely).
+function drawParts(dir, log) {
+  const missing = [];
+  const walk = (d, depth) => {
+    if (depth > 4) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name.startsWith('.') || ['node_modules', 'parts', 'source', 'build', 'rigkit-build', 'rigkit-verify', 'rigkit-render'].includes(e.name)) continue;
+      const sub = path.join(d, e.name), py = path.join(sub, 'draw.py');
+      if (fs.existsSync(py) && !fs.readFileSync(py, 'utf8').includes('__NAME__') && !fs.existsSync(path.join(sub, 'parts', 'layout.json'))) missing.push(py);
+      walk(sub, depth + 1);
+    }
+  };
+  walk(dir, 0);
+  if (!missing.length) return { drawn: [], failed: [] };
+  const changed = () => new Set(git(dir, ['diff', '--name-only'], { allowFail: true }).stdout.split('\n').filter(Boolean));
+  const before = changed();
+  const python = process.env.RIGKIT_PYTHON || 'python3';
+  const drawn = [], failed = [];
+  for (const py of missing) {
+    const rel = path.relative(dir, py).split(path.sep).join('/');
+    log(`rigkit: drawing the parts: ${rel} --parts`);
+    const r = spawnSync(python, [py, '--parts'], { cwd: dir, encoding: 'utf8', env: npmEnv(), timeout: 180000 });
+    if (r.error || r.status !== 0) {
+      const why = r.error ? r.error.message : (String(r.stderr || '').trim().split('\n').pop() || `exit ${r.status}`);
+      log(`rigkit: warning: ${rel} --parts failed (${why}); the Parts tab stays empty until From drawing works${/shapely/.test(why) ? " (pip install 'shapely>=2')" : ''}`);
+      failed.push(rel);
+    } else drawn.push(rel);
+  }
+  const touched = [...changed()].filter((f) => !before.has(f));
+  if (touched.length) {
+    git(dir, ['checkout', '--', ...touched], { allowFail: true });
+    log(`rigkit: drawing changed ${touched.join(', ')}; put back as committed (this start saves nothing)`);
+  }
+  return { drawn, failed };
 }
 
 // npm runs the project's install scripts: it gets no secrets (the GitHub and
@@ -378,4 +419,4 @@ async function publish(settings, payload) {
   return { ok: r.ok, status: r.status, body };
 }
 
-module.exports = { secret, checkBranch, clone, ensureRigkit, rigkitFrom, npmEnv, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
+module.exports = { secret, checkBranch, clone, ensureRigkit, drawParts, rigkitFrom, npmEnv, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };

@@ -84,6 +84,35 @@ function project(name, files) {
   GS.clone({ repo: bare2, base: 'main', workdir: path.join(tmp, 'wc2'), log: (m) => logs.push(m) });
   assert.ok(!logs.some((l) => /linked/.test(l)), logs.join('\n'));
 
+  // 2b. Parts are git-ignored: a fresh clone draws the missing ones, and what
+  // draw.py rewrites that Git tracks (its rig.json) is put back. A draw.py that
+  // fails is logged, not fatal; one that already has parts isn't run.
+  const DRAW = "import os, sys\nd = os.path.dirname(os.path.abspath(__file__))\nos.makedirs(os.path.join(d, 'parts'), exist_ok=True)\nopen(os.path.join(d, 'parts', 'layout.json'), 'w').write('{}')\nopen(os.path.join(d, 'pet.rig.json'), 'w').write('{\"redrawn\": true}')\n";
+  const bare3 = project('drawn', { 'rigkit.config.js': CONFIG, '.gitignore': 'parts/\n' });
+  const seed = path.join(tmp, 'drawn-seed');
+  G(tmp, 'clone', '--quiet', bare3, seed);
+  for (const [d, py] of [['cat', DRAW], ['broken', 'import shapely_nope\n'], ['done', 'raise SystemExit(3)\n']]) {
+    fs.mkdirSync(path.join(seed, 'characters', d), { recursive: true });
+    fs.writeFileSync(path.join(seed, 'characters', d, 'draw.py'), py);
+    fs.writeFileSync(path.join(seed, 'characters', d, 'pet.rig.json'), '{"committed": true}');
+  }
+  G(seed, 'add', '-A'); G(seed, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'characters'); G(seed, 'push', '--quiet', 'origin', 'main');
+  logs = [];
+  wc = GS.clone({ repo: bare3, base: 'main', workdir: path.join(tmp, 'wc3'), log: (m) => logs.push(m) });
+  assert.ok(fs.existsSync(path.join(wc.dir, 'characters', 'cat', 'parts', 'layout.json')), logs.join('\n'));
+  assert.strictEqual(fs.readFileSync(path.join(wc.dir, 'characters', 'cat', 'pet.rig.json'), 'utf8'), '{"committed": true}', 'the rig.json is put back');
+  assert.strictEqual(G(wc.dir, 'status', '--porcelain'), '', 'a start leaves nothing to commit');
+  assert.ok(logs.some((l) => /characters\/broken\/draw\.py --parts failed \(.*shapely_nope/.test(l)), logs.join('\n'));
+  assert.ok(logs.some((l) => /put back as committed/.test(l)), logs.join('\n'));
+  // Drawn already: not run again (done/draw.py would fail if it were).
+  fs.mkdirSync(path.join(wc.dir, 'characters', 'done', 'parts'), { recursive: true });
+  fs.writeFileSync(path.join(wc.dir, 'characters', 'done', 'parts', 'layout.json'), '{}');
+  fs.mkdirSync(path.join(wc.dir, 'characters', 'broken', 'parts'), { recursive: true });
+  fs.writeFileSync(path.join(wc.dir, 'characters', 'broken', 'parts', 'layout.json'), '{}');
+  logs = [];
+  GS.clone({ repo: bare3, base: 'main', workdir: path.join(tmp, 'wc3'), log: (m) => logs.push(m) });
+  assert.ok(!logs.some((l) => /drawing the parts/.test(l)), logs.join('\n'));
+
   // 3. A config that can't load: a clear error, a 422, and the server stays up.
   const broken = path.join(tmp, 'broken');
   fs.mkdirSync(broken);

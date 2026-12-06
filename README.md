@@ -631,6 +631,9 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   - If the clone still has no rigkit (no lockfile, rigkit not listed, npm failed), the running rigkit is linked in at `node_modules/rigkit`, and the log says so.
   - If the project's rigkit is another version than the studio's, the log warns once: the studio's build may not match the project's own.
   - A `rigkit.config.js` that doesn't load shows its error at the top of the studio (for example "rigkit isn't installed"), and the studio keeps running.
+- **Drawn parts:** `parts/` folders are usually git-ignored, so a fresh clone has none and the Parts tab would be empty. Each character with a `draw.py` and no `parts/layout.json` gets `draw.py --parts` on start.
+  - The host needs Python 3 and shapely (`pip install 'shapely>=2'`). `RIGKIT_PYTHON` picks the interpreter. A failed draw is logged, and the studio starts anyway.
+  - draw.py also rewrites its `rig.json`: files Git tracks that the drawing changed are put back as committed, so a start never turns into a commit.
 - **Saving:**
   - Every save is committed and pushed to the **draft branch**, debounced (`RIGKIT_SYNC_DEBOUNCE_MS`, default 15 s; at most a minute behind). It's flushed on SIGTERM / SIGINT, so an instance going to sleep loses nothing saved.
   - A pull request from the draft branch to the base opens on the first push, and every push updates it.
