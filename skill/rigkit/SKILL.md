@@ -170,4 +170,5 @@ Every studio edit has a command that writes the same files through the same code
 - Behavior: `rigkit behavior <char|file> show | graph | validate | run [--events "e@ms,..."] [--vars k=v] [--seed n] | node add|rm|rename|set|start | edge add|rm | step add|rm|move` (steps and edges count from 1). `run` simulates time with stubbed actions: use it to test behavior changes.
 - Assistants: `rigkit ask parts|animate|behavior <target> "<request>"` prints a proposal and diff; it is a paid request on the user's own key, so it needs `--yes` and the user's go-ahead; `--apply` writes it.
 - `rigkit draw <char>` (draw.py --parts) and `rigkit previews <char>` (draw.py --preview --turn).
+- Hosting the studio: `rigkit editor . --base /admin-rigkit` (or `RIGKIT_BASE`) serves every page and asset under the path; `--host` (default 127.0.0.1) and `--trust-proxy` (honour `X-Forwarded-Prefix`). It has no login: only expose it behind an authenticating proxy.
 

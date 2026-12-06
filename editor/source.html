@@ -110,14 +110,16 @@
   </section>
 </main>
 <script>
+const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
+
 const $ = (id) => document.getElementById(id);
 let dir = '', S = null;
-const url = (f) => `/${dir}/${f}`.replace(/\/+/g, '/') + `?t=${Date.now()}`;
+const url = (f) => U(`/${dir}/${f}`.replace(/\/+/g, '/')) + `?t=${Date.now()}`;
 function say(t, err) { $('status').textContent = t; $('status').classList.toggle('err', !!err); }
 
 async function call(step, body, raw) {
   say(step === 'generate' ? 'Generating…' : step === 'import' ? 'Importing…' : 'Working…');
-  const r = await fetch(`/source/${encodeURIComponent(dir)}/${step}${raw ? '?name=' + encodeURIComponent(raw) : ''}`,
+  const r = await fetch(U(`/source/${encodeURIComponent(dir)}/${step}${raw ? '?name=' + encodeURIComponent(raw) : ''}`),
     { method: 'POST', body: raw ? body : JSON.stringify(body) });
   if (!r.ok) { say(await r.text(), true); return false; }
   S = await r.json(); say(''); render(); return true;
@@ -125,7 +127,7 @@ async function call(step, body, raw) {
 
 async function load(d) {
   dir = d; history.replaceState(null, '', '#' + d);
-  const r = await fetch(`/source/${encodeURIComponent(d)}`);
+  const r = await fetch(U(`/source/${encodeURIComponent(d)}`));
   S = await r.json(); say(''); render(true);
 }
 
@@ -223,7 +225,7 @@ drop.ondrop = (e) => {
 async function importLink(url) {
   if (!/^https?:\/\//i.test(url)) return say('Only http(s) links can be imported.', true);
   say(`Downloading ${url}…`);
-  const r = await fetch(`/source/${encodeURIComponent(dir)}/import-url`, { method: 'POST', body: JSON.stringify({ url }) });
+  const r = await fetch(U(`/source/${encodeURIComponent(dir)}/import-url`), { method: 'POST', body: JSON.stringify({ url }) });
   if (!r.ok) return say(await r.text(), true);
   const j = await r.json(); S = j; render(); say(j.note + '. Imported.');
   $('link').value = '';
@@ -286,7 +288,7 @@ $('pick').onclick = async () => {
 $('dir').onchange = () => load($('dir').value);
 addEventListener('hashchange', () => { const d = decodeURIComponent(location.hash.slice(1)); if (d && d !== dir && [...$('dir').options].some((o) => o.value === d)) { $('dir').value = d; load(d); } });
 (async () => {
-  const list = await (await fetch('/source-dirs')).json();
+  const list = await (await fetch(U('/source-dirs'))).json();
   for (const d of list) $('dir').add(new Option(d, d));
   if (!list.length) return say('No character folders (with a draw.py) here yet: run rigkit init first.', true);
   const want = decodeURIComponent(location.hash.slice(1));

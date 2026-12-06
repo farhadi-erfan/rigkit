@@ -33,6 +33,7 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              are valid (states, actions, edges) and part renames
                              (edits/names.json) still match the drawing; for tests and CI
   rigkit demo [--port 8790]  page with every built character and every state
+                             (--base, --host and --trust-proxy as for editor)
   rigkit editor [--port 8791] [dir] [--config f] [--env file] [--provider p] [--model m]
                [--chat-provider p] [--chat-model m]
                              the studio, for the project in [dir]: Generate (images,
@@ -45,6 +46,13 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                              config or --env (never sent to the page); --provider /
                              --model for images, --chat-provider / --chat-model for
                              the assistant (openai, gemini, or a command)
+      --base /admin-rigkit       serve it under a path (or RIGKIT_BASE): every page,
+                                 fetch and asset follows it (for a reverse proxy)
+      --host 0.0.0.0             the interface to listen on (or RIGKIT_HOST); default
+                                 127.0.0.1. The studio has no login: put it behind
+                                 an authenticating proxy before exposing it
+      --trust-proxy              honour X-Forwarded-Prefix as the base (or
+                                 RIGKIT_TRUST_PROXY=1); off by default
   rigkit source <step> <dir> ...
                              reference artwork for the character in <dir>,
                              recorded in <dir>/source/source.json (the editor's
@@ -142,7 +150,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
+const VALUED = ['--base', '--host', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -392,6 +400,14 @@ async function source() {
   } else throw new Error(`unknown step "${step}" (import, frame, generate, choose, use, status)`);
 }
 
+// Where the studio / demo is served: --base (RIGKIT_BASE), --host (RIGKIT_HOST),
+// --trust-proxy (RIGKIT_TRUST_PROXY=1).
+const where = () => ({
+  base: opt('--base', process.env.RIGKIT_BASE || ''),
+  host: opt('--host', process.env.RIGKIT_HOST || '127.0.0.1'),
+  trustProxy: flag('--trust-proxy') || /^(1|true|yes)$/i.test(process.env.RIGKIT_TRUST_PROXY || ''),
+});
+
 function skill() {
   const dest = path.resolve(positional()[0] || '.', '.claude', 'skills', 'rigkit');
   fs.mkdirSync(dest, { recursive: true });
@@ -422,12 +438,12 @@ try {
     } catch (e) {
       /* no config: the default folder */
     }
-    serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html' });
+    serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html', ...where() });
   } else if (cmd === 'editor') {
     const root = path.resolve(positional()[0] || '.');
     const config = path.resolve(opt('--config') || path.join(root, 'rigkit.config.js'));
     const envs = args.map((x, i) => (args[i - 1] === '--env' ? x : null)).filter(Boolean);
-    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model') });
+    serve({ root, out: '', port: +opt('--port', 8791), page: 'editor/studio.html', config, env: envs, provider: opt('--provider'), model: opt('--model'), chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model'), ...where() });
   } else console.log(HELP);
 } catch (e) {
   console.error('rigkit:', e.message);

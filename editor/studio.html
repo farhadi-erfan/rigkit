@@ -346,6 +346,8 @@
 <script src="/rigkit/js/runtime/rigkit.js"></script>
 <script src="/rigkit/js/runtime/behavior.js"></script>
 <script>
+const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const NS = 'http://www.w3.org/2000/svg';
@@ -355,11 +357,11 @@ function say(t, err) { $('status').textContent = t || ''; $('status').classList.
 // ---- characters and tabs ------------------------------------------------------
 async function boot() {
   aiStatus();
-  const r = await fetch('/studio/characters');
+  const r = await fetch(U('/studio/characters'));
   if (r.ok) chars = await r.json();
   else say(await r.text(), true);
   // Folders with a draw.py or a source record, for Generate, even without a config.
-  const extra = await (await fetch('/source-dirs')).json();
+  const extra = await (await fetch(U('/source-dirs'))).json();
   for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
   for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (no config entry)` : c.name, c.dir));
   $('char').add(new Option('+ New character…', '__new'));
@@ -374,8 +376,8 @@ async function pick(c) {
   cur = c; D = null;
   refreshStatus();
   history.replaceState(null, '', `#${c.dir}@${tab}`);
-  $('genFrame').src = `/source#${c.dir}`;
-  $('partsFrame').src = c.parts ? `/parts#${c.dir}` : 'about:blank';
+  $('genFrame').src = U(`/source#${c.dir}`);
+  $('partsFrame').src = c.parts ? U(`/parts#${c.dir}`) : 'about:blank';
   await show(tab);
 }
 $('char').onchange = () => {
@@ -409,7 +411,7 @@ async function show(name) {
 }
 async function loadChar() {
   say('Loading…');
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}`);
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}`));
   if (!r.ok) { D = null; return say(await r.text(), true); }
   D = await r.json(); version++;
   say('');
@@ -542,7 +544,7 @@ document.addEventListener('pointerup', () => { if (drag) { drag = null; list(); 
 $('jSave').onclick = async () => {
   const out = {};
   for (const n of Object.keys(J.pivots)) if (edited(n)) out[n] = J.pivots[n];
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/edits/pivots`, { method: 'POST', body: JSON.stringify(out) });
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/edits/pivots`), { method: 'POST', body: JSON.stringify(out) });
   if (!r.ok) return say(await r.text(), true);
   const sel = J.sel;
   await loadChar(); joints(); if (sel) select(sel);
@@ -825,7 +827,7 @@ async function saveEdits(next, { record = true } = {}) {
   if (record) { hist().past.push(snapshot()); hist().future = []; }
   for (const [kind, data] of [['poses', next.poses], ['inputs', next.inputs]]) {
     if (JSON.stringify(data || {}) === JSON.stringify(D.edits[kind] || {})) continue;
-    const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/edits/${kind}`, { method: 'POST', body: JSON.stringify(data || {}) });
+    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/edits/${kind}`), { method: 'POST', body: JSON.stringify(data || {}) });
     if (!r.ok) { say(await r.text(), true); if (record) hist().past.pop(); await reloadAnim(); return false; }
   }
   await reloadAnim();
@@ -899,7 +901,7 @@ $('aNew').onclick = () => {
 // ---- the assistant -----------------------------------------------------------------
 let AI = null;
 async function aiStatus() {
-  const r = await fetch('/studio/ai');
+  const r = await fetch(U('/studio/ai'));
   AI = r.ok ? await r.json() : null;
   const c = AI && AI.chat;
   $('aiWho').textContent = c ? `AI: ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${c.needs})` : ''}${AI.env.length ? ` · keys from ${AI.env.join(', ')}` : ''}` : '';
@@ -953,7 +955,7 @@ $('chatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('chatIn').value = ''; chatHeader();
   $('chatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/assist`, { method: 'POST', body: JSON.stringify({ message: text, state: A.state, history }) });
+    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/assist`), { method: 'POST', body: JSON.stringify({ message: text, state: A.state, history }) });
     if (!r.ok) throw new Error(await r.text());
     const a = await r.json();
     const proposal = { poses: a.poses, inputs: a.inputs };
@@ -970,7 +972,7 @@ $('chatSend').onclick = async () => {
 };
 async function previewProposal(prop) {
   // The server merges it into the saved edits (ops.js mergeAnim), as Apply would.
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/preview`, { method: 'POST', body: JSON.stringify({ proposal: prop }) });
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/preview`), { method: 'POST', body: JSON.stringify({ proposal: prop }) });
   if (!r.ok) { say(await r.text(), true); return; }
   const saved = D.edits;
   D = await r.json(); D.edits = saved; version++;
@@ -983,7 +985,7 @@ async function applyProposal(m) {
   m.live = false; m.applied = true;
   // Merged and written by the server (ops.js), the same as rigkit ask animate --apply.
   hist().past.push(snapshot()); hist().future = [];
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/apply-anim`, { method: 'POST', body: JSON.stringify({ proposal: m.proposal }) });
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/apply-anim`), { method: 'POST', body: JSON.stringify({ proposal: m.proposal }) });
   if (!r.ok) { hist().past.pop(); say(await r.text(), true); }
   await reloadAnim(); refreshStatus();
   if (r.ok) say('Applied. Undo takes it back; Build puts it in the app.');
@@ -1026,15 +1028,15 @@ function pLog() {
 async function pDraw(prop) {
   const id = encodeURIComponent(cur.dir);
   let ref = null;
-  try { ref = await (await fetch(`/edit/${id}/reference.json`)).json(); } catch (e) { /* none */ }
+  try { ref = await (await fetch(U(`/edit/${id}/reference.json`))).json(); } catch (e) { /* none */ }
   const [W, H] = (ref && ref.stage) || [700, 1000];
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`;
-  if (ref && ref.image) svg += `<image href="/edit/${id}/${encodeURI(ref.image)}" x="${(ref.offset || [0, 0])[0]}" y="${(ref.offset || [0, 0])[1]}" opacity="0.3"/>`;
+  if (ref && ref.image) svg += `<image href="${U(`/edit/${id}/${encodeURI(ref.image)}`)}" x="${(ref.offset || [0, 0])[0]}" y="${(ref.offset || [0, 0])[1]}" opacity="0.3"/>`;
   for (const e of prop.preview.entries) {
     const f = e[0].split('|').pop(), [w, h] = prop.preview.sizes[f] || [0, 0];
     if (!w) continue;
     const [sx, sy] = Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1];
-    const href = prop.preview.svgs[f] ? 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(prop.preview.svgs[f]))) : `/edit/${id}/${f}.svg?t=${Date.now()}`;
+    const href = prop.preview.svgs[f] ? 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(prop.preview.svgs[f]))) : U(`/edit/${id}/${f}.svg?t=${Date.now()}`);
     const changed = !!prop.preview.svgs[f] || prop.set.parts.parts[f];
     svg += `<g transform="translate(${e[1] + w / 2} ${e[2]}) scale(${sx} ${sy}) rotate(${e[4] || 0}) translate(${-w / 2} 0)"><image href="${href}" width="${w}" height="${h}"/>${changed ? `<rect width="${w}" height="${h}" fill="none" stroke="#e07a3a" stroke-dasharray="6 4" stroke-width="2"/>` : ''}</g>`;
   }
@@ -1070,7 +1072,7 @@ $('pChatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('pChatIn').value = ''; pLog();
   $('pChatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/parts-assist`, { method: 'POST', body: JSON.stringify({ message: text, view: $('pView').value, history }) });
+    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/parts-assist`), { method: 'POST', body: JSON.stringify({ message: text, view: $('pView').value, history }) });
     if (!r.ok) throw new Error(await r.text());
     const a = await r.json();
     for (const m of log) m.live = false;
@@ -1083,8 +1085,8 @@ $('pChatSend').onclick = async () => {
 };
 async function pApply(m) {
   const id = encodeURIComponent(cur.name);
-  const before = await (await fetch(`/studio/${id}/partset`)).json();
-  const r = await fetch(`/studio/${id}/partset`, { method: 'POST', body: JSON.stringify({ set: m.prop.set }) });
+  const before = await (await fetch(U(`/studio/${id}/partset`))).json();
+  const r = await fetch(U(`/studio/${id}/partset`), { method: 'POST', body: JSON.stringify({ set: m.prop.set }) });
   if (!r.ok) return say(await r.text(), true);
   (PHIST[cur.name] = PHIST[cur.name] || []).push(before);
   m.live = false; m.applied = true; PPROP = null; $('pPreview').hidden = true;
@@ -1094,7 +1096,7 @@ async function pApply(m) {
 async function pUndo() {
   const h = PHIST[cur.name] || [];
   if (!h.length) return say('Nothing to undo.');
-  const r = await fetch(`/studio/${encodeURIComponent(cur.name)}/partset`, { method: 'POST', body: JSON.stringify({ set: h.pop(), replace: true }) });
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/partset`), { method: 'POST', body: JSON.stringify({ set: h.pop(), replace: true }) });
   if (!r.ok) return say(await r.text(), true);
   for (const m of PCHATS[cur.name] || []) if (m.applied) m.applied = false;
   $('partsFrame').contentWindow.location.reload(); D = null; refreshStatus(); pLog(); say('Undone.');
@@ -1124,7 +1126,7 @@ function exprPickers() {
 // ---- the toolbar: rigkit's project steps, run by the studio's server ------------
 let STATUS = {};
 async function refreshStatus() {
-  const r = await fetch('/studio/status');
+  const r = await fetch(U('/studio/status'));
   if (!r.ok) return;
   const st = await r.json();
   STATUS = st.characters; PROJECT = st;
@@ -1183,14 +1185,14 @@ function buildCards() {
 }
 // Run one step; the log shows as it goes, and the page catches up after.
 async function run(step, extra = {}, after) {
-  const r = await fetch('/studio/run', { method: 'POST', body: JSON.stringify({ step, ...extra }) });
+  const r = await fetch(U('/studio/run'), { method: 'POST', body: JSON.stringify({ step, ...extra }) });
   if (!r.ok) return say(await r.text(), true);
   const { job, label } = await r.json();
   $('jobs').textContent = `${label}…`; $('bJobs').textContent = `${label}…`;
   $('log').textContent = `${label}…\n`;
   for (;;) {
     await new Promise((ok) => setTimeout(ok, 400));
-    const j = await (await fetch(`/studio/job/${job}`)).json();
+    const j = await (await fetch(U(`/studio/job/${job}`))).json();
     $('log').textContent = j.log; $('log').scrollTop = $('log').scrollHeight;
     if (j.done) {
       $('jobs').textContent = ''; $('bJobs').textContent = '';
@@ -1206,13 +1208,13 @@ $('tBuild').onclick = () => run('build', { character: cur.name }, reloadChar);
 $('tBuildAll').onclick = () => run('build', {}, reloadChar);
 $('tDraw').onclick = () => run('draw', { character: cur.name, flags: ['--parts'] }, async () => {
   chars = chars.map((c) => (c.name === cur.name ? { ...c, parts: true } : c)); cur = chars.find((c) => c.name === cur.name);
-  $('partsFrame').src = `/parts#${cur.dir}`; await reloadChar();
+  $('partsFrame').src = U(`/parts#${cur.dir}`); await reloadChar();
 });
 $('tPreview').onclick = () => run('draw', { character: cur.name, flags: ['--preview', '--turn'] }, showPreviews);
 async function showPreviews() {
-  const list = await (await fetch(`/studio/previews/${encodeURIComponent(cur.name)}`)).json();
+  const list = await (await fetch(U(`/studio/previews/${encodeURIComponent(cur.name)}`))).json();
   const d = $('dlg');
-  d.innerHTML = `<h2>Previews of ${esc(cur.name)}</h2><div class="previews">${list.map((p) => `<figure><img src="${p.url}?t=${p.at}" alt="${esc(p.name)}"><figcaption class="hint">${esc(p.name)}</figcaption></figure>`).join('') || '<p class="hint">No preview images.</p>'}</div><div class="row"><button class="b" id="dClose">Close</button></div>`;
+  d.innerHTML = `<h2>Previews of ${esc(cur.name)}</h2><div class="previews">${list.map((p) => `<figure><img src="${U(p.url)}?t=${p.at}" alt="${esc(p.name)}"><figcaption class="hint">${esc(p.name)}</figcaption></figure>`).join('') || '<p class="hint">No preview images.</p>'}</div><div class="row"><button class="b" id="dClose">Close</button></div>`;
   $('dClose').onclick = () => d.close();
   d.showModal();
 }
@@ -1220,7 +1222,7 @@ $('tRive').onclick = async () => {
   const d = $('dlg');
   d.innerHTML = '<h2>Export to Rive</h2><p class="hint">Checking the Rive CLI…</p>';
   d.showModal();
-  const st = await (await fetch('/studio/rive-status')).json();
+  const st = await (await fetch(U('/studio/rive-status'))).json();
   d.innerHTML = `<h2>Export to Rive (optional)</h2>
     <p>The animated SVG is what web pages and desktop apps play. A <code>.riv</code> is for native or mobile runtimes, or for handing the character to an animator in the Rive editor.</p>
     ${!st.installed ? '<p class="warn">The Rive CLI isn\'t installed. Install it (rive.app/docs/cli) and sign in to export.</p>'
