@@ -66,6 +66,11 @@ function partsCmd(argv) {
   const charDir = path.dirname(ch.rig);
   const sub = pos[1] || 'list';
   const say = (m) => { if (!opt.quiet) console.log(m); };
+  // parts/ is usually git-ignored, so a fresh clone or worktree has none:
+  // draw them first (as the studio does on start), on stderr to keep --json clean.
+  if (!fs.existsSync(path.join(charDir, 'parts', 'layout.json')) && fs.existsSync(path.join(charDir, 'draw.py'))) {
+    require('./gitsync').drawParts(cfg.root, (m) => console.error(m), { only: charDir });
+  }
   if (sub === 'list') {
     const L = OPS.layers(cfg, ch);
     const { layout } = OPS.layoutOf(charDir);

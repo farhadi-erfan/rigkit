@@ -108,7 +108,7 @@ You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the r
 [fill(capsule(*a, *b, r1, r2), colour, False), line(capsule_open(*a, *b, r1, r2))]
 ```
 
-**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states rests "parked" out of the way, and those states move its holder back. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
+**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states is "parked": it rests moved by `park`, and those states move its holder back. rigkit stretches a parked polygon by the park distance on the side away from the park. Parked, it then still covers everything it covered at home, so it hides nothing, in the SVG and the Rive file alike. Its edge on the park side clips as drawn. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
 
 ### Eyes that match across views
 
@@ -645,7 +645,7 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   - A draft with nothing left to merge moves up to the base (fast-forward). One with edits still open gets the base merged in, when that merges cleanly.
   - A conflict, or unsaved work in the working copy, leaves it as it is, and the log says why.
   - Changed drawings are redrawn, and `npm ci` runs again when the lockfile changed. The open page picks the files up through its live updates.
-- **Drawn parts:** `parts/` folders are usually git-ignored, so a fresh clone has none and the Parts tab would be empty. Each character with a `draw.py` and no `parts/layout.json` gets `draw.py --parts` on start.
+- **Drawn parts:** `parts/` folders are usually git-ignored, so a fresh clone has none and the Parts tab would be empty. Each character with a `draw.py` and no `parts/layout.json` gets `draw.py --parts` on start. The CLI's `rigkit parts <character> …` (and MCP's `rigkit_parts`) does the same for its character first, so `parts list` works in a fresh worktree.
   - The host needs Python 3 and shapely (`pip install 'shapely>=2'`). `RIGKIT_PYTHON` picks the interpreter. A failed draw is logged, and the studio starts anyway.
   - draw.py also rewrites its `rig.json`: files Git tracks that the drawing changed are put back as committed, so a start never turns into a commit.
 - **Saving:**

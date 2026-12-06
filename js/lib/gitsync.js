@@ -167,7 +167,8 @@ function catchUp(dir, base, log) {
 // empty: draw the missing ones. draw.py also rewrites its rig.json; anything it
 // changes that Git tracks is put back, so a start never becomes a commit.
 // Python: RIGKIT_PYTHON, else python3 (rigkit's drawing needs shapely).
-function drawParts(dir, log, { redraw = [] } = {}) {
+// only: a character folder, to draw just that one (the CLI's parts commands).
+function drawParts(dir, log, { redraw = [], only = null } = {}) {
   const missing = [];
   const changedDirs = new Set(redraw.filter((f) => /(^|\/)draw\.py$/.test(f) || /\.py$/.test(f)).map((f) => path.dirname(path.join(dir, f))));
   const walk = (d, depth) => {
@@ -180,6 +181,7 @@ function drawParts(dir, log, { redraw = [] } = {}) {
     }
   };
   walk(dir, 0);
+  if (only) missing.splice(0, missing.length, ...missing.filter((py) => path.dirname(py) === path.resolve(only)));
   if (!missing.length) return { drawn: [], failed: [] };
   const changed = () => new Set(git(dir, ['diff', '--name-only'], { allowFail: true }).stdout.split('\n').filter(Boolean));
   const before = changed();
