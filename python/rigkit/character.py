@@ -57,15 +57,32 @@ class Mask:
 
     park: (dx, dy) in rig units added at rest. A mask that should only clip in
     some states is parked: it rests moved by park, and those states' poses
-    move the holder back (park=(1000, 0), then x: -1000 in those states). A
-    parked mask clips only in states that move its holder; in every other
-    state the build drops the clip, so wherever the parked polygon lands, it
-    hides nothing."""
+    move the holder back (park=(1000, 0), then x: -1000 in those states).
+    The polygon is stretched by the park distance on the side away from the
+    park, so parked it still covers everything it covered at home and hides
+    nothing, while its edge on the park side clips as drawn. Park it far
+    enough that this covers the whole character (1000 does for a stage-sized
+    one)."""
 
     def __init__(self, name, points, park=(0, 0)):
         self.name = name
         self.points = [tuple(p) for p in points]
         self.park = tuple(park)
+
+
+def _stretch(points, park):
+    """A parked mask's polygon, stretched by the park distance away from the
+    park direction: the points on its back half (along the park) move by
+    -park. Home, its edge on the park side stays where it was; parked, it
+    reaches back over where it used to be, so it covers what it clipped and
+    hides nothing (the same in the SVG and the Rive file, which has no way
+    to switch a clip off). For convex outlines, which masks usually are."""
+    dx, dy = park
+    if not (dx or dy):
+        return points
+    proj = [x * dx + y * dy for x, y in points]
+    mid = (min(proj) + max(proj)) / 2
+    return [[x - dx, y - dy] if p <= mid else [x, y] for (x, y), p in zip(points, proj)]
 
 
 def _flatten(items):
@@ -150,10 +167,7 @@ class Character:
 
     def _node(self, n, R):
         if isinstance(n, Mask):
-            node = {'kind': 'poly', 'points': [[x + n.park[0], y + n.park[1]] for x, y in map(R, n.points)], 'paint': {}, 'maskName': n.name}
-            if any(n.park):
-                node['park'] = list(n.park)
-            return node
+            return {'kind': 'poly', 'points': [[x + n.park[0], y + n.park[1]] for x, y in _stretch(list(map(R, n.points)), n.park)], 'paint': {}, 'maskName': n.name}
         if isinstance(n, str):
             return None
         node = {'kind': 'part', 'name': n.name, 'pivot': R(n.pivot), 'children': []}
