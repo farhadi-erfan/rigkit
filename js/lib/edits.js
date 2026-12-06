@@ -23,6 +23,9 @@
 //   <character folder>/edits/labels.json   the studio's names for parts
 //     (display only; ids don't change): { "sArmN": "Back arm" } (labels.js)
 //
+//   <character folder>/edits/paint.json    colours and outline widths: a
+//     palette swap and per-path paint (paint.js)
+//
 //   Channel values are as in a pose table: a number (held) or keys
 //   [{t, v, ease?}], t from 0 to 1, ease 'inout' (default), 'in', 'out',
 //   'linear' or 'hold'.
@@ -46,7 +49,8 @@ function read(ch, kind) {
 }
 
 function write(ch, kind, data) {
-  if (!['pivots', 'poses', 'inputs', 'expressions', 'labels'].includes(kind)) throw new Error('edits are pivots, poses, inputs, expressions or labels');
+  if (!['pivots', 'poses', 'inputs', 'expressions', 'labels', 'paint'].includes(kind)) throw new Error('edits are pivots, poses, inputs, expressions, labels or paint');
+  if (kind === 'paint') data = require('./paint').validate(data);
   validate(kind, data);
   fs.mkdirSync(dirOf(ch), { recursive: true });
   const f = fileOf(ch, kind);
@@ -63,6 +67,7 @@ const CHANNELS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 function validate(kind, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${kind}: expected an object`);
   if (kind === 'labels') return require('./labels').validate(data);
+  if (kind === 'paint') return require('./paint').validate(data);
   if (kind === 'expressions') {
     for (const [group, g] of Object.entries(data)) {
       if (!/^\w+$/.test(group)) throw new Error(`expressions: bad group name "${group}"`);

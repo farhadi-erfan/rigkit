@@ -505,13 +505,14 @@ The tabs:
     - ◀ ◆ ▶ beside an animated property: the previous keyframe, a keyframe at the playhead (add or remove), the next keyframe. ↺ resets the property to the project's pose in this state.
     - Each property's track draws its value curves with the easings as the build plays them; a `hold` shows as a step.
   - **Keys:** keys are ◆. Click to select (Shift-click for more), drag to move in time, Delete to remove. Right-click for After Effects' keyframe assistants: **Easy Ease** (F9: slow into the key and out of it), **Easy Ease In** (Shift+F9: slow arriving), **Easy Ease Out** (⌘⇧F9 / Ctrl+Shift+F9: slow leaving), **Linear**, and **Toggle Hold Keyframe** (⌘⌥H / Ctrl+Alt+H). rigkit keeps one easing per segment (inout, in, out, linear, hold), so an assistant sets the side of each segment next to the key. The selected keys' frame and easing are in the Properties panel. **Undo / Redo** (⌘Z / ⇧⌘Z) step through this page session's edits, joints and names included.
-  - Every change has a command: `rigkit anim <char> set | stopwatch | reset | ease`, `rigkit parts <char> label`, `rigkit rig <char> pivot` (and `rigkit_anim`, `rigkit_parts`, `rigkit_rig` over MCP).
+  - **Appearance** (in Properties, below Transform): the selected part's paths, numbered as `rigkit parts <char> paths <part>` lists them. Each has a **Fill** and an **Outline** colour (⌀ removes one) and the outline width (hot text, rig units); ↺ puts a path back as drawn. **Swap colour…** replaces one colour with another on every path of the character (the palette list below it; ✕ undoes one). Appearance is the same in every state: it isn't keyed. It's saved to `edits/paint.json` and the build applies it after draw.py's art, so the SVG and the Rive file both get it. Each path edit keeps the paint it replaced: if draw.py later draws that path differently, the build warns and skips the edit rather than painting the wrong path.
+  - Every change has a command: `rigkit anim <char> set | stopwatch | reset | ease`, `rigkit parts <char> label | paint | palette`, `rigkit rig <char> pivot` (and `rigkit_anim`, `rigkit_parts`, `rigkit_rig` over MCP).
   - **✦ Assistant** opens a chat beside the sidebar. Ask it to change the animation ("make the wave bigger and faster"), make a new state, or add an input (a blend or a toggle).
     - It answers with a change set that's checked against the character's parts and clamped to sane ranges. The change plays as a preview; **Apply** saves it, **Discard** drops it, and Undo takes an applied one back.
     - Each message is one paid request on your account (see *Sharing your project's API with the studio*), and by default the studio asks first.
     - The chat keeps its history per character for the page session.
 
-  Saved to `edits/poses.json`, `edits/inputs.json`, `edits/pivots.json` (anchor points) and `edits/labels.json` (names). Rive isn't previewed here: **Export Rive…** in the Build tab makes the optional `.riv`.
+  Saved to `edits/poses.json`, `edits/inputs.json`, `edits/pivots.json` (anchor points), `edits/labels.json` (names) and `edits/paint.json` (appearance). Rive isn't previewed here: **Export Rive…** in the Build tab makes the optional `.riv`.
 
 - **Behavior:** each character's behavior file (see *Behavior* above) as a graph you edit, plus the project's multi-character ones.
   - It opens on a behavior that exists for the character: its own `behavior.json`, or else the first project behavior it acts in. A character with none of its own gets a **Create one** button, and links to the shared behaviors it's in, rather than an empty graph.
@@ -672,6 +673,9 @@ Everything the studio edits can also be done from the terminal, by a script, or 
 # Parts (the Parts tab: Layers, layout, Edit shapes, expressions)
 rigkit parts cat list --view side            # the Layers tree: front first, renames, runs, expressions, layer order
 rigkit parts cat paths sHead-2               # a part's paths by number: paint and box
+rigkit parts cat paint sTorso 0 --fill '#c9813f' --stroke none   # one path's look (--width N, --clear); edits/paint.json
+rigkit parts cat palette '#7c7993' '#c9813f'  # one colour for another on every path; --clear undoes
+rigkit parts cat paints                      # the paint edits (--json: and every path as built)
 rigkit parts cat split sHead-2 --paths 0 --name brow     # paths, exactly as drawn, into a new child part
 rigkit parts cat rename brow sBrow           # everywhere: build, edits, presets (edits/names.json)
 rigkit parts cat move sEyes --dx 4 --dy -2   # layout: also scale --by/--to, rotate --by/--to, mirror

@@ -126,6 +126,12 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  the studio's layer names ("Near arm" for sArmN):
                                  display only, the id stays (edits/labels.json)
       paths <part>               a part's paths by number (paint, box)
+      paint <part> <path> --fill #hex --stroke #hex|none --width N | --clear
+                                 one path's look, in every state (edits/paint.json;
+                                 width in rig units; none removes it)
+      palette <from> <to> | palette <from> --clear
+                                 one colour for another, on every path
+      paints                     the paint edits, and the paths as built (--json)
       rename <part> <new>        everywhere: build, edits, presets (edits/names.json)
       split <part> --paths 1,3 --name <new>
                                  those paths, exactly as drawn, into a new part

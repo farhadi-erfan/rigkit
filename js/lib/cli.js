@@ -113,6 +113,59 @@ function partsCmd(argv) {
     return out(r, opt.json, () => `split ${r.name} out of ${r.part} (path${r.paths.length > 1 ? 's' : ''} ${r.paths.join(', ')}): a child of ${p.node.name}, turning about its own middle`);
   }
   if (sub === 'parent') return parentCmd(cfg, ch, charDir, pos, opt, say);
+  // Appearance (edits/paint.json, paint.js): per-path paint and palette swaps.
+  if (sub === 'paint' || sub === 'palette' || sub === 'paints') {
+    const P = require('./paint');
+    const drawn = P.list(readRig(ch, { paint: false }));
+    const saved = E.read(ch, 'paint');
+    if (sub === 'paints') {
+      const now = P.list(readRig(ch));
+      return out({ palette: saved.palette || {}, paths: saved.paths || {}, now }, opt.json, () => {
+        const lines = Object.entries(saved.palette || {}).map(([f, t]) => `palette ${f} -> ${t}`);
+        for (const [file, byI] of Object.entries(saved.paths || {})) for (const [i, e] of Object.entries(byI)) lines.push(`${file} path ${i}: ${['fill', 'stroke', 'width'].filter((k) => e[k] !== undefined).map((k) => `${k} ${e[k]}`).join(', ')}`);
+        return lines.length ? lines.join('\n') : `${ch.name} has no paint edits (rigkit parts ${ch.name} paths <part> lists a part's paths)`;
+      });
+    }
+    let said;
+    if (sub === 'palette') {
+      const pal = { ...(saved.palette || {}) };
+      if (opt.clear) {
+        const from = P.color(pos[2] || '');
+        if (!pal[from]) return say(`${from} isn't swapped`);
+        delete pal[from]; said = `${from} is back to itself`;
+      } else {
+        if (!pos[2] || !pos[3]) throw new Error('palette <from> <to> (e.g. palette "#7c7993" "#c9813f"), or palette <from> --clear');
+        const from = P.color(pos[2]), to = P.color(pos[3]);
+        const uses = Object.values(drawn).flat().filter((p) => p.fill === from || p.stroke === from).length;
+        if (!uses) throw new Error(`${ch.name} has no ${from} (rigkit parts ${ch.name} paints --json lists the paths)`);
+        pal[from] = to; said = `${from} -> ${to} on ${uses} path${uses > 1 ? 's' : ''}`;
+      }
+      saved.palette = pal;
+    } else {
+      const file = pos[2], i = pos[3];
+      if (!file || !drawn[file]) throw new Error(`paint <part> <path number> --fill #hex --stroke #hex|none --width N (or --clear): "${file}" isn't a part run here (${Object.keys(drawn).slice(0, 8).join(', ')}, ...)`);
+      const p = drawn[file][+i];
+      if (i === undefined || !/^\d+$/.test(i) || !p) throw new Error(`${file} has paths 0 to ${drawn[file].length - 1} (rigkit parts ${ch.name} paths ${file})`);
+      const paths = { ...(saved.paths || {}) };
+      const mine = { ...(paths[file] || {}) };
+      if (opt.clear) { delete mine[i]; said = `${file} path ${i} is back as drawn`; } else {
+        const e = { ...(mine[i] || {}) };
+        if (opt.fill !== undefined) e.fill = P.color(opt.fill);
+        if (opt.stroke !== undefined) e.stroke = P.color(opt.stroke);
+        if (opt.width !== undefined) e.width = num(opt.width, 'width');
+        if (!['fill', 'stroke', 'width'].some((k) => e[k] !== undefined)) throw new Error('paint: --fill, --stroke or --width (or --clear)');
+        e.was = { fill: p.fill, stroke: p.stroke, width: p.stroke ? p.width : 0 };
+        mine[i] = e;
+        said = `${file} path ${i}: ${['fill', 'stroke', 'width'].filter((k) => e[k] !== undefined).map((k) => `${k} ${e[k]}`).join(', ')} (drawn: fill ${p.fill || 'none'}, outline ${p.stroke || 'none'}${p.stroke ? ' ' + p.width : ''})`;
+      }
+      if (Object.keys(mine).length) paths[file] = mine; else delete paths[file];
+      saved.paths = paths;
+    }
+    if (saved.palette && !Object.keys(saved.palette).length) delete saved.palette;
+    if (saved.paths && !Object.keys(saved.paths).length) delete saved.paths;
+    const f = E.write(ch, 'paint', saved);
+    return say(`${said}; ${f ? `saved to ${rel(f)}` : 'no paint edits left'}. rigkit build puts it in the app.`);
+  }
   if (sub === 'label' || sub === 'labels') {
     const L = require('./labels');
     const rig = readRig(ch);
@@ -249,7 +302,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paths, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its

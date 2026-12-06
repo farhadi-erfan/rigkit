@@ -93,6 +93,17 @@
   #aProps .prow { display: flex; align-items: center; min-height: 26px; border-bottom: 1px solid var(--rowline); }
   #aProps .group { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; }
   #aProps .pctl .pname { width: 84px; }
+  .arow { display: flex; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .arow.ed .pn { color: var(--edit); font-weight: 600; }
+  .arow .pn { width: 84px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .arow .sw2 { display: inline-flex; align-items: center; gap: 2px; }
+  .arow input[type=color] { width: 22px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; cursor: pointer; }
+  .arow input[type=color].none { opacity: 0.25; }
+  .arow .k { color: var(--muted); font-size: 10px; }
+  .arow button.nb { border: 1px solid var(--line); background: var(--field); color: var(--muted); border-radius: 3px; font-size: 10px; padding: 0 3px; cursor: pointer; }
+  .arow button.nb.on { color: var(--ink); border-color: var(--accent); }
+  .palrow { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; }
+  .palrow i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); }
   .tool.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   /* A short note that fades (edits from outside the studio) */
   #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 40; pointer-events: none; }
@@ -973,8 +984,8 @@ wireProps($('tlGrid'));
 wireProps($('aProps'));
 
 // Hot text: drag to scrub, click to type. Anchor points edit the joint.
-const stepOf = (h) => (h.dataset.anchor != null ? 0.1 : PR.propOf(h.dataset.chan).step);
-const hotValue = (h) => (h.dataset.anchor != null ? anchorOf(h.dataset.part)[+h.dataset.anchor] : PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
+const stepOf = (h) => (h.dataset.anchor != null || h.dataset.pwidth != null ? 0.1 : PR.propOf(h.dataset.chan).step);
+const hotValue = (h) => (h.dataset.pwidth != null ? pathPaint(h.dataset.file, +h.dataset.pwidth).width : h.dataset.anchor != null ? anchorOf(h.dataset.part)[+h.dataset.anchor] : PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
 function hotDown(ev, h) {
   const x0 = ev.clientX, v0 = hotValue(h), st = stepOf(h);
   let v = v0, dragging = false;
@@ -1002,7 +1013,7 @@ function typeIn(h) {
   inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
   inp.onblur = () => fin(true);
 }
-function hotSet(h, v) { return h.dataset.anchor != null ? setAnchor(h.dataset.part, +h.dataset.anchor, v) : setProp(h.dataset.part, h.dataset.chan, v); }
+function hotSet(h, v) { if (h.dataset.pwidth != null) return setPaint(h.dataset.file, +h.dataset.pwidth, { width: Math.max(0, +(+v).toFixed(3)) }); return h.dataset.anchor != null ? setAnchor(h.dataset.part, +h.dataset.anchor, v) : setProp(h.dataset.part, h.dataset.chan, v); }
 
 // A new value at the playhead (editor/props.js decides: key or hold).
 function setProp(part, chan, shown) {
@@ -1227,6 +1238,81 @@ function setAnchorXY(part, pv) {
   return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, pivots });
 }
 
+// ---- Appearance: the selected layer's paths, fill, outline and outline width
+// (edits/paint.json, js/lib/paint.js; rigkit parts <char> paint | palette). The
+// same in every state; the build puts it in the SVG and the Rive file.
+const paintEd = () => D.edits.paint || {};
+function pathPaint(file, i) {
+  const d = D.paths[file][i], e = ((paintEd().paths || {})[file] || {})[i] || {}, pal = paintEd().palette || {};
+  const swap = (c) => (c && pal[c] ? (pal[c] === 'none' ? null : pal[c]) : c);
+  const fill = e.fill ? (e.fill === 'none' ? null : e.fill) : swap(d.fill);
+  const stroke = e.stroke ? (e.stroke === 'none' ? null : e.stroke) : swap(d.stroke);
+  const width = stroke ? (e.width !== undefined ? e.width : d.width || 1) : 0;
+  return { fill, stroke, width, edited: Object.keys(e).some((k) => k !== 'was'), drawn: d };
+}
+const runsOfPart = (p) => Object.keys(D.paths || {}).filter((f) => D.paths[f].length && D.paths[f][0].part === p);
+function appearanceHtml(p) {
+  const files = runsOfPart(p);
+  if (!files.length) return '';
+  const lab = esc(labelOf(p));
+  let rows = '';
+  for (const f of files) D.paths[f].forEach((_, i) => {
+    const now = pathPaint(f, i);
+    const sw = (k, c, name) => `<span class="sw2"><span class="k">${name}</span><input type="color" data-file="${esc(f)}" data-i="${i}" data-pk="${k}" value="${c || '#000000'}" class="${c ? '' : 'none'}" aria-label="${lab} path ${i} ${name}" title="${name}: ${c || 'none'}${k === 'fill' ? '' : ' (click to pick a colour)'}"><button class="nb${c ? '' : ' on'}" data-file="${esc(f)}" data-i="${i}" data-pnone="${k}" aria-pressed="${!c}" title="${c ? `No ${name.toLowerCase()}` : `${name}: none (pick a colour to add one)`}">⌀</button></span>`;
+    rows += `<div class="arow${now.edited ? ' ed' : ''}"><span class="pn" title="${esc(f)} path ${i} (rigkit parts ${esc(D.name)} paths ${esc(f)})">${files.length > 1 ? esc(f) + ' · ' : ''}Path ${i}</span>${sw('fill', now.fill, 'Fill')}${sw('stroke', now.stroke, 'Outline')}${now.stroke ? `<span class="hot" tabindex="0" role="spinbutton" data-file="${esc(f)}" data-pwidth="${i}" aria-label="${lab} path ${i} outline width" title="Outline width (rig units): drag to change, click to type">${fmt(now.width)}</span>` : ''}${now.edited ? `<button class="nb" data-file="${esc(f)}" data-i="${i}" data-preset="1" title="Back to the colours it was drawn with">↺</button>` : ''}</div>`;
+  });
+  const pal = Object.entries(paintEd().palette || {});
+  const palRows = pal.map(([a, b]) => `<div class="palrow"><i style="background:${a}"></i>${a} → <i style="background:${b === 'none' ? 'transparent' : b}"></i>${b}<button class="nb" data-unswap="${a}" title="Undo this swap">✕</button></div>`).join('');
+  return `<div class="group">Appearance · every state</div>${rows}<div class="row" style="margin-top:6px"><button class="b" data-swap="1" title="Swap one colour for another everywhere in ${esc(D.name)} (rigkit parts ${esc(D.name)} palette)">Swap colour…</button></div>${palRows}`;
+}
+function setPaint(file, i, change) {
+  const paint = JSON.parse(JSON.stringify(paintEd()));
+  paint.paths = paint.paths || {};
+  const mine = paint.paths[file] = paint.paths[file] || {};
+  const d = D.paths[file][i];
+  const e = mine[i] = { ...(mine[i] || {}), ...change };
+  if (change === null) delete mine[i];
+  else {
+    e.was = { fill: d.fill, stroke: d.stroke, width: d.stroke ? d.width : 0 };
+    // A value back to the drawn one isn't an edit.
+    if (e.fill && (e.fill === (d.fill || 'none'))) delete e.fill;
+    if (e.stroke && (e.stroke === (d.stroke || 'none'))) delete e.stroke;
+    if (e.width !== undefined && d.stroke && Math.abs(e.width - d.width) < 1e-3 && !e.stroke) delete e.width;
+    if (!['fill', 'stroke', 'width'].some((k) => e[k] !== undefined)) delete mine[i];
+  }
+  if (!Object.keys(mine).length) delete paint.paths[file];
+  if (!Object.keys(paint.paths).length) delete paint.paths;
+  return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, paint });
+}
+function setSwap(from, to) {
+  const paint = JSON.parse(JSON.stringify(paintEd()));
+  paint.palette = { ...(paint.palette || {}) };
+  if (to) paint.palette[from] = to; else delete paint.palette[from];
+  if (!Object.keys(paint.palette).length) delete paint.palette;
+  return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, paint });
+}
+const usedColors = () => [...new Set(Object.values(D.paths || {}).flat().flatMap((p) => [p.fill, p.stroke]).filter(Boolean))].sort();
+$('aProps').addEventListener('change', (ev) => {
+  const c = ev.target.closest('input[type=color][data-pk]'); if (!c) return;
+  setPaint(c.dataset.file, +c.dataset.i, { [c.dataset.pk]: c.value.toLowerCase() });
+});
+$('aProps').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.pnone) { const now = pathPaint(d.file, +d.i); if (now[d.pnone]) setPaint(d.file, +d.i, { [d.pnone]: 'none' }); else b.previousElementSibling.click(); }
+  if (d.preset) setPaint(d.file, +d.i, null);
+  if (d.unswap) setSwap(d.unswap, null);
+  if (d.swap) {
+    const cols = usedColors();
+    const sel = A.layer && runsOfPart(A.layer).length ? pathPaint(runsOfPart(A.layer)[0], 0).drawn.fill : cols[0];
+    form(`Swap a colour in ${D.name}`, [{ k: 'from', label: 'colour', options: cols, value: sel }, { k: 'to', label: 'becomes', value: '#', w: 90 }], ({ from, to }) => {
+      if (!/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(to) && to !== 'none') { say('A colour like #c9813f, or none', true); return false; }
+      let t = to.toLowerCase(); if (t !== 'none' && t[0] !== '#') t = '#' + t; if (t.length === 4) t = '#' + [...t.slice(1)].map((x) => x + x).join('');
+      return setSwap(from, t);
+    });
+  }
+});
+
 // The Properties panel: the selected layer's Transform, and the selected keys.
 function propsPanel() {
   const box = $('aProps');
@@ -1238,7 +1324,7 @@ function propsPanel() {
       <div class="pid">id ${esc(p)}${lab.auto === false ? ` · was “${esc(lab.made)}”` : ''}</div>
       <div class="group">Transform · ${esc(A.state)}</div>
       <div class="prow">${anchorCtl(p)}</div>` +
-      PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('');
+      PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + appearanceHtml(p);
   }
   keyPanel();
 }
@@ -1366,7 +1452,7 @@ addEventListener('keydown', (e) => {
 });
 
 // Saving: the touched channels go into edits/poses.json (whole key lists), with undo.
-const KINDS = ['poses', 'inputs', 'pivots', 'labels'];
+const KINDS = ['poses', 'inputs', 'pivots', 'labels', 'paint'];
 function snapshot() { return JSON.stringify(Object.fromEntries(KINDS.map((k) => [k, D.edits[k] || {}]))); }
 const hist = () => (HIST[cur.name] = HIST[cur.name] || { past: [], future: [] });
 async function saveEdits(next, { record = true } = {}) {
