@@ -108,7 +108,7 @@ You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the r
 [fill(capsule(*a, *b, r1, r2), colour, False), line(capsule_open(*a, *b, r1, r2))]
 ```
 
-**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states rests "parked" out of the way, and those states move its holder back. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
+**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states is "parked": it rests moved by `park`, and those states move its holder back. A parked mask clips only in states that move its holder; in all others the build drops the clip (the animated SVG and still frames), so the parked polygon hides nothing, wherever it lands. The Rive export still clips there, because Rive markup cannot switch a clip off. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
 
 ### Eyes that match across views
 

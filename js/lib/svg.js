@@ -44,8 +44,8 @@ function shapeSvg(s) {
 
 // Masks become <clipPath>s; the polygon carries its holding part's class, so
 // poses that move that part move the mask. A clipped part is wrapped in an
-// untransformed group carrying the clip, so the clip stays in its parent's
-// space (put the mask in a sibling of the part it clips).
+// untransformed group carrying the clip (class m-<mask>), so the clip stays in
+// its parent's space (put the mask in a sibling of the part it clips).
 function markup(rig, prefix, blendParts) {
   const defs = [];
   const node = (p) => {
@@ -58,11 +58,36 @@ function markup(rig, prefix, blendParts) {
     let inner = p.children.map(node).join('');
     if (blendParts.has(p.name)) inner = `<g class="b-${p.name}">${inner}</g>`;
     let g = `<g class="p-${p.name}">${inner}</g>`;
-    if (p.clipBy) g = `<g clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
+    if (p.clipBy) g = `<g class="m-${p.clipBy}" clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
     return g;
   };
   const body = treeOf(rig).map(node).join('');
   return { body, defs: defs.join('') };
+}
+
+// A parked mask (one with a park: it rests moved out of the way) clips only in
+// states that move its holder part (x or y not 0 somewhere). In the others the
+// clip is dropped, so the parked polygon hides nothing wherever it lands.
+// -> {state: [mask names whose clip is off]}
+function parkedMasks(rig, R) {
+  const holders = {};
+  const walk = (p) => {
+    if (p.kind !== 'part') return;
+    for (const c of p.children) {
+      if (c.maskName && c.park && (c.park[0] || c.park[1])) holders[c.maskName] = p.name;
+      walk(c);
+    }
+  };
+  treeOf(rig).forEach(walk);
+  const moved = (v) => v != null && (typeof v === 'number' ? v !== 0 : v.some((k) => k.v !== 0));
+  const out = {};
+  for (const s of R.states) {
+    out[s.name] = Object.keys(holders).filter((m) => {
+      const c = s.full && s.full[holders[m]];
+      return !(c && (moved(c.x) || moved(c.y)));
+    });
+  }
+  return out;
 }
 
 // ---- motion -------------------------------------------------------------------
@@ -161,8 +186,10 @@ function css(rig, R, prefix, blendParts, blendMs = 110) {
   // Resting opacity (alternative mouths, views, blush...).
   for (const [name, p] of Object.entries(R.parts)) if (p.opacity !== 1) out.push(`${root} .p-${name} { opacity: ${n(p.opacity)}; }`);
 
+  const parked = parkedMasks(rig, R);
   for (const s of R.states) {
     const sel = `${root}[data-state="${s.name}"]`;
+    for (const m of parked[s.name]) out.push(`${sel} .m-${m} { clip-path: none; }`);
     const { frames, loop } = s.entry;
     const dur = frames / FPS;
     for (const [part, channels] of Object.entries(s.full)) {
@@ -257,11 +284,12 @@ function poseFrame(rig, setup, ch, state, frame) {
   }
   const defs = [];
   const prefix = `rk-${rig.name}`;
+  const off = new Set(parkedMasks(rig, R)[state]);
   const node = (p) => {
     if (p.kind !== 'part') return p.maskName ? '' : shapeSvg(p);
     for (const m of p.children.filter((c) => c.maskName)) defs.push(`<clipPath id="${prefix}-${m.maskName}" clipPathUnits="userSpaceOnUse"><polygon points="${m.points.map(pt).join(' ')}"${(attrs[p.name] || '').replace(/ opacity="[^"]*"/, '')}/></clipPath>`);
     let g = `<g${attrs[p.name] || ''}>${p.children.map(node).join('')}</g>`;
-    if (p.clipBy) g = `<g clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
+    if (p.clipBy && !off.has(p.clipBy)) g = `<g clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
     return g;
   };
   const body = treeOf(rig).map(node).join('');

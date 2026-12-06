@@ -56,8 +56,11 @@ class Mask:
     it clips; poses move it by moving that holder part.
 
     park: (dx, dy) in rig units added at rest. A mask that should only clip in
-    some states rests out of the way (e.g. park=(1000, 0)) and those states'
-    poses move the holder back (x: -1000)."""
+    some states is parked: it rests moved by park, and those states' poses
+    move the holder back (park=(1000, 0), then x: -1000 in those states). A
+    parked mask clips only in states that move its holder; in every other
+    state the build drops the clip, so wherever the parked polygon lands, it
+    hides nothing."""
 
     def __init__(self, name, points, park=(0, 0)):
         self.name = name
@@ -147,7 +150,10 @@ class Character:
 
     def _node(self, n, R):
         if isinstance(n, Mask):
-            return {'kind': 'poly', 'points': [[x + n.park[0], y + n.park[1]] for x, y in map(R, n.points)], 'paint': {}, 'maskName': n.name}
+            node = {'kind': 'poly', 'points': [[x + n.park[0], y + n.park[1]] for x, y in map(R, n.points)], 'paint': {}, 'maskName': n.name}
+            if any(n.park):
+                node['park'] = list(n.park)
+            return node
         if isinstance(n, str):
             return None
         node = {'kind': 'part', 'name': n.name, 'pivot': R(n.pivot), 'children': []}
