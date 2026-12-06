@@ -668,9 +668,14 @@ rigkit previews cat                          # draw.py --preview --turn, then th
 - **The clock:** frame callbacks and time are stepped one 60 fps frame at a time, and the SVG's CSS animations are paused at the frame's time.
 - **The Rive export** (`--rive`) is drawn the same way with the Rive web runtime. A Free-plan file's opening splash is stepped past.
 - **Setup:** it needs pieces rigkit doesn't install by default. Run `rigkit render --setup` once:
-  - it installs `playwright-core` (about 14 MB) and the Rive web runtime (about 6 MB) into `~/.cache/rigkit/render` (or `RIGKIT_RENDER_CACHE`);
-  - it downloads Chromium's headless shell (about 100 MB, into Playwright's own cache);
+  - it installs `playwright-core` (about 14 MB), the Rive web runtime (about 6 MB) and resvg (about 4 MB) into `~/.cache/rigkit/render` (or `RIGKIT_RENDER_CACHE`);
+  - it uses an installed Chrome or Edge, and downloads Chromium's headless shell (about 100 MB, Playwright's cache) only when neither is installed, or with `--download-chromium`;
   - nothing else in rigkit uses them.
+- **Two renderers:** `--engine chromium | resvg | auto` (or `RIGKIT_RENDER_ENGINE`).
+  - **Chromium** is the main one: the animated SVG's own CSS animation, and the Rive export.
+  - **resvg** is a lightweight fallback with no browser. rigkit poses each frame itself from the same keys and easings, with inputs at rest. So it covers the SVG only: there's no CSS animation and no Rive, and reports say so.
+  - `auto` (the default) uses Chromium when it can start, else resvg. `--browser chrome | msedge | chromium` (or `RIGKIT_RENDER_BROWSER`) picks the browser.
+  - A baseline records its renderer, and verify points out when a run uses a different one.
 
 ```bash
 rigkit render --setup                                  # once
@@ -688,6 +693,19 @@ rigkit verify cat --rive                               # SVG against the Rive ex
   - `index.html`;
   - `sheets/<char>-<state>.png`: contact sheets of the frames, the baseline or Rive frames, and their diffs, with mismatches in red;
   - `diffs/`.
+- **In GitHub Actions:** rigkit ships a reusable workflow, so verify runs headless on GitHub's runners (with their Chrome) instead of on your server:
+
+  ```yaml
+  # .github/workflows/verify.yml in your project
+  on: [pull_request, workflow_dispatch]
+  jobs:
+    verify:
+      uses: farhadi-erfan/rigkit/.github/workflows/rigkit-verify.yml@main
+      with:
+        args: --every 15            # rigkit verify's arguments; also: engine, working-directory, ref, fail-on-mismatch
+  ```
+
+  It builds the art, verifies, writes a summary table on the run's page, uploads the report as the `rigkit-verify` artifact, sets the `pass` output, and fails on a mismatch.
 - **Agents:** the loop is change, `rigkit build`, `rigkit verify`, until it passes. Over MCP, `rigkit_verify` returns the report with the failing contact sheets as images, and `rigkit_render_frame` returns one frame as an image.
 
 ### Driving rigkit from an agent (MCP)

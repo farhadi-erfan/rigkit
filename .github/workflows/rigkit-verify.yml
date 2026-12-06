@@ -19,29 +19,29 @@ on:
   workflow_call:
     inputs:
       args:
-        description: rigkit verify's arguments
+        description: 'rigkit verify''s arguments'
         type: string
         default: ''
       working-directory:
-        description: the folder with rigkit.config.js
+        description: 'the folder with rigkit.config.js'
         type: string
         default: '.'
       node-version:
         type: string
         default: '22'
       rigkit-ref:
-        description: rigkit to use when the project doesn't depend on it (a git ref of farhadi-erfan/rigkit)
+        description: 'rigkit to use when the project doesn''t depend on it (a git ref of farhadi-erfan/rigkit)'
         type: string
         default: main
       engine:
-        description: chromium (the animated SVG and Rive) or resvg (no browser; the SVG only)
+        description: 'chromium (the animated SVG and Rive) or resvg (no browser; the SVG only)'
         type: string
         default: chromium
       fail-on-mismatch:
         type: boolean
         default: true
       ref:
-        description: the commit or branch to verify (default: the event's)
+        description: 'the commit or branch to verify (default: the event''s)'
         type: string
         default: ''
     outputs:
