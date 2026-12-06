@@ -262,8 +262,7 @@ function generator(from) {
     const f = path.join(d, 'rigkit.config.js');
     if (fs.existsSync(f)) {
       root = d;
-      delete require.cache[f];
-      const c = require(f);
+      const c = require('./config').requireConfig(f);
       // generate: a provider ('openai'), {provider, model}, or a command of your own.
       if (c.generate) {
         if (typeof c.generate === 'object') {

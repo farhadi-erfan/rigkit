@@ -45,11 +45,25 @@ const DEFAULTS = {
 // What a character can set for itself instead of taking the project's.
 const OWN = ['states', 'poses', 'switches', 'inputs', 'margin', 'anchor', 'stateMachine', 'viewModel', 'blendMs'];
 
+// require() a rigkit.config.js afresh, with an error that says what to do
+// when it doesn't load (most often: rigkit itself isn't installed there).
+function requireConfig(abs) {
+  delete require.cache[abs];
+  try { return require(abs); } catch (e) {
+    const rel = path.basename(abs);
+    const m = e && e.code === 'MODULE_NOT_FOUND' && /Cannot find module '([^']+)'/.exec(e.message);
+    let msg;
+    if (m && /^rigkit(\/|$)/.test(m[1])) msg = `${rel} didn't load: it needs ${m[1]}, and rigkit isn't installed in ${path.dirname(abs)}. Add it (npm install --save-dev rigkit), then npm install.`;
+    else if (m) msg = `${rel} didn't load: it needs ${m[1]}, which isn't installed in ${path.dirname(abs)} (npm install).`;
+    else msg = `${rel} didn't load: ${String((e && e.message) || e).split('\n')[0]}`;
+    throw Object.assign(new Error(msg), { configError: true, cause: e });
+  }
+}
+
 function load(file) {
   const abs = path.resolve(file || 'rigkit.config.js');
   if (!fs.existsSync(abs)) throw new Error(`no config at ${abs} (run \`rigkit init\` to make one)`);
-  delete require.cache[abs];
-  const raw = require(abs);
+  const raw = requireConfig(abs);
   const dir = path.dirname(abs);
   const cfg = { ...DEFAULTS, ...raw, margin: { ...DEFAULTS.margin, ...(raw.margin || {}) } };
   cfg.out = path.resolve(dir, cfg.out);
@@ -122,4 +136,4 @@ function readRig(ch, { edits = true } = {}) {
   return { ...E.applyPivots(named, E.read(ch, 'pivots')), name: ch.name };
 }
 
-module.exports = { load, readRig, setupFor, DEFAULTS };
+module.exports = { load, requireConfig, readRig, setupFor, DEFAULTS };

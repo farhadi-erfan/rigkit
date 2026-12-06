@@ -93,7 +93,7 @@ function projectEnv({ root, config, env = [], provider, model, chatProvider, cha
   const G = require('./generate');
   const cfgDir = config ? path.dirname(config) : root;
   let cfgEnv = [];
-  try { if (config && fs.existsSync(config)) { delete require.cache[config]; cfgEnv = [].concat(require(config).env || []).map((e) => path.resolve(cfgDir, e)); } } catch (e) { /* config errors are reported elsewhere */ }
+  try { if (config && fs.existsSync(config)) { cfgEnv = [].concat(require('./config').requireConfig(config).env || []).map((e) => path.resolve(cfgDir, e)); } } catch (e) { /* config errors are reported elsewhere */ }
   const files = [...env.map((e) => path.resolve(e)), ...cfgEnv, path.join(cfgDir, '.env')].filter((f) => fs.existsSync(f));
   for (const f of files) G.loadEnvFile(f);
   if (provider) process.env.RIGKIT_GENERATE = provider;
@@ -311,7 +311,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     }
   }
 
-  const server = http.createServer(async (req, res) => {
+  const handle = async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const B = baseOf(req);
     let p = url.pathname;
@@ -359,7 +359,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         try { OPS.saveSvg(path.dirname(d), m[2], svg, url.searchParams.get('from')); } catch (e) { return send(res, 400, e.message); }
         return send(res, 200, 'saved');
       }
-      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, 400, e.message)));
+      if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, e.configError ? 422 : 400, e.message)));
       m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use)$/);
       if (m) {
         const d = sourceDir(m[1]);
@@ -399,7 +399,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (p === '/') return pageFile(res, path.join(KIT, page), B);
     if (p === '/source') return pageFile(res, path.join(KIT, 'editor', 'source.html'), B);
     if (p === '/parts') return pageFile(res, path.join(KIT, 'editor', 'editor.html'), B);
-    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, 400, e.message)));
+    if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, e.configError ? 422 : 400, e.message)));
     if (p === '/source-dirs') return send(res, 200, JSON.stringify(findSources(root)), 'application/json');
     let s = p.match(/^\/source\/([^/]+)$/);
     if (s) {
@@ -433,7 +433,13 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       return send(res, 200, JSON.stringify(list), 'application/json');
     }
     return file(res, publicFile(root, decodeURIComponent(p.slice(1))), req);
-  });
+  };
+  // A request that fails answers with its error; it never takes the server down.
+  const server = http.createServer((req, res) => handle(req, res).catch((e) => {
+    console.error(`rigkit: ${req.method} ${req.url.split('?')[0]}: ${e.message}`);
+    if (res.headersSent) return res.destroy();
+    send(res, e.configError ? 422 : 500, e.message);
+  }));
   if (!LOOPBACK.has(host)) console.warn(`rigkit: listening on ${host}: the studio has no login of its own and can run rigkit's steps and write files, so keep it behind an authenticating proxy.`);
   server.listen(port, host, () => console.log(`rigkit: http://${host.includes(':') ? `[${host}]` : host}:${server.address().port}${BASE}/  (Ctrl+C to stop)`));
   return server;

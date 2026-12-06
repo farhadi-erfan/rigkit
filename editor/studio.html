@@ -18,6 +18,7 @@
   nav button.on, .sub button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
   #status { color: var(--muted); min-height: 1.2em; }
   #status.err { color: #b3261e; }
+  #configError { background: #fde7e9; color: #7a0010; padding: 6px 14px; font-size: 13px; border-bottom: 1px solid #f3b8be; white-space: pre-wrap; }
   main { flex: 1; min-height: 0; display: flex; }
   .tab { flex: 1; min-height: 0; min-width: 0; display: none; }
   .tab.on { display: flex; }
@@ -366,6 +367,14 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const NS = 'http://www.w3.org/2000/svg';
 let chars = [], cur = null, D = null, tab = 'generate', version = 0;
+// The project's config didn't load: a notice that stays (say() messages come and go).
+let CONFIG_ERROR = null;
+function configError(text) {
+  CONFIG_ERROR = text;
+  let n = $('configError');
+  if (!n) { n = document.createElement('div'); n.id = 'configError'; n.setAttribute('role', 'alert'); document.querySelector('header').after(n); }
+  n.textContent = text;
+}
 function say(t, err) { $('status').textContent = t || ''; $('status').classList.toggle('err', !!err); }
 
 // ---- characters and tabs ------------------------------------------------------
@@ -373,11 +382,11 @@ async function boot() {
   aiStatus();
   const r = await fetch(U('/studio/characters'));
   if (r.ok) chars = await r.json();
-  else say(await r.text(), true);
+  else configError(await r.text());
   // Folders with a draw.py or a source record, for Generate, even without a config.
   const extra = await (await fetch(U('/source-dirs'))).json();
   for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
-  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (no config entry)` : c.name, c.dir));
+  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (${CONFIG_ERROR ? "config didn't load" : 'no config entry'})` : c.name, c.dir));
   $('char').add(new Option('+ New character…', '__new'));
   if (!chars.length) return say('No characters here: run rigkit init, or start rigkit editor in a project folder.', true);
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
@@ -418,7 +427,7 @@ async function show(name) {
   if (name === 'parts') { partsTab(); return say(''); }
   if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
   if (name === 'behavior') return behaviorTab();
-  if (cur.noConfig) { say(`${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
+  if (cur.noConfig) { say(CONFIG_ERROR ? `rigkit.config.js didn't load, so ${cur.dir} can't be rigged or animated here (see the notice at the top).` : `${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
   if (!D) await loadChar();
   if (D && name === 'rig') joints();
   if (D && name === 'animate') animate();
