@@ -42,6 +42,16 @@ function inside(root, rel) {
   const p = path.resolve(root, '.' + path.sep + rel);
   return p === root || p.startsWith(root + path.sep) ? p : null;
 }
+// A file the server may hand out from the project or rigkit's folder: inside
+// it, no dotfile or dot-directory on the way (.env, .git, .rigkit), and a
+// type the pages use (art, images, video, pages, scripts, data, Rive).
+const PUBLIC = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm', '.m4v', '.riv', '.wasm', '.map']);
+function publicFile(root, rel) {
+  const segs = String(rel).split(/[\\/]+/).filter(Boolean);
+  if (segs.some((x) => x.startsWith('.'))) return null;
+  const p = inside(root, rel);
+  return p && PUBLIC.has(path.extname(p).toLowerCase()) ? p : null;
+}
 
 function findParts(root) {
   const out = [];
@@ -271,7 +281,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       const d = sourceDir(s[1]);
       return d ? send(res, 200, JSON.stringify(state(d)), 'application/json') : send(res, 404, 'no such folder');
     }
-    if (p.startsWith('/rigkit/')) return file(res, inside(KIT, p.slice('/rigkit/'.length)));
+    if (p.startsWith('/rigkit/')) return file(res, publicFile(KIT, p.slice('/rigkit/'.length)));
     if (p === '/characters') return send(res, 200, JSON.stringify(findParts(root)), 'application/json');
     if (await layersRoute(p, req, res)) return;
     let m = p.match(/^\/edit\/([^/]+)\/(.+)$/);
@@ -288,7 +298,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       }
       const svgM = name.match(/^([a-zA-Z0-9_-]+)\.svg$/);
       if (d && svgM && fs.existsSync(PE.svgOf(d, svgM[1]))) return file(res, PE.svgOf(d, svgM[1]));
-      return file(res, d && inside(partsD, name));
+      return file(res, d && publicFile(partsD, name));
     }
     if (p === '/built') {
       const names = fs.existsSync(out) ? fs.readdirSync(out).filter((f) => f.endsWith('.rigkit.js')).map((f) => f.replace(/\.rigkit\.js$/, '')) : [];
@@ -297,7 +307,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       const list = names.map((n) => ({ name: n, art: `/${rel}/${n}.rigkit.js`, riv: fs.existsSync(path.join(out, n + '.riv')) ? `/${rel}/${n}.riv` : null, stamp: stampOf(n) }));
       return send(res, 200, JSON.stringify(list), 'application/json');
     }
-    return file(res, inside(root, decodeURIComponent(p.slice(1))), req);
+    return file(res, publicFile(root, decodeURIComponent(p.slice(1))), req);
   });
   if (!LOOPBACK.has(host)) console.warn(`rigkit: listening on ${host}: the studio has no login of its own and can run rigkit's steps and write files, so keep it behind an authenticating proxy.`);
   server.listen(port, host, () => console.log(`rigkit: http://${host.includes(':') ? `[${host}]` : host}:${server.address().port}${BASE}/  (Ctrl+C to stop)`));

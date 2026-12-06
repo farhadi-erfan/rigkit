@@ -32,6 +32,13 @@ const get = async (s, p, headers = {}) => {
   assert.ok(r.text.includes('<script src="/rigkit/js/runtime/rigkit.js">'));
   assert.strictEqual((await get(s, '/studio/characters')).status, 200);
   assert.strictEqual((await get(s, '/rigkit/editor/behavior-tab.js')).status, 200);
+  // Dotfiles, dot-directories and odd types aren't served.
+  fs.writeFileSync(path.join(ROOT, '.env.servetest'), 'SECRET=1');
+  try {
+    for (const p of ['/.env.servetest', '/.git/HEAD', '/.gitignore', '/rigkit/.gitignore', '/package-lock.json.bak', '/README.md', '/js/../.env.servetest', '/%2e%2e/etc/passwd', '/examples/cat/draw.py'])
+      assert.strictEqual((await get(s, p)).status, 404, p);
+  } finally { fs.rmSync(path.join(ROOT, '.env.servetest'), { force: true }); }
+  assert.strictEqual((await get(s, '/examples/cat/behavior.json')).status, 200);
   // X-Forwarded-Prefix is ignored unless trusted.
   r = await get(s, '/', { 'X-Forwarded-Prefix': '/evil' });
   assert.ok(r.text.includes('window.RIGKIT_BASE = "";') && !r.text.includes('/evil'));
