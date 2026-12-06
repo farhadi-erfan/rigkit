@@ -163,6 +163,7 @@ function layers(cfg, ch) {
   const tree = (n) => n.kind !== 'part' ? null : {
     name: map[n.name] || n.name, orig: n.name, files: filesOf[n.name] || [],
     studio: !!(pe.parts[n.name] && (pe.parts[n.name].split || pe.parts[n.name].add)),
+    ...(n.follows ? { follows: n.follows } : {}),
     ...(optOf[map[n.name] || n.name] ? { expr: optOf[map[n.name] || n.name] } : {}),
     children: n.children.map(tree).filter(Boolean),
   };

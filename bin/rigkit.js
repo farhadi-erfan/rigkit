@@ -127,6 +127,11 @@ commands prints JSON, for scripts and agents. --config <file> for another config
       split <part> --paths 1,3 --name <new>
                                  those paths, exactly as drawn, into a new part
                                  (a child of <part>)
+      parent <part> <new parent> | parent <part> --clear
+                                 move a part (and its children) under another
+                                 part of its view: it moves with it; rest pose,
+                                 pivot and drawing slot stay (edits/parts.json
+                                 "parents"); --clear puts it back
       move <part> --dx N --dy N | scale <part> --by K | --to K
       rotate <part> --by DEG | --to DEG | mirror <part>
                                  the layout (all of a part's runs; name a run,

@@ -40,7 +40,7 @@ const inverse = (map) => Object.fromEntries(Object.entries(map).map(([a, b]) => 
 function applyRig(rig, map) {
   if (!map || !Object.keys(map).length) return rig;
   const out = JSON.parse(JSON.stringify(rig));
-  const walk = (n) => { if (n.kind !== 'part') return; if (map[n.name]) n.name = map[n.name]; n.children.forEach(walk); };
+  const walk = (n) => { if (n.kind !== 'part') return; if (map[n.name]) n.name = map[n.name]; if (n.follows && map[n.follows]) n.follows = map[n.follows]; n.children.forEach(walk); };
   Object.values(out.views).forEach(walk);
   if (out.groups) for (const g of Object.values(out.groups)) for (const [o, ps] of Object.entries(g)) g[o] = ps.map((p) => map[p] || p);
   return out;
@@ -146,6 +146,7 @@ function rename(cfg, ch, from, to) {
       if (x.add && x.add.after === from) x.add.after = to;
     }
     if (pe.order) pe.order = pe.order.map((n) => (n.split('|').pop() === p.orig ? n.replace(/[^|]+$/, to) : n));
+    PE.renameIn(pe, from, to);
     const a = PE.svgOf(charDir, p.orig), b = PE.svgOf(charDir, to);
     if (fs.existsSync(a)) fs.renameSync(a, b);
     PE.write(charDir, pe);
@@ -155,7 +156,7 @@ function rename(cfg, ch, from, to) {
     write(charDir, map);
     files.push('names.json');
     // Parts added in the studio under this part keep finding it.
-    let touched = false;
+    let touched = PE.renameIn(pe, from, to);
     for (const x of Object.values(pe.parts)) {
       if (x.add && x.add.parent === from) { x.add.parent = to; touched = true; }
       if (x.add && x.add.after === from) { x.add.after = to; touched = true; }
