@@ -38,6 +38,22 @@ assert.deepStrictEqual(ks.map((k) => [k.t, k.v]), [[0, 4], [1, 10]]);
 assert.throws(() => T.edit(entry.parts.arm.rot, 3, { to: 1 }, 60), /no segment 3/);
 assert.throws(() => T.edit(entry.parts.arm.rot, 1, { easing: 'bouncy' }, 60), /easing is one of/);
 assert.strictEqual(T.frames('500ms'), 30); assert.strictEqual(T.frames('0.5s'), 30); assert.strictEqual(T.frames('12'), 12);
+// Review: times that aren't numbers are refused (never a "t": null).
+for (const bad of ['abc', true, '', '5x', NaN, undefined]) assert.throws(() => T.frames(bad), /isn't a time/);
+for (const k of ['start', 'duration', 'from', 'to']) assert.throws(() => T.edit(entry.parts.arm.rot, 1, { [k]: NaN }, 60), /must be a number/);
+assert.throws(() => T.edit(entry.parts.arm.rot, 1, { duration: 0 }, 60), /at least 1 frame/);
+assert.throws(() => T.edit(entry.parts.arm.rot, 1.5, { to: 1 }, 60), /no segment 1\.5/);
+// Review: keys stay a frame apart; the state's last key stays at its end.
+const fr = (ks) => ks.map((k) => +(k.t * 60).toFixed(6));
+assert.deepStrictEqual(fr(T.edit(entry.parts.arm.rot, 2, { start: 0 }, 60)), [0, 1, 60]);
+assert.deepStrictEqual(fr(T.edit(entry.parts.arm.rot, 2, { start: 60 }, 60)), [0, 59, 60]);
+assert.deepStrictEqual(fr(T.edit(entry.parts.arm.rot, 1, { start: 10 }, 60)), [10, 40, 60], 'a middle key moves with its segment');
+assert.deepStrictEqual(fr(T.edit(entry.parts.arm.rot, 1, { start: 50 }, 60)), [50, 59, 60], 'and stops a frame before the next');
+assert.deepStrictEqual(fr(T.edit(entry.parts.arm.rot, 1, { duration: 90 }, 60)), [0, 59, 60]);
+assert.throws(() => T.edit([{ t: 0, v: 0 }, { t: 0.5 / 60, v: 1 }, { t: 1 / 60, v: 0 }, { t: 1.5 / 60, v: 0 }], 2, { start: 0 }, 60), /no room/); // keys closer than a frame (hand-written)
+// Review: only the edited keys move onto whole frames.
+ks = T.edit([{ t: 0, v: 0 }, { t: 0.123, v: 1 }, { t: 0.5, v: 2 }, { t: 1, v: 0 }], 3, { to: 5, start: 31 }, 60);
+assert.deepStrictEqual(ks.map((k) => k.t), [0, 0.123, 31 / 60, 1]);
 // Round trip: the rows of the edited keys say what was set.
 rows = T.table({ frames: 60, parts: { arm: { rot: T.edit(entry.parts.arm.rot, 1, { duration: 24, easing: 'linear' }, 60) } } });
 assert.deepStrictEqual([rows[0].duration, rows[0].easing, rows[1].start, rows[1].duration], [24, 'linear', 24, 36]);
@@ -70,6 +86,11 @@ ks = C.keysOf(segs, fps, v, 240, { scale: 0.5, base: 10 });
 assert.strictEqual(ks[0].t, 0); assert.strictEqual(ks[0].ease, 'hold'); assert.strictEqual(ks[ks.length - 1].t, 1);
 assert.ok(ks.length >= 5, 'keys through the peak and the swings');
 for (let i = 1; i < ks.length; i++) assert.ok(ks[i].t > ks[i - 1].t, 'keys in order');
+// Review: a move ending on the frame the next starts: one key, with the next move's ease (inout: none, not the "hold").
+ks = C.keysOf([{ start: 0, end: 10, from: 0, to: 10, easing: 'out' }, { start: 10, end: 20, from: 10, to: 0, easing: 'inout' }], 30, Array.from({ length: 21 }, (_, i) => (i <= 10 ? i : 20 - i)), 60);
+assert.deepStrictEqual(ks, [{ t: 0, v: 0, ease: 'out' }, { t: 0.3333, v: 10 }, { t: 0.6667, v: 0, ease: 'hold' }, { t: 1, v: 0 }]);
+ks = C.keysOf([{ start: 0, end: 10, from: 0, to: 10, easing: 'out' }, { start: 10, end: 20, from: 10, to: 0, easing: 'in' }], 30, Array(21).fill(0), 60);
+assert.strictEqual(ks[1].ease, 'in');
 // Nothing moves: no moves, and the keys hold.
 assert.deepStrictEqual(C.fit(hold(30, 5)), []);
 
@@ -96,6 +117,18 @@ assert.strictEqual(a.channel, 'y');
 assert.deepStrictEqual(C.point('0.5,0.25', 640, 480), [320, 120]);
 assert.deepStrictEqual(C.point('12,30', 640, 480), [12, 30]);
 assert.throws(() => C.point('900,10', 640, 480), /outside/);
+// Review: 1 or more is always pixels; percentages say so.
+assert.deepStrictEqual(C.point('1,1', 640, 480), [1, 1]);
+assert.deepStrictEqual(C.point('1.0,0', 640, 480), [1, 0]);
+assert.deepStrictEqual(C.point('50%,25%', 640, 480), [320, 120]);
+assert.throws(() => C.point('50%,25', 640, 480), /both in percent/);
+assert.throws(() => C.point('1.2.3,4', 640, 480), /x,y/);
+// Review: caps, checked before ffmpeg runs.
+assert.throws(() => C.extract('none.mp4', { fps: 0 }), /--fps/);
+assert.throws(() => C.extract('none.mp4', { fps: 500 }), /--fps/);
+assert.throws(() => C.extract('none.mp4', { width: 0 }), /--width/);
+assert.throws(() => C.extract('none.mp4', { width: 99999 }), /--width/);
+assert.throws(() => C.extract('none.mp4', { from: 3, to: 2 }), /--to comes after/);
 
 // ---- 4. The CLI on a copy of the repo ---------------------------------------------------
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-timing-'));
@@ -118,6 +151,16 @@ try {
   t = JSON.parse(rk('anim', 'cat', 'timing', 'wave', '--part', 'tail', '--json').out);
   assert.deepStrictEqual(t.rows.map((x) => [x.start, x.duration, x.to, x.easing, x.edited]), [[0, 60, 20, 'out', true], [60, 180, -8, 'inout', true]]);
   assert.ok(/give --start, --duration/.test(rk('anim', 'cat', 'timing-set', 'wave', 'tail', 'rot', '1').out));
+  // Review: a bad time is refused and nothing is written.
+  const before = fs.readFileSync(path.join(tmp, 'examples', 'cat', 'edits', 'poses.json'), 'utf8');
+  for (const args of [['--duration', 'abc'], ['--start'], ['--start', '1.5.2'], ['--from', 'x']]) {
+    r = rk('anim', 'cat', 'timing-set', 'wave', 'tail', 'rot', '1', ...args);
+    assert.ok(!r.ok && /isn't a time|needs a number/.test(r.out), `${args.join(' ')}: ${r.out}`);
+  }
+  r = rk('anim', 'cat', 'timing-set', 'wave', 'tail', 'rot', '1.5', '--to', '1');
+  assert.ok(!r.ok && /no segment 1\.5/.test(r.out), r.out);
+  assert.strictEqual(fs.readFileSync(path.join(tmp, 'examples', 'cat', 'edits', 'poses.json'), 'utf8'), before);
+  assert.ok(!before.includes('null'));
   assert.ok(/no segment 5/.test(rk('anim', 'cat', 'timing-set', 'wave', 'tail', 'rot', '5', '--to', '1').out));
   assert.ok(/needs --pivot/.test(rk('anim', 'cat', 'from-clip', path.join(tmp, 'package.json'), '--point', '1,1', '--channel', 'rot').out));
 
@@ -140,6 +183,16 @@ try {
     const k = poses().wave.parts.tail.rot;
     assert.deepStrictEqual([k[0].t, k[0].v, k[0].ease], [0, -8, 'hold']);
     near(k[k.length - 1].v, 52, 2, 'keyed end value'); assert.strictEqual(k[k.length - 1].t, 1);
+    // Review: a phone clip tagged as turned 90 degrees: its shown size, decoded turned.
+    const turned = path.join(tmp, 'turned.mkv');
+    assert.strictEqual(spawnSync('ffmpeg', ['-v', 'error', '-y', '-display_rotation', '90', '-i', video, '-c', 'copy', turned]).status, 0);
+    const info = C.probe(turned);
+    assert.deepStrictEqual([info.width, info.height, info.rotation % 180], [H, W, 90]);
+    const ex = C.extract(turned, { width: 320 });
+    assert.deepStrictEqual([ex.w, ex.h, ex.frames.length], [H, W, frames.length]);
+    assert.throws(() => C.point(`${W - 1},10`, info.width, info.height), /outside/);
+    // Only local files: no other protocols.
+    assert.throws(() => C.probe('http://127.0.0.1:9/x.mp4'), /couldn't read/);
     assert.ok(/--apply needs --state/.test(rk('anim', 'cat', 'from-clip', video, '--point', '120,60', '--apply', '--part', 'tail').out));
   }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

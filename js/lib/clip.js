@@ -25,21 +25,42 @@ function bezier([x1, y1, x2, y2], x) {
 const curve = (name, u) => (name === 'linear' ? u : bezier(EASES[name], u));
 
 // ---- frames -----------------------------------------------------------------
+// Limits: what the tracker can use, and what fits in memory.
+const LIMITS = { maxFps: 120, minWidth: 32, maxWidth: 1280, maxFrames: 3600, maxBytes: 512 * 1024 * 1024 };
+// ffmpeg and ffprobe read local files only (no network, no other protocols),
+// and a name that starts with "-" can't pass for an option.
+const local = (file) => `file:${require('path').resolve(String(file))}`;
+const ONLY_FILES = ['-protocol_whitelist', 'file'];
+
+// The clip's size as it is shown: a phone clip tagged as turned 90 degrees is
+// decoded turned (ffmpeg rotates it), so its width and height swap.
 function probe(file) {
-  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate:format=duration', '-of', 'json', file], { encoding: 'utf8' });
+  const r = spawnSync('ffprobe', ['-v', 'error', ...ONLY_FILES, '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate:stream_tags=rotate:stream_side_data=rotation:format=duration', '-of', 'json', local(file)], { encoding: 'utf8' });
   if (r.error) throw new Error('reading a clip needs ffmpeg (ffprobe) on the PATH');
   if (r.status !== 0) throw new Error(`ffprobe couldn't read ${file}: ${(r.stderr || '').trim().slice(-200)}`);
-  const j = JSON.parse(r.stdout), s = j.streams[0];
+  const j = JSON.parse(r.stdout), s = (j.streams || [])[0];
+  if (!s || !(s.width > 0 && s.height > 0)) throw new Error(`${file} has no video`);
   const [a, b] = String(s.r_frame_rate || '30/1').split('/').map(Number);
-  return { width: s.width, height: s.height, fps: b ? a / b : a, duration: +((j.format || {}).duration || 0) };
+  const side = (s.side_data_list || []).find((d) => d.rotation !== undefined);
+  const rotation = ((Math.round(+(side ? side.rotation : (s.tags || {}).rotate) || 0) % 360) + 360) % 360;
+  const turned = rotation === 90 || rotation === 270;
+  return { width: turned ? s.height : s.width, height: turned ? s.width : s.height, rotation, fps: b ? a / b : a, duration: +((j.format || {}).duration || 0) };
 }
 // Greyscale frames at `fps`, `width` pixels wide. -> {frames: [Uint8Array], w, h, fps, k (video px per frame px)}
 function extract(file, { fps = 30, width = 320, from, to } = {}) {
+  if (!(Number.isFinite(fps) && fps > 0 && fps <= LIMITS.maxFps)) throw new Error(`--fps is more than 0 and at most ${LIMITS.maxFps}`);
+  if (!(Number.isFinite(width) && width >= LIMITS.minWidth && width <= LIMITS.maxWidth)) throw new Error(`--width is ${LIMITS.minWidth} to ${LIMITS.maxWidth} pixels`);
+  for (const [k, v] of [['from', from], ['to', to]]) if (v != null && !(Number.isFinite(v) && v >= 0)) throw new Error(`--${k} is a time in seconds, 0 or more`);
+  if (from != null && to != null && to <= from) throw new Error('--to comes after --from');
   const info = probe(file);
-  const w = Math.min(width, info.width), h = Math.max(2, Math.round((info.height * w) / info.width / 2) * 2);
-  const args = ['-v', 'error', ...(from != null ? ['-ss', String(from)] : []), ...(to != null ? ['-to', String(to)] : []), '-i', file, '-vf', `fps=${fps},scale=${w}:${h},format=gray`, '-f', 'rawvideo', 'pipe:1'];
-  const r = spawnSync('ffmpeg', args, { maxBuffer: 2e9 });
-  if (r.error) throw new Error('reading a clip needs ffmpeg on the PATH');
+  const w = Math.max(2, Math.round(Math.min(width, info.width) / 2) * 2), h = Math.max(2, Math.round((info.height * w) / info.width / 2) * 2);
+  const seconds = (to != null ? to : info.duration || 0) - (from || 0);
+  const want = Math.ceil(seconds * fps);
+  if (want > LIMITS.maxFrames) throw new Error(`that's about ${want} frames at ${fps} fps (at most ${LIMITS.maxFrames}): pick a part of the clip with --from/--to, or a lower --fps`);
+  const cap = Math.max(1, Math.min(LIMITS.maxFrames, Math.floor(LIMITS.maxBytes / (w * h))));
+  const args = ['-v', 'error', ...ONLY_FILES, ...(from != null ? ['-ss', String(from)] : []), ...(to != null ? ['-to', String(to)] : []), '-i', local(file), '-vf', `fps=${fps},scale=${w}:${h},format=gray`, '-frames:v', String(cap), '-f', 'rawvideo', 'pipe:1'];
+  const r = spawnSync('ffmpeg', args, { maxBuffer: cap * w * h + 1024 });
+  if (r.error) throw new Error(r.error.code === 'ENOENT' ? 'reading a clip needs ffmpeg on the PATH' : `ffmpeg: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`ffmpeg failed: ${String(r.stderr || '').trim().slice(-300)}`);
   const n = Math.floor(r.stdout.length / (w * h));
   const frames = [];
@@ -187,7 +208,9 @@ function keysOf(segs, fps, values, stateFrames, { scale = 1, base = 0 } = {}) {
   const t = (i) => Math.max(0, Math.min(1, Math.round(((i / fps) * 60)) / stateFrames));
   const val = (x) => +(base + scale * x).toFixed(3);
   const keys = [];
-  const put = (i, v, ease) => { const k = { t: +t(i).toFixed(4), v: val(v), ...(ease && ease !== 'inout' ? { ease } : {}) }; const last = keys[keys.length - 1]; if (last && Math.abs(last.t - k.t) < 1e-9) Object.assign(last, k); else keys.push(k); };
+  const put = (i, v, ease) => { const k = { t: +t(i).toFixed(4), v: val(v), ...(ease && ease !== 'inout' ? { ease } : {}) }; const last = keys[keys.length - 1];
+    // One move ending on the frame the next starts: one key, the next move's ease (inout is no ease at all, so a "hold" mustn't stay).
+    if (last && Math.abs(last.t - k.t) < 1e-9) { last.v = k.v; if (k.ease) last.ease = k.ease; else delete last.ease; } else keys.push(k); };
   if (!segs.length) return [{ t: 0, v: val(values[0] || 0) }, { t: 1, v: val(values[0] || 0) }];
   if (segs[0].start > 0) put(0, values[0], 'hold');
   for (const s of segs) {
@@ -202,12 +225,16 @@ function keysOf(segs, fps, values, stateFrames, { scale = 1, base = 0 } = {}) {
   return keys;
 }
 
-// "x,y" in video pixels, or fractions of its size (both at most 1 with a point: 0.5,0.4).
+// "x,y" in video pixels (as the clip is shown), as percentages ("50%,40%"),
+// or as fractions when both are below 1 with a decimal point ("0.5,0.4").
+// 1 or more is always pixels: "1,1" and "1.0,0" are both pixels.
 function point(text, vw, vh, name = 'point') {
-  const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec(String(text));
-  if (!m) throw new Error(`--${name} x,y (video pixels, or fractions like 0.5,0.4)`);
-  let [x, y] = [+m[1], +m[2]];
-  if (x <= 1 && y <= 1 && /\./.test(m[1] + m[2])) { x *= vw; y *= vh; }
+  const m = /^\s*(-?[\d.]+)(%?)\s*,\s*(-?[\d.]+)(%?)\s*$/.exec(String(text));
+  if (!m || !Number.isFinite(+m[1]) || !Number.isFinite(+m[3])) throw new Error(`--${name} x,y (video pixels, percentages like 50%,40%, or fractions like 0.5,0.4)`);
+  if (!!m[2] !== !!m[4]) throw new Error(`--${name} ${text}: both in percent, or neither`);
+  let [x, y] = [+m[1], +m[3]];
+  if (m[2]) { x = (x / 100) * vw; y = (y / 100) * vh; }
+  else if (x < 1 && y < 1 && /\./.test(m[1] + m[3])) { x *= vw; y *= vh; }
   if (!(x >= 0 && x <= vw && y >= 0 && y <= vh)) throw new Error(`--${name} ${text} is outside the ${vw}x${vh} video`);
   return [x, y];
 }
@@ -226,4 +253,4 @@ function analyse(ex, { point: pt, pivot = null, channel = 'auto', minFrames, res
   return { channel: sig.channel, values: sig.values, points: pts, segs, quality };
 }
 
-module.exports = { probe, extract, track, signal, fit, rows, keysOf, curve, point, analyse };
+module.exports = { LIMITS, probe, extract, track, signal, fit, rows, keysOf, curve, point, analyse };

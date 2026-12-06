@@ -692,7 +692,8 @@ rigkit previews cat                          # draw.py --preview --turn, then th
 - **`ask`** is one paid request to your OpenAI or Gemini account, with the keys the studio uses (`.env`, `env:`, `--env`; `--chat-provider` and `--chat-model`). So it stops and asks for `--yes` first. A chat command (`chat:` in the config) needs none. Nothing is written without `--apply`.
 - **Timing tables** are the same keys as rows: one per segment between two keys, with its start and duration in 60 fps frames, its from and to values, and its easing. The CLI (`timing`, `timing-set`), MCP (`rigkit_anim`) and the Animate tab's **Timing table** read and write them the same way (`js/lib/timing.js`). An edit keeps keys in order: a start or end is clamped between its neighbours.
 - **`from-clip`** takes timing from a reference video (it needs `ffmpeg` on the PATH):
-  - It follows `--point` (video pixels, or fractions like `0.5,0.4`) through the frames.
+  - It follows `--point` through the frames: video pixels as the clip is shown (a phone clip tagged as turned counts turned), percentages (`50%,40%`), or fractions when both are below 1 (`0.5,0.4`). `1,1` is a pixel.
+  - It reads local files only, at most 3600 frames (`--from`/`--to` pick a part, `--fps` up to 120, `--width` 32 to 1280).
   - With `--pivot` the signal is the angle about the pivot, in degrees (for `rot`). Without it, the point's x or y movement in video pixels; `--scale` turns those into rig units.
   - The motion is split into moves between rests. Each gets the named easing that fits it best (`linear`, `in`, `out`, `inout`), plus its overshoot and spring (swings and damping) when it has them.
   - `--apply --state S --part P` writes the moves as keys (through the overshoot peak and a spring's swings), starting from the channel's current value unless `--base` says otherwise. It refuses when the tracking looks lost, unless `--force`.
@@ -804,6 +805,8 @@ skill/rigkit/      the Claude Code skill
 templates/         the starter characters `rigkit init` writes (draw.py; topdown.py for --topdown)
 examples/          the TomStretch cat and mouse, the top-down scout, and a chest prop;
                    rigkit.config.js builds them
+test/              npm test (draw the examples' parts once first: npm run parts, which
+                   needs Python 3 and shapely)
 ```
 
 ## License

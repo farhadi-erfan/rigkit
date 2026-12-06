@@ -29,37 +29,47 @@
 
   // One row's change -> the channel's new keys. segment: 1-based (from key
   // segment-1 to key segment). change: {start, duration (frames), easing, from, to}.
-  // A held channel (a number) becomes two keys first. Keys stay in order: a
-  // start or an end is clamped between its neighbours.
+  // A held channel (a number) becomes two keys first. Keys stay in order, a
+  // frame apart at least: a start or an end stops a frame short of its
+  // neighbour. Only the keys this row moves are put on whole frames.
   function edit(value, segment, change, frames) {
     const F = frames || 60;
+    for (const k of ['start', 'duration', 'from', 'to']) {
+      if (change[k] != null && (typeof change[k] !== 'number' || !Number.isFinite(change[k]))) throw new Error(`${k} must be a number (got ${JSON.stringify(change[k])})`);
+    }
+    if (change.duration != null && change.duration < 1) throw new Error('duration is at least 1 frame');
     const ks = typeof value === 'number' ? [{ t: 0, v: value }, { t: 1, v: value }] : value.map((k) => ({ ...k })).sort((a, b) => a.t - b.t);
     const i = typeof value === 'number' ? 1 : segment;
-    if (!(i >= 1 && i < ks.length)) throw new Error(`no segment ${segment} (this channel has ${ks.length - 1})`);
-    const a = ks[i - 1], b = ks[i];
-    const lo = i >= 2 ? ks[i - 2].t : 0, hi = i + 1 < ks.length ? ks[i + 1].t : 1;
+    if (!Number.isInteger(i) || i < 1 || i >= ks.length) throw new Error(`no segment ${segment} (this channel has ${ks.length - 1}, counting from 1)`);
+    const a = ks[i - 1], b = ks[i], f = 1 / F;
+    const loA = i >= 2 ? ks[i - 2].t + f : 0; // a's earliest: a frame after the key before it
+    const hiB = i + 1 < ks.length ? ks[i + 1].t - f : 1; // b's latest: a frame before the key after it
+    if (hiB - loA < f - 1e-9) throw new Error('no room to move this segment: its neighbouring keys are a frame apart');
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
     if (change.start != null) {
       const len = b.t - a.t;
-      a.t = Math.max(lo, Math.min(b.t, Math.round(+change.start) / F));
-      if (change.duration == null) b.t = Math.max(a.t, Math.min(hi, a.t + len)); // moving a segment keeps its length when it can
+      a.t = clamp(Math.round(change.start) / F, loA, hiB - f);
+      // Moving a segment keeps its length when it can, except that the state's
+      // last key stays at its end (the segment stretches instead).
+      const pinned = i + 1 === ks.length && b.t >= 1 - 1e-9;
+      if (change.duration == null && !pinned) b.t = clamp(a.t + len, a.t + f, hiB);
     }
-    if (change.duration != null) b.t = Math.max(a.t + 1 / F, Math.min(hi, a.t + Math.max(1, Math.round(+change.duration)) / F));
+    if (change.duration != null) b.t = clamp(a.t + Math.max(1, Math.round(change.duration)) / F, a.t + f, hiB);
     if (change.easing != null) {
       if (!EASES.includes(change.easing)) throw new Error(`easing is one of ${EASES.join(', ')}`);
       if (change.easing === 'inout') delete a.ease; else a.ease = change.easing;
     }
-    if (change.from != null) a.v = +change.from;
-    if (change.to != null) b.v = +change.to;
-    for (const k of ks) k.t = Math.round(k.t * F) / F; // on frames
+    if (change.from != null) a.v = change.from;
+    if (change.to != null) b.v = change.to;
     return ks;
   }
 
-  // Duration text (frames, 500ms, 0.5s) -> frames at 60 fps.
+  // Duration text (frames, 500ms, 0.5s) -> frames at 60 fps; anything else throws.
   function frames(v) {
-    const s = String(v);
-    if (/ms$/.test(s)) return (parseFloat(s) / 1000) * 60;
-    if (/s$/.test(s)) return parseFloat(s) * 60;
-    return parseFloat(s);
+    const m = /^\s*(-?\d+(?:\.\d+)?|-?\.\d+)\s*(ms|s)?\s*$/.exec(typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '');
+    if (!m) throw new Error(`"${v === true ? '' : v}" isn't a time: frames (12), milliseconds (500ms) or seconds (0.5s)`);
+    const n = parseFloat(m[1]);
+    return m[2] === 'ms' ? (n / 1000) * 60 : m[2] === 's' ? n * 60 : n;
   }
 
   const api = { table, edit, frames, EASES };

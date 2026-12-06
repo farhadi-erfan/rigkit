@@ -682,12 +682,14 @@ function timingTable() {
   const ed = (D.edits.poses[A.state] || {}).parts || {};
   const rows = T.table({ frames: F, parts: st.parts });
   const box = $('tlTable');
-  box.innerHTML = `<table><thead><tr><th>part</th><th>channel</th><th>seg</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(r.part)}</td><td>${esc(r.channel)}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(r.part)} ${esc(r.channel)} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(r.easing === 'held' ? ['held', ...T.EASES] : T.EASES).map((e) => `<option${e === r.easing ? ' selected' : ''}>${e}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
+  box.innerHTML = `<table><thead><tr><th>part</th><th>channel</th><th>seg</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(r.part)}</td><td>${esc(r.channel)}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(r.part)} ${esc(r.channel)} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option${e === r.easing ? ' selected' : ''}>${e}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
     (rows.length ? '' : '<p class="hint">Nothing animates in this state yet: key a part on the timeline, or use + animate another part.</p>') +
     `<p class="hint">Times are frames at 60 fps (${F} in this state). A held channel turns into two keys when edited. The same table is <code>rigkit anim ${esc(D.name)} timing ${esc(A.state)}</code>.</p>`;
   box.querySelectorAll('input, select').forEach((el) => (el.onchange = () => {
     const r = rows[+el.closest('tr').dataset.i], k = el.dataset.k;
-    if (k === 'easing' && el.value === 'held') return;
+    if (k === 'easing' && !T.EASES.includes(el.value)) return; // "held", or an easing this table doesn't know: left as it is
+    // An emptied box is no value (not 0): put the row back as it was.
+    if (k !== 'easing' && (el.value.trim() === '' || !Number.isFinite(+el.value))) { say(`${k}: a number, please`, true); return timingTable(); }
     const change = { [k]: k === 'easing' ? el.value : +el.value };
     try {
       const keys = T.edit(chanOf(r.part, r.channel), r.segment || 1, change, F);
