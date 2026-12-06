@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Source artwork</title>
+<link rel="stylesheet" href="/rigkit/editor/theme.css">
+<script src="/rigkit/editor/theme.js"></script>
 <style>
-  :root { --bg: #f4ecdd; --panel: #fffaf0; --ink: #3b2a20; --line: #d9c7a7; --accent: #e07a3a; --muted: #6b5a4c; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
   header { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -16,35 +17,35 @@
   h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
   p.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
   button, select, input, textarea { font: inherit; }
-  button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
   button:disabled { opacity: .5; cursor: default; }
   input[type=number] { width: 70px; }
   textarea { width: 100%; min-height: 70px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
   #drop { border: 2px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted); }
-  #drop.over { border-color: var(--accent); background: #fff3e8; }
-  video, .media img { width: 100%; max-height: 360px; background: #222; border-radius: 6px; display: block; object-fit: contain; }
+  #drop.over { border-color: var(--accent); background: var(--hover); }
+  video, .media img { width: 100%; max-height: 360px; background: var(--media); border-radius: 6px; display: block; object-fit: contain; }
   input[type=range] { width: 100%; }
   .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-  .thumb { border: 2px solid transparent; border-radius: 8px; padding: 3px; background: #fff; cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); }
-  .thumb img { width: 100%; aspect-ratio: 7 / 10; object-fit: contain; background: #eee; border-radius: 5px; display: block; }
+  .thumb { border: 2px solid transparent; border-radius: 8px; padding: 3px; background: var(--field); cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); }
+  .thumb img { width: 100%; aspect-ratio: 7 / 10; object-fit: contain; background: var(--thumb); border-radius: 5px; display: block; }
   .thumb.on { border-color: var(--accent); color: var(--ink); font-weight: 700; }
   .gen { margin-top: 10px; }
   .gen b { font-weight: 600; }
-  #base img { width: 100%; max-height: 420px; object-fit: contain; background: #eee; border-radius: 6px; }
+  #base img { width: 100%; max-height: 420px; object-fit: contain; background: var(--thumb); border-radius: 6px; }
   #status { min-height: 1.4em; color: var(--muted); }
-  #status.err { color: #b3261e; }
-  code { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
+  #status.err { color: var(--err); }
+  code { background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
   /* Inside the studio (an iframe): the studio has the character picker. */
   body.embedded header h1, body.embedded header select, body.embedded header a { display: none; }
   body.embedded header { padding: 4px 16px; min-height: 0; }
   .thumbs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
   .thumb { position: relative; }
-  .zoom { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); border-radius: 5px; background: #fffc; padding: 0 5px; font-size: 12px; cursor: zoom-in; }
-  #lightbox { position: fixed; inset: 0; background: rgba(30, 20, 10, .8); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
+  .zoom { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); padding: 0 5px; font-size: 12px; cursor: zoom-in; }
+  #lightbox { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
   #lightbox[hidden] { display: none; }
-  #lightbox img { max-width: 94vw; max-height: 90vh; background: #fff; border-radius: 8px; }
+  #lightbox img { max-width: 94vw; max-height: 90vh; background: var(--field); border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -53,6 +54,7 @@
   <select id="dir" aria-label="Character folder"></select>
   <span id="status" role="status"></span>
   <span style="flex:1"></span>
+  <span class="theme-pick"><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
   <a href="/">Parts editor</a>
 </header>
 <div id="lightbox" hidden role="dialog" aria-label="Large preview"><img alt=""></div>

@@ -458,6 +458,8 @@ rigkit editor                             # http://127.0.0.1:8791, for the proje
 
 It opens with one character picker (the characters in `rigkit.config.js`, and **+ New character…**), a build status beside it, and its tabs. The status says **✓ built** or **● needs Build** (also when another character or the project's outputs need it); click it for the Build tab.
 
+**Theme** (Light, Dark or System, which follows your computer) and **Stage** (the background the artwork is shown on: light, dark or a checker) are in the header. They're kept per browser, apply to every tab, and are separate settings because art is judged on its real background. All colours are variables in `editor/theme.css`.
+
 The tabs:
 
 - **Generate:** where a character starts.
