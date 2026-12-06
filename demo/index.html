@@ -55,13 +55,15 @@
 </main>
 <script src="/rigkit/js/runtime/rigkit.js"></script>
 <script>
+const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
+
 const $ = (id) => document.getElementById(id);
 const load = (src) => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); });
 const puppets = [];
 let current = null;
 
 (async () => {
-  const built = await (await fetch('/built')).json();
+  const built = await (await fetch(U('/built'))).json();
   const stage = $('stage');
   stage.textContent = '';
   if (!built.length) { stage.innerHTML = '<p class="empty">Nothing built yet: run <code>rigkit build</code>.</p>'; return; }
@@ -70,7 +72,7 @@ let current = null;
     try { await load('https://unpkg.com/@rive-app/canvas-single@2.51.0/rive.js'); } catch (e) { problem('*', 'the Rive web runtime could not be loaded (offline?)'); }
   }
   for (const b of built) {
-    await load(b.art + '?t=' + Date.now());
+    await load(U(b.art) + '?t=' + Date.now());
     const art = rigkit.art[b.name];
     const card = document.createElement('div');
     card.className = 'card';
@@ -82,7 +84,7 @@ let current = null;
     if (b.riv) {
       if (!b.stamp) bad('has a .riv without a stamp (published by hand or before rigkit 0.3)');
       else if (b.stamp.scene !== (art.meta.scene || art.meta.rive.scene)) bad(`has a stale .riv (published ${b.stamp.published}; the rig or config changed since)`);
-      if (window.rive) puppets.push(rigkit.puppet(slot('Rive export', 'rive'), art, { riv: b.riv, strict: true, onError: (e) => bad(e.message.replace('[rigkit] ', '')) }));
+      if (window.rive) puppets.push(rigkit.puppet(slot('Rive export', 'rive'), art, { riv: b.riv && U(b.riv), strict: true, onError: (e) => bad(e.message.replace('[rigkit] ', '')) }));
     }
     stage.append(card);
   }

@@ -22,7 +22,9 @@
 //   POST /source/<id>/<step>    editor: import (raw file, ?name=), frame, generate, choose, use (JSON)
 //   GET  /built                 demo: the characters in the build folder
 //   GET  /<anything else>       the project's files
-// Listens on 127.0.0.1 only.
+// Listens on 127.0.0.1 unless --host says otherwise. With --base /x every
+// route above is served under /x (and still without it, for a proxy that
+// strips the prefix); X-Forwarded-Prefix is honoured only with --trust-proxy.
 'use strict';
 const fs = require('fs');
 const http = require('http');
@@ -39,6 +41,16 @@ const TYPES = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/
 function inside(root, rel) {
   const p = path.resolve(root, '.' + path.sep + rel);
   return p === root || p.startsWith(root + path.sep) ? p : null;
+}
+// A file the server may hand out from the project or rigkit's folder: inside
+// it, no dotfile or dot-directory on the way (.env, .git, .rigkit), and a
+// type the pages use (art, images, video, pages, scripts, data, Rive).
+const PUBLIC = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm', '.m4v', '.riv', '.wasm', '.map']);
+function publicFile(root, rel) {
+  const segs = String(rel).split(/[\\/]+/).filter(Boolean);
+  if (segs.some((x) => x.startsWith('.'))) return null;
+  const p = inside(root, rel);
+  return p && PUBLIC.has(path.extname(p).toLowerCase()) ? p : null;
 }
 
 function findParts(root) {
@@ -91,8 +103,36 @@ function projectEnv({ root, config, env = [], provider, model, chatProvider, cha
   return files;
 }
 
-function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel }) {
+// A base path ("/admin-rigkit"): "" for none; one or more /segments, no trailing slash.
+function normBase(b) {
+  if (b == null || b === '' || b === '/') return '';
+  const s = '/' + String(b).trim().replace(/^\/+|\/+$/g, '');
+  if (!/^(\/[A-Za-z0-9._~-]+)+$/.test(s)) throw new Error(`bad base path "${b}": use something like /admin-rigkit`);
+  return s;
+}
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+
+// base: the path the studio is served under (its pages, fetches and assets
+// all follow it); host: the interface to listen on (127.0.0.1 unless asked);
+// trustProxy: honour X-Forwarded-Prefix (the base a proxy strips) - off unless asked.
+function serve({ root, out, port, page, config, env = [], provider, model, chatProvider, chatModel, base = '', host = '127.0.0.1', trustProxy = false }) {
   ENV_FILES = projectEnv({ root, config, env, provider, model, chatProvider, chatModel });
+  const BASE = normBase(base);
+  // The base for one request: the configured one, or (only with trustProxy) the proxy's X-Forwarded-Prefix.
+  const baseOf = (req) => {
+    if (trustProxy && req.headers['x-forwarded-prefix']) { try { return normBase(req.headers['x-forwarded-prefix']); } catch (e) { /* ignored */ } }
+    return BASE;
+  };
+  // An HTML page, told its base: window.RIGKIT_BASE for its scripts, and its
+  // own absolute src / href attributes moved under the base.
+  const pageFile = (res, f, B) => {
+    if (!fs.existsSync(f)) return send(res, 404, 'not found');
+    let html = fs.readFileSync(f, 'utf8');
+    html = html.replace(/<head>/i, `<head>\n<script>window.RIGKIT_BASE = ${JSON.stringify(B)};</script>`);
+    if (B) html = html.replace(/(\s(?:src|href)=")\/(?!\/)/g, `$1${B}/`);
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    res.end(html);
+  };
   const send = (res, code, body, type = 'text/plain') => {
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     res.end(body);
@@ -162,7 +202,14 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
-    const p = url.pathname;
+    const B = baseOf(req);
+    let p = url.pathname;
+    // Under a base: /base -> /base/; /base/x is served as /x. A path without the
+    // base is served too, for a proxy that strips it.
+    if (B) {
+      if (p === B) { res.writeHead(301, { Location: B + '/' + url.search }); return res.end(); }
+      if (p.startsWith(B + '/')) p = p.slice(B.length);
+    }
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {
@@ -224,9 +271,9 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       if (await layersRoute(p, req, res)) return;
       return send(res, 404, 'not found');
     }
-    if (p === '/') return file(res, path.join(KIT, page));
-    if (p === '/source') return file(res, path.join(KIT, 'editor', 'source.html'));
-    if (p === '/parts') return file(res, path.join(KIT, 'editor', 'editor.html'));
+    if (p === '/') return pageFile(res, path.join(KIT, page), B);
+    if (p === '/source') return pageFile(res, path.join(KIT, 'editor', 'source.html'), B);
+    if (p === '/parts') return pageFile(res, path.join(KIT, 'editor', 'editor.html'), B);
     if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => send(res, 400, e.message));
     if (p === '/source-dirs') return send(res, 200, JSON.stringify(findSources(root)), 'application/json');
     let s = p.match(/^\/source\/([^/]+)$/);
@@ -234,7 +281,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       const d = sourceDir(s[1]);
       return d ? send(res, 200, JSON.stringify(state(d)), 'application/json') : send(res, 404, 'no such folder');
     }
-    if (p.startsWith('/rigkit/')) return file(res, inside(KIT, p.slice('/rigkit/'.length)));
+    if (p.startsWith('/rigkit/')) return file(res, publicFile(KIT, p.slice('/rigkit/'.length)));
     if (p === '/characters') return send(res, 200, JSON.stringify(findParts(root)), 'application/json');
     if (await layersRoute(p, req, res)) return;
     let m = p.match(/^\/edit\/([^/]+)\/(.+)$/);
@@ -251,7 +298,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       }
       const svgM = name.match(/^([a-zA-Z0-9_-]+)\.svg$/);
       if (d && svgM && fs.existsSync(PE.svgOf(d, svgM[1]))) return file(res, PE.svgOf(d, svgM[1]));
-      return file(res, d && inside(partsD, name));
+      return file(res, d && publicFile(partsD, name));
     }
     if (p === '/built') {
       const names = fs.existsSync(out) ? fs.readdirSync(out).filter((f) => f.endsWith('.rigkit.js')).map((f) => f.replace(/\.rigkit\.js$/, '')) : [];
@@ -260,9 +307,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       const list = names.map((n) => ({ name: n, art: `/${rel}/${n}.rigkit.js`, riv: fs.existsSync(path.join(out, n + '.riv')) ? `/${rel}/${n}.riv` : null, stamp: stampOf(n) }));
       return send(res, 200, JSON.stringify(list), 'application/json');
     }
-    return file(res, inside(root, decodeURIComponent(p.slice(1))), req);
+    return file(res, publicFile(root, decodeURIComponent(p.slice(1))), req);
   });
-  server.listen(port, '127.0.0.1', () => console.log(`rigkit: http://127.0.0.1:${port}/  (Ctrl+C to stop)`));
+  if (!LOOPBACK.has(host)) console.warn(`rigkit: listening on ${host}: the studio has no login of its own and can run rigkit's steps and write files, so keep it behind an authenticating proxy.`);
+  server.listen(port, host, () => console.log(`rigkit: http://${host.includes(':') ? `[${host}]` : host}:${server.address().port}${BASE}/  (Ctrl+C to stop)`));
   return server;
 }
 
@@ -485,4 +533,4 @@ async function studio(req, res, p, configFile, root) {
   });
 }
 
-module.exports = { serve, projectEnv, findParts, findSources };
+module.exports = { serve, projectEnv, normBase, findParts, findSources };

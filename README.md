@@ -596,6 +596,20 @@ It shows every part over the reference, with menus for each view and each expres
 
 Its changes are saved as edits (`edits/parts.json`, `edits/parts/`) and reach the app with the next Build. `parts/` keeps what `draw.py --parts` wrote. To change a part for good, change `draw.py`.
 
+#### Hosting the studio behind a proxy
+
+The studio has no login of its own, and it can run rigkit's steps and write the project's files. To host it, put it behind a reverse proxy that authenticates (GitHub OAuth, say) and serve it under a path:
+
+```bash
+rigkit editor . --base /admin-rigkit --host 127.0.0.1 --port 8791
+# or: RIGKIT_BASE=/admin-rigkit RIGKIT_HOST=127.0.0.1 rigkit editor .
+```
+
+- **`--base /admin-rigkit`** (or `RIGKIT_BASE`): every page, fetch, iframe and asset is served under the path, and `/admin-rigkit` redirects to `/admin-rigkit/`. Requests without the prefix are served too, for a proxy that strips it. With no base, the studio is exactly as before.
+- **`--host`** (or `RIGKIT_HOST`): the interface to listen on. It's 127.0.0.1 by default, so put the proxy on the same machine. Any other address prints a warning.
+- **`--trust-proxy`** (or `RIGKIT_TRUST_PROXY=1`): take the base from the proxy's `X-Forwarded-Prefix` header. Forwarded headers are ignored without it.
+- `rigkit demo` takes the same three options.
+
 ### Editing from the command line
 
 Everything the studio edits can also be done from the terminal, by a script, or by an AI agent working in the project.

@@ -132,11 +132,13 @@
   Undo history is kept per part for this page session: after Save, reopening the part and pressing Undo steps back to the shapes from before the save (Save again to write them back).</div>
 </div></div>
 <script>
+const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
+
 // Layout entries: [name, left, top, scale, rotate?, group?] in stage pixels,
 // pivot at the part's top centre; scale is a number or [sx, sy] (negative sx
 // mirrors); name is "file" or "option|file" for parts in a group.
 const STAGE = { w: 700, h: 1000 }; // reference.json's stage, if given
-const base = () => `/edit/${encodeURIComponent(ch)}`; // the character's parts/ folder
+const base = () => U(`/edit/${encodeURIComponent(ch)}`); // the character's parts/ folder
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 let ch = '', layout = [], imgs = {}, alpha = {}, ref = null, refImg = null;
@@ -381,7 +383,7 @@ function status(t) { $('status').textContent = t; }
 
 async function save() {
   const out = layout.map((e) => [e[0], +e[1].toFixed(1), +e[2].toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]);
-  const r = await fetch(`/save/${encodeURIComponent(ch)}`, { method: 'POST', body: JSON.stringify(out) });
+  const r = await fetch(U(`/save/${encodeURIComponent(ch)}`), { method: 'POST', body: JSON.stringify(out) });
   if (r.ok) { dirty = false; status((await r.text()).replace(/^saved/, 'Saved') + '. rigkit build (or Build in the studio) puts it in the app.'); } else status('Save failed: ' + r.status);
 }
 
@@ -730,7 +732,7 @@ async function vpost(name, svg, from = null) {
   let body = svg.replace(/ class="[^"]*"/g, '');
   body = body.slice(body.indexOf('<svg'));
   if (!body.includes('xmlns=')) body = body.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-  const r = await fetch(`/svg/${encodeURIComponent(ch)}/${name}${from ? '?from=' + encodeURIComponent(from) : ''}`, { method: 'POST', body });
+  const r = await fetch(U(`/svg/${encodeURIComponent(ch)}/${name}${from ? '?from=' + encodeURIComponent(from) : ''}`), { method: 'POST', body });
   if (!r.ok) throw new Error(name + ': ' + r.status);
   return body; // exactly what the server wrote
 }
@@ -1157,7 +1159,7 @@ addEventListener('beforeunload', (ev) => { if (dirty) ev.preventDefault(); });
 // The characters with parts/ to edit (python3 draw.py --parts); open the one
 // named in the address (#examples/cat), else the first.
 (async () => {
-  const list = await (await fetch('/characters')).json();
+  const list = await (await fetch(U('/characters'))).json();
   for (const c of list) $('char').add(new Option(c, c));
   if (!list.length) return status('No parts to edit: run python3 draw.py --parts first.');
   const start = decodeURIComponent(location.hash.slice(1));
@@ -1165,7 +1167,7 @@ addEventListener('beforeunload', (ev) => { if (dirty) ev.preventDefault(); });
   open($('char').value);
 })();
 $('char').addEventListener('change', () => history.replaceState(null, '', '#' + $('char').value));
-$('sourceLink').onclick = (ev) => { if (ch) $('sourceLink').href = '/source#' + ch; };
+$('sourceLink').onclick = (ev) => { if (ch) $('sourceLink').href = U('/source#') + ch; };
 if (window.top !== window) document.body.classList.add('embedded');
 </script>
 </body>

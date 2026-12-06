@@ -5,6 +5,8 @@
 // rigkit.config.js). Uses the studio's globals: $, esc, say, cur, AI.
 (function () {
 'use strict';
+const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
+
 const BV = {
   data: null, // /studio/behavior: files, actions, events, vars, states
   id: null, // the open file's id
@@ -46,7 +48,7 @@ function defaultFor(name) {
 }
 const actorsOf = (f) => (f.doc && f.doc.actors) || f.actors;
 async function bLoad() {
-  const r = await fetch('/studio/behavior');
+  const r = await fetch(U('/studio/behavior'));
   if (!r.ok) { say(await r.text(), true); return; }
   BV.data = await r.json();
   bOptions();
@@ -115,7 +117,7 @@ $('bUndo').onclick = () => bUndo(false);
 $('bRedo').onclick = () => bUndo(true);
 async function bSave() {
   if (BV.prop) return say('Apply or Discard the assistant\'s proposal first.', true);
-  const r = await fetch('/studio/behavior/save', { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc }) });
+  const r = await fetch(U('/studio/behavior/save'), { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc }) });
   if (!r.ok) return say(await r.text(), true);
   const a = await r.json();
   BV.saved = JSON.stringify(BV.doc);
@@ -593,7 +595,7 @@ function blog(t, cls) {
 }
 async function artOf(name) {
   if (BV.arts[name]) return BV.arts[name];
-  const r = await fetch(`/studio/${encodeURIComponent(name)}`);
+  const r = await fetch(U(`/studio/${encodeURIComponent(name)}`));
   if (!r.ok) throw new Error(await r.text());
   return (BV.arts[name] = (await r.json()).art);
 }
@@ -681,7 +683,7 @@ $('bChatSend').onclick = async () => {
   log.push({ role: 'you', text }); $('bChatIn').value = ''; bChatHeader();
   $('bChatSend').disabled = true; say(`Asking ${c.label}…`);
   try {
-    const r = await fetch('/studio/behavior/assist', { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc, message: text, history }) });
+    const r = await fetch(U('/studio/behavior/assist'), { method: 'POST', body: JSON.stringify({ id: BV.id, doc: BV.doc, message: text, history }) });
     if (!r.ok) throw new Error(await r.text());
     const a = await r.json();
     for (const m of log) m.live = false;
