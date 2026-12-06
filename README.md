@@ -610,6 +610,27 @@ rigkit editor . --base /admin-rigkit --host 127.0.0.1 --port 8791
 - **`--trust-proxy`** (or `RIGKIT_TRUST_PROXY=1`): take the base from the proxy's `X-Forwarded-Prefix` header. Forwarded headers are ignored without it.
 - `rigkit demo` takes the same three options.
 
+#### A hosted studio on a Git working copy
+
+A hosted studio usually has no disk that survives (a free-tier instance sleeps, and its files go with it). So it can work on a clone, and save into Git:
+
+```bash
+GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branch main \
+  [--draft-branch rigkit-studio/main] [--workdir /tmp/studio] --base /admin-rigkit
+```
+
+- **On start** it clones the base branch into temporary storage and runs `npm ci` when there's a lockfile. If the draft branch exists, it carries on from it.
+- **Saving:**
+  - Every save is committed and pushed to the **draft branch**, debounced (`RIGKIT_SYNC_DEBOUNCE_MS`, default 15 s; at most a minute behind). It's flushed on SIGTERM / SIGINT, so an instance going to sleep loses nothing saved.
+  - A pull request from the draft branch to the base opens on the first push, and every push updates it.
+  - The base branch is never pushed to.
+  - The header shows the branch and its save state, linking to the pull request, and the Build tab shows the details with **Save now**.
+- **The token** (`GITHUB_TOKEN` or `RIGKIT_GITHUB_TOKEN`) reaches git as a per-command header through its environment, never in a URL or a config file. It's redacted from anything printed.
+- **Verify on GitHub** (Build tab): saves, then runs the project's verify workflow on the draft branch, and shows the result with the failing contact sheets.
+  - The workflow is `verify.workflow` in `rigkit.config.js`, default `verify.yml`. It should call `rigkit-verify.yml` and allow `workflow_dispatch`.
+  - Chromium never runs on the studio's server.
+- **Publish** (Build tab): an optional hook. With `publish: { url, tokenEnv: 'RIGKIT_PUBLISH_TOKEN', channel: 'beta', channels: ['beta', 'stable'] }` in `rigkit.config.js` (or `RIGKIT_PUBLISH_URL`), the button saves first, then POSTs `{repo, branch, base, commit, pr, channel}` to the URL with `Authorization: Bearer <token>`. Your server builds, signs and publishes; rigkit only calls it.
+
 ### Editing from the command line
 
 Everything the studio edits can also be done from the terminal, by a script, or by an AI agent working in the project.
