@@ -155,9 +155,10 @@ commands prints JSON, for scripts and agents. --config <file> for another config
       show <state>               its keys per part and channel (frames)
       set <state> <part> [--rot N] [--x N] [--y N] [--sx N] [--sy N] [--scale N]
           [--opacity N] [--at T] [--autokey]
-                                 the Properties panel's change: held where the
-                                 channel isn't animated (stopwatch off), a key at
-                                 --at where it is; --autokey keys a held one
+                                 the Properties panel's change: a held value
+                                 (on an animated channel, it replaces the keys);
+                                 with --at, a key there where the channel is
+                                 animated; --autokey keys a held one
       stopwatch <state> <part> <position|scale|rotation|opacity|channel> on|off [--at T] [--yes]
                                  on: one key at --at; off: hold the value at --at
                                  and drop the keys (--yes when there are several)

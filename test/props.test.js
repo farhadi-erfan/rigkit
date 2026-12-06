@@ -62,12 +62,10 @@ const rk = (...args) => { const r = spawnSync(process.execPath, [path.join(tmp, 
 const editsDir = path.join(tmp, 'examples', 'cat', 'edits');
 const poses = () => JSON.parse(fs.readFileSync(path.join(editsDir, 'poses.json'), 'utf8'));
 try {
-  // set: held where the stopwatch is off; a key at --at where it's on (and --at needed).
+  // set: held where the stopwatch is off; a key at --at where it's on.
   let r = rk('anim', 'cat', 'set', 'wave', 'armL', '--rot', '12');
   assert.ok(r.ok && /rot 12 \(held\)/.test(r.out), r.out);
   assert.strictEqual(poses().wave.parts.armL.rot, 12);
-  r = rk('anim', 'cat', 'set', 'wave', 'tail', '--rot', '30');
-  assert.ok(!r.ok && /animated .*--at/.test(r.out), r.out);
   r = rk('anim', 'cat', 'set', 'wave', 'tail', '--rot', '30', '--at', '60');
   assert.ok(r.ok && /keyed at 60f/.test(r.out), r.out);
   assert.ok(poses().wave.parts.tail.rot.some((k) => k.t === 0.25 && k.v === 30));
@@ -91,6 +89,13 @@ try {
   r = rk('anim', 'cat', 'reset', 'wave', 'tail');
   assert.ok(r.ok, r.out);
   assert.ok(!poses().wave.parts.tail);
+  // set with no --at on an animated channel: one held value in place of the
+  // track (the removed keys are listed).
+  r = rk('anim', 'cat', 'set', 'wave', 'tail', '--rot', '5');
+  assert.ok(r.ok && /rot 5 \(held; replaced \d+ keys?: 0f /.test(r.out), r.out);
+  assert.strictEqual(poses().wave.parts.tail.rot, 5);
+  r = rk('anim', 'cat', 'reset', 'wave', 'tail');
+  assert.ok(r.ok, r.out);
   // The build takes one-key channels (a stopwatch just turned on): SVG and Rive scene.
   r = rk('build', 'cat');
   assert.ok(r.ok, r.out);

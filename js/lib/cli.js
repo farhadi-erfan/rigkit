@@ -421,7 +421,13 @@ function animCmd(argv) {
       const said = [];
       for (const [c, v] of Object.entries(vals)) {
         const cur = curOf(c);
-        if (PR.keyed(cur) && t === null) throw new Error(`${part} ${c} is animated (${cur.length} key${cur.length > 1 ? 's' : ''}): give --at <frame> to key it there, or turn its stopwatch off first`);
+        // No --at on an animated channel: one held value in place of the track
+        // (the keys it had are listed, to put back with anim key).
+        if (PR.keyed(cur) && t === null) {
+          pp[c] = v;
+          said.push(`${c} ${v} (held; replaced ${cur.length} key${cur.length > 1 ? 's' : ''}: ${cur.map((k) => `${fr(k.t)} ${k.v}`).join(', ')})`);
+          continue;
+        }
         pp[c] = PR.setValue(cur, { t: t ?? 0, v, frames: e.frames, autokey: !!opt.autokey });
         said.push(PR.keyed(pp[c]) ? `${c} ${v} keyed at ${fr(t)}` : `${c} ${v} (held)`);
       }
