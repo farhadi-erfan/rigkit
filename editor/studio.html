@@ -122,6 +122,14 @@
   .dia.sel { fill: var(--accent); stroke: #9a3f10; }
   .dia.sum { fill: #b9a68a; stroke: none; cursor: default; }
   .curve { fill: none; stroke: #7a9cc6; stroke-width: 1.4; }
+  #tlTable { overflow: auto; flex: 1; padding: 4px 8px; }
+  #tlTable[hidden], #tlGrid[hidden] { display: none; }
+  #tlTable table { border-collapse: collapse; font: 12px ui-monospace, monospace; width: 100%; }
+  #tlTable th { text-align: left; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); padding: 2px 4px; }
+  #tlTable td { padding: 1px 4px; border-top: 1px solid #efe4d2; }
+  #tlTable tr.ed td:first-child { color: var(--edit); font-weight: 700; }
+  #tlTable input { width: 64px; font: inherit; }
+  #tlTable select { font: inherit; }
   #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #d0021b; z-index: 4; pointer-events: none; }
   #chat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
   #chat[hidden] { display: none; }
@@ -260,10 +268,12 @@
           <label class="tick"><input type="checkbox" id="aLoop" checked aria-label="Loop"> loop</label>
           <span id="aTime" class="hint"></span>
           <span style="flex:1"></span>
+          <button class="b" id="aTiming" aria-pressed="false" title="The state as a timing table: part, channel, start, duration, values, easing (editable)">Timing table</button>
           <button class="b" id="aUndo" title="Undo (Ctrl/⌘ Z)">↶ Undo</button><button class="b" id="aRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷ Redo</button>
           <label class="tick">zoom <input type="range" id="aZoom" min="2" max="30" value="8" aria-label="Timeline zoom"></label>
         </div>
         <div id="tlGrid"></div>
+        <div id="tlTable" hidden></div>
       </div>
     </div>
     <aside id="chat" hidden aria-label="Assistant">
@@ -348,6 +358,7 @@
 </main>
 <script src="/rigkit/js/runtime/rigkit.js"></script>
 <script src="/rigkit/js/runtime/behavior.js"></script>
+<script src="/rigkit/js/lib/timing.js"></script>
 <script>
 const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
 
@@ -662,8 +673,36 @@ const valueNow = (part, ch) => { const v = chanOf(part, ch); return v === undefi
 const fmt = (v) => (Math.round(v * 100) / 100).toString();
 const kid = (part, ch, i) => `${part}|${ch}|${i}`;
 
+// The timing table (js/lib/timing.js, shared with rigkit anim timing and MCP):
+// one row per segment, edits saved like the timeline's (Undo takes them back).
+A.table = false;
+$('aTiming').onclick = () => { A.table = !A.table; $('aTiming').setAttribute('aria-pressed', String(A.table)); $('aTiming').classList.toggle('primary', A.table); timeline(); };
+function timingTable() {
+  const st = stateOf(), F = st.frames, T = window.rigkitTiming;
+  const ed = (D.edits.poses[A.state] || {}).parts || {};
+  const rows = T.table({ frames: F, parts: st.parts });
+  const box = $('tlTable');
+  box.innerHTML = `<table><thead><tr><th>part</th><th>channel</th><th>seg</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(r.part)}</td><td>${esc(r.channel)}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(r.part)} ${esc(r.channel)} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option${e === r.easing ? ' selected' : ''}>${e}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
+    (rows.length ? '' : '<p class="hint">Nothing animates in this state yet: key a part on the timeline, or use + animate another part.</p>') +
+    `<p class="hint">Times are frames at 60 fps (${F} in this state). A held channel turns into two keys when edited. The same table is <code>rigkit anim ${esc(D.name)} timing ${esc(A.state)}</code>.</p>`;
+  box.querySelectorAll('input, select').forEach((el) => (el.onchange = () => {
+    const r = rows[+el.closest('tr').dataset.i], k = el.dataset.k;
+    if (k === 'easing' && !T.EASES.includes(el.value)) return; // "held", or an easing this table doesn't know: left as it is
+    // An emptied box is no value (not 0): put the row back as it was.
+    if (k !== 'easing' && (el.value.trim() === '' || !Number.isFinite(+el.value))) { say(`${k}: a number, please`, true); return timingTable(); }
+    const change = { [k]: k === 'easing' ? el.value : +el.value };
+    try {
+      const keys = T.edit(chanOf(r.part, r.channel), r.segment || 1, change, F);
+      stateOf().parts[r.part][r.channel] = keys;
+      commit([`${r.part}|${r.channel}`]);
+    } catch (e) { say(e.message, true); timingTable(); }
+  }));
+}
+
 // The timeline: a ruler, then per part a summary row, and when open one track per channel.
 function timeline() {
+  $('tlGrid').hidden = A.table; $('tlTable').hidden = !A.table;
+  if (A.table) return timingTable();
   const st = stateOf(), F = st.frames, W = F * A.zoom, grid = $('tlGrid');
   const keep = grid.scrollLeft;
   const ed = (D.edits.poses[A.state] || {}).parts || {};

@@ -660,6 +660,10 @@ rigkit anim cat show wave                    # keys per part and channel, in fra
 rigkit anim cat key wave armR --at 30 --rot -150 --ease out    # --at: a frame, 500ms, 0.5s or 0.5t
 rigkit anim cat unkey wave armR --at 30
 rigkit anim cat new-state hop --from crouch --frames 40 --loop
+rigkit anim cat timing wave                  # the timing table: start, duration, from, to, easing per segment
+rigkit anim cat timing-set wave armR rot 2 --duration 500ms --ease out
+rigkit anim cat from-clip wave.mp4 --point 410,220 --pivot 380,300          # timing from a reference clip
+rigkit anim cat from-clip wave.mp4 --point 410,220 --pivot 380,300 --apply --state wave --part armR
 rigkit anim cat inputs add wag --blend 0,100 --a '{"tail":{"rot":0}}' --b '{"tail":{"rot":30}}'
 
 # Behavior (the Behavior tab): <char> for its own behavior.json, or a project behavior by name or path
@@ -686,6 +690,13 @@ rigkit previews cat                          # draw.py --preview --turn, then th
   - Actions are stubbed: they're logged, take `--stub-ms` and return `--stub-return`.
   - It prints the trace of nodes, states, actions and events, with times, which makes it good for tests (`--json` for the raw trace).
 - **`ask`** is one paid request to your OpenAI or Gemini account, with the keys the studio uses (`.env`, `env:`, `--env`; `--chat-provider` and `--chat-model`). So it stops and asks for `--yes` first. A chat command (`chat:` in the config) needs none. Nothing is written without `--apply`.
+- **Timing tables** are the same keys as rows: one per segment between two keys, with its start and duration in 60 fps frames, its from and to values, and its easing. The CLI (`timing`, `timing-set`), MCP (`rigkit_anim`) and the Animate tab's **Timing table** read and write them the same way (`js/lib/timing.js`). An edit keeps keys in order: a start or end is clamped between its neighbours.
+- **`from-clip`** takes timing from a reference video (it needs `ffmpeg` on the PATH):
+  - It follows `--point` through the frames: video pixels as the clip is shown (a phone clip tagged as turned counts turned), percentages (`50%,40%`), or fractions when both are below 1 (`0.5,0.4`). `1,1` is a pixel.
+  - It reads local files only, at most 3600 frames (`--from`/`--to` pick a part, `--fps` up to 120, `--width` 32 to 1280).
+  - With `--pivot` the signal is the angle about the pivot, in degrees (for `rot`). Without it, the point's x or y movement in video pixels; `--scale` turns those into rig units.
+  - The motion is split into moves between rests. Each gets the named easing that fits it best (`linear`, `in`, `out`, `inout`), plus its overshoot and spring (swings and damping) when it has them.
+  - `--apply --state S --part P` writes the moves as keys (through the overshoot peak and a spring's swings), starting from the channel's current value unless `--base` says otherwise. It refuses when the tracking looks lost, unless `--force`.
 - **`parts hide` / `show`** don't exist. They're the studio's look-behind toggle and aren't saved. To hide a part in the app, animate its opacity (`anim key ... --opacity 0`).
 
 ### Rendering frames and verifying the art
@@ -794,6 +805,8 @@ skill/rigkit/      the Claude Code skill
 templates/         the starter characters `rigkit init` writes (draw.py; topdown.py for --topdown)
 examples/          the TomStretch cat and mouse, the top-down scout, and a chest prop;
                    rigkit.config.js builds them
+test/              npm test (draw the examples' parts once first: npm run parts, which
+                   needs Python 3 and shapely)
 ```
 
 ## License
