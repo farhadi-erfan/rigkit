@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror']);
+const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -107,6 +107,7 @@ function partsCmd(argv) {
     const r = OPS.splitPart(charDir, p.files[0], String(opt.paths).split(',').map(Number), opt.name);
     return out(r, opt.json, () => `split ${r.name} out of ${r.part} (path${r.paths.length > 1 ? 's' : ''} ${r.paths.join(', ')}): a child of ${p.node.name}, turning about its own middle`);
   }
+  if (sub === 'parent') return parentCmd(cfg, ch, charDir, pos, opt, say);
   if (sub === 'hide' || sub === 'show') {
     throw new Error(`${sub} is the studio's look-behind toggle and isn't saved, so there's nothing to do from the command line. To hide a part in the app, animate its opacity: rigkit anim ${ch.name} key <state> <part> --at 0 --opacity 0`);
   }
@@ -129,8 +130,14 @@ function partsCmd(argv) {
       // restack drops an earlier rule.
       const target = opt.before || opt.after || opt.behind || opt['in-front-of'];
       const pe0 = PE.read(charDir);
-      if (pe0.drawRules && pe0.drawRules[p.node.name]) {
+      // A part moved under another part (parent) keeps its old slot by a draw rule the
+      // build makes; restacking it puts it inside its new parent ("inside"), unless the
+      // target is outside the group, which makes a rule of its own below.
+      const reparented = !!(pe0.parents && (pe0.parents[p.node.name] || pe0.parents[p.node.orig]));
+      if ((pe0.drawRules && pe0.drawRules[p.node.name]) || reparented) {
+        pe0.drawRules = { ...(pe0.drawRules || {}) };
         delete pe0.drawRules[p.node.name];
+        if (reparented) pe0.drawRules[p.node.name] = { inside: true };
         PE.write(charDir, pe0);
         p = findPart(cfg, ch, pos[2]);
         layout = OPS.layoutOf(charDir).layout;
@@ -218,7 +225,59 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, paths, rename, split, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, paths, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+}
+
+// parent <part> <new parent> | parent <part> --clear: the part (and its
+// subtree) under another part of its view (edits/parts.json "parents"). Its
+// rest placement and pivot stay; it now moves with its new parent, and is
+// drawn where it was (the build makes a draw rule for that).
+function parentCmd(cfg, ch, charDir, pos, opt, say) {
+  const [name, to] = [pos[2], pos[3]];
+  if (!name || (!to && !opt.clear)) throw new Error(`parent <part> <new parent>, or parent <part> --clear (rigkit parts ${ch.name} list shows the tree)`);
+  const p = findPart(cfg, ch, name);
+  if (p.node.follows) throw new Error(`${name} is a draw rule's follow group (it plays ${p.node.follows}'s motion), not a part`);
+  const key = p.node.name;
+  const pe = PE.read(charDir);
+  pe.parents = { ...(pe.parents || {}) };
+  const was = Object.keys(pe.parents).find((k) => k === key || k === p.node.orig);
+  if (was) delete pe.parents[was];
+  // Where it is without this setting (draw.py's tree, with the other edits).
+  const map = N.read(charDir);
+  const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
+  const base = PE.apply(raw, charDir, () => {}, { ...pe, parts: pe.parts || {}, drawRules: Object.fromEntries(Object.entries(pe.drawRules || {}).filter(([k]) => k !== key)) });
+  let home = null;
+  for (const root of Object.values(base.views)) {
+    const walk = (n, parent) => { if (n.kind !== 'part') return; if (n.name === p.node.orig) home = home || parent; n.children.forEach((c) => walk(c, n)); };
+    walk(root, null);
+  }
+  // Up past any follow groups to the part it really sits in.
+  const realOf = (n) => (n && n.follows ? n.follows : n && n.name);
+  const homeName = home ? map[realOf(home)] || realOf(home) : null;
+  const dropInside = () => { if (pe.drawRules && pe.drawRules[key] && pe.drawRules[key].inside) { pe.drawRules = { ...pe.drawRules }; delete pe.drawRules[key]; } };
+  const back = () => {
+    dropInside();
+    const f = PE.write(charDir, pe);
+    return say(`${key} is back under ${homeName || 'its draw.py parent'}${f ? `; saved to ${rel(f)}` : ' (no parts edits left)'}. rigkit build puts it in the app.`);
+  };
+  if (opt.clear) {
+    if (!was) return say(`${key} wasn't moved (it's under ${homeName || 'nothing'}, as draw.py has it)`);
+    return back();
+  }
+  const q = findPart(cfg, ch, to);
+  if (q.node.follows) throw new Error(`${to} is a draw rule's follow group (it plays ${q.node.follows}'s motion): name ${q.node.follows} instead`);
+  if (q.view !== p.view) throw new Error(`${to} is in the ${q.view} view and ${key} in the ${p.view} view: a part can only move within its view`);
+  if (q.node.name === key) throw new Error(`${key} can't go under itself`);
+  const holds = (a, b) => a.name === b.name || a.children.some((c) => holds(c, b));
+  if (holds(p.node, q.node)) throw new Error(`${to} is inside ${key}: a part can't go under one of its own children`);
+  if (!home) throw new Error(`${key} is the ${p.view} view's root`);
+  if (q.node.name === homeName) { if (!was) return say(`${key} is already under ${to}`); return back(); }
+  pe.parents[key] = q.node.name;
+  dropInside();
+  const f = PE.write(charDir, pe);
+  const now = findPart(cfg, ch, key);
+  const slot = now.parent && now.parent.follows ? `; drawn where it was (outside ${to}, in ${now.parent.name}, which plays ${to}'s motion)` : '';
+  return say(`${key} is now a child of ${q.node.name} (was ${homeName}): its rest pose stays, and it moves with ${q.node.name}${slot}; saved to ${rel(f)}. rigkit build puts it in the app.`);
 }
 
 // ---- anim --------------------------------------------------------------------------------
