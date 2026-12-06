@@ -232,7 +232,7 @@ function bRender() {
   g.setAttribute('transform', `translate(${BV.view.x} ${BV.view.y}) scale(${BV.view.k})`);
   svg.append(g);
   const defs = document.createElementNS(NS, 'defs');
-  defs.innerHTML = '<marker id="bArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a7a6c"/></marker><marker id="bArrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e07a3a"/></marker>';
+  defs.innerHTML = '<marker id="bArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--edge)"/></marker><marker id="bArrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker>';
   svg.prepend(defs);
   const pr = problemsOf(d);
   const badNodes = new Set();
