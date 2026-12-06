@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Parts editor</title>
+<link rel="stylesheet" href="/rigkit/editor/theme.css">
+<script src="/rigkit/editor/theme.js"></script>
 <style>
-  :root { --bg: #f4ecdd; --panel: #fffaf0; --ink: #3b2a20; --line: #d9c7a7; --accent: #e07a3a; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; display: flex; height: 100vh; }
   #wrap { flex: 1; position: relative; overflow: hidden; }
@@ -15,59 +16,59 @@
   h2:first-child { margin-top: 0; }
   label { display: block; margin: 4px 0; }
   select, button, input[type=range] { width: 100%; font: inherit; }
-  button { margin-top: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  button { margin-top: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
   #selName { font-size: 16px; font-weight: 700; margin: 2px 0 4px; word-break: break-all; }
-  #selName.none { font-size: 13px; font-weight: 400; color: #8a7a6c; }
-  #selName small { display: block; font-size: 11px; font-weight: 400; color: #8a7a6c; }
+  #selName.none { font-size: 13px; font-weight: 400; color: var(--faint); }
+  #selName small { display: block; font-size: 11px; font-weight: 400; color: var(--faint); }
   #sel:empty { display: none; }
   #askPart { display: none; }
   body.embedded #askPart { display: block; }
-  #sel { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; }
+  #sel { font-family: ui-monospace, monospace; font-size: 12px; white-space: pre-wrap; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-height: 64px; }
   #status { margin-top: 6px; min-height: 1.4em; }
-  #layers { max-height: 300px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; user-select: none; }
+  #layers { max-height: 300px; overflow-y: auto; background: var(--field); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; user-select: none; }
   .ly { display: flex; align-items: center; gap: 2px; padding: 1px 4px 1px 0; cursor: pointer; border-top: 2px solid transparent; border-bottom: 2px solid transparent; white-space: nowrap; }
-  .ly:hover { background: #fff3e8; }
-  .ly.on { background: #ffd9cc; }
-  .ly.dim .nm { color: #a89a8c; }
+  .ly:hover { background: var(--hover); }
+  .ly.on { background: var(--sel); }
+  .ly.dim .nm { color: var(--faint); }
   .ly.drop-above { border-top-color: var(--accent); }
   .ly.drop-below { border-bottom-color: var(--accent); }
-  .ly .tw, .ly .ic { width: 16px; flex: none; text-align: center; color: #8a7a6c; font-size: 11px; }
+  .ly .tw, .ly .ic { width: 16px; flex: none; text-align: center; color: var(--faint); font-size: 11px; }
   .ly .ic { cursor: pointer; opacity: .35; }
   .ly .ic.set { opacity: 1; color: var(--ink); }
   .ly .nm { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 40px; }
-  .ly .tag { font-size: 10px; color: #8a5a00; background: #fff4e0; border-radius: 4px; padding: 0 3px; flex: none; }
+  .ly .tag { font-size: 10px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; flex: none; }
   .ly input { width: 100%; font: inherit; padding: 0 2px; margin: 0; }
-  #layersHint { font-size: 11px; color: #8a7a6c; margin-top: 2px; }
+  #layersHint { font-size: 11px; color: var(--faint); margin-top: 2px; }
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; }
-  .keys { font-size: 12px; color: #6b5a4c; }
-  #vedit { position: fixed; inset: 0; background: rgba(40, 30, 20, .55); display: flex; align-items: stretch; justify-content: center; padding: 12px; z-index: 10; }
+  .keys { font-size: 12px; color: var(--muted); }
+  #vedit { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: stretch; justify-content: center; padding: 12px; z-index: 10; }
   #vedit[hidden] { display: none; }
   #vbox { background: var(--panel); border-radius: 10px; display: flex; flex-direction: column; width: 100%; max-width: 1100px; overflow: hidden; }
   #vbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); align-items: center; }
   #vbar button, #vbar input { width: auto; margin: 0; }
   #vbar .sp { flex: 1; }
   #vtitle { font-weight: 700; margin-right: 6px; }
-  #vstatus { font-size: 12px; color: #8a5a00; }
+  #vstatus { font-size: 12px; color: var(--warn-ink); }
   #vbody { flex: 1; display: flex; min-height: 0; }
   #vstage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; min-width: 0;
-    background: repeating-conic-gradient(#e9e2d4 0 25%, #f7f2e8 0 50%) 0 0 / 20px 20px; }
+    background: var(--stage-bg); }
   #vstage svg { max-width: 100%; max-height: 100%; width: auto; height: 100%; }
   #vstage path { cursor: pointer; }
   #vstage path.vsel { stroke: #e0382a; stroke-width: 2; vector-effect: non-scaling-stroke; }
   #vstage path.vhover { stroke: #2b6cb0; stroke-width: 2; vector-effect: non-scaling-stroke; }
-  #vstage .vh-anchor { fill: #fff; stroke: #e0382a; vector-effect: non-scaling-stroke; stroke-width: 1.5; cursor: move; }
+  #vstage .vh-anchor { fill: var(--stage-halo); stroke: #e0382a; vector-effect: non-scaling-stroke; stroke-width: 1.5; cursor: move; }
   #vstage .vh-anchor.on { fill: #e0382a; }
   #vstage .vh-handle { fill: #2b6cb0; cursor: move; }
   #vstage .vh-line { stroke: #2b6cb0; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
   #vstage .vh-pen { fill: none; stroke: #e0382a; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
   #vstage.drawing { cursor: crosshair; }
-  #vbar button.on { background: #ffd9cc; border-color: var(--accent); }
+  #vbar button.on { background: var(--sel); border-color: var(--accent); }
   #vlist { width: 190px; overflow-y: auto; border-left: 1px solid var(--line); font: 12px ui-monospace, monospace; }
   #vlist div { display: flex; gap: 6px; align-items: center; padding: 2px 6px; cursor: pointer; }
-  #vlist div.on { background: #ffd9cc; }
-  #vlist i { width: 14px; height: 14px; border: 1px solid #0003; border-radius: 3px; flex: none; }
-  #vhelp { padding: 4px 8px; font-size: 12px; color: #6b5a4c; border-top: 1px solid var(--line); }
+  #vlist div.on { background: var(--sel); }
+  #vlist i { width: 14px; height: 14px; border: 1px solid var(--shadow); border-radius: 3px; flex: none; }
+  #vhelp { padding: 4px 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
   .keys b { color: var(--ink); }
   /* Inside the studio (an iframe): the studio has the character picker. */
   body.embedded aside > h2:first-child, body.embedded #char, body.embedded #sourceLink { display: none !important; }
@@ -221,17 +222,30 @@ function drawRef() {
   ctx.globalAlpha = 1;
 }
 
+// The stage behind the parts: the theme's stage setting (a checker as a pattern).
+let checker = null;
+function stageFill(c) {
+  if (RigkitTheme.stage !== 'checker') return RigkitTheme.color('--stage');
+  if (!checker) {
+    const t = document.createElement('canvas'); t.width = t.height = 16;
+    const g = t.getContext('2d'); g.fillStyle = '#f5f5f5'; g.fillRect(0, 0, 16, 16); g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 8, 8); g.fillRect(8, 8, 8, 8);
+    checker = c.createPattern(t, 'repeat');
+  }
+  return checker;
+}
+window.addEventListener('rigkit-theme', () => { if (typeof draw === 'function' && typeof layout !== 'undefined' && layout) draw(); });
+
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(view.k, 0, 0, view.k, view.x, view.y);
-  ctx.fillStyle = '#fffaf0'; ctx.fillRect(0, 0, STAGE.w, STAGE.h);
+  ctx.fillStyle = stageFill(ctx); ctx.fillRect(0, 0, STAGE.w, STAGE.h);
   if (!$('refTop').checked) drawRef();
   layout.forEach((e, n) => {
     if (!visible(e)) return;
     ctx.save(); transform(ctx, e); ctx.drawImage(imgs[file(e)], 0, 0);
     if (n === sel) {
-      ctx.strokeStyle = '#e07a3a'; ctx.lineWidth = 2 / view.k / Math.abs(scl(e)[0]);
+      ctx.strokeStyle = RigkitTheme.color('--accent'); ctx.lineWidth = 2 / view.k / Math.abs(scl(e)[0]);
       ctx.setLineDash([6 / view.k, 4 / view.k]);
       ctx.strokeRect(0, 0, imgs[file(e)].naturalWidth, imgs[file(e)].naturalHeight);
     }

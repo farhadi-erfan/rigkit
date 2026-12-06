@@ -1,0 +1,91 @@
+/* The studio's colours, one set per theme (editor/theme.js sets
+   html[data-theme] to light or dark: the user's choice, or the system's).
+   The stage behind the artwork is a setting of its own (html[data-stage]:
+   light, dark or checker), since art is judged on its real background.
+   Every page of the studio (studio.html, editor.html, source.html) uses only
+   these; test/theme.test.js checks that, and the contrast of the pairs below. */
+:root, html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4ecdd;          /* the window behind the panels */
+  --panel: #fffaf0;       /* panels, cards, dialogs */
+  --field: #ffffff;       /* buttons, inputs, lists, chips */
+  --ink: #3b2a20;         /* text */
+  --muted: #6b5a4c;       /* secondary text */
+  --faint: #7d6d60;       /* hints, icons, dimmed rows */
+  --line: #d9c7a7;        /* borders */
+  --rowline: #efe4d2;     /* timeline and table row rules */
+  --accent: #b8561a;      /* selection, primary buttons */
+  --on-accent: #ffffff;   /* text on --accent */
+  --accent-ink: #a14a12;  /* accent as text or a thin line */
+  --hover: #fff3e8;
+  --sel: #ffd9cc;         /* a selected row */
+  --you: #ffe6d6;         /* your chat messages */
+  --edit: #2f7d6b;        /* edited (saved in edits/) */
+  --ok: #2f7d4f; --ok-bg: #e3f4ea;
+  --warn: #c77700; --warn-bg: #fff4e0; --warn-ink: #8a5a00;
+  --err: #b3261e; --err-bg: #fde7e9; --err-ink: #7a0010; --err-line: #f3b8be;
+  --track: #fffdf8;       /* timeline channel rows, the behavior graph */
+  --sum: #f8efe2;         /* timeline part rows */
+  --ruler: #f3e9d8; --tick: #8a7a66;
+  --key: #ffffff;         /* a keyframe diamond */
+  --key-line: #3b2a20;
+  --key-sel-line: #9a3f10;
+  --key-sum: #8f7752;     /* a part row's summary diamond */
+  --curve: #5f86b8;
+  --playhead: #d0021b;
+  --node-line: #b9a68a;   /* behavior graph nodes and edges */
+  --edge: #8a7a6c;
+  --tag-bg: #eef4fb; --tag-line: #7a9cc6;
+  --log-bg: #241b15; --log-ink: #f1e6d8;
+  --overlay: rgba(255, 250, 240, .97);
+  --scrim: rgba(40, 30, 20, .55);
+  --shadow: #0003; --backdrop: #0005;
+  --media: #222222;       /* behind videos */
+  --thumb: #eeeeee;       /* behind thumbnails */
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1d1d1d;
+  --panel: #262626;
+  --field: #323232;
+  --ink: #e6e6e6;
+  --muted: #b0b0b0;
+  --faint: #959595;
+  --line: #474747;
+  --rowline: #333333;
+  --accent: #e8823f;
+  --on-accent: #1a1a1a;
+  --accent-ink: #f09a5e;
+  --hover: #3a3129;
+  --sel: #5a3a24;
+  --you: #4a3324;
+  --edit: #5cc2a8;
+  --ok: #6ccf93; --ok-bg: #1f3a2a;
+  --warn: #f0a63a; --warn-bg: #3d3019; --warn-ink: #f5c272;
+  --err: #ff8a80; --err-bg: #4a1f1f; --err-ink: #ffb4ab; --err-line: #7a3434;
+  --track: #222222;
+  --sum: #2c2c2c;
+  --ruler: #303030; --tick: #8c8c8c;
+  --key: #d9d9d9;
+  --key-line: #d9d9d9;
+  --key-sel-line: #ffd0b0;
+  --key-sum: #8f8f8f;
+  --curve: #7fa6d6;
+  --playhead: #ff4b5c;
+  --node-line: #6b6b6b;
+  --edge: #9a9a9a;
+  --tag-bg: #26303b; --tag-line: #5f86b8;
+  --log-bg: #141414; --log-ink: #e0e0e0;
+  --overlay: rgba(38, 38, 38, .97);
+  --scrim: rgba(0, 0, 0, .6);
+  --shadow: #0008; --backdrop: #0009;
+  --media: #111111;
+  --thumb: #3a3a3a;
+}
+/* The stage: the background the artwork is shown on. */
+:root, html[data-stage="light"] { --stage: #fffdf8; --stage-bg: #fffdf8; --stage-halo: #ffffff; --stage-ink: #3b2a20; }
+html[data-stage="dark"] { --stage: #2a2a2a; --stage-bg: #2a2a2a; --stage-halo: #2a2a2a; --stage-ink: #e6e6e6; }
+html[data-stage="checker"] { --stage: #e9e9e9; --stage-bg: repeating-conic-gradient(#d9d9d9 0 25%, #f5f5f5 0 50%) 0 0 / 16px 16px; --stage-halo: #ffffff; --stage-ink: #3b2a20; }
+/* The header's theme and stage pickers. */
+.theme-pick { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+.theme-pick select { font: inherit; font-size: 12px; background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; }
