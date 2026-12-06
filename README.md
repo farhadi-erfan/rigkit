@@ -624,7 +624,13 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   [--draft-branch rigkit-studio/main] [--workdir /tmp/studio] --base /admin-rigkit
 ```
 
-- **On start** it clones the base branch into temporary storage and runs `npm ci` when there's a lockfile. If the draft branch exists, it carries on from it.
+- **On start** it clones the base branch into temporary storage. If the draft branch exists, it carries on from it.
+- **The project's packages:**
+  - With a lockfile, it runs `npm ci --include=dev`. Dev dependencies are always installed, even with `NODE_ENV=production` (which hosts like Render set), because projects keep `rigkit` in `devDependencies` and `rigkit.config.js` requires its presets.
+  - npm gets none of the studio's secrets (the GitHub and publish tokens, AI keys). A registry token (`NPM_TOKEN`, `NODE_AUTH_TOKEN`) is kept, for private packages.
+  - If the clone still has no rigkit (no lockfile, rigkit not listed, npm failed), the running rigkit is linked in at `node_modules/rigkit`, and the log says so.
+  - If the project's rigkit is another version than the studio's, the log warns once: the studio's build may not match the project's own.
+  - A `rigkit.config.js` that doesn't load shows its error at the top of the studio (for example "rigkit isn't installed"), and the studio keeps running.
 - **Saving:**
   - Every save is committed and pushed to the **draft branch**, debounced (`RIGKIT_SYNC_DEBOUNCE_MS`, default 15 s; at most a minute behind). It's flushed on SIGTERM / SIGINT, so an instance going to sleep loses nothing saved.
   - A pull request from the draft branch to the base opens on the first push, and every push updates it.

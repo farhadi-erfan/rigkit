@@ -114,14 +114,69 @@ function clone({ repo, base = 'main', draft, workdir, log = console.log }) {
   const have = fs.existsSync(ex) ? fs.readFileSync(ex, 'utf8') : '';
   const want = ['rigkit-verify/', 'rigkit-render/', '.rigkit/', 'node_modules/', '.env', '.env.*'].filter((l) => !have.split('\n').includes(l));
   if (want.length) { fs.mkdirSync(path.dirname(ex), { recursive: true }); fs.appendFileSync(ex, `${have && !have.endsWith('\n') ? '\n' : ''}# rigkit studio\n${want.join('\n')}\n`); }
-  // The project's packages (presets come from rigkit itself), when it has a lockfile.
+  // The project's packages, when it has a lockfile. Dev dependencies too,
+  // whatever NODE_ENV or npm's config say: projects keep rigkit (whose presets
+  // rigkit.config.js requires) in devDependencies, and a host's production mode
+  // would leave it out.
   if (fs.existsSync(path.join(dir, 'package-lock.json')) && !fs.existsSync(path.join(dir, 'node_modules'))) {
-    log('rigkit: npm ci');
-    const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' });
-    if (r.status !== 0) throw new Error('npm ci failed in the working copy');
+    log('rigkit: npm ci --include=dev');
+    const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', env: npmEnv() });
+    if (r.error || r.status !== 0) log(`rigkit: warning: npm ci failed in the working copy (${r.error ? r.error.message : `exit ${r.status}`}); the project's own packages may be missing`);
   }
+  ensureRigkit(dir, log);
   return { dir, base, draft, repo };
 }
+
+// npm runs the project's install scripts: it gets no secrets (the GitHub and
+// publish tokens, AI keys, passwords). A registry's own token (NPM_TOKEN,
+// NODE_AUTH_TOKEN) stays, for private packages.
+function npmEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k in SECRETS || (/TOKEN|SECRET|PASSWORD|_API_KEY$|^RIGKIT_ACCESS/i.test(k) && !/^(NPM_TOKEN|NODE_AUTH_TOKEN)$/.test(k))) continue;
+    env[k] = v;
+  }
+  return env;
+}
+
+// The rigkit a working copy's require('rigkit/...') finds: {root, version} or null.
+function rigkitFrom(dir) {
+  let main;
+  // From the working copy itself (require.resolve here would find this rigkit by its own name first).
+  try { main = require('module').createRequire(path.join(dir, 'rigkit.config.js')).resolve('rigkit'); } catch (e) { return null; }
+  for (let d = path.dirname(main); path.dirname(d) !== d; d = path.dirname(d)) {
+    const pj = path.join(d, 'package.json');
+    if (fs.existsSync(pj)) {
+      try { const j = JSON.parse(fs.readFileSync(pj, 'utf8')); if (j.name === 'rigkit') return { root: d, version: j.version }; } catch (e) { /* keep looking */ }
+    }
+  }
+  return null;
+}
+const KIT = path.join(__dirname, '..', '..');
+const KIT_VERSION = require('../../package.json').version;
+// rigkit.config.js requires rigkit's presets: make sure the working copy finds a
+// rigkit. Not installed there (no lockfile, not listed, npm failed): link the
+// running one into its node_modules, and say so. Another version: say so too.
+function ensureRigkit(dir, log) {
+  let found = rigkitFrom(dir);
+  if (!found) {
+    const nm = path.join(dir, 'node_modules'), at = path.join(nm, 'rigkit');
+    try {
+      fs.mkdirSync(nm, { recursive: true });
+      if (fs.existsSync(at) || isLink(at)) fs.rmSync(at, { recursive: true, force: true }); // a broken install
+      fs.symlinkSync(KIT, at, process.platform === 'win32' ? 'junction' : 'dir');
+      found = rigkitFrom(dir);
+      log(`rigkit: the working copy has no rigkit installed (not in its package.json or package-lock.json, or npm failed): using this rigkit ${KIT_VERSION}, linked at node_modules/rigkit`);
+    } catch (e) {
+      log(`rigkit: warning: the working copy has no rigkit installed, and linking this one failed (${e.message}): its rigkit.config.js won't load`);
+      return { linked: false, version: null };
+    }
+    return { linked: true, version: found ? found.version : KIT_VERSION };
+  }
+  if (found.version !== KIT_VERSION) log(`rigkit: warning: the project uses rigkit ${found.version} and this studio is ${KIT_VERSION}: the studio's build may not match the project's own (rigkit build there)`);
+  return { linked: false, version: found.version };
+}
+function isLink(p) { try { return fs.lstatSync(p).isSymbolicLink(); } catch (e) { return false; } }
 
 // The sync loop: mark() after a write; commits and pushes after `debounceMs`
 // of quiet (at most `maxWaitMs` after the first unsynced write).
@@ -323,4 +378,4 @@ async function publish(settings, payload) {
   return { ok: r.ok, status: r.status, body };
 }
 
-module.exports = { secret, checkBranch, clone, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
+module.exports = { secret, checkBranch, clone, ensureRigkit, rigkitFrom, npmEnv, syncer, ghRepo, verifyStart, verifyStatus, unzip, publishSettings, publish, redact, git };
