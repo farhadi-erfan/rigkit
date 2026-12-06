@@ -18,6 +18,13 @@ function extraRows(cfg) {
     for (const m of probs) rows.push({ name: `${ch.name} renames`, character: ch.name, riv: f, problem: m });
     if (!probs.length && fs.existsSync(f)) rows.push({ name: `${ch.name} renames`, character: ch.name, riv: f, problem: null });
   }
+  // Edited shapes whose drawing has changed since (draw.py): a note, not a
+  // failure (the edit still wins); revert or keep settles it.
+  const PE = require('./partedits');
+  for (const ch of cfg.characters) {
+    const dir = path.dirname(ch.rig);
+    for (const [file, d] of Object.entries(PE.drawing(dir))) if (d.changed) rows.push({ name: `${ch.name} ${file} shapes`, character: ch.name, riv: PE.svgOf(dir, file), problem: null, note: `draw.py draws ${file} differently since its shapes were edited (the edit is kept): rigkit parts ${ch.name} revert ${file} goes back to the drawing, keep ${file} keeps the edit` });
+  }
   // Behavior files: valid against the states and the project's actions.
   const BH = require('./behavior');
   const entries = BH.files(cfg);

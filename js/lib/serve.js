@@ -7,6 +7,8 @@
 //   GET  /edit/<id>/layout.json editor: draw.py's parts/layout.json with <id>/edits/parts.json on top
 //   POST /save/<id>             editor: the layout's changes -> <id>/edits/parts.json (parts/ untouched)
 //   POST /svg/<id>/<part>       editor: a part's edited shapes -> <id>/edits/parts/<part>.svg (?from=<part> for a split)
+//   GET  /edit/<id>/drawing.json editor: the parts with edited shapes, and whether draw.py's drawing changed since
+//   POST /drawing/<id>/<part>?do=revert|keep   editor: Revert to drawing, or keep the edit on today's drawing
 //   GET  /parts                 studio: the parts layout editor (editor/editor.html)
 //   GET  /studio/characters     studio: the config's characters
 //   GET  /studio/<name>         studio: the character's art (built in memory, with
@@ -359,6 +361,18 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         try { OPS.saveSvg(path.dirname(d), m[2], svg, url.searchParams.get('from')); } catch (e) { return send(res, 400, e.message); }
         return send(res, 200, 'saved');
       }
+      m = p.match(/^\/drawing\/([^/]+)\/([a-zA-Z0-9_-]+)$/);
+      if (m) {
+        const d = partsDir(m[1]);
+        if (!d) return send(res, 404, 'no such character');
+        const act = url.searchParams.get('do');
+        try {
+          if (act === 'revert') OPS.revertShapes(path.dirname(d), m[2]);
+          else if (act === 'keep') OPS.keepShapes(path.dirname(d), m[2], url.searchParams.get('hash'));
+          else return send(res, 400, 'do=revert or do=keep');
+        } catch (e) { return send(res, 400, e.message); }
+        return send(res, 200, JSON.stringify(PE.drawing(path.dirname(d))), 'application/json');
+      }
       if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, e.configError ? 422 : 400, e.message)));
       m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use)$/);
       if (m) {
@@ -421,6 +435,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Rigkit-Warnings': encodeURIComponent(warnings.join('\n')) });
         return res.end(JSON.stringify(layout));
       }
+      if (d && name === 'drawing.json') return send(res, 200, JSON.stringify(PE.drawing(d)), 'application/json');
       const svgM = name.match(/^([a-zA-Z0-9_-]+)\.svg$/);
       if (d && svgM && fs.existsSync(PE.svgOf(d, svgM[1]))) return file(res, PE.svgOf(d, svgM[1]));
       return file(res, d && publicFile(partsD, name));
