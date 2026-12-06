@@ -5,7 +5,7 @@
   "license": "MIT",
   "bin": { "rigkit": "bin/rigkit.js" },
   "main": "js/index.js",
-  "scripts": { "parts": "for f in examples/*/draw.py; do python3 \"$f\" --parts; done", "test": "node test/need-parts.js && node test/behavior-back.test.js && node test/serve-base.test.js && node test/mcp.test.js && node test/agent.test.js && node test/render.test.js && node test/gitsync.test.js && node test/access.test.js && node test/timing.test.js && node test/clone-deps.test.js && node test/follow.test.js && node test/draw-rules.test.js && node test/reparent.test.js && node test/theme.test.js" },
+  "scripts": { "parts": "for f in examples/*/draw.py; do python3 \"$f\" --parts; done", "test": "node test/need-parts.js && node test/behavior-back.test.js && node test/serve-base.test.js && node test/mcp.test.js && node test/agent.test.js && node test/render.test.js && node test/gitsync.test.js && node test/access.test.js && node test/timing.test.js && node test/clone-deps.test.js && node test/follow.test.js && node test/draw-rules.test.js && node test/reparent.test.js && node test/theme.test.js && node test/props.test.js" },
   "exports": {
     ".": "./js/index.js",
     "./presets/biped": "./js/presets/biped/index.js",

@@ -122,6 +122,9 @@ commands prints JSON, for scripts and agents. --config <file> for another config
   rigkit parts <char> <command>
       list [--view v]            the Layers tree: front first, nesting, renames
                                  (draw.py's name), runs, expressions, layer order
+      labels | label <part> <text> | label <part> --clear
+                                 the studio's layer names ("Near arm" for sArmN):
+                                 display only, the id stays (edits/labels.json)
       paths <part>               a part's paths by number (paint, box)
       rename <part> <new>        everywhere: build, edits, presets (edits/names.json)
       split <part> --paths 1,3 --name <new>
@@ -150,6 +153,16 @@ commands prints JSON, for scripts and agents. --config <file> for another config
   rigkit anim <char> <command>
       states                     every state: frames, loop, view, edited or new
       show <state>               its keys per part and channel (frames)
+      set <state> <part> [--rot N] [--x N] [--y N] [--sx N] [--sy N] [--scale N]
+          [--opacity N] [--at T] [--autokey]
+                                 the Properties panel's change: held where the
+                                 channel isn't animated (stopwatch off), a key at
+                                 --at where it is; --autokey keys a held one
+      stopwatch <state> <part> <position|scale|rotation|opacity|channel> on|off [--at T] [--yes]
+                                 on: one key at --at; off: hold the value at --at
+                                 and drop the keys (--yes when there are several)
+      reset <state> <part> [position|scale|rotation|opacity|channel]
+                                 drop this state's edits there: the project's pose
       key <state> <part> --at <frame | 500ms | 0.5s | 0.5t> [--rot N] [--x N] [--y N]
           [--sx N] [--sy N] [--scale N] [--opacity N] [--ease inout|in|out|linear|hold]
       unkey <state> <part> --at T [--channel rot,x]

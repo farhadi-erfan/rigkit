@@ -50,10 +50,55 @@
   .pv.on { fill: var(--accent); }
   .pv:active { cursor: grabbing; }
   .pvl { font: 2px system-ui, sans-serif; fill: var(--stage-ink); pointer-events: none; paint-order: stroke; stroke: var(--stage-halo); stroke-width: .5px; }
-  #states { display: flex; flex-wrap: wrap; gap: 4px; }
-  #states button { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); cursor: pointer; }
-  #states button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  #states button.ed { border-color: var(--edit); }
+  /* Animate: the States panel (like Animate's scene list) */
+  #aStates { width: 190px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  #states { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; background: var(--field); overflow-y: auto; min-height: 80px; max-height: 46vh; }
+  #states button { font: inherit; font-size: 12.5px; text-align: left; padding: 3px 8px; border: 0; border-bottom: 1px solid var(--rowline); background: none; color: var(--ink); cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  #states button:hover { background: var(--hover); }
+  #states button.on { background: var(--accent); color: var(--on-accent); }
+  #states button .sm { margin-left: auto; font-size: 11px; opacity: .75; }
+  #states button.ed .nm::after { content: ' ●'; color: var(--edit); font-size: 9px; vertical-align: middle; }
+  #states button.on.ed .nm::after { color: var(--on-accent); }
+  /* Animate: layers and their Transform properties (After Effects' model) */
+  .vbadge { font: 600 10px system-ui, sans-serif; padding: 0 5px; border-radius: 4px; background: var(--tag-bg); color: var(--ink); border: 1px solid var(--tag-line); flex: none; }
+  .tlrow.layer .tllab { font: 600 12.5px system-ui, sans-serif; cursor: pointer; }
+  .tlrow.layer.on, .tlrow.layer.on .tllab { background: var(--sel); }
+  .tlrow.layer .lname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tlrow.layer .anim { color: var(--accent-ink); font-size: 9px; }
+  .tlrow.grp .tllab { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .tllab button.tw { border: 0; background: none; padding: 0 2px; width: 16px; color: var(--faint); font-size: 11px; }
+  .pctl { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font: 12px system-ui, sans-serif; }
+  .pctl .pname { width: 62px; flex: none; color: var(--ink); }
+  .pctl.ed .pname { color: var(--edit); font-weight: 600; }
+  .pctl .vals { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
+  .pctl .unit, .pctl .sep { color: var(--muted); }
+  .hot { color: var(--accent-ink); cursor: ew-resize; border-bottom: 1px dotted var(--accent-ink); padding: 0 1px; user-select: none; min-width: 2ch; text-align: right; }
+  .hot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input.hotin { width: 62px; font: inherit; padding: 0 2px; }
+  .pctl button { font: 12px system-ui; line-height: 1; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--faint); cursor: pointer; }
+  .pctl button:hover:not(:disabled) { border-color: var(--line); background: var(--field); color: var(--ink); }
+  .pctl button:disabled { opacity: .35; cursor: default; }
+  .pctl button.sw.on, .pctl button.chain.on { color: var(--accent-ink); }
+  .pctl button.kdia.on { color: var(--accent-ink); }
+  .pctl .knav { display: inline-flex; margin-left: auto; }
+  .pctl .knav button { padding: 2px 2px; font-size: 10px; }
+  .tlrow.prop .tllab { font: 12px system-ui, sans-serif; }
+  #tlGrid .empty { padding: 14px; }
+  /* Animate: the Properties panel */
+  #aSide { width: 320px; flex: none; }
+  #aProps .phead { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
+  #aProps .phead .lname { font-size: 15px; font-weight: 700; cursor: text; }
+  #aProps .phead button { margin-left: auto; }
+  #aProps .pid { font: 11px ui-monospace, monospace; color: var(--muted); margin-bottom: 8px; }
+  #aProps .prow { display: flex; align-items: center; min-height: 26px; border-bottom: 1px solid var(--rowline); }
+  #aProps .group { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; }
+  #aProps .pctl .pname { width: 84px; }
+  .tool.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  /* A short note that fades (edits from outside the studio) */
+  #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 40; pointer-events: none; }
+  .toast { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 10px; box-shadow: 0 4px 14px var(--shadow); max-width: 420px; font-size: 12.5px; transition: opacity .6s; }
+  .toast.out { opacity: 0; }
+  #hStatus.b.primary::before { content: '● '; }
   .keys { font: 12px ui-monospace, monospace; }
   .keys .part { margin-top: 6px; font-weight: 700; }
   .keys .chrow { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin: 2px 0 2px 8px; }
@@ -111,7 +156,7 @@
   .tlrow { display: flex; min-height: 22px; border-bottom: 1px solid var(--rowline); }
   .tlrow.ch { background: var(--track); }
   .tlrow.sum { background: var(--sum); }
-  .tllab { position: sticky; left: 0; z-index: 2; width: 170px; flex: none; background: inherit; display: flex; align-items: center; gap: 4px; padding: 0 6px; font: 12px ui-monospace, monospace; border-right: 1px solid var(--line); }
+  .tllab { position: sticky; left: 0; z-index: 2; width: 300px; flex: none; background: inherit; display: flex; align-items: center; gap: 4px; padding: 0 6px; font: 12px ui-monospace, monospace; border-right: 1px solid var(--line); }
   .tlrow.sum .tllab { font-weight: 700; cursor: pointer; }
   .tlrow.ed .tllab { color: var(--edit); }
   .tllab .val { margin-left: auto; color: var(--muted); }
@@ -215,7 +260,7 @@
 <header>
   <h1>rigkit studio</h1>
   <select id="char" aria-label="Character"></select>
-  <button class="chip" id="hStatus" title="Is the app's art up to date? Click for the Build tab" hidden></button>
+  <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
   <span id="jobs" role="status"></span>
   <nav>
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
@@ -263,6 +308,15 @@
   </div></section>
 
   <section class="tab" id="tab-animate"><div class="work" style="gap:10px">
+    <aside id="aStates" aria-label="States">
+      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></div>
+      <div id="states" role="listbox" aria-label="States"></div>
+      <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
+      <div id="aExpr" aria-label="Expressions in this state"></div>
+      <div id="aForm"></div>
+      <h2>Preview inputs</h2>
+      <div id="aInputs"></div>
+    </aside>
     <div class="acol">
       <div class="stage" id="aStage"><div id="aHold"></div><div id="aBanner" hidden></div></div>
       <div id="tl" tabindex="0" aria-label="Timeline">
@@ -271,9 +325,11 @@
           <label class="tick"><input type="checkbox" id="aLoop" checked aria-label="Loop"> loop</label>
           <span id="aTime" class="hint"></span>
           <span style="flex:1"></span>
+          <button class="b tool" id="aAutokey" aria-pressed="false" title="Auto-key: a change to a property that isn't animated keys it at the playhead (like Animate's and Blender's auto-key). Off: the change holds in this state.">● Auto-key</button>
           <button class="b" id="aTiming" aria-pressed="false" title="The state as a timing table: part, channel, start, duration, values, easing (editable)">Timing table</button>
           <button class="b" id="aUndo" title="Undo (Ctrl/⌘ Z)">↶ Undo</button><button class="b" id="aRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷ Redo</button>
           <label class="tick">zoom <input type="range" id="aZoom" min="2" max="30" value="8" aria-label="Timeline zoom"></label>
+          <button class="b" id="chatOpen" title="Ask the assistant to change the animation">✦ Assistant</button>
         </div>
         <div id="tlGrid"></div>
         <div id="tlTable" hidden></div>
@@ -286,17 +342,10 @@
       <textarea id="chatIn" rows="3" placeholder="Make the wave bigger and faster · Add a state where it hops twice · Add a tail-wag input"></textarea>
       <div class="row"><label class="tick"><input type="checkbox" id="chatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="chatSend">Send</button></div>
     </aside>
-    <aside id="aSide">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">State</h2><button class="b" id="chatOpen" title="Ask the assistant to change the animation">✦ Assistant</button></div>
-      <div id="states"></div>
-      <div class="row"><button class="b" id="aNew">New state…</button><button class="b" id="aRevertState" hidden>Revert this state's edits</button></div>
-      <div id="aExpr" aria-label="Expressions in this state"></div>
-      <div id="aForm"></div>
-      <h2>Selected key</h2>
-      <div id="aKey"><p class="hint">Click a ◆ on the timeline (Shift-click for more). Drag to move it, Delete to remove it, right-click for its easing.</p></div>
-      <h2>Inputs</h2>
-      <div id="aInputs"></div>
-      <p class="hint" id="aWhere"></p>
+    <aside id="aSide" aria-label="Properties">
+      <h2>Properties</h2>
+      <div id="aProps"></div>
+      <div id="aKey"></div>
     </aside>
   </div></section>
 
@@ -362,6 +411,7 @@
 <script src="/rigkit/js/runtime/rigkit.js"></script>
 <script src="/rigkit/js/runtime/behavior.js"></script>
 <script src="/rigkit/js/lib/timing.js"></script>
+<script src="/rigkit/editor/props.js"></script>
 <script>
 const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
 
@@ -585,7 +635,7 @@ const HIST = {}; // per character: {past: [], future: []} of {poses, inputs} sna
 const CHATS = {}; // per character: [{role, text}] for this page session
 const CHS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
-const LABW = 170;
+const LABW = 300;
 
 function animate() {
   const hold = $('aHold');
@@ -596,12 +646,16 @@ function animate() {
   if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
   $('aBanner').hidden = !D.preview;
   $('aBanner').textContent = D.preview ? 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.' : '';
-  $('aWhere').innerHTML = `Edits save to <code>${esc(D.edits.dir)}/poses.json</code> (and <code>inputs.json</code>); Build puts them in the app.`;
+  $('aSide').title = `Edits save to ${D.edits.dir}/ (poses.json, pivots.json, labels.json); Build puts them in the app.`;
   // States
   $('states').innerHTML = '';
   for (const s of D.art.meta.states) {
-    const b = document.createElement('button'); b.textContent = s;
-    b.classList.toggle('ed', !!D.edits.poses[s] || (D.newStates || []).includes(s));
+    const b = document.createElement('button'); b.dataset.state = s; b.setAttribute('role', 'option');
+    const info = D.states.find((x) => x.name === s) || {};
+    const isNew = (D.newStates || []).includes(s), ed = !!D.edits.poses[s];
+    b.innerHTML = `<span class="nm">${esc(s)}</span><span class="sm">${info.frames || ''}f${info.loop ? ' ↻' : ''}</span>`;
+    b.title = `${s}: ${info.frames} frames${info.loop ? ', loops' : ''}${isNew ? ' (a new state, from the studio)' : ed ? ' (edited here)' : ''}`;
+    b.classList.toggle('ed', ed || isNew);
     b.onclick = () => { A.state = s; A.t = 0; A.sel.clear(); applyAll(); };
     $('states').append(b);
   }
@@ -629,7 +683,7 @@ function setInput(name, v) { A.inputs[name] = v; A.p.set(name, v); }
 function applyAll() {
   for (const [k, v] of Object.entries(A.inputs)) if (A.p.art.meta.inputs[k]) A.p.set(k, v);
   A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
-  for (const b of $('states').children) b.classList.toggle('on', b.textContent === A.state);
+  for (const b of $('states').children) { b.classList.toggle('on', b.dataset.state === A.state); b.setAttribute('aria-selected', String(b.dataset.state === A.state)); }
   $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
   exprPickers();
   timeline();
@@ -652,7 +706,14 @@ function tick() {
   const f = A.t * st.frames;
   $('aTime').textContent = `frame ${f.toFixed(0)} / ${st.frames} · ${(f / 60).toFixed(2)} s`;
   const ph = $('playhead'); if (ph) ph.style.left = LABW + A.t * st.frames * A.zoom + 'px';
-  for (const el of document.querySelectorAll('.tllab .val')) el.textContent = fmt(valueNow(el.dataset.part, el.dataset.ch));
+  for (const h of document.querySelectorAll('#tab-animate .hot[data-chan]:not(.drag)')) h.textContent = fmt(PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
+  for (const c of document.querySelectorAll('#tab-animate .pctl[data-prop]')) {
+    const prop = PR.propOf(c.dataset.prop), ts = PR.keyTimes(propChans(c.dataset.part, prop), st.frames);
+    const [pv, kd, nx] = c.querySelectorAll('.knav button');
+    if (!kd) continue;
+    pv.disabled = PR.prevKey(ts, A.t, st.frames) === undefined; nx.disabled = PR.nextKey(ts, A.t, st.frames) === undefined;
+    kd.classList.toggle('on', ts.some((t) => nearT(t, A.t)));
+  }
 }
 function loop() { if (!A.playing || tab !== 'animate') return; tick(); requestAnimationFrame(loop); }
 $('aPlay').onclick = () => (A.playing ? pause() : play());
@@ -710,52 +771,95 @@ function timingTable() {
   }));
 }
 
-// The timeline: a ruler, then per part a summary row, and when open one track per channel.
+// ---- The timeline: every layer of the state's view (its parts, indented by
+// their nesting), and under an open layer its Transform properties, the way
+// After Effects shows them. The rules for editing (stopwatch, auto-key, keys at
+// the playhead) are editor/props.js's, shared with `rigkit anim set|stopwatch`.
+const PR = window.rigkitProps;
+A.layer = null;
+try { A.autokey = localStorage.getItem('rigkit-autokey') === '1'; } catch (e) { A.autokey = false; }
+A.unlinked = new Set(); // parts whose scale chain is off (on by default)
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const labelOf = (p) => (D.labels && D.labels[p] ? D.labels[p].label : p);
+const badge = (p) => (D.views.length > 1 && D.labels && D.labels[p] ? `<span class="vbadge" title="In the ${esc(D.labels[p].view)} view">${esc(cap1(D.labels[p].view))}</span>` : '');
+const viewsShown = () => (viewInput() ? D.views : [stateOf().view || D.views[0]]);
+function layers() {
+  const out = [], seen = new Set();
+  for (const v of viewsShown()) for (const n of D.tree[v] || []) { out.push({ name: n.name, depth: n.depth }); seen.add(n.name); }
+  // A part of another view that this state animates anyway.
+  for (const p of Object.keys(stateOf().parts)) if (!seen.has(p) && D.labels && D.labels[p]) out.push({ name: p, depth: 0 });
+  return out;
+}
+const propChans = (part, prop) => Object.fromEntries(prop.chans.map((c) => [c, chanOf(part, c)]));
+const editedChan = (part, c) => { const e = (D.edits.poses[A.state] || {}).parts || {}; return !!(e[part] && e[part][c] !== undefined); };
+const linked = (part) => !A.unlinked.has(part);
+const nearT = (a, b) => Math.abs(a - b) < 0.5 / stateOf().frames;
+
+// One property's controls: stopwatch, name, values (hot text), the scale
+// chain, the key arrows (when animated) and reset (when edited here).
+function propCtl(part, prop) {
+  const chs = propChans(part, prop), on = prop.chans.some((c) => PR.keyed(chs[c])), F = stateOf().frames;
+  const ts = PR.keyTimes(chs, F);
+  const ed = prop.chans.some((c) => editedChan(part, c));
+  const vals = prop.chans.map((c, i) => `<span class="hot" tabindex="0" role="spinbutton" data-part="${esc(part)}" data-chan="${c}" aria-label="${esc(labelOf(part))} ${prop.label}${prop.chans.length > 1 ? ' ' + 'XY'[i] : ''}" title="${prop.label}${prop.chans.length > 1 ? ' ' + 'XY'[i] : ''}: drag to change (Shift ×10, Alt ×0.1), click to type">${fmt(PR.show(prop, valueNow(part, c)))}</span>`).join('<span class="sep">,</span>');
+  const sw = `<button class="sw${on ? ' on' : ''}" data-sw="${esc(part)}|${prop.id}" aria-pressed="${on}" title="${on ? `Animated: each change keys ${prop.label} at the playhead. Click to remove its keys (it keeps the value at the playhead)` : `Not animated: a change holds in this state${A.autokey ? ' (Auto-key is on: it keys)' : ''}. Click to key ${prop.label} at the playhead`}">⏱</button>`;
+  const chain = prop.id === 'scale' ? `<button class="chain${linked(part) ? ' on' : ''}" data-chain="${esc(part)}" aria-pressed="${linked(part)}" title="${linked(part) ? 'X and Y change together: click to unlink' : 'X and Y change apart: click to link'}">⛓</button>` : '';
+  const nav = on ? `<span class="knav"><button data-kgo="${esc(part)}|${prop.id}|-1" title="Previous keyframe (J)"${PR.prevKey(ts, A.t, F) === undefined ? ' disabled' : ''}>◀</button><button class="kdia${ts.some((t) => nearT(t, A.t)) ? ' on' : ''}" data-ktog="${esc(part)}|${prop.id}" title="Add or remove a keyframe at the playhead">◆</button><button data-kgo="${esc(part)}|${prop.id}|1" title="Next keyframe (K)"${PR.nextKey(ts, A.t, F) === undefined ? ' disabled' : ''}>▶</button></span>` : '<span class="knav"></span>';
+  const reset = ed ? `<button data-reset="${esc(part)}|${prop.id}" title="Reset ${prop.label} to the project's in this state (drops this state's edit; Undo brings it back)">↺</button>` : '';
+  return `<span class="pctl${ed ? ' ed' : ''}" data-part="${esc(part)}" data-prop="${prop.id}">${sw}<span class="pname" title="${esc(prop.title)}">${prop.label}</span><span class="vals">${vals}${prop.unit ? `<span class="unit">${prop.unit}</span>` : ''}</span>${chain}${nav}${reset}</span>`;
+}
+// A property's track: its channels' curves and one diamond per key time.
+function propTrack(part, prop, W) {
+  const H = 26, chs = propChans(part, prop), F = stateOf().frames;
+  let svg = '';
+  for (const c of prop.chans) {
+    const v = chs[c];
+    if (!PR.keyed(v) || v.length < 2) continue;
+    let lo = Math.min(...v.map((k) => k.v)), hi = Math.max(...v.map((k) => k.v));
+    if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+    const y = (val) => H - 4 - ((val - lo) / (hi - lo)) * (H - 8);
+    let d = '';
+    for (let x = 0; x <= W; x += 2) d += `${x ? 'L' : 'M'}${x} ${y(PR.valueAt(v, x / W, c)).toFixed(1)}`;
+    svg += `<path class="curve" d="${d}"${c === 'y' || c === 'sy' ? ' style="stroke-dasharray:3 2"' : ''}/>`;
+  }
+  for (const t of PR.keyTimes(chs, F)) {
+    const ids = [], vals = [];
+    let ease;
+    for (const c of prop.chans) if (PR.keyed(chs[c])) chs[c].forEach((k, i) => { if (nearT(k.t, t)) { ids.push(kid(part, c, i)); vals.push(fmt(PR.show(prop, k.v))); ease = ease || k.ease; } });
+    const sel = ids.every((id) => A.sel.has(id));
+    svg += `<rect class="dia${sel ? ' sel' : ''}" data-k="${esc(ids.join(','))}" x="${t * W - 5}" y="${H / 2 - 5}" width="10" height="10" transform="rotate(45 ${t * W} ${H / 2})"><title>frame ${Math.round(t * F)}: ${prop.label} ${vals.join(', ')}${prop.unit} (${ease || 'inout'})</title></rect>`;
+  }
+  return `<svg width="${W}" height="${H}">${svg}</svg>`;
+}
 function timeline() {
   $('tlGrid').hidden = A.table; $('tlTable').hidden = !A.table;
-  if (A.table) return timingTable();
+  if (A.table) { propsPanel(); return timingTable(); }
   const st = stateOf(), F = st.frames, W = F * A.zoom, grid = $('tlGrid');
-  const keep = grid.scrollLeft;
+  const keepX = grid.scrollLeft, keepY = grid.scrollTop;
   const ed = (D.edits.poses[A.state] || {}).parts || {};
-  const parts = Object.keys(st.parts);
+  const L = layers();
+  if (A.layer && !L.some((l) => l.name === A.layer)) A.layer = null;
   let html = `<div class="tlrow ruler" id="ruler"><div class="tllab">${esc(A.state)} · ${F} fr</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">`;
   const step = [1, 2, 5, 10, 15, 30, 60, 120].find((n) => n * A.zoom >= 34) || 120;
   for (let f = 0; f <= F; f += step) html += `<line x1="${f * A.zoom}" x2="${f * A.zoom}" y1="14" y2="22" style="stroke:var(--tick)"/><text x="${f * A.zoom + 2}" y="11" font-size="9" style="fill:var(--muted)">${f}${f % 60 === 0 ? ` · ${f / 60}s` : ''}</text>`;
   html += '</svg></div></div>';
-  for (const part of parts) {
-    const open = A.open.has(part), chs = st.parts[part];
+  for (const l of L) {
+    const p = l.name, open = A.open.has(p), chs = st.parts[p] || {};
     let dias = '';
-    for (const v of Object.values(chs)) if (typeof v !== 'number') for (const k of v) dias += `<rect class="dia sum" x="${k.t * W - 3}" y="8" width="6" height="6" transform="rotate(45 ${k.t * W} 11)"/>`;
-    html += `<div class="tlrow sum${ed[part] ? ' ed' : ''}"><div class="tllab" data-toggle="${esc(part)}" role="button" tabindex="0" aria-expanded="${open}">${open ? '▾' : '▸'} ${esc(part)}</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">${dias}</svg></div></div>`;
+    for (const v of Object.values(chs)) if (PR.keyed(v)) for (const k of v) dias += `<rect class="dia sum" x="${k.t * W - 3}" y="8" width="6" height="6" transform="rotate(45 ${k.t * W} 11)"/>`;
+    const animated = Object.values(chs).some(PR.keyed);
+    html += `<div class="tlrow sum layer${A.layer === p ? ' on' : ''}${ed[p] ? ' ed' : ''}" data-layer="${esc(p)}"><div class="tllab" style="padding-left:${4 + l.depth * 12}px"><button class="tw" data-toggle="${esc(p)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the properties of ${esc(labelOf(p))}">${open ? '▾' : '▸'}</button><span class="lname" title="${esc(labelOf(p))} (id ${esc(p)}): click to select, double-click to rename">${esc(labelOf(p))}</span>${l.depth === 0 || viewsShown().length > 1 ? badge(p) : ''}${animated ? '<span class="anim" title="Animated in this state">◆</span>' : ''}</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">${dias}</svg></div></div>`;
     if (!open) continue;
-    for (const ch of CHS) {
-      const v = chs[ch];
-      if (v === undefined) continue;
-      html += channelRow(part, ch, v, W, !!(ed[part] && ch in ed[part]));
-    }
-    html += `<div class="tlrow ch"><div class="tllab"><button data-addch="${esc(part)}">+ channel</button></div><div class="tltrack" style="width:${W}px"></div></div>`;
+    html += `<div class="tlrow grp"><div class="tllab" style="padding-left:${22 + l.depth * 12}px">Transform</div><div class="tltrack" style="width:${W}px"></div></div>`;
+    for (const prop of PR.PROPS) html += `<div class="tlrow ch prop"><div class="tllab" style="padding-left:${22 + l.depth * 12}px">${propCtl(p, prop)}</div><div class="tltrack" style="width:${W}px">${propTrack(p, prop, W)}</div></div>`;
   }
-  html += `<div class="tlrow ch"><div class="tllab"><button id="aAddPart">+ animate another part</button></div><div class="tltrack" style="width:${W}px"></div></div>`;
+  if (!L.length) html += '<div class="empty">This state shows no parts.</div>';
   html += `<div id="playhead" style="left:${LABW + A.t * W}px"></div>`;
   grid.innerHTML = html;
-  grid.scrollLeft = keep;
+  grid.scrollLeft = keepX; grid.scrollTop = keepY;
   wireTimeline();
-  keyPanel();
+  propsPanel();
   tick();
-}
-function channelRow(part, ch, v, W, edited) {
-  const H = 30, ks = typeof v === 'number' ? [{ t: 0, v }, { t: 1, v }] : v;
-  let lo = Math.min(...ks.map((k) => k.v)), hi = Math.max(...ks.map((k) => k.v));
-  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
-  const y = (val) => H - 5 - ((val - lo) / (hi - lo)) * (H - 10);
-  let d = '';
-  for (let x = 0; x <= W; x += 2) d += `${x ? 'L' : 'M'}${x} ${y(valueAt(v, x / W)).toFixed(1)}`;
-  let dias = '';
-  if (typeof v !== 'number') v.forEach((k, i) => {
-    const sel = A.sel.has(kid(part, ch, i));
-    dias += `<rect class="dia${sel ? ' sel' : ''}" data-k="${esc(kid(part, ch, i))}" x="${k.t * W - 5}" y="${H / 2 - 5}" width="10" height="10" transform="rotate(45 ${k.t * W} ${H / 2})"><title>frame ${(k.t * stateOf().frames).toFixed(0)}: ${fmt(k.v)} (${k.ease || 'inout'})</title></rect>`;
-  });
-  return `<div class="tlrow ch${edited ? ' ed' : ''}"><div class="tllab">&nbsp;&nbsp;${ch}<button data-addkey="${esc(part)}|${ch}" title="Add a key at the playhead">◆+</button><span class="val" data-part="${esc(part)}" data-ch="${ch}"></span></div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="${H}"><path class="curve" d="${d}"/>${typeof v === 'number' ? `<text x="4" y="12" font-size="9" style="fill:var(--muted)">held ${fmt(v)}</text>` : ''}${dias}</svg></div></div>`;
 }
 function wireTimeline() {
   const grid = $('tlGrid'), st = stateOf(), W = st.frames * A.zoom;
@@ -766,20 +870,14 @@ function wireTimeline() {
     ruler.onpointermove = (e) => seek(tAt(e));
     ruler.onpointerup = () => { ruler.onpointermove = null; };
   };
-  grid.querySelectorAll('[data-toggle]').forEach((el) => {
-    const go = () => { const p = el.dataset.toggle; A.open.has(p) ? A.open.delete(p) : A.open.add(p); timeline(); };
-    el.onclick = go; el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
-  });
-  grid.querySelectorAll('[data-addkey]').forEach((el) => (el.onclick = () => { const [p, c] = el.dataset.addkey.split('|'); addKeyAtPlayhead(p, c); }));
-  grid.querySelectorAll('[data-addch]').forEach((el) => (el.onclick = () => addChannel(el.dataset.addch)));
-  $('aAddPart').onclick = () => addChannel(null);
   grid.querySelectorAll('.dia[data-k]').forEach((el) => {
     el.onpointerdown = (ev) => {
       if (ev.button === 2) return;
       ev.preventDefault(); $('tl').focus();
-      const k = el.dataset.k;
-      if (ev.shiftKey) { A.sel.has(k) ? A.sel.delete(k) : A.sel.add(k); timeline(); return; }
-      if (!A.sel.has(k)) { A.sel.clear(); A.sel.add(k); }
+      const ks = el.dataset.k.split(',');
+      A.layer = ks[0].split('|')[0];
+      if (ev.shiftKey) { const all = ks.every((k) => A.sel.has(k)); ks.forEach((k) => (all ? A.sel.delete(k) : A.sel.add(k))); timeline(); return; }
+      if (!ks.every((k) => A.sel.has(k))) { A.sel.clear(); ks.forEach((k) => A.sel.add(k)); }
       // Drag: every selected key moves by the same number of frames.
       const F = st.frames, x0 = ev.clientX;
       const orig = [...A.sel].map((s) => { const [p, c, i] = s.split('|'); return { p, c, i: +i, t: chanOf(p, c)[+i].t }; });
@@ -798,33 +896,193 @@ function wireTimeline() {
       };
       addEventListener('pointermove', mv); addEventListener('pointerup', up);
     };
-    el.oncontextmenu = (ev) => { ev.preventDefault(); const k = el.dataset.k; if (!A.sel.has(k)) { A.sel.clear(); A.sel.add(k); } easeMenu(ev.clientX, ev.clientY); };
+    el.oncontextmenu = (ev) => { ev.preventDefault(); const ks = el.dataset.k.split(','); if (!ks.every((k) => A.sel.has(k))) { A.sel.clear(); ks.forEach((k) => A.sel.add(k)); } easeMenu(ev.clientX, ev.clientY); };
   });
 }
-// The selected key(s): value (type it, or drag the label) and easing.
+// The controls work the same in the timeline and the Properties panel: one
+// set of listeners on each.
+function wireProps(box) {
+  box.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b || !box.contains(b)) return;
+    const d = b.dataset;
+    if (d.toggle) { A.open.has(d.toggle) ? A.open.delete(d.toggle) : A.open.add(d.toggle); return timeline(); }
+    if (d.sw) { const [p, id] = d.sw.split('|'); return toggleStopwatch(p, PR.propOf(id)); }
+    if (d.chain) { linked(d.chain) ? A.unlinked.add(d.chain) : A.unlinked.delete(d.chain); return timeline(); }
+    if (d.ktog) { const [p, id] = d.ktog.split('|'); return toggleKey(p, PR.propOf(id)); }
+    if (d.kgo) { const [p, id, dir] = d.kgo.split('|'); return goKey(p, PR.propOf(id), +dir); }
+    if (d.reset) { const [p, id] = d.reset.split('|'); return resetChannels(PR.propOf(id).chans.map((c) => `${p}|${c}`)); }
+    if (d.rename) return renameLayer(d.rename, box.querySelector('.phead .lname'));
+  });
+  box.addEventListener('pointerdown', (ev) => {
+    const h = ev.target.closest('.hot'); if (h && box.contains(h) && ev.button === 0) { ev.preventDefault(); return hotDown(ev, h); }
+  });
+  box.addEventListener('keydown', (ev) => {
+    const h = ev.target.closest('.hot'); if (!h) return;
+    if (ev.key === 'Enter') { ev.preventDefault(); typeIn(h); }
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); const s = stepOf(h) * (ev.shiftKey ? 10 : 1) * (ev.key === 'ArrowUp' ? 1 : -1); hotSet(h, hotValue(h) + s); }
+  });
+  box.addEventListener('dblclick', (ev) => {
+    const n = ev.target.closest('.lname'); if (!n || !box.contains(n)) return;
+    const row = n.closest('[data-layer]'); renameLayer(row ? row.dataset.layer : A.layer, n);
+  });
+}
+// Selecting a layer: a click on its row (not on its controls).
+$('tlGrid').addEventListener('click', (ev) => {
+  if (ev.target.closest('button, .hot, input, .dia')) return;
+  const row = ev.target.closest('.tlrow.layer'); if (!row) return;
+  A.layer = row.dataset.layer; timeline();
+});
+wireProps($('tlGrid'));
+wireProps($('aProps'));
+
+// Hot text: drag to scrub, click to type. Anchor points edit the joint.
+const stepOf = (h) => (h.dataset.anchor != null ? 0.1 : PR.propOf(h.dataset.chan).step);
+const hotValue = (h) => (h.dataset.anchor != null ? anchorOf(h.dataset.part)[+h.dataset.anchor] : PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
+function hotDown(ev, h) {
+  const x0 = ev.clientX, v0 = hotValue(h), st = stepOf(h);
+  let v = v0, dragging = false;
+  h.setPointerCapture(ev.pointerId);
+  h.onpointermove = (e) => {
+    const dx = e.clientX - x0;
+    if (!dragging && Math.abs(dx) < 3) return;
+    dragging = true; h.classList.add('drag');
+    v = +(v0 + dx * st * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1)).toFixed(3);
+    if (h.dataset.chan === 'opacity') v = Math.max(0, Math.min(100, v));
+    h.textContent = fmt(v);
+  };
+  h.onpointerup = () => { h.onpointermove = h.onpointerup = null; h.classList.remove('drag'); if (dragging) hotSet(h, v); else typeIn(h); };
+}
+function typeIn(h) {
+  const v0 = hotValue(h), inp = document.createElement('input');
+  inp.type = 'number'; inp.step = 'any'; inp.className = 'hotin'; inp.value = fmt(v0); inp.setAttribute('aria-label', h.getAttribute('aria-label'));
+  h.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const fin = (ok) => {
+    if (done) return; done = true;
+    if (ok && inp.value.trim() !== '' && Number.isFinite(+inp.value) && +inp.value !== v0) hotSet(h, +inp.value);
+    else timeline();
+  };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
+  inp.onblur = () => fin(true);
+}
+function hotSet(h, v) { return h.dataset.anchor != null ? setAnchor(h.dataset.part, +h.dataset.anchor, v) : setProp(h.dataset.part, h.dataset.chan, v); }
+
+// A new value at the playhead (editor/props.js decides: key or hold).
+function setProp(part, chan, shown) {
+  const prop = PR.propOf(chan), st = stateOf(), F = st.frames;
+  const next = { [chan]: PR.unshow(prop, shown) };
+  if (prop.id === 'scale' && linked(part)) { const o = chan === 'sx' ? 'sy' : 'sx'; next[o] = PR.linkedScale(valueNow(part, chan), valueNow(part, o), next[chan]); }
+  // An animated property keys all its channels together, as After Effects does.
+  const on = prop.chans.some((c) => PR.keyed(chanOf(part, c)));
+  st.parts[part] = st.parts[part] || {};
+  const touched = on || A.autokey ? prop.chans : Object.keys(next);
+  for (const c of touched) st.parts[part][c] = PR.setValue(chanOf(part, c), { t: A.t, v: c in next ? next[c] : valueNow(part, c), frames: F, autokey: A.autokey || on });
+  A.layer = part;
+  return commit(touched.map((c) => `${part}|${c}`));
+}
+function toggleStopwatch(part, prop) {
+  const st = stateOf(), F = st.frames, chs = propChans(part, prop);
+  const on = prop.chans.some((c) => PR.keyed(chs[c]));
+  if (on) {
+    const n = prop.chans.reduce((s, c) => s + (PR.keyed(chs[c]) ? chs[c].length : 0), 0);
+    const now = prop.chans.map((c) => fmt(PR.show(prop, valueNow(part, c)))).join(', ') + prop.unit;
+    if (n > 1 && !confirm(`Remove the ${n} keyframes of ${labelOf(part)}'s ${prop.label} in "${A.state}"? It keeps the value at the playhead (${now}). Undo brings them back.`)) return;
+  }
+  st.parts[part] = st.parts[part] || {};
+  for (const c of prop.chans) st.parts[part][c] = PR.stopwatch(chs[c], !on, { t: A.t, frames: F, chan: c }).value;
+  A.layer = part;
+  return commit(prop.chans.map((c) => `${part}|${c}`));
+}
+function toggleKey(part, prop) {
+  const st = stateOf();
+  const next = PR.toggleKey(propChans(part, prop), A.t, st.frames);
+  st.parts[part] = st.parts[part] || {};
+  Object.assign(st.parts[part], next);
+  return commit(prop.chans.map((c) => `${part}|${c}`));
+}
+function goKey(part, prop, dir) {
+  const F = stateOf().frames, ts = PR.keyTimes(propChans(part, prop), F);
+  const t = dir < 0 ? PR.prevKey(ts, A.t, F) : PR.nextKey(ts, A.t, F);
+  if (t !== undefined) { pause(); seek(t); }
+}
+// Back to the project's pose: the state's edits for these channels go.
+function resetChannels(pcs) {
+  const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
+  const e = poses[A.state]; if (!e || !e.parts) return;
+  for (const pc of pcs) { const [p, c] = pc.split('|'); if (e.parts[p]) { delete e.parts[p][c]; if (!Object.keys(e.parts[p]).length) delete e.parts[p]; } }
+  if (!Object.keys(e.parts).length) delete e.parts;
+  if (!Object.keys(e).length) delete poses[A.state];
+  A.sel.clear();
+  return saveEdits({ poses, inputs: D.edits.inputs });
+}
+// Anchor Point: the part's pivot (the Rig tab's joint, edits/pivots.json; rigkit rig pivot).
+const anchorOf = (part) => (D.pivots[part] || [0, 0]).map((v) => +(+v).toFixed(2));
+function setAnchor(part, i, v) {
+  const pv = anchorOf(part); pv[i] = +(+v).toFixed(3);
+  const pivots = JSON.parse(JSON.stringify(D.edits.pivots || {}));
+  const drawn = D.drawnPivots[part];
+  if (drawn && Math.abs(drawn[0] - pv[0]) < 1e-6 && Math.abs(drawn[1] - pv[1]) < 1e-6) delete pivots[part]; else pivots[part] = pv;
+  return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, pivots });
+}
+// A layer's name (a label: the id stays; rigkit parts <char> label).
+function renameLayer(part, el) {
+  if (!part || !el) return;
+  const was = labelOf(part), made = D.labels[part].auto ? D.labels[part].label : D.labels[part].made;
+  const inp = document.createElement('input');
+  inp.value = was; inp.className = 'hotin'; inp.style.width = '160px'; inp.setAttribute('aria-label', `Name of ${was}`);
+  el.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const fin = (ok) => {
+    if (done) return; done = true;
+    const text = inp.value.trim().slice(0, 40);
+    if (!ok || text === was) return timeline();
+    const labels = { ...(D.edits.labels || {}) };
+    if (!text || text === made) delete labels[part]; else labels[part] = text;
+    saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, labels });
+  };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
+  inp.onblur = () => fin(true);
+}
+
+// The Properties panel: the selected layer's Transform, and the selected keys.
+function propsPanel() {
+  const box = $('aProps');
+  if (!A.layer) {
+    box.innerHTML = '<p class="hint">Select a layer in the timeline to see its properties.</p><p class="hint">Drag a value to change it, or click it to type. ⏱ animates a property: then each change is a keyframe at the playhead.</p>';
+  } else {
+    const p = A.layer, lab = D.labels[p] || {};
+    const anchor = anchorOf(p).map((v, i) => `<span class="hot" tabindex="0" role="spinbutton" data-part="${esc(p)}" data-anchor="${i}" aria-label="Anchor point ${'XY'[i]}" title="Anchor point ${'XY'[i]} (rig units): the joint it turns and scales about, in every state. Drag to change, click to type">${fmt(v)}</span>`).join('<span class="sep">,</span>');
+    const anchorEd = !!(D.edits.pivots || {})[p];
+    box.innerHTML = `<div class="phead"><span class="lname" title="Double-click to rename (the id stays ${esc(p)})">${esc(labelOf(p))}</span>${badge(p)}<button class="b" data-rename="${esc(p)}" title="Rename this layer (a label: the part's id stays ${esc(p)})">Rename</button></div>
+      <div class="pid">id ${esc(p)}${lab.auto === false ? ` · was “${esc(lab.made)}”` : ''}</div>
+      <div class="group">Transform · ${esc(A.state)}</div>
+      <div class="prow"><span class="pctl${anchorEd ? ' ed' : ''}"><button disabled title="The anchor point isn't animated: it's the joint, the same in every state">⏱</button><span class="pname" title="The joint this part turns and scales about (rig units); the Rig tab's joints">Anchor Point</span><span class="vals">${anchor}</span></span></div>` +
+      PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('');
+  }
+  keyPanel();
+}
+// The selected keys: frame, value and easing (in the Properties panel).
 function keyPanel() {
   const box = $('aKey');
   const sel = [...A.sel].map((s) => { const [p, c, i] = s.split('|'); return { p, c, i: +i }; }).filter((o) => { const v = chanOf(o.p, o.c); return Array.isArray(v) && v[o.i]; });
-  if (!sel.length) { box.innerHTML = '<p class="hint">Click a ◆ on the timeline (Shift-click for more). Drag to move it, Delete to remove it, right-click for its easing; ◆+ adds a key at the playhead.</p>'; return; }
-  const k0 = chanOf(sel[0].p, sel[0].c)[sel[0].i], F = stateOf().frames;
-  box.innerHTML = `<p><b>${sel.length === 1 ? `${esc(sel[0].p)} · ${sel[0].c}` : `${sel.length} keys`}</b>${sel.length === 1 ? ` at frame ${(k0.t * F).toFixed(0)}` : ''}</p>
-    ${sel.length === 1 ? `<label class="inp"><span id="kScrub" style="cursor:ew-resize;text-decoration:underline dotted" title="Drag left or right to change the value">value ↔</span> <input id="kVal" type="number" step="any" value="${fmt(k0.v)}" style="width:90px" aria-label="Key value"></label>
-    <label class="inp">frame <input id="kFrame" type="number" min="0" max="${F}" value="${Math.round(k0.t * F)}" style="width:90px" aria-label="Key frame"></label>` : ''}
+  if (!sel.length) { box.innerHTML = ''; return; }
+  const k0 = chanOf(sel[0].p, sel[0].c)[sel[0].i], F = stateOf().frames, prop = PR.propOf(sel[0].c);
+  const one = sel.length === 1 || sel.every((o) => o.p === sel[0].p && nearT(chanOf(o.p, o.c)[o.i].t, k0.t));
+  box.innerHTML = `<div class="group">Keyframe${sel.length > 1 && !one ? 's' : ''}</div><p><b>${one ? `${esc(labelOf(sel[0].p))} · ${prop.label}` : `${sel.length} keys`}</b>${one ? ` at frame ${Math.round(k0.t * F)}` : ''}</p>
+    ${one ? `<label class="inp">frame <input id="kFrame" type="number" min="0" max="${F}" value="${Math.round(k0.t * F)}" style="width:90px" aria-label="Keyframe's frame"></label>` : ''}
     <label class="inp">easing to the next key <select id="kEase" aria-label="Easing">${EASES.map((e) => `<option ${e === (k0.ease || 'inout') ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
-    <div class="row"><button class="b" id="kDel">Delete ${sel.length > 1 ? 'keys' : 'key'}</button></div>`;
+    <div class="row"><button class="b" id="kDel" title="Delete (or Backspace)">Delete ${sel.length > 1 ? 'keys' : 'key'}</button></div>`;
   $('kEase').onchange = () => setEase($('kEase').value);
   $('kDel').onclick = deleteKeys;
-  if (sel.length !== 1) return;
-  const { p, c, i } = sel[0];
-  $('kVal').onchange = () => { chanOf(p, c)[i].v = +$('kVal').value; commit([`${p}|${c}`]); };
-  $('kFrame').onchange = () => { chanOf(p, c)[i].t = Math.max(0, Math.min(1, Math.round(+$('kFrame').value) / F)); commit([`${p}|${c}`]); };
-  $('kScrub').onpointerdown = (ev) => {
-    const x0 = ev.clientX, v0 = k0.v, unit = c === 'rot' ? 1 : c === 'opacity' || c === 'sx' || c === 'sy' ? 0.01 : 0.1;
-    const mv = (e) => { const v = +(v0 + Math.round(e.clientX - x0) * unit).toFixed(3); chanOf(p, c)[i].v = v; $('kVal').value = fmt(v); };
-    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); commit([`${p}|${c}`]); };
-    addEventListener('pointermove', mv); addEventListener('pointerup', up);
-  };
+  if (one) $('kFrame').onchange = () => { for (const o of sel) chanOf(o.p, o.c)[o.i].t = Math.max(0, Math.min(1, Math.round(+$('kFrame').value) / F)); commit([...new Set(sel.map((o) => `${o.p}|${o.c}`))]); };
 }
+$('aAutokey').onclick = () => {
+  A.autokey = !A.autokey;
+  try { localStorage.setItem('rigkit-autokey', A.autokey ? '1' : '0'); } catch (e) { /* this page only */ }
+  autokeyButton(); timeline();
+};
+function autokeyButton() { $('aAutokey').classList.toggle('on', A.autokey); $('aAutokey').setAttribute('aria-pressed', String(A.autokey)); }
+autokeyButton();
 function easeMenu(x, y) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
@@ -853,15 +1111,6 @@ function deleteKeys() {
   A.sel.clear();
   commit(Object.keys(by));
 }
-function addKeyAtPlayhead(p, c) {
-  const F = stateOf().frames, t = Math.round(A.t * F) / F, v = chanOf(p, c);
-  let ks = typeof v === 'number' ? [{ t: 0, v, ease: 'inout' }, { t: 1, v, ease: 'inout' }] : v.map((k) => ({ ...k }));
-  if (!ks.some((k) => Math.abs(k.t - t) < 0.5 / F)) ks.push({ t, v: +valueAt(v, t).toFixed(3), ease: 'inout' });
-  ks.sort((a, b) => a.t - b.t);
-  stateOf().parts[p][c] = ks;
-  A.sel.clear(); A.sel.add(kid(p, c, ks.findIndex((k) => Math.abs(k.t - t) < 0.5 / F)));
-  commit([`${p}|${c}`]);
-}
 $('tl').addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && A.sel.size) { e.preventDefault(); deleteKeys(); }
@@ -874,17 +1123,19 @@ addEventListener('keydown', (e) => {
 });
 
 // Saving: the touched channels go into edits/poses.json (whole key lists), with undo.
-function snapshot() { return JSON.stringify({ poses: D.edits.poses || {}, inputs: D.edits.inputs || {} }); }
+const KINDS = ['poses', 'inputs', 'pivots', 'labels'];
+function snapshot() { return JSON.stringify(Object.fromEntries(KINDS.map((k) => [k, D.edits[k] || {}]))); }
 const hist = () => (HIST[cur.name] = HIST[cur.name] || { past: [], future: [] });
 async function saveEdits(next, { record = true } = {}) {
   if (record) { hist().past.push(snapshot()); hist().future = []; }
-  for (const [kind, data] of [['poses', next.poses], ['inputs', next.inputs]]) {
-    if (JSON.stringify(data || {}) === JSON.stringify(D.edits[kind] || {})) continue;
+  for (const kind of KINDS) {
+    const data = next[kind];
+    if (data === undefined || JSON.stringify(data || {}) === JSON.stringify(D.edits[kind] || {})) continue;
     const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/edits/${kind}`), { method: 'POST', body: JSON.stringify(data || {}) });
     if (!r.ok) { say(await r.text(), true); if (record) hist().past.pop(); await reloadAnim(); return false; }
   }
   await reloadAnim();
-  say('Saved. Build puts it in the app.'); refreshStatus();
+  say('Saved.'); refreshStatus();
   return true;
 }
 async function reloadAnim() { const t = A.t, playing = A.playing; await loadChar(); A.t = t; A.playing = playing; animate(); }
@@ -916,20 +1167,6 @@ function form(title, fields, onOk) {
   $('fCancel').onclick = () => (f.innerHTML = '');
   f.onkeydown = (e) => { if (e.key === 'Enter') $('fOk').click(); if (e.key === 'Escape') $('fCancel').click(); };
   const first = f.querySelector('input,select'); if (first) first.focus();
-}
-function addChannel(part) {
-  const names = Object.keys(D.pivots).filter((n) => !D.views.includes(n) && !n.endsWith('Flip')).sort();
-  form(part ? `Animate ${part}` : 'Animate another part', [
-    ...(part ? [] : [{ k: 'part', label: 'part', value: names[0], options: names }]),
-    { k: 'ch', label: 'channel', value: 'rot', options: CHS },
-  ], ({ part: pp, ch }) => {
-    const p = part || pp;
-    const st = stateOf();
-    st.parts[p] = st.parts[p] || {};
-    if (!(ch in st.parts[p])) st.parts[p][ch] = rest(ch);
-    A.open.add(p);
-    return commit([`${p}|${ch}`]);
-  });
 }
 $('aRevertState').onclick = async () => {
   const isNew = (D.newStates || []).includes(A.state);
@@ -1206,9 +1443,10 @@ async function refreshStatus() {
   h.hidden = !mine;
   if (mine) {
     const ok = mine.ok && !others;
-    h.className = 'chip ' + (ok ? 'ok' : 'stale');
-    h.textContent = !mine.ok ? 'needs Build' : others ? `${others} other${others > 1 ? 's' : ''} need Build` : 'built';
-    h.title = (!mine.ok ? `${cur.name} needs Build:\n` + mine.problems.join('\n') : `${cur.name} is up to date`) + (others ? `\n${others} other output${others > 1 ? 's' : ''} need Build` : '') + '\nClick for the Build tab';
+    h.className = 'b' + (mine.ok ? '' : ' primary');
+    h.textContent = mine.ok ? 'Built ✓' : 'Build';
+    h.title = (!mine.ok ? `Build ${cur.name}: its art is behind its edits:\n` + mine.problems.join('\n') : `${cur.name}'s art is up to date (Build again anyway)`) + (others ? `\n${others} other output${others > 1 ? 's' : ''} need Build: the Build tab has them all` : '');
+    void ok;
   }
   buildCards();
   const has = cur && !cur.noConfig;
@@ -1218,7 +1456,14 @@ async function refreshStatus() {
   $('tDraw').title = has && cur.draw ? 'Run this character\'s draw.py and draw.py --parts' : 'This character has no draw.py next to its rig.json';
 }
 let PROJECT = null;
-$('hStatus').onclick = () => show('build');
+$('hStatus').onclick = () => { if (cur && !cur.noConfig) run('build', { character: cur.name }, reloadChar); };
+// A short note that fades.
+function toast(text) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
+  $('toasts').append(t);
+  setTimeout(() => t.classList.add('out'), 4000);
+  setTimeout(() => t.remove(), 4700);
+}
 // The Build tab: a card per character and one for the project.
 function buildCards() {
   const box = $('bCards'); if (!box) return;
@@ -1352,7 +1597,7 @@ function liveUpdates() {
       else if (tab === 'parts') notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
     }
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
-    if (mine || (behaviorFile && files.includes(behaviorFile))) say(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
+    if (mine || (behaviorFile && files.includes(behaviorFile))) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
   };
 }
 // ---- the Git working copy (rigkit editor --repo), verify on GitHub, publish ----
@@ -1451,6 +1696,7 @@ addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatc
 addEventListener('DOMContentLoaded', liveUpdates);
 addEventListener('DOMContentLoaded', boot);
 </script>
+<div id="toasts" aria-live="polite"></div>
 <script src="/rigkit/editor/behavior-tab.js"></script>
 </body>
 </html>

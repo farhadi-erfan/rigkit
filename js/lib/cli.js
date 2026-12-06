@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear']);
+const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -108,6 +108,25 @@ function partsCmd(argv) {
     return out(r, opt.json, () => `split ${r.name} out of ${r.part} (path${r.paths.length > 1 ? 's' : ''} ${r.paths.join(', ')}): a child of ${p.node.name}, turning about its own middle`);
   }
   if (sub === 'parent') return parentCmd(cfg, ch, charDir, pos, opt, say);
+  if (sub === 'label' || sub === 'labels') {
+    const L = require('./labels');
+    const rig = readRig(ch);
+    const saved = E.read(ch, 'labels');
+    const all = L.all(rig, saved);
+    if (sub === 'labels') return out(all, opt.json, () => Object.entries(all).map(([k, v]) => `${k.padEnd(16)} ${v.label}${v.auto ? '' : '  (edited)'}  [${v.view}]`).join('\n'));
+    const part = pos[2];
+    if (!part || !all[part]) throw new Error(`${ch.name} has no part "${part}" (rigkit parts ${ch.name} labels)`);
+    const made = all[part].auto ? all[part].label : all[part].made;
+    if (opt.clear) delete saved[part];
+    else {
+      const text = pos.slice(3).join(' ').trim();
+      if (!text) throw new Error(`label <part> <text>, or label <part> --clear (back to "${made}")`);
+      if (text === made) delete saved[part]; else saved[part] = text;
+    }
+    const f = E.write(ch, 'labels', saved);
+    const now = L.all(rig, saved)[part];
+    return say(`${part} is shown as "${now.label}"${now.auto ? ' (its own label)' : ''} in the studio; its id doesn't change${f ? `; saved to ${rel(f)}` : ''}`);
+  }
   if (sub === 'hide' || sub === 'show') {
     throw new Error(`${sub} is the studio's look-behind toggle and isn't saved, so there's nothing to do from the command line. To hide a part in the app, animate its opacity: rigkit anim ${ch.name} key <state> <part> --at 0 --opacity 0`);
   }
@@ -225,7 +244,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, paths, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paths, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its
@@ -372,6 +391,69 @@ function animCmd(argv) {
     E.write(ch, 'poses', poses);
     return say(`${sub === 'key' ? 'keyed' : 'removed the key of'} ${part} in ${st} at ${Math.round(t * e.frames)}f${sub === 'key' ? ` (${Object.entries(vals).map(([c, v]) => `${c} ${v}`).join(', ')})` : ''}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))}`);
   }
+  // The studio's Properties panel (editor/props.js, the same rules): set a value
+  // (a key at --at if the channel is keyed, else held; --autokey keys a held one),
+  // the stopwatch (on: one key at --at; off: hold the value at --at), and reset
+  // (drop the edits, back to the project's pose).
+  if (sub === 'set' || sub === 'stopwatch' || sub === 'reset') {
+    const PR = require('../../editor/props');
+    const [st, part] = pos.slice(2);
+    const e = table[st];
+    if (!e) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states)`);
+    if (!parts.has(part)) throw new Error(`${ch.name} has no part "${part}"`);
+    const at = opt.at ?? opt.t;
+    const t = at === undefined || at === true ? null : tOf(at, e.frames);
+    const poses = JSON.parse(JSON.stringify(edits));
+    const pe = (poses[st] = poses[st] || {});
+    pe.parts = pe.parts || {};
+    const pp = (pe.parts[part] = pe.parts[part] || {});
+    const curOf = (c) => (pp[c] !== undefined ? pp[c] : ((e.parts || {})[part] || {})[c]);
+    const chansOf = (spec) => String(spec).split(',').flatMap((x) => { const p = PR.PROPS.find((q) => q.id === x.toLowerCase()); const c = CH[x] || x; if (p) return p.chans; if (PR.CHANNELS.includes(c)) return [c]; throw new Error(`"${x}": a property (position, scale, rotation, opacity) or a channel (rot, x, y, sx, sy, opacity)`); });
+    const tidy = () => { if (!Object.keys(pp).length) delete pe.parts[part]; if (pe.parts && !Object.keys(pe.parts).length) delete pe.parts; if (!Object.keys(pe).length) delete poses[st]; };
+    const where = rel(path.join(E.dirOf(ch), 'poses.json'));
+    const fr = (x) => `${Math.round(x * e.frames)}f`;
+    if (sub === 'set') {
+      const vals = {};
+      for (const [flag, c] of Object.entries(CH)) if (opt[flag] !== undefined) vals[c] = num(opt[flag], flag);
+      if (opt.scale !== undefined) { vals.sx = num(opt.scale, 'scale'); vals.sy = vals.sx; }
+      if (!Object.keys(vals).length) throw new Error('set: give values (--rot, --x, --y, --sx, --sy, --scale, --opacity)');
+      if (opt.autokey && t === null) throw new Error('--autokey keys at --at <frame>');
+      const said = [];
+      for (const [c, v] of Object.entries(vals)) {
+        const cur = curOf(c);
+        if (PR.keyed(cur) && t === null) throw new Error(`${part} ${c} is animated (${cur.length} key${cur.length > 1 ? 's' : ''}): give --at <frame> to key it there, or turn its stopwatch off first`);
+        pp[c] = PR.setValue(cur, { t: t ?? 0, v, frames: e.frames, autokey: !!opt.autokey });
+        said.push(PR.keyed(pp[c]) ? `${c} ${v} keyed at ${fr(t)}` : `${c} ${v} (held)`);
+      }
+      E.write(ch, 'poses', poses);
+      return say(`${part} in ${st}: ${said.join(', ')}; saved to ${where}`);
+    }
+    if (sub === 'stopwatch') {
+      const which = pos[4], mode = pos[5];
+      if (!which || !['on', 'off'].includes(mode)) throw new Error('stopwatch <state> <part> <position|scale|rotation|opacity|channel> on|off [--at T] [--yes]');
+      const said = [];
+      for (const c of chansOf(which)) {
+        const cur = curOf(c);
+        if (mode === 'off' && !PR.keyed(cur)) { said.push(`${c} wasn't animated`); continue; }
+        if (mode === 'on' && PR.keyed(cur)) { said.push(`${c} is animated already`); continue; }
+        const r = PR.stopwatch(cur, mode === 'on', { t: t ?? 0, frames: e.frames, chan: c });
+        if (r.removed > 1 && !opt.yes) throw new Error(`${part} ${c} has ${r.removed} keys: turning its stopwatch off deletes them (holding ${r.value}${t === null ? ' from frame 0' : ` from ${fr(t)}`}); add --yes`);
+        pp[c] = r.value;
+        said.push(mode === 'on' ? `${c} keyed at ${fr(t ?? 0)} (${r.value[0].v})` : `${c} held at ${r.value} (${r.removed} key${r.removed > 1 ? 's' : ''} removed)`);
+      }
+      tidy();
+      E.write(ch, 'poses', poses);
+      return say(`${part} in ${st}: ${said.join(', ')}; saved to ${where}`);
+    }
+    const spec = opt.channel || opt.property || pos[4];
+    const chans = spec ? chansOf(spec) : Object.keys(pp);
+    const gone = chans.filter((c) => pp[c] !== undefined);
+    for (const c of gone) delete pp[c];
+    tidy();
+    if (!gone.length) return say(`${part} in ${st} has no edits${spec ? ' there' : ''}`);
+    E.write(ch, 'poses', poses);
+    return say(`${part} in ${st}: ${gone.join(', ')} back to the project's pose; saved to ${where}`);
+  }
   // The timing table (part, channel, segment, start, duration, from, to, easing), read and edited.
   if (sub === 'timing' || sub === 'timing-set') {
     const T = require('./timing');
@@ -490,7 +572,7 @@ function animCmd(argv) {
     }
     throw new Error('inputs: list, add or remove');
   }
-  throw new Error(`anim: unknown command "${sub}" (states, show, timing, timing-set, from-clip, key, unkey, new-state, inputs)`);
+  throw new Error(`anim: unknown command "${sub}" (states, show, set, stopwatch, reset, timing, timing-set, from-clip, key, unkey, new-state, inputs)`);
 }
 
 // ---- rig (the Rig tab: joints) ---------------------------------------------------------------

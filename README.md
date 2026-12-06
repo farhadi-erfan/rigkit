@@ -456,7 +456,7 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 rigkit editor                             # http://127.0.0.1:8791, for the project in this folder
 ```
 
-It opens with one character picker (the characters in `rigkit.config.js`, and **+ New character…**), a build status beside it, and its tabs. The status says **✓ built** or **● needs Build** (also when another character or the project's outputs need it); click it for the Build tab.
+It opens with one character picker (the characters in `rigkit.config.js`, and **+ New character…**), a **Build** button beside it, and its tabs. The button lights up (● Build) when the character's art is behind its edits, and builds it; it says **Built ✓** when it's up to date (its tooltip names other outputs that need the Build tab). Edits made outside the studio (the CLI, MCP, another tab) show up by themselves, with a short note that fades.
 
 **Theme** (Light, Dark or System, which follows your computer) and **Stage** (the background the artwork is shown on: light, dark or a checker) are in the header. They're kept per browser, apply to every tab, and are separate settings because art is judged on its real background. All colours are variables in `editor/theme.css`.
 
@@ -493,19 +493,23 @@ The tabs:
     - Each message is one paid request; by default the studio asks first.
   - **New expression options are usable in Animate.** Each state gets a picker per group ("mouth", "eyes"), and the Animate assistant knows the new options.
 - **Rig:** the joints. The built character at rest has a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check its joint. Saved to `edits/pivots.json`.
-- **Animate:** the character playing through the SVG runtime, with a timeline under it, like a video editor's:
+- **Animate:** the character playing through the SVG runtime, laid out like After Effects or Animate: **States** on the left (like Animate's scene list), the stage with a timeline under it, and **Properties** on the right.
+  - **States:** the character's states with their length (↻ loops; ● edited here). **+ New** copies a state under a new name, **Revert this state** drops its edits, and the state's expressions and the preview inputs (gaze, `dir`, `holding`, top-down `facing`, and new ones) are under it.
   - **Time:** a ruler in frames and seconds at 60 fps. Click or drag it to scrub, use ← → for a frame at a time, Space to play or pause, and loop on or off. A zoom slider widens the timeline.
-  - **Tracks:** one row per part (▸ opens it) and one track per channel (`rot`, `x`, `y`, `sx`, `sy`, `opacity`). Each track draws its value curve with the easings as the build plays them; a `hold` shows as a step.
-  - **Keys:** keys are ◆. Click to select (Shift-click for more), drag to move in time, Delete to remove, right-click for the easing (inout, in, out, linear, hold). ◆+ adds a key at the playhead.
-  - **The selected key:** set its value and frame in the side panel, or drag the "value ↔" label. **Undo / Redo** (⌘Z / ⇧⌘Z) step through the edits of this page session.
-  - **States:** **New state…** copies a state under a new name. "+ animate another part" adds a channel.
-  - **Inputs:** controls for every input (gaze, `dir`, `holding`, top-down `facing`, and new ones).
+  - **Layers:** every part of the state's view, nested as in the rig, by name: "Near arm" for `sArmN`, with a view badge (Front, Side) instead of the prefix. Names are made from the ids and you can rename them (double-click, or **Rename**); a name is only a label, the id stays (`edits/labels.json`, `rigkit parts <char> label`). Click a layer to select it; ▸ opens its **Transform**.
+  - **Transform**, After Effects' properties on rigkit's channels: **Position** (`x`, `y`: offset from where the part is drawn, rig units), **Scale** (`sx`, `sy`, in %; ⛓ keeps X and Y together), **Rotation** (`rot`, °) and **Opacity** (%). The Properties panel adds **Anchor Point**, the part's joint (the Rig tab's, the same in every state).
+    - Values are hot text: drag left or right to change one (Shift ×10, Alt ×0.1), click it to type, or ↑ ↓.
+    - **⏱ the stopwatch.** Off, the property isn't animated: a change holds in this state, no keyframe. On, each change is a keyframe at the playhead. Turning it on keys the value at the playhead; turning it off asks first, then drops the keyframes and keeps the value at the playhead (Undo brings them back). **● Auto-key** keys a property that isn't animated yet when you change it, like Animate's and Blender's.
+    - ◀ ◆ ▶ beside an animated property: the previous keyframe, a keyframe at the playhead (add or remove), the next keyframe. ↺ resets the property to the project's pose in this state.
+    - Each property's track draws its value curves with the easings as the build plays them; a `hold` shows as a step.
+  - **Keys:** keys are ◆. Click to select (Shift-click for more), drag to move in time, Delete to remove, right-click for the easing (inout, in, out, linear, hold). The selected keys' frame and easing are in the Properties panel. **Undo / Redo** (⌘Z / ⇧⌘Z) step through this page session's edits, joints and names included.
+  - Every change has a command: `rigkit anim <char> set | stopwatch | reset`, `rigkit parts <char> label`, `rigkit rig <char> pivot` (and `rigkit_anim`, `rigkit_parts`, `rigkit_rig` over MCP).
   - **✦ Assistant** opens a chat beside the sidebar. Ask it to change the animation ("make the wave bigger and faster"), make a new state, or add an input (a blend or a toggle).
     - It answers with a change set that's checked against the character's parts and clamped to sane ranges. The change plays as a preview; **Apply** saves it, **Discard** drops it, and Undo takes an applied one back.
     - Each message is one paid request on your account (see *Sharing your project's API with the studio*), and by default the studio asks first.
     - The chat keeps its history per character for the page session.
 
-  Saved to `edits/poses.json` and `edits/inputs.json`. Rive isn't previewed here: **Export Rive…** in the Build tab makes the optional `.riv`.
+  Saved to `edits/poses.json`, `edits/inputs.json`, `edits/pivots.json` (anchor points) and `edits/labels.json` (names). Rive isn't previewed here: **Export Rive…** in the Build tab makes the optional `.riv`.
 
 - **Behavior:** each character's behavior file (see *Behavior* above) as a graph you edit, plus the project's multi-character ones.
   - It opens on a behavior that exists for the character: its own `behavior.json`, or else the first project behavior it acts in. A character with none of its own gets a **Create one** button, and links to the shared behaviors it's in, rather than an empty graph.
