@@ -289,6 +289,85 @@ function animCmd(argv) {
     E.write(ch, 'poses', poses);
     return say(`${sub === 'key' ? 'keyed' : 'removed the key of'} ${part} in ${st} at ${Math.round(t * e.frames)}f${sub === 'key' ? ` (${Object.entries(vals).map(([c, v]) => `${c} ${v}`).join(', ')})` : ''}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))}`);
   }
+  // The timing table (part, channel, segment, start, duration, from, to, easing), read and edited.
+  if (sub === 'timing' || sub === 'timing-set') {
+    const T = require('./timing');
+    const st = pos[2], e = table[st];
+    if (!e) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states)`);
+    if (sub === 'timing') {
+      let rows = T.table(e);
+      if (opt.part) rows = rows.filter((r) => r.part === opt.part);
+      const mine = (edits[st] && edits[st].parts) || {};
+      rows = rows.map((r) => ({ ...r, edited: !!(mine[r.part] && mine[r.part][r.channel] !== undefined) }));
+      return out({ state: st, frames: e.frames, loop: !!e.loop, rows }, opt.json, () => `${st}: ${e.frames} frames (60 fps)${e.loop ? ', loops' : ''}\n` + ['part', 'channel', 'seg', 'start', 'dur', 'from', 'to', 'easing'].map((h, i) => h.padEnd([12, 8, 4, 6, 6, 9, 9, 8][i])).join('') + '\n' + rows.map((r) => [r.part, r.channel, String(r.segment), String(r.start), String(r.duration), String(r.from), String(r.to), r.easing + (r.edited ? ' *' : '')].map((x, i) => x.padEnd([12, 8, 4, 6, 6, 9, 9, 8][i])).join('')).join('\n') + '\n(* edited; segments count from 1; rigkit anim <char> timing-set changes one)');
+    }
+    const [part, channel, seg] = pos.slice(3);
+    const c = CH[channel] || channel;
+    if (!parts.has(part)) throw new Error(`${ch.name} has no part "${part}"`);
+    const cur = ((e.parts || {})[part] || {})[c];
+    if (cur === undefined) throw new Error(`${part} has no ${c} channel in ${st} (key it first: rigkit anim ${ch.name} key ${st} ${part} --at 0 --${c} <value>)`);
+    const change = {};
+    if (opt.start !== undefined) change.start = T.frames(opt.start);
+    if (opt.duration !== undefined) change.duration = T.frames(opt.duration);
+    if (opt.ease !== undefined || opt.easing !== undefined) change.easing = opt.ease || opt.easing;
+    if (opt.from !== undefined) change.from = num(opt.from, 'from');
+    if (opt.to !== undefined) change.to = num(opt.to, 'to');
+    if (!Object.keys(change).length) throw new Error('timing-set: give --start, --duration (frames, 500ms, 0.5s), --ease, --from or --to');
+    const keys = T.edit(cur, typeof cur === 'number' ? 1 : num(seg, 'segment'), change, e.frames);
+    const poses = JSON.parse(JSON.stringify(edits));
+    const pe = (poses[st] = poses[st] || {});
+    pe.parts = pe.parts || {};
+    (pe.parts[part] = pe.parts[part] || {})[c] = keys;
+    E.write(ch, 'poses', poses);
+    return say(`${part} ${c} segment ${typeof cur === 'number' ? 1 : seg} in ${st}: ${Object.entries(change).map(([k, v]) => `${k} ${typeof v === 'number' ? +v.toFixed(2) : v}`).join(', ')}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))}`);
+  }
+  // Timing from a reference clip: track a point, split its motion into moves, fit easings.
+  if (sub === 'from-clip') {
+    const C = require('./clip');
+    const file = pos[2];
+    if (!file || file === true || !fs.existsSync(file)) throw new Error('from-clip <video> --point x,y [--pivot x,y] (the video file to read)');
+    if (!opt.point || opt.point === true) throw new Error('--point x,y: the spot to follow, in the video\'s pixels (or fractions: 0.5,0.4)');
+    const want = opt.channel && opt.channel !== true ? CH[opt.channel] || opt.channel : 'auto';
+    if (!['auto', 'rot', 'x', 'y'].includes(want)) throw new Error('--channel rot, x or y');
+    if (want === 'rot' && (!opt.pivot || opt.pivot === true)) throw new Error('--channel rot needs --pivot x,y (the joint the point turns about)');
+    const fps = opt.fps !== undefined ? num(opt.fps, 'fps') : 30;
+    const ex = C.extract(file, { fps, width: opt.width !== undefined ? num(opt.width, 'width') : 320, from: opt.from !== undefined ? num(opt.from, 'from') : undefined, to: opt.to !== undefined ? num(opt.to, 'to') : undefined });
+    const pt = C.point(opt.point, ex.info.width, ex.info.height);
+    const pivot = opt.pivot && opt.pivot !== true ? C.point(opt.pivot, ex.info.width, ex.info.height, 'pivot') : null;
+    const a = C.analyse(ex, { point: pt, pivot, channel: want });
+    const scale = opt.scale !== undefined ? num(opt.scale, 'scale') : 1;
+    const part = opt.part && opt.part !== true ? opt.part : '';
+    let base = opt.base !== undefined ? num(opt.base, 'base') : null;
+    const res = { clip: { file: path.basename(file), fps, frames: ex.frames.length, seconds: +(ex.frames.length / fps).toFixed(2), width: ex.info.width, height: ex.info.height }, channel: a.channel, tracking: a.quality, moves: a.segs.length };
+    const lost = a.quality.worstError > 25;
+    if (opt.apply) {
+      const st = opt.state;
+      const e = table[st];
+      if (!e) throw new Error(`--apply needs --state <state> (rigkit anim ${ch.name} states)`);
+      if (!parts.has(part)) throw new Error(`--apply needs --part <part> (${ch.name} has no part "${part}")`);
+      if (lost && !opt.force) throw new Error(`the tracking looks lost (worst match error ${a.quality.worstError} at clip frame ${a.quality.worstFrame}): pick a sharper --point, or --force`);
+      const cur = ((e.parts || {})[part] || {})[a.channel];
+      if (base === null) base = typeof cur === 'number' ? cur : Array.isArray(cur) && cur.length ? cur[0].v : 0;
+      const keys = C.keysOf(a.segs, fps, a.values, e.frames, { scale, base });
+      const poses = JSON.parse(JSON.stringify(edits));
+      const pe = (poses[st] = poses[st] || {});
+      pe.parts = pe.parts || {};
+      (pe.parts[part] = pe.parts[part] || {})[a.channel] = keys;
+      E.write(ch, 'poses', poses);
+      res.applied = { state: st, part, channel: a.channel, keys };
+      const clip60 = Math.round((ex.frames.length / fps) * 60);
+      if (clip60 > e.frames) res.note = `the clip is ${clip60} frames at 60 fps and ${st} is ${e.frames}: the motion after frame ${e.frames} was cut (--from/--to pick a part of the clip)`;
+    }
+    res.rows = C.rows(a.segs, fps, a.values, { scale, base: base || 0, part, channel: a.channel });
+    if (lost) res.warning = `the tracking may have lost the point around clip frame ${a.quality.worstFrame} (match error ${a.quality.worstError}): check with a sharper --point`;
+    return out(res, opt.json, () => [
+      `${res.clip.file}: ${res.clip.frames} frames at ${fps} fps (${res.clip.seconds}s), ${a.channel}${pivot ? ' about the pivot (degrees)' : scale !== 1 ? ` x${scale}` : ' (video pixels)'}; ${a.segs.length} move${a.segs.length === 1 ? '' : 's'}`,
+      ...res.rows.map((r) => `  ${r.segment}. frames ${r.start}-${r.start + r.duration} (60 fps): ${r.from} -> ${r.to}, ${r.easing}${r.overshoot ? `, overshoots ${Math.round(r.overshoot * 100)}% at ${r.peak.frame}` : ''}${r.spring ? `, springs (${r.spring.oscillations} swings, damping ${r.spring.damping})` : ''}  [fit ${r.fitError}]`),
+      ...(res.warning ? [`warning: ${res.warning}`] : []),
+      ...(res.applied ? [`keyed ${part} ${a.channel} in ${res.applied.state} (${res.applied.keys.length} keys); saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))}`] : ['(--apply --state S --part P writes these as keys)']),
+      ...(res.note ? [`note: ${res.note}`] : []),
+    ].join('\n'));
+  }
   if (sub === 'new-state') {
     const name = pos[2];
     if (!/^[\w-]+$/.test(name || '')) throw new Error('new-state <name> (letters, digits, - and _)');
@@ -328,7 +407,7 @@ function animCmd(argv) {
     }
     throw new Error('inputs: list, add or remove');
   }
-  throw new Error(`anim: unknown command "${sub}" (states, show, key, unkey, new-state, inputs)`);
+  throw new Error(`anim: unknown command "${sub}" (states, show, timing, timing-set, from-clip, key, unkey, new-state, inputs)`);
 }
 
 // ---- rig (the Rig tab: joints) ---------------------------------------------------------------

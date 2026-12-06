@@ -145,6 +145,16 @@ commands prints JSON, for scripts and agents. --config <file> for another config
       key <state> <part> --at <frame | 500ms | 0.5s | 0.5t> [--rot N] [--x N] [--y N]
           [--sx N] [--sy N] [--scale N] [--opacity N] [--ease inout|in|out|linear|hold]
       unkey <state> <part> --at T [--channel rot,x]
+      timing <state> [--part P]  the timing table: per part, channel and segment its
+                                 start, duration (60 fps frames), from, to and easing
+      timing-set <state> <part> <channel> <segment> [--start F] [--duration F | 500ms | 0.5s]
+          [--ease inout|in|out|linear|hold] [--from V] [--to V]
+                                 change one row; neighbouring keys stay in order
+      from-clip <video> --point x,y [--pivot x,y] [--channel rot|x|y] [--fps 30]
+          [--from SEC --to SEC] [--apply --state S --part P [--scale K] [--base V] [--force]]
+                                 timing from a reference clip (needs ffmpeg): follows the
+                                 point, splits its motion into moves and fits each one's
+                                 easing, overshoot and spring; --apply keys it
       new-state <name> [--from <state>] [--frames N] [--loop | --no-loop] [--view v]
       inputs [list] | add <name> --blend 0,100 --a '{pose}' --b '{pose}'
              | add <name> --toggle equal,true --on '{pose}' | remove <name>
