@@ -106,6 +106,17 @@ function core({ root, config }) {
       const brief = (t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, ...(t.state === 'open' || t.state === 'claimed' ? { input: t.input } : {}), ...(t.error ? { error: t.error } : {}) });
       return { text: JSON.stringify(Array.isArray(r) ? r.map(brief) : brief(r), null, 2), isError: false };
     }
+    if (name.startsWith('rigkit_agent_')) {
+      const AG = require('./agent');
+      const r = name === 'rigkit_agent_tasks' ? AG.list(root, { all: !!a.all })
+        : name === 'rigkit_agent_claim' ? AG.claim(root, a.id, state.client)
+        : name === 'rigkit_agent_progress' ? AG.progress(root, a.id, a.message)
+        : name === 'rigkit_agent_complete' ? AG.complete(root, a.id, a.result)
+        : name === 'rigkit_agent_fail' ? AG.fail(root, a.id, a.error) : null;
+      if (r === null) throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
+      const brief = (t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, ...(t.state === 'open' || t.state === 'claimed' ? { input: t.input } : {}), ...(t.error ? { error: t.error } : {}) });
+      return { text: JSON.stringify(Array.isArray(r) ? r.map(brief) : brief(r), null, 2), isError: false };
+    }
     if (name === 'rigkit_rig') return capture(() => C.rigCmd([String(a.character), ...strs(a.args, ['show', '--json']), ...cfgArgs]));
     if (name === 'rigkit_parts') return capture(() => C.partsCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
     if (name === 'rigkit_anim') return capture(() => C.animCmd([String(a.character), ...strs(a.args), ...cfgArgs]));
