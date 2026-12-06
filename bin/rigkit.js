@@ -82,6 +82,20 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (and exp
                                  (a plain background round it is trimmed first;
                                  --column 2/2: just the right half of a sheet)
       status <dir>               what's recorded
+  rigkit render <char...> [--states a,b] [--frames 0,30 | --every 10] [--size 240] [--rive] [--out rigkit-render]
+                             PNGs of the built art's frames on a virtual clock:
+                             the same frame is pixel-identical every time
+                             (--rive: the .riv's frames too)
+  rigkit render --setup      once: playwright-core and the Rive web runtime into
+                             ~/.cache/rigkit/render, and Chromium's headless shell
+  rigkit verify [char...] [--states a,b] [--every N] [--size 240] [--rive]
+                [--baseline dir] [--save-baseline] [--threshold PCT] [--tolerance N]
+                [--out rigkit-verify] [--json]
+                             compare frames: SVG vs the Rive export (--rive) and the
+                             build vs a saved baseline (rigkit-baseline/; save one with
+                             --save-baseline); per-frame mismatch, contact sheets and
+                             diff images in <out>/ (report.json, index.html); exit 1
+                             on a mismatch over the threshold
   rigkit draw [char]         the studio's From drawing: draw.py --parts (every character
                              without [char])
   rigkit previews [char]     the studio's Previews: draw.py --preview --turn, then the
@@ -442,6 +456,19 @@ try {
       : cmd === 'ask' ? () => C.askCmd(rest, { config: path.resolve(opt('--config') || 'rigkit.config.js'), env: envs, chatProvider: opt('--chat-provider'), chatModel: opt('--chat-model') })
       : () => C.drawCmd(rest, cmd);
     Promise.resolve().then(run).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'render' || cmd === 'verify') {
+    // Frames on a virtual clock (headless Chromium, set up once with --setup).
+    const C = require('../js/lib/cli');
+    const { pos, opt: o } = C.parseArgs(args.slice(1));
+    const V = require('../js/lib/verify');
+    if (o.setup) { require('../js/lib/render').setup(); }
+    else if (cmd === 'render') V.render(o, pos).then((r) => console.log(`${r.files.length} frame${r.files.length === 1 ? '' : 's'} in ${path.relative(process.cwd(), r.out) || '.'}`)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+    else V.verify(o, pos, { log: o.json ? () => {} : console.log }).then((r) => {
+      if (o.json) console.log(JSON.stringify(r, null, 2));
+      else { for (const n of r.notes) console.log(`note  ${n}`); console.log(`\nrigkit verify: ${r.pass ? 'pass' : 'FAIL'} (report: ${path.relative(process.cwd(), o.out ? path.resolve(o.out) : path.join(require('../js/lib/config').load(o.config).root, 'rigkit-verify')) || '.'}/report.json, index.html, sheets/)`); }
+      if (!r.pass) process.exitCode = 1;
+    }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'mcp') {
     // An MCP server for agents and harnesses: stdio, or HTTP with a bearer token.

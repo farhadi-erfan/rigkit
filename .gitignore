@@ -15,3 +15,6 @@ examples/*/reference-*.png
 
 # rigkit per-machine state (the agent bridge)
 .rigkit/
+# rigkit render / verify output
+rigkit-render/
+rigkit-verify/

@@ -662,6 +662,34 @@ rigkit previews cat                          # draw.py --preview --turn, then th
 - **`ask`** is one paid request to your OpenAI or Gemini account, with the keys the studio uses (`.env`, `env:`, `--env`; `--chat-provider` and `--chat-model`). So it stops and asks for `--yes` first. A chat command (`chat:` in the config) needs none. Nothing is written without `--apply`.
 - **`parts hide` / `show`** don't exist. They're the studio's look-behind toggle and aren't saved. To hide a part in the app, animate its opacity (`anim key ... --opacity 0`).
 
+### Rendering frames and verifying the art
+
+`rigkit render` and `rigkit verify` draw the built art's frames in headless Chromium on a virtual clock, so a state's frame comes out pixel-identical every time.
+- **The clock:** frame callbacks and time are stepped one 60 fps frame at a time, and the SVG's CSS animations are paused at the frame's time.
+- **The Rive export** (`--rive`) is drawn the same way with the Rive web runtime. A Free-plan file's opening splash is stepped past.
+- **Setup:** it needs pieces rigkit doesn't install by default. Run `rigkit render --setup` once:
+  - it installs `playwright-core` (about 14 MB) and the Rive web runtime (about 6 MB) into `~/.cache/rigkit/render` (or `RIGKIT_RENDER_CACHE`);
+  - it downloads Chromium's headless shell (about 100 MB, into Playwright's own cache);
+  - nothing else in rigkit uses them.
+
+```bash
+rigkit render --setup                                  # once
+rigkit render cat --states wave --every 30             # PNGs in rigkit-render/cat/wave/f0030.png …
+rigkit verify cat --save-baseline                      # the current frames become the baseline (rigkit-baseline/: commit it)
+rigkit verify cat                                      # later: the build against the baseline; exit 1 on a mismatch
+rigkit verify cat --rive                               # SVG against the Rive export, state by state
+```
+
+- **Mismatch:** a frame's mismatch is the share of its drawn pixels (not the white page) whose colour differs by more than `--tolerance`. A frame passes at or under `--threshold` (a percentage).
+  - Against a baseline (the same renderer), the defaults are tolerance 8 and threshold 0.5%.
+  - SVG against Rive, the defaults are tolerance 48 and threshold 20%, since the renderers anti-alias and interpolate differently. Rive cross-fades into a state, so frames inside the blend are skipped.
+- **The report:** in `rigkit-verify/`:
+  - `report.json`: per character, state and frame, with mismatch, pass, and the diff image of a failing frame;
+  - `index.html`;
+  - `sheets/<char>-<state>.png`: contact sheets of the frames, the baseline or Rive frames, and their diffs, with mismatches in red;
+  - `diffs/`.
+- **Agents:** the loop is change, `rigkit build`, `rigkit verify`, until it passes. Over MCP, `rigkit_verify` returns the report with the failing contact sheets as images, and `rigkit_render_frame` returns one frame as an image.
+
 ### Driving rigkit from an agent (MCP)
 
 `rigkit mcp` is an MCP server (Model Context Protocol), so an agent or harness can work on a project directly.
