@@ -419,7 +419,7 @@
       <button class="b" id="tDraw" title="Run this character's draw.py (and --parts), after changing it">From drawing</button>
       <button class="b" id="tPreview" title="draw.py --preview and --turn: the drawing beside its reference, and every view at game size">Previews</button>
       <span class="sep"></span>
-      <button class="b" id="tRive" title="Optional: export to Rive (needs your own rive login)">Export Rive…</button>
+      <button class="b" id="tRive" hidden title="The optional Rive export (rive: true in rigkit.config.js turns it on; needs your own rive login)">Export Rive…</button>
       <button class="b" id="tNew" title="rigkit init: a new starter character">New character…</button>
       <span class="hint" id="bJobs"></span>
     </div>
@@ -1813,6 +1813,8 @@ async function refreshStatus() {
   buildCards();
   const has = cur && !cur.noConfig;
   $('tBuild').disabled = !has; $('tRive').disabled = !has;
+  // The Rive export is a fallback: shown only where the project opted in (rive: true).
+  $('tRive').hidden = !(has && cur.rive);
   $('tBuildName').textContent = has ? cur.name : '';
   $('tDraw').disabled = !(has && cur.draw); $('tPreview').disabled = !(has && cur.draw);
   $('tDraw').title = has && cur.draw ? 'Run this character\'s draw.py and draw.py --parts' : 'This character has no draw.py next to its rig.json';

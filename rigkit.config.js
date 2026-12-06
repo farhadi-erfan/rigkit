@@ -1,7 +1,8 @@
 // The examples' build setup: `node bin/rigkit.js build` from this folder
 // writes each example's animated SVG (examples/build/<name>.rigkit.js), and
 // `node bin/rigkit.js check` confirms each matches its rig and config. Add
-// --rive for the Rive export too (needs your own `rive login`).
+// The SVG is the output; --rive adds the optional Rive fallback export
+// (needs your own `rive login`).
 // The cat and mouse use the biped preset (the project default here); the
 // scout and the chest bring their own setups.
 const biped = require('./js/presets/biped');

@@ -1,8 +1,8 @@
 # rigkit
 
-Draw a character as clean vector parts in Python, rig and animate it from one pose table, and get an **animated SVG**: one small file, no dependencies, smooth state changes, for any web page or desktop app. rigkit can also **export the same character to Rive** (`.riv`), for native, mobile or game-engine runtimes, or to hand to an animator in the Rive editor.
+Draw a character as clean vector parts in Python, rig and animate it from one pose table, and get an **animated SVG**: one small file, no dependencies, smooth state changes, for any web page or desktop app. **The animated SVG and its runtime are how you ship a rigkit character.**
 
-> The Rive export is optional (`rigkit build --rive`). It needs the Rive CLI and your own `rive login`; only you can sign in. See [Using rigkit correctly](#using-rigkit-correctly).
+> rigkit keeps a Rive export (`.riv`) as an opt-in **fallback**, for a runtime that can't play the SVG. It's off unless you ask for it (`rigkit build --rive`, or `rive: true` in the config), and nothing else in rigkit needs the Rive CLI or a Rive account. See [The Rive export](#the-rive-export).
 
 ![The two example characters, front and side views](docs/examples.png)
 
@@ -13,8 +13,8 @@ It also handles top-down game characters, seen from three sides with a `facing` 
 rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), whose cat and mouse are made this way and ship here as examples. It has five parts:
 
 - **Drawing** (Python): helpers for shapes that bend cleanly at the joints, a `Character` made of named parts and pivots, and previews beside your reference image.
-- **Building** (Node): the character plus a pose table become an animated SVG with CSS keyframes. With `--rive`, the same resolved poses also become Rive markup, which the Rive CLI checks and publishes as a stamped `.riv`, so the two can't drift apart. `rigkit check` tells you when an output is behind its rig or config.
-- **Runtime** (browser): `rigkit.puppet(el, art)` plays the SVG behind one API, `setState` and `set`, easing each state change the way Rive cross-fades. Pass `{ riv }` to play the Rive export instead.
+- **Building** (Node): the character plus a pose table become an animated SVG with CSS keyframes. With the optional `--rive` fallback, the same resolved poses also become Rive markup, which the Rive CLI checks and publishes as a stamped `.riv`, so the two can't drift apart. `rigkit check` tells you when an output is behind its rig or config.
+- **Runtime** (browser): `rigkit.puppet(el, art)` plays the SVG behind one API, `setState` and `set`, easing each state change the way Rive cross-fades. (With the optional Rive fallback, `{ riv }` plays the `.riv` instead.)
 - **Studio** (`rigkit editor`): Generate (reference images, video frames, AI), Rig (joints and parts) and Animate (play, scrub and edit poses, new states). Its edits are small files that the build merges on top of `draw.py`.
 - **Claude Code skill**: the whole process, from a generated reference image to an animated character, written down so Claude can do it in any project (`rigkit skill`).
 
@@ -26,7 +26,7 @@ You need Node 18+ and Python 3.9+, plus these Python packages:
 pip install shapely pymupdf pillow
 ```
 
-For the optional Rive export you also need the [Rive CLI](https://rive.app/docs/cli), signed in to your Rive account with `rive login`. Only you can run that.
+Only the optional Rive fallback export needs more: the [Rive CLI](https://rive.app/docs/cli), signed in to your Rive account with `rive login`, which only you can run.
 
 ```bash
 git clone https://github.com/farhadi-erfan/rigkit
@@ -108,7 +108,7 @@ You draw on a **stage**: stage pixels, 700 × 1000 by default, the size of the r
 [fill(capsule(*a, *b, r1, r2), colour, False), line(capsule_open(*a, *b, r1, r2))]
 ```
 
-**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states is "parked": it rests moved by `park`, and those states move its holder back. rigkit stretches a parked polygon by the park distance on the side away from the park. Parked, it then still covers everything it covered at home, so it hides nothing, in the SVG and the Rive file alike. Its edge on the park side clips as drawn. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
+**Masks:** `Mask(name, points, park=(dx, dy))` sits in a part of its own; another part with `clip_by=name` only shows inside it. A mask that should clip in only some states is "parked": it rests moved by `park`, and those states move its holder back. rigkit stretches a parked polygon by the park distance on the side away from the park. Parked, it then still covers everything it covered at home, so it hides nothing in the SVG (and, optionally, in the Rive export's RML). Its edge on the park side clips as drawn. `biped.side(..., far_arm_clip=Mask(...))` is how TomStretch's climbing paw goes behind a window's edge.
 
 ### Eyes that match across views
 
@@ -134,7 +134,7 @@ The outline width doesn't change with `foreshorten`, so line weights match. `Eye
 
 - **A `facing` input that picks the view, whatever the state:** 0 down, 1 up, 2 right, 3 left (the side view mirrored). Every state plays in every direction, so there's no `walk-up`, `walk-down`.
 - **States:** idle, walk, run, action (the right arm winds up and swings), hurt, cheer and ride.
-- **A centre anchor and room on all four sides.** The box's centre is the character's place, and the Rive artboard has margin all round.
+- **A centre anchor and room on all four sides.** The box's centre is the character's place, and the art has margin all round (so does the artboard of the optional Rive export).
 
 - **Depth from behind:** in the up view the arms are drawn behind the body, so a swinging arm or one reaching forward for the reins is hidden by the back instead of hanging over it (`topdown.up(U, J, arms='front')` puts them back on top). Hands are art of their own (`hand-l`, `u-hand-l`, `s-hand-n`, ...), in parts the poses can hide; `hands=False` hides the up view's hands at rest. `u-coat` is a rear coat or cloak layer drawn over the arms and the body.
 - **Ears** (`ear-l`/`-r`, `u-ear-l`/`-r`, `s-ear-n`, `s-ear-f`) sit in the head part behind the skull, with the hat and scarf over them: draw each ear's root well inside the head, so only the part that sticks out shows. In the side view the far ear goes behind the head and the near ear on it.
@@ -232,7 +232,7 @@ It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 5
 
 #### The Rive export
 
-Turn it on with `rigkit build --rive`, `rive: true` in `rigkit.config.js`, or `rive: true` on one character. Rive is worth it for native, mobile or game-engine runtimes, and for handing the character to an animator in the Rive editor. For a web page or a desktop app, the SVG is smaller and needs no account.
+Turn it on with `rigkit build --rive`, `rive: true` in `rigkit.config.js`, or `rive: true` on one character. It's a fallback: use it only where a runtime can't play the animated SVG, or to hand a character to someone working in the Rive editor. Everywhere else, ship the SVG: it's smaller, needs no account, and is what rigkit's studio, checks and tests are built around.
 
 With the export on, `rigkit build` also writes the following. It stops before building anything if the Rive CLI isn't installed or signed in:
 
@@ -399,7 +399,7 @@ b.set('cursorSeen', true);  b.get('visits');  b.node;  b.busy;  b.stack;  b.goto
 This section is for AI assistants (and people) working in a project that uses rigkit.
 
 - **The animated SVG is the main output** for web pages and desktop apps. Build it with `rigkit build`, test it in the demo page or the app, and ship `<name>.rigkit.js` with `runtime/rigkit.js`.
-- **Rive is an optional export** (`--rive`, or `rive: true`) for native, mobile or game-engine runtimes and editor hand-off. Turn it on only when the project uses it.
+- **Ship the animated SVG.** Rive is an opt-in fallback export (`--rive`, or `rive: true`). Don't turn it on, suggest it, or run Rive commands unless the user asks for the Rive fallback.
 - **The Rive export needs the user's own `rive login`.** Only the user can sign in: never sign in or enter credentials for them. If a Rive build says the CLI isn't signed in, tell the user to run `rive login`, and don't report the Rive export as done. A Free Rive plan limits publishes per month, so don't publish in a loop.
 - **Run `rigkit check` before calling art work finished.** It must pass.
 - **After changing `draw.py`, the poses or the config:** run `python3 draw.py`, then `rigkit build`, then `rigkit check`.
@@ -512,7 +512,7 @@ The tabs:
     - Each message is one paid request on your account (see *Sharing your project's API with the studio*), and by default the studio asks first.
     - The chat keeps its history per character for the page session.
 
-  Saved to `edits/poses.json`, `edits/inputs.json`, `edits/pivots.json` (anchor points), `edits/labels.json` (names) and `edits/paint.json` (appearance). Rive isn't previewed here: **Export Rive…** in the Build tab makes the optional `.riv`.
+  Saved to `edits/poses.json`, `edits/inputs.json`, `edits/pivots.json` (anchor points), `edits/labels.json` (names) and `edits/paint.json` (appearance). (The optional Rive fallback isn't previewed here.)
 
 - **Behavior:** each character's behavior file (see *Behavior* above) as a graph you edit, plus the project's multi-character ones.
   - It opens on a behavior that exists for the character: its own `behavior.json`, or else the first project behavior it acts in. A character with none of its own gets a **Create one** button, and links to the shared behaviors it's in, rather than an empty graph.
@@ -538,7 +538,7 @@ The tabs:
   - **Build \<character\>** / **Build all:** `rigkit build`, including the copies into your app (`art`, `runtime`, the behaviors).
   - **From drawing:** runs the character's `draw.py` and `draw.py --parts`, after you change the drawing.
   - **Previews:** `draw.py --preview --turn`, shown in the page (the drawing as `draw.py` makes it, before studio edits).
-  - **Export Rive…:** the optional `rigkit build --rive`. It first shows whether the Rive CLI is signed in, and reminds you that each export uses your Rive plan's monthly publishes. The studio never signs in for you.
+  - **Export Rive…** (only in projects that turn the Rive fallback on with `rive: true`): `rigkit build --rive`. It first shows whether the Rive CLI is signed in, and reminds you that each export uses your Rive plan's monthly publishes. The studio never signs in for you.
   - **New character…:** `rigkit init` (side-on or top-down), from a form. It's also in the character picker.
 
 **Where studio edits go.** `draw.py` (or a `rig.json` from elsewhere) stays the source of the shapes, and the studio never writes to it. Edits are small data files in an `edits/` folder next to the character's `rig.json`. `rigkit build` and `rigkit check` merge them on top, so `check` reports the art as stale until you rebuild. Commit them with the character.
@@ -740,13 +740,13 @@ rigkit previews cat                          # draw.py --preview --turn, then th
 
 `rigkit render` and `rigkit verify` draw the built art's frames in headless Chromium on a virtual clock, so a state's frame comes out pixel-identical every time.
 - **The clock:** frame callbacks and time are stepped one 60 fps frame at a time, and the SVG's CSS animations are paused at the frame's time.
-- **The Rive export** (`--rive`) is drawn the same way with the Rive web runtime. A Free-plan file's opening splash is stepped past.
+- **The optional Rive export** (`--rive`) is drawn the same way with the Rive web runtime (set up with `rigkit render --setup --rive`). A Free-plan file's opening splash is stepped past.
 - **Setup:** it needs pieces rigkit doesn't install by default. Run `rigkit render --setup` once:
-  - it installs `playwright-core` (about 14 MB), the Rive web runtime (about 6 MB) and resvg (about 4 MB) into `~/.cache/rigkit/render` (or `RIGKIT_RENDER_CACHE`);
+  - it installs `playwright-core` (about 14 MB) and resvg (about 4 MB) into `~/.cache/rigkit/render` (or `RIGKIT_RENDER_CACHE`), plus the Rive web runtime (about 6 MB) only with `--rive`;
   - it uses an installed Chrome or Edge, and downloads Chromium's headless shell (about 100 MB, Playwright's cache) only when neither is installed, or with `--download-chromium`;
   - nothing else in rigkit uses them.
 - **Two renderers:** `--engine chromium | resvg | auto` (or `RIGKIT_RENDER_ENGINE`).
-  - **Chromium** is the main one: the animated SVG's own CSS animation, and the Rive export.
+  - **Chromium** is the main one: the animated SVG's own CSS animation (and the optional Rive export).
   - **resvg** is a lightweight fallback with no browser. rigkit poses each frame itself from the same keys and easings, with inputs at rest. So it covers the SVG only: there's no CSS animation and no Rive, and reports say so.
   - `auto` (the default) uses Chromium when it can start, else resvg. `--browser chrome | msedge | chromium` (or `RIGKIT_RENDER_BROWSER`) picks the browser.
   - A baseline records its renderer, and verify points out when a run uses a different one.
