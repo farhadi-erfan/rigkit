@@ -578,7 +578,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs)|assist|preview|parts-assist|partset|apply-anim))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels)|assist|preview|parts-assist|partset|apply-anim))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -654,9 +654,10 @@ async function studio(req, res, p, configFile, root) {
     views: Object.keys(rig.views),
     viewOf,
     tree,
+    labels: require('./labels').all(rig, E.read(ch, 'labels')),
     states,
     switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), byState: Object.fromEntries(R.names.map((n) => [n, (setup.states[n] || {})[name] || d.default])) })),
-    edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs'), dir: rel(E.dirOf(ch)) },
+    edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs'), labels: E.read(ch, 'labels'), dir: rel(E.dirOf(ch)) },
     newStates: Object.keys(setup.states).filter((s) => !(s in setupFor(cfg, ch, { edits: false }).states)),
     riv: riveUrl,
     preview: !!proposal,

@@ -20,6 +20,9 @@
 //   <character folder>/edits/inputs.json   new inputs (blend or toggle), as in a
 //     config's inputs: { "wag": { "type": "number", "default": 0, "blend": { "from": 0, "to": 100, "poses": [{}, {"tail": {"rot": 30}}] } } }
 //
+//   <character folder>/edits/labels.json   the studio's names for parts
+//     (display only; ids don't change): { "sArmN": "Back arm" } (labels.js)
+//
 //   Channel values are as in a pose table: a number (held) or keys
 //   [{t, v, ease?}], t from 0 to 1, ease 'inout' (default), 'in', 'out',
 //   'linear' or 'hold'.
@@ -43,7 +46,7 @@ function read(ch, kind) {
 }
 
 function write(ch, kind, data) {
-  if (!['pivots', 'poses', 'inputs', 'expressions'].includes(kind)) throw new Error('edits are pivots, poses, inputs or expressions');
+  if (!['pivots', 'poses', 'inputs', 'expressions', 'labels'].includes(kind)) throw new Error('edits are pivots, poses, inputs, expressions or labels');
   validate(kind, data);
   fs.mkdirSync(dirOf(ch), { recursive: true });
   const f = fileOf(ch, kind);
@@ -59,6 +62,7 @@ const isKeys = (v) => Array.isArray(v) && v.length > 0 && v.every((k) => k && ty
 const CHANNELS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 function validate(kind, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${kind}: expected an object`);
+  if (kind === 'labels') return require('./labels').validate(data);
   if (kind === 'expressions') {
     for (const [group, g] of Object.entries(data)) {
       if (!/^\w+$/.test(group)) throw new Error(`expressions: bad group name "${group}"`);

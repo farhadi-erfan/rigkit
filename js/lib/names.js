@@ -106,6 +106,8 @@ function rewriteEdits(ch, from, to) {
   let ec = false;
   for (const g of Object.values(ex)) for (const [o, ps] of Object.entries(g.options || {})) if (ps.includes(from)) { g.options[o] = ps.map((p) => (p === from ? to : p)); ec = true; }
   if (ec) { E.write(ch, 'expressions', ex); changed.push('expressions.json'); }
+  const lab = E.read(ch, 'labels');
+  if (lab[from]) { lab[to] = lab[from]; delete lab[from]; E.write(ch, 'labels', lab); changed.push('labels.json'); }
   return changed;
 }
 
