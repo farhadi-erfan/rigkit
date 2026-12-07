@@ -34,6 +34,11 @@ assert.ok(/UI\.wireHot\(\$\('props'\), PHOT\)/.test(editor), 'Parts: Transform i
 assert.ok(!editor.includes('id="vhelp"') && !editor.includes('<h2>Keys</h2>'), 'Parts: the long help text moved into the "?" lists');
 assert.ok(/every state and animation/.test(editor), 'isolation mode says its edits change every state');
 for (const id of ['id="jLeft" class="panel"', 'id="jSide" class="panel"', 'id="jSel" class="props"', 'id="jHelp"']) assert.ok(studio.includes(id), `Rig: ${id}`);
+// Behavior: the same layout (left panel, toolbar over the graph, Properties with Save in its foot).
+for (const id of ['id="bLeft" class="panel"', 'class="layers" id="bNodes"', 'id="bSide" class="panel"', 'id="bIns" class="props"', 'aria-label="Behavior tools"', 'id="bHelp"']) assert.ok(studio.includes(id), `Behavior: ${id}`);
+const btab = read('behavior-tab.js');
+assert.ok(btab.includes('function nodesList') && btab.includes('function bHelp'), 'Behavior: the nodes list and the ? window');
+assert.ok(!btab.includes("Click a node or an edge to edit it. Double-click the graph"), 'Behavior: the standing help paragraph is in the ? window');
 assert.ok(/UI\.wireHot\(\$\('jSel'\), JHOT\)/.test(studio), 'Rig: Anchor Point and Bend are hot text');
 assert.ok(!studio.includes('id="pBar"'), 'Parts: the assistant button is in the Parts toolbar');
 

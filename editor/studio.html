@@ -213,8 +213,19 @@
   #aiWho { margin-left: auto; }
   /* Behavior */
   #tab-behavior aside { flex: none; }
-  #bWhere { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #tab-behavior .acol > .row button.b { padding: 4px 8px; }
+  #bLeft { width: 220px; }
+  #bLeft #bNodes { flex: 1; }
+  #bLeft select { width: 100%; }
+  #bNodes .lrow .gdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  #bNodes .lrow .tag { margin-left: auto; }
+  #bSide { width: 330px; overflow: hidden; }
+  #bSide #bIns { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+  #bWhere { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, monospace; }
+  #bIns label.inp { display: grid; grid-template-columns: 76px 1fr; gap: 6px; align-items: center; min-height: 26px; margin: 0; border-bottom: 1px solid var(--rowline); font-size: 12px; color: var(--ink); }
+  #bIns label.inp > select, #bIns label.inp > input:not([type=checkbox]) { justify-self: stretch; }
+  #bIns > .row, #bIns .acts { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 0; }
+  #bIns .tickrow { display: flex; gap: 4px 10px; flex-wrap: wrap; min-height: 26px; align-items: center; border-bottom: 1px solid var(--rowline); }
+  #bIns textarea { width: 100%; font: 12px ui-monospace, monospace; margin-top: 4px; }
   #bchat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
   #bchat[hidden] { display: none; }
   #bGraphBox { flex: 1; min-height: 200px; position: relative; background: var(--track); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -363,18 +374,25 @@
     </aside>
   </div></section>
 
-  <section class="tab" id="tab-behavior"><div class="work" style="gap:10px">
+  <section class="tab" id="tab-behavior"><div class="work">
+    <aside id="bLeft" class="panel" aria-label="Behaviors and nodes">
+      <h2>Behavior <button class="b help" id="bHelp" title="How to edit, the project's actions, and the keys (?)" aria-label="How to edit, the project's actions, and the keys">?</button></h2>
+      <select id="bFile" aria-label="Behavior file"></select>
+      <h2>Nodes</h2>
+      <div class="layers" id="bNodes" role="listbox" aria-label="Nodes"></div>
+      <h2>Problems</h2>
+      <div class="problems" id="bProblems"></div>
+    </aside>
     <div class="acol">
-      <div class="row" style="margin:0">
-        <label class="tick">behavior <select id="bFile" aria-label="Behavior file"></select></label>
-        <span class="hint" id="bWhere"></span>
-        <span style="flex:1"></span>
+      <div class="tbar" role="toolbar" aria-label="Behavior tools">
+        <button class="b" id="bUndo" title="Undo (Ctrl/⌘ Z)">Undo</button><button class="b" id="bRedo" title="Redo (Shift+Ctrl/⌘ Z)">Redo</button>
+        <span class="sep"></span>
         <button class="b" id="bAddNode" title="A new node (or double-click the graph)">+ Node</button>
         <button class="b" id="bConnect" title="Connect the selected node to another: press, then click the target (C)">Connect →</button>
         <button class="b" id="bDelete" title="Delete the selected node or edge (Delete)">Delete</button>
+        <span class="sep"></span>
         <button class="b" id="bTidy" title="Lay the graph out again">Tidy</button>
-        <button class="b" id="bUndo" title="Undo (Ctrl/⌘ Z)">↶</button><button class="b" id="bRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷</button>
-        <button class="b primary" id="bSave">Save</button>
+        <span class="grow"></span>
         <button class="b" id="bChatOpen" title="Ask the assistant to change the behavior">✦ Assistant</button>
       </div>
       <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
@@ -385,7 +403,7 @@
           <div class="row" style="margin-top:0"><button class="b primary" id="bRun">▶ Run</button><button class="b" id="bStop" disabled>■ Stop</button><span class="hint" id="bNow"></span></div>
           <div class="hint">Events</div><div class="row" id="bEvents"></div>
           <div class="hint">Vars</div><div id="bVars"></div>
-          <label class="inp hint">stub actions wait <input type="number" id="bStubMs" value="600" min="0" step="100" style="width:64px"> ms, return <select id="bStubRet"><option value="true">true</option><option value="false">false</option></select></label>
+          <label class="inp hint" title="In the preview, the project's actions are stubs: they wait this long and return this">stub actions wait <input type="number" id="bStubMs" value="600" min="0" step="100" style="width:64px"> ms, return <select id="bStubRet"><option value="true">true</option><option value="false">false</option></select></label>
         </div>
       </div>
     </div>
@@ -396,10 +414,10 @@
       <textarea id="bChatIn" rows="3" placeholder="When the pointer is shaken, hide behind the left edge · Add a nap that a click interrupts · Make visits rarer"></textarea>
       <div class="row"><label class="tick"><input type="checkbox" id="bChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="bChatSend">Send</button></div>
     </aside>
-    <aside id="bSide">
-      <div id="bIns"></div>
-      <h2>Problems</h2>
-      <div class="problems" id="bProblems"></div>
+    <aside id="bSide" class="panel" aria-label="Properties">
+      <h2>Properties</h2>
+      <div id="bIns" class="props"></div>
+      <div class="foot"><span class="hint" id="bWhere"></span><span style="flex:1"></span><button class="b primary" id="bSave" title="Save the behavior (Ctrl/⌘ S)">Save</button></div>
     </aside>
   </div></section>
 
