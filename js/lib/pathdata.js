@@ -97,7 +97,9 @@ function shapesOf(svgText, R, widthScale) {
     const stroke = at.stroke && at.stroke !== 'none' ? at.stroke : null;
     const paint = { fill, stroke, width: stroke ? +(parseFloat(at['stroke-width'] || 1) * widthScale).toFixed(3) : 0 };
     if (at.opacity != null && +at.opacity !== 1) paint.alpha = +at.opacity;
-    out.push({ kind: 'svg', paths, paint });
+    const shape = { kind: 'svg', paths, paint };
+    if (at['data-name']) shape.name = at['data-name']; // the path's name in the shape editor
+    out.push(shape);
   }
   return out;
 }

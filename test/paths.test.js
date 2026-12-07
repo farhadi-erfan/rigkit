@@ -108,7 +108,7 @@ try {
     assert.strictEqual(res.status, 400);
     // The pages: isolation from the Parts layout and the Animate stage.
     const editor = await (await fetch(`${base}/rigkit/editor/editor.html`)).text();
-    for (const f of ["cv.addEventListener('dblclick'", "rigkit !== 'isolate'", 'function vsmooth', "$('vClose').onclick", 'function vdrawnShow', 'Revert to drawing', 'RIGKIT_READY = name']) assert.ok(editor.includes(f), f);
+    for (const f of ["cv.addEventListener('dblclick'", "rigkit !== 'isolate'", 'ShapeEditor.open', 'function splitOff', 'function breakUp', 'function vdrawnShow', 'Revert to drawing', 'RIGKIT_READY = name']) assert.ok(editor.includes(f), f);
     const studio = await (await fetch(`${base}/`)).text();
     for (const f of ["$('aStage').addEventListener('dblclick'", 'async function isolatePart', 'function partUnder']) assert.ok(studio.includes(f), f);
   } finally { s.close(); console.log = log; }

@@ -17,6 +17,15 @@
 //     "parents": { "sTail": "sTorso" }                 (a part moved under another)
 //   }
 //   <character folder>/edits/parts/<part>.svg       a part's edited shapes (stage pixels)
+//   "tail_pounce": { "variant": "tail", "option": "pounce", "shapes": true }
+//                             a shape variant of a part's art (a look for some
+//                             states only): edits/parts/tail_pounce.svg, drawn
+//                             like tail's. The build wraps tail's own art as
+//                             tail_drawn and puts tail_pounce beside it, both
+//                             inside tail (its children and motion stay as
+//                             they are), and the expression group "tail"
+//                             (options drawn, pounce) picks one per state
+//                             (edits/poses.json: "switches": {"tail": "pounce"}).
 //   "drawn": "3f9a0c1b2d4e"   on a part with shapes: a hash of draw.py's SVG of it
 //                             when it was first edited. If draw.py draws it
 //                             differently later, the build, rigkit check and the
@@ -80,7 +89,7 @@ function drawing(charDir, pe = read(charDir)) {
   const out = {};
   for (const [file, e] of Object.entries(pe.parts)) {
     if (!e.shapes) continue;
-    const made = !!(e.split || e.add);
+    const made = !!(e.split || e.add || e.variant);
     const now = made ? null : drawnHash(charDir, file);
     out[file] = { changed: made || !e.drawn || !now ? null : now !== e.drawn, made, hash: e.drawn || null };
   }
@@ -179,7 +188,7 @@ function merge(fresh, pe) {
   const out = fresh.map((e) => e.slice());
   const at = new Map(out.map((e, i) => [fileName(e[0]), e]));
   for (const [file, edit] of Object.entries(pe.parts)) {
-    if (edit.split) continue;
+    if (edit.split || edit.variant) continue;
     const e = at.get(file);
     if (!e) { warnings.push(`${file}: no such part in parts/ any more (draw.py changed?); its edit is kept but not shown`); continue; }
     if (edit.layout) {
@@ -232,7 +241,9 @@ function runsOf(rig) {
       const flush = (end) => {
         if (start < 0) return;
         k++;
-        runs.set(k === 1 ? node.name : `${node.name}-${k}`, { node, parent, view, from: start, to: end });
+        // A shape variant's wrapper (apply) keeps its run's name: tail_drawn holds tail's art.
+        const own = node.variant && node.variant.option === 'drawn' ? node.variant.of : node.name;
+        runs.set(k === 1 ? own : `${own}-${k}`, { node, parent, view, from: start, to: end });
         start = -1;
       };
       node.children.forEach((c, i) => {
@@ -247,6 +258,20 @@ function runsOf(rig) {
 }
 
 // The rig with the parts edits applied (a copy). warn(message) for skipped ones.
+// Shape variants by the run they vary: {file: [{name, option}]}.
+function variantsOf(pe) {
+  const out = {};
+  for (const [name, e] of Object.entries(pe.parts || {})) if (e.variant && e.option) (out[e.variant] = out[e.variant] || []).push({ name, option: e.option });
+  return out;
+}
+// The expression groups the variants make: {file: {default: 'drawn', options: {drawn: [file_drawn], option: [name]}}}.
+function variantSwitches(pe) {
+  const out = {};
+  for (const [file, opts] of Object.entries(variantsOf(pe))) out[file] = { default: 'drawn', options: { drawn: [`${file}_drawn`], ...Object.fromEntries(opts.map((o) => [o.option, [o.name]])) } };
+  return out;
+}
+const variantName = (file, option) => `${file}_${option}`;
+
 function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
   if (none(pe)) return rig;
   if (!rig.views_meta) {
@@ -289,7 +314,7 @@ function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
   for (const run of runs.values()) run.next = run.node.children[run.to] || null;
   const drew = drawing(charDir, pe);
   for (const [file, edit] of Object.entries(pe.parts)) {
-    if (edit.split || edit.add) continue;
+    if (edit.split || edit.add || edit.variant) continue;
     const run = runs.get(file);
     if (!run) { warn(`edits/parts.json: "${file}" isn't a part of this rig any more; skipped`); continue; }
     if (drew[file] && drew[file].changed) warn(`edits/parts/${file}.svg: draw.py draws ${file} differently since its shapes were edited; the edit is kept. rigkit parts <char> revert ${file} goes back to the drawing, keep ${file} keeps the edit and stops this note`);
@@ -299,6 +324,25 @@ function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
       if (!identity(A)) shapes = xform(shapes, rigMove(A, run.view), A.a * A.d - A.b * A.c);
     }
     replaced.push([run, shapes]);
+  }
+  // Shape variants: the run's art (as edited) becomes <run>_drawn, and each
+  // variant a sibling beside it, inside the same part (moved like the run).
+  const vars = variantsOf(pe);
+  for (const [file, opts] of Object.entries(vars)) {
+    const run = runs.get(file);
+    if (!run) { warn(`edits/parts.json: ${opts.map((o) => o.name).join(', ')}: a variant of "${file}", which isn't a part of this rig any more; skipped`); continue; }
+    let r = replaced.find((x) => x[0] === run);
+    if (!r) replaced.push((r = [run, run.node.children.slice(run.from, run.to)]));
+    const edit = pe.parts[file] || {};
+    const A = edit.layout && edit.base ? moveOf(edit) : null;
+    const nodes = [{ kind: 'part', name: `${file}_drawn`, pivot: run.node.pivot, variant: { of: file, option: 'drawn' }, children: r[1] }];
+    for (const o of opts) {
+      let shapes = shapesFor(o.name, run.view);
+      if (!shapes) { warn(`edits/parts.json: "${o.name}" has no shapes (edits/parts/${o.name}.svg); skipped`); continue; }
+      if (A && !identity(A)) shapes = xform(shapes, rigMove(A, run.view), A.a * A.d - A.b * A.c);
+      nodes.push({ kind: 'part', name: o.name, pivot: run.node.pivot, opacity: 0, variant: { of: file, option: o.option }, children: shapes });
+    }
+    r[1] = nodes;
   }
   replaced.sort((x, y) => y[0].from - x[0].from);
   for (const [run, shapes] of replaced) run.node.children.splice(run.from, run.to - run.from, ...shapes);
@@ -516,4 +560,4 @@ function splitSvg(svg, indices) {
   return { piece, rest };
 }
 
-module.exports = { PATH_RE, drawing, drawnHash, hashOf, drawRules, reparent, renameIn, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf };
+module.exports = { PATH_RE, drawing, drawnHash, hashOf, drawRules, reparent, renameIn, pathTags, boxOfPaths, pivotOfPaths, splitSvg, read, write, record, merge, apply, runsOf, svgOf, fileOf, placeOf, moveOf, variantsOf, variantSwitches, variantName };

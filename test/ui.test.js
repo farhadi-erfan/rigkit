@@ -29,7 +29,7 @@ const studio = read('studio.html'), editor = read('editor.html');
 assert.ok(/const hotDown = \(ev, h\) => UI\.scrub\(ev, h, HOT\)/.test(studio), 'Animate scrubs with UI.scrub');
 assert.ok(/const toast = \(text\) => UI\.toast\(text\)/.test(studio), 'the studio toasts with UI.toast');
 assert.ok(!/function hotDown\(|function typeIn\(/.test(studio), 'no second copy of hot text in the studio');
-for (const id of ['id="left" class="panel"', 'id="right" class="panel"', 'class="tbar"', 'id="props" class="props"', 'id="help"', 'id="vHelp"', 'id="vall"']) assert.ok(editor.includes(id), `Parts: ${id}`);
+for (const id of ['id="left" class="panel"', 'id="right" class="panel"', 'class="tbar"', 'id="props" class="props"', 'id="help"', '/rigkit/editor/shape-editor.js']) assert.ok(editor.includes(id), `Parts: ${id}`);
 assert.ok(/UI\.wireHot\(\$\('props'\), PHOT\)/.test(editor), 'Parts: Transform is hot text');
 assert.ok(!editor.includes('id="vhelp"') && !editor.includes('<h2>Keys</h2>'), 'Parts: the long help text moved into the "?" lists');
 assert.ok(/every state and animation/.test(editor), 'isolation mode says its edits change every state');

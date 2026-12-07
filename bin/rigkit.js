@@ -153,7 +153,14 @@ commands prints JSON, for scripts and agents. --config <file> for another config
       shapes <part> move <i,j> --dx N --dy N | scale <i> --by K | rotate <i> --by DEG
                                  Edit shapes: paths inside one part
       path <part> <i> --d "M..."  one path's outline (the point editor's edit;
-                                 stage pixels, as paths --json lists them)
+                                 stage pixels, as paths --json lists them);
+                                 in every state, or with --expression <name>
+                                 [--state <state>] only in that look (a shape
+                                 variant of the part, made if new)
+      variant <part> <name> [--state <state>] [--drop] | variants
+                                 a part's look for some states: make one (a copy
+                                 to edit), show it in a state (drawn: the part
+                                 as drawn), drop it, or list them
       edited                     the parts with edited shapes, and whether
                                  draw.py draws them differently since
       revert <part> | keep <part>

@@ -92,3 +92,52 @@ table.kbd td:first-child { white-space: nowrap; width: 1%; }
 table.kbd th { text-align: left; font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 10px 6px 2px; }
 table.kbd tr:first-child th { padding-top: 0; }
 kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--field); }
+
+/* The shape editor (editor/shape-editor.js): isolation mode over a stage */
+.se { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(2px); border-radius: inherit; outline: none; font: 13px/1.4 system-ui, sans-serif; color: var(--ink); }
+.se.full { position: fixed; z-index: 40; background: var(--bg); }
+.se-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.se-bar .grow { flex: 1; }
+.se-crumbs { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.se-crumbs .cur, .se-crumbs .se-path { color: var(--ink); font-weight: 700; }
+.se-crumbs .sep { color: var(--faint); }
+.se-scope { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 4px 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); }
+.se-scope.only { border-color: var(--accent); background: var(--sel); }
+.se-scope select { font: inherit; }
+.se-banner { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 12px; background: var(--tag-bg); border-bottom: 1px solid var(--line); }
+.se-banner.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.se-banner[hidden] { display: none; }
+.se-banner .grow { flex: 1; }
+.se-body { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; }
+.se-tools { display: flex; flex-direction: column; gap: 3px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; align-self: flex-start; }
+.se-tools .b { width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--ink); border-color: transparent; background: none; }
+.se-tools .b:hover { background: var(--hover); }
+.se-tools .b.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.se-ctx { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .3; pointer-events: none; }
+.se-stage { flex: 1; min-width: 0; position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--stage-bg); overflow: hidden; touch-action: none; cursor: default; }
+.se-stage[data-tool="pen"], .se-stage[data-tool="add"] { cursor: crosshair; }
+.se-stage[data-tool="hand"] { cursor: grab; }
+.se-stage[data-tool="zoom"] { cursor: zoom-in; }
+.se-art, .se-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.se-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.se-over .hov { fill: none; stroke: var(--curve); stroke-width: 1.5; }
+.se-over .sel, .se-over .selp { fill: none; stroke: var(--accent); stroke-width: 1; }
+.se-over .box { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; }
+.se-over .an { fill: var(--field); stroke: var(--accent); stroke-width: 1.2; }
+.se-over .an.on { fill: var(--accent); }
+.se-over .an.first { fill: var(--accent); }
+.se-over .hl { stroke: var(--curve); stroke-width: 1; }
+.se-over .hd { fill: var(--curve); stroke: var(--field); stroke-width: 1; }
+.se-over .pen { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.se-over .mq { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 2; }
+.se-side { width: 250px; }
+.se-side .prow .lab { width: 76px; flex: none; }
+.se-side .prow .val { color: var(--muted); font-size: 12px; }
+.se-side .acts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.se-list { max-height: 34vh; }
+.se-list .lrow .sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
+.b.mini { padding: 0 6px; font-size: 11px; }
+.se-status { min-height: 1.4em; padding: 2px 10px 6px; font-size: 12px; color: var(--muted); }
+/* Appearance: a colour-chip preview and the window's rows */
+.chips { display: inline-flex; gap: 2px; margin-left: 4px; }
+.chips i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; }

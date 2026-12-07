@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all']);
+const BOOL = new Set(['drop', 'json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -263,8 +263,33 @@ function partsCmd(argv) {
     const file = p.files[0], i = pos[3];
     if (i === undefined || !/^\d+$/.test(i)) throw new Error(`path <part> <path number> --d "M..." (rigkit parts ${ch.name} paths ${file} lists them, with their data)`);
     if (opt.d === undefined || opt.d === true) throw new Error('path: --d "M... " (SVG path data, the part\'s stage pixels)');
+    // --expression <name>: edit the part's look for some states only (a shape
+    // variant, made from its art if new); --state shows it in that state.
+    if (opt.expression !== undefined) {
+      if (opt.expression === true) throw new Error('--expression <name>: the look\'s name (pounce)');
+      const v = OPS.makeVariant(cfg, ch, file, String(opt.expression), { state: opt.state && opt.state !== true ? String(opt.state) : null });
+      const f = OPS.setPathD(charDir, v.name, +i, String(opt.d));
+      return say(`${file} path ${i} in the "${v.option}" look only${v.created ? ' (new: a copy of the part to start from)' : ''}; saved to ${rel(f)}.${v.state ? ` ${v.state} shows it.` : ` No state shows it yet (rigkit parts ${ch.name} variant ${file} ${v.option} --state <state>).`} rigkit build puts it in the app.`);
+    }
+    if (opt.state !== undefined) throw new Error('--state goes with --expression <name> (the look that state shows)');
     const f = OPS.setPathD(charDir, file, +i, String(opt.d));
-    return say(`${file} path ${i}: new outline; saved to ${rel(f)}. Its shapes are now this edit, not draw.py's (rigkit parts ${ch.name} revert ${file} goes back). rigkit build puts it in the app.`);
+    return say(`${file} path ${i}: new outline in every state; saved to ${rel(f)}. Its shapes are now this edit, not draw.py's (rigkit parts ${ch.name} revert ${file} goes back). rigkit build puts it in the app.`);
+  }
+  // Shape variants: a part's look for some states only.
+  if (sub === 'variants') {
+    const list = OPS.variantList(cfg, ch);
+    return out(list, opt.json, () => list.length ? list.map((v) => `${v.group}: ${v.option} (${v.name})  ${v.states.length ? `shown in ${v.states.join(', ')}` : 'no state shows it'}`).join('\n') : `${ch.name} has no shape variants (rigkit parts ${ch.name} variant <part> <name> --state <state> makes one)`);
+  }
+  if (sub === 'variant') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    const file = p.files[0], name = pos[3];
+    if (!name) throw new Error(`variant <part> <name> [--state <state>] [--drop]; <name> drawn with --state shows the drawing in that state`);
+    if (opt.drop) { const n = OPS.dropVariant(cfg, ch, file, name); return say(`dropped ${n}; the states that showed it show ${file} as drawn`); }
+    const state = opt.state && opt.state !== true ? String(opt.state) : null;
+    if (name === 'drawn') { if (!state) throw new Error('variant <part> drawn --state <state>'); OPS.pickVariant(cfg, ch, file, 'drawn', state); return say(`${state} shows ${file} as drawn`); }
+    const v = OPS.makeVariant(cfg, ch, file, name, { state });
+    return say(`${v.group}: ${v.option}${v.created ? ` made (${rel(require('./partedits').svgOf(charDir, v.name))}, a copy of ${file} to edit)` : ' exists'}${state ? `; ${state} shows it` : ''}. Edit it: rigkit parts ${ch.name} path ${pos[2]} <i> --d "M..." --expression ${v.option}, or in the studio.`);
   }
   if (sub === 'edited') {
     const PE = require('./partedits');
@@ -330,7 +355,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its

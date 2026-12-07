@@ -103,7 +103,11 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   // Part renames (edits/names.json): the project's poses still name draw.py's parts.
   const N = require('./names');
   const named = N.translateSetup(s, N.read(path.dirname(ch.rig)));
-  const out = E.applyExpressions(E.applyInputs(E.applyPoses(named, E.read(ch, 'poses')), E.read(ch, 'inputs')), E.read(ch, 'expressions'));
+  // Shape variants (edits/parts.json) are expression groups of their own, under the saved expressions.
+  const vsw = require('./partedits').variantSwitches(require('./partedits').read(path.dirname(ch.rig)));
+  const ex = E.read(ch, 'expressions');
+  for (const [g, d] of Object.entries(vsw)) ex[g] = ex[g] ? { ...d, ...ex[g], options: { ...d.options, ...(ex[g].options || {}) } } : d;
+  const out = E.applyExpressions(E.applyInputs(E.applyPoses(named, E.read(ch, 'poses')), E.read(ch, 'inputs')), ex);
   // A state may still pick an expression option whose edit was undone: drop that choice.
   const states = {};
   for (const [name, st] of Object.entries(out.states || {})) {
