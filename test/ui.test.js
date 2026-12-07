@@ -39,6 +39,14 @@ for (const id of ['id="bLeft" class="panel"', 'class="layers" id="bNodes"', 'id=
 const btab = read('behavior-tab.js');
 assert.ok(btab.includes('function nodesList') && btab.includes('function bHelp'), 'Behavior: the nodes list and the ? window');
 assert.ok(!btab.includes("Click a node or an edge to edit it. Double-click the graph"), 'Behavior: the standing help paragraph is in the ? window');
+// Generate (source.html): Import and Generated left, the chosen image in the middle, Properties right; help behind "?".
+const source = read('source.html');
+for (const id of ['/rigkit/editor/ui.css', '/rigkit/editor/ui.js', 'id="sLeft" class="panel"', 'id="sSide" class="panel"', 'class="props"', 'class="tbar"', 'id="sHelp"', 'id="baseCap"']) assert.ok(source.includes(id), `Generate: ${id}`);
+for (const id of ['id="provider"', 'id="turn"', 'id="prompt"', 'id="count"', 'id="useRef"', 'id="gen"', 'id="view"', 'id="sw"', 'id="sh"', 'id="col"', 'id="use"', 'id="file"', 'id="link"', 'id="linkGo"', 'id="seek"', 'id="pick"']) assert.ok(source.includes(id), `Generate keeps ${id}`);
+assert.ok(!source.includes('<h2>1 · Image or video</h2>') && /UI\.win\(\{ title: 'Generate: how it works'/.test(source), 'Generate: the standing help text is in the ? window');
+// Build: a toolbar, Status and Log panels; "What rigkit check sees" is in the ? list.
+for (const id of ['aria-label="Project steps"', 'class="panel" id="bStatus"', 'class="panel" id="bLogBox"', 'id="buildHelp"', 'id="bSum"', 'id="logClear"']) assert.ok(studio.includes(id), `Build: ${id}`);
+assert.ok(!studio.includes('class="btools"') && /function buildHelp\(\)/.test(studio), 'Build: the shared toolbar, and the help in the ? list');
 assert.ok(/UI\.wireHot\(\$\('jSel'\), JHOT\)/.test(studio), 'Rig: Anchor Point and Bend are hot text');
 assert.ok(!studio.includes('id="pBar"'), 'Parts: the assistant button is in the Parts toolbar');
 
