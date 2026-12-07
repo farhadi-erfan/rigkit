@@ -1,0 +1,55 @@
+// The studio's shared look (editor/ui.css, editor/ui.js) and the Parts and Rig
+// tabs built on it: Layers on the left, Properties on the right with hot text,
+// help in tooltips and a "?" list. Layers show each part's display label
+// (layers.json carries it, as the CLI's parts list and the studio use).
+//   node test/ui.test.js
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const ROOT = path.join(__dirname, '..');
+const ED = path.join(ROOT, 'editor');
+const read = (f) => fs.readFileSync(path.join(ED, f), 'utf8');
+
+// ui.js: one global, UI, with the shared controls.
+const ctx = { window: {}, document: {}, setTimeout };
+vm.createContext(ctx);
+vm.runInContext(read('ui.js'), ctx);
+const UI = ctx.window.UI;
+for (const k of ['esc', 'fmt', 'scrub', 'typeIn', 'wireHot', 'hot', 'toast', 'win', 'shortcuts']) assert.strictEqual(typeof UI[k], 'function', `UI.${k}`);
+assert.strictEqual(UI.esc('<a href="x">&</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
+assert.strictEqual(UI.fmt(1.23456), '1.23');
+const h = UI.hot(12.5, { key: 'x' }, 'Position X');
+assert.ok(/class="hot"/.test(h) && /data-key="x"/.test(h) && /role="spinbutton"/.test(h) && />12\.5</.test(h), h);
+
+// The pages: the studio's hot text and toasts are the shared ones; Parts and
+// Rig have Layers left, Properties right, and a "?" list.
+const studio = read('studio.html'), editor = read('editor.html');
+assert.ok(/const hotDown = \(ev, h\) => UI\.scrub\(ev, h, HOT\)/.test(studio), 'Animate scrubs with UI.scrub');
+assert.ok(/const toast = \(text\) => UI\.toast\(text\)/.test(studio), 'the studio toasts with UI.toast');
+assert.ok(!/function hotDown\(|function typeIn\(/.test(studio), 'no second copy of hot text in the studio');
+for (const id of ['id="left" class="panel"', 'id="right" class="panel"', 'class="tbar"', 'id="props" class="props"', 'id="help"', 'id="vHelp"', 'id="vall"']) assert.ok(editor.includes(id), `Parts: ${id}`);
+assert.ok(/UI\.wireHot\(\$\('props'\), PHOT\)/.test(editor), 'Parts: Transform is hot text');
+assert.ok(!editor.includes('id="vhelp"') && !editor.includes('<h2>Keys</h2>'), 'Parts: the long help text moved into the "?" lists');
+assert.ok(/every state and animation/.test(editor), 'isolation mode says its edits change every state');
+for (const id of ['id="jLeft" class="panel"', 'id="jSide" class="panel"', 'id="jSel" class="props"', 'id="jHelp"']) assert.ok(studio.includes(id), `Rig: ${id}`);
+assert.ok(/UI\.wireHot\(\$\('jSel'\), JHOT\)/.test(studio), 'Rig: Anchor Point and Bend are hot text');
+assert.ok(!studio.includes('id="pBar"'), 'Parts: the assistant button is in the Parts toolbar');
+
+// layers.json: a label for every part (edits/labels.json, else made from its id).
+const C = require(path.join(ROOT, 'js/lib/config'));
+const OPS = require(path.join(ROOT, 'js/lib/ops'));
+const cfg = C.load(path.join(ROOT, 'rigkit.config.js'));
+const ch = (cfg.characters || []).find((c) => c.name === 'cat');
+assert.ok(ch, 'the example cat is in rigkit.config.js');
+{
+  const L = OPS.layers(cfg, ch);
+  const all = [];
+  const walk = (n) => { all.push(n); n.children.forEach(walk); };
+  Object.values(L.views).forEach(walk);
+  assert.ok(all.length > 5 && all.every((n) => typeof n.label === 'string' && n.label), 'every layer has a label');
+  const ear = all.find((n) => n.name === 'earL');
+  assert.ok(ear && ear.label === 'Left ear', ear && ear.label);
+}
+console.log('ui: ok');

@@ -1,0 +1,94 @@
+/* The studio's shared look (Animate's design language), loaded after theme.css
+   by every studio page: buttons, panels with a Properties list, hot text,
+   layer rows, a toolbar, toasts, windows and the "?" shortcuts list.
+   Only theme variables: test/theme.test.js checks. */
+button.b, select, input { font: inherit; }
+button.b { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); cursor: pointer; }
+button.b:hover:not(:disabled) { border-color: var(--accent); }
+button.b.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+button.b.danger { color: var(--err); border-color: var(--err-line); }
+button.b:disabled { opacity: .5; cursor: default; }
+button.b.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.hint { color: var(--muted); font-size: 12px; }
+
+/* A side panel: a column with small uppercase headings */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-y: auto; flex: none; display: flex; flex-direction: column; gap: 4px; }
+.panel > h2, .panel .ph { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 2px; display: flex; align-items: center; gap: 6px; }
+.panel > h2:first-child { margin-top: 0; }
+.panel > h2 .b, .panel .ph .b { margin-left: auto; font: 12px system-ui, sans-serif; text-transform: none; letter-spacing: 0; padding: 1px 7px; }
+.panel .foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--rowline); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+/* Properties: a head (friendly name, view badge), the id, groups of rows */
+.props .phead { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; min-width: 0; }
+.props .phead .lname { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.props .phead button { margin-left: auto; }
+.props .pid { font: 11px ui-monospace, monospace; color: var(--muted); margin-bottom: 8px; overflow-wrap: anywhere; }
+.props .prow { display: flex; align-items: center; gap: 6px; min-height: 26px; border-bottom: 1px solid var(--rowline); }
+.props .group { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; }
+.props .pctl .pname { width: 84px; }
+.props .empty { color: var(--muted); padding: 14px 4px; text-align: center; }
+.vbadge { font: 600 10px system-ui, sans-serif; padding: 0 5px; border-radius: 4px; background: var(--tag-bg); color: var(--ink); border: 1px solid var(--tag-line); flex: none; }
+.note { font-size: 12px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); }
+.note.warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn); }
+
+/* A property: its name, then hot values and small buttons */
+.pctl { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font: 12px system-ui, sans-serif; }
+.pctl .pname { width: 76px; flex: none; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pctl.ed .pname { color: var(--edit); font-weight: 600; }
+.pctl .vals { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
+.pctl .unit, .pctl .sep { color: var(--muted); }
+.pctl button { font: 12px system-ui; line-height: 1; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--faint); cursor: pointer; }
+.pctl button:hover:not(:disabled) { border-color: var(--line); background: var(--field); color: var(--ink); }
+.pctl button:disabled { opacity: .35; cursor: default; }
+.pctl input[type=range] { flex: 1; min-width: 60px; }
+
+/* Hot text: drag to scrub, click to type (After Effects) */
+.hot { color: var(--accent-ink); cursor: ew-resize; border-bottom: 1px dotted var(--accent-ink); padding: 0 1px; user-select: none; min-width: 2ch; text-align: right; }
+.hot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input.hotin { width: 62px; font: inherit; padding: 0 2px; }
+input[type=range] { accent-color: var(--accent); }
+
+/* Layers: a tree of rows (twirl, eye, name, badges), like Animate's list */
+.layers { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; background: var(--field); overflow-y: auto; min-height: 80px; }
+.layers .lrow { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-bottom: 1px solid var(--rowline); font-size: 12.5px; cursor: pointer; min-width: 0; }
+.layers .lrow:hover { background: var(--hover); }
+.layers .lrow.on { background: var(--sel); }
+.layers .lrow.dim { opacity: .55; }
+.layers .lrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layers .lrow .tw, .layers .lrow .ic { border: 0; background: none; padding: 0 2px; width: 16px; flex: none; color: var(--faint); font-size: 11px; cursor: pointer; }
+.layers .lrow .ic.off { opacity: .35; }
+.layers .lrow .ed { color: var(--edit); font-size: 9px; }
+.layers .lrow .tag { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+/* A toolbar over the stage: groups of buttons with separators */
+.tbar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 4px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.tbar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
+.tbar .b { padding: 3px 8px; }
+.tbar .grow { flex: 1; }
+.tbar .st { color: var(--muted); font-size: 12px; }
+button.help { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-weight: 700; }
+
+/* A short note that fades */
+#toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 40; pointer-events: none; }
+.toast { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 10px; box-shadow: 0 4px 14px var(--shadow); max-width: 420px; font-size: 12.5px; transition: opacity .6s; }
+.toast.out { opacity: 0; }
+
+/* Windows: one style for every dialog (editor/ui.js, UI.win) */
+dialog.win { padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 12px 40px var(--shadow); min-width: 320px; max-width: min(520px, 92vw); font: 13px/1.4 system-ui, sans-serif; }
+dialog.win.wide { max-width: min(820px, 94vw); }
+dialog.win::backdrop { background: var(--scrim); }
+.win .wbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); }
+.win .wtitle { font-weight: 700; flex: 1; }
+.win .wx { border: 0; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+.win .wx:hover { color: var(--ink); background: var(--hover); }
+.win .wbody { padding: 12px 14px; max-height: 70vh; overflow-y: auto; white-space: pre-wrap; }
+.win .wfoot { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); }
+
+/* The "?" shortcuts list */
+table.kbd { border-collapse: collapse; width: 100%; font-size: 12.5px; white-space: normal; }
+table.kbd td { padding: 3px 6px; border-bottom: 1px solid var(--rowline); vertical-align: top; }
+table.kbd td:first-child { white-space: nowrap; width: 1%; }
+table.kbd th { text-align: left; font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 10px 6px 2px; }
+table.kbd tr:first-child th { padding-top: 0; }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--field); }

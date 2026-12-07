@@ -197,15 +197,18 @@ function layers(cfg, ch) {
     if (optOf[p] && optOf[p].group === g) { optOf[p].options.push(o); if (o === def.default) optOf[p].option = o; }
     else optOf[p] = { group: g, option: o, options: [o], def: def.default };
   }
-  const tree = (n) => n.kind !== 'part' ? null : {
+  // Each part's display label (edits/labels.json, else made from its id), as the studio shows it.
+  const LB = require('./labels'), saved = require('./edits').read(ch, 'labels'), vnames = Object.keys(withParts.views);
+  const tree = (n, v) => n.kind !== 'part' ? null : {
     name: map[n.name] || n.name, orig: n.name, files: filesOf[n.name] || [],
+    label: saved[map[n.name] || n.name] || LB.auto(map[n.name] || n.name, v, vnames),
     studio: !!(pe.parts[n.name] && (pe.parts[n.name].split || pe.parts[n.name].add)),
     ...(n.follows ? { follows: n.follows } : {}),
     ...(optOf[map[n.name] || n.name] ? { expr: optOf[map[n.name] || n.name] } : {}),
-    children: n.children.map(tree).filter(Boolean),
+    children: n.children.map((c) => tree(c, v)).filter(Boolean),
   };
   const views = {};
-  for (const [v, root] of Object.entries(withParts.views)) views[v] = tree(root);
+  for (const [v, root] of Object.entries(withParts.views)) views[v] = tree(root, v);
   return { character: ch.name, views, renamed: map };
 }
 
