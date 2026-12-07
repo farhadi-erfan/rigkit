@@ -71,8 +71,7 @@ function bOpen(id) {
   layout(BV.doc, false);
   BV.saved = JSON.stringify(BV.doc); // laid out: positions alone don't count as a change; nor does an untouched new file
   BV.empty = !f.exists; // a file that doesn't exist yet: offer to create it instead of an empty graph
-  $('bWhere').textContent = `${f.file}${f.exists ? '' : ' (not created yet)'}${f.error ? ' · ' + f.error : ''}`;
-  $('bWhere').title = $('bWhere').textContent;
+  $('bSave').title = `Save to ${f.file}${f.exists ? '' : ' (not created yet)'}${f.error ? ' · ' + f.error : ''} (Ctrl/⌘ S); rigkit build writes it for the app`;
   bEmptyState(f);
   requestAnimationFrame(() => { fit(); bRender(); });
 }
@@ -123,7 +122,7 @@ async function bSave() {
   BV.saved = JSON.stringify(BV.doc);
   const f = bFileInfo(); f.exists = true; f.doc = clone(BV.doc);
   bOptions();
-  $('bWhere').textContent = f.file;
+  $('bSave').title = `Save to ${f.file} (Ctrl/⌘ S); rigkit build writes it for the app`;
   say(`Saved to ${a.saved}${a.problems.errors.length ? ` (with ${a.problems.errors.length} problem${a.problems.errors.length > 1 ? 's' : ''}: rigkit check will fail until they're fixed)` : ''}. Build writes it for the app.`, !!a.problems.errors.length);
   bRender();
 }
@@ -206,7 +205,7 @@ function fit() {
 
 // ---- drawing the graph -----------------------------------------------------------------
 const trig = (e) => {
-  const ms = (v) => (Array.isArray(v) ? `${fmtMs(v[0])}–${fmtMs(v[1])}` : fmtMs(v));
+  const ms = (v) => (Array.isArray(v) ? (v[0] >= 1000 && v[1] >= 1000 ? `${+(v[0] / 1000).toFixed(1)}–${+(v[1] / 1000).toFixed(1)}s` : `${fmtMs(v[0])}–${fmtMs(v[1])}`) : fmtMs(v));
   let t = e.on === 'event' ? `⚡ ${e.event || '?'}` : e.on === 'timer' ? `⏱ ${ms(e.ms)}` : e.on === 'idle' ? `idle ${ms(e.ms)}` : 'done';
   if (e.when && e.when.length) t += ` if ${e.when.map((c) => `${c.var}${c.op || '=='}${JSON.stringify(c.value)}`).join(' & ')}`;
   if (e.chance != null && e.chance < 1) t += ` ${Math.round(e.chance * 100)}%`;
@@ -245,8 +244,9 @@ function bRender() {
   const half = (n) => (n === '*' ? [40, 16] : [NW / 2, NH / 2]);
   // Where the segment from a's centre towards b leaves a's box.
   const exitPt = (n, to) => { const [cx, cy] = center(n), [hw, hh] = half(n), dx = to[0] - cx, dy = to[1] - cy; const t = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9)); return [cx + dx * Math.min(t, 1), cy + dy * Math.min(t, 1)]; };
-  // Edges (several between the same two nodes bend apart).
-  const pairCount = {};
+  // Edges (several between the same two nodes bend apart). Their labels are
+  // pills laid out afterwards, nudged apart and off the nodes.
+  const pairCount = {}, labels = [];
   (d.edges || []).forEach((e, i) => {
     if (e.from !== '*' && !d.nodes[e.from]) return;
     if (e.to === '<back>') return backEdge(e, i);
@@ -270,7 +270,8 @@ function bRender() {
       dPath = `M${s[0]} ${s[1]} Q${mx} ${my} ${t[0]} ${t[1]}`;
       lx = (s[0] + 2 * mx + t[0]) / 4; ly = (s[1] + 2 * my + t[1]) / 4;
     }
-    eg.innerHTML = `<path class="hit" d="${dPath}"/><path class="l" d="${dPath}" marker-end="url(#${BV.sel && BV.sel.edge === i ? 'bArrS' : 'bArr'})"/><text x="${lx}" y="${ly}" text-anchor="middle">${esc(trig(e))}</text>`;
+    eg.innerHTML = `<path class="hit" d="${dPath}"/><path class="l" d="${dPath}" marker-end="url(#${BV.sel && BV.sel.edge === i ? 'bArrS' : 'bArr'})"/>`;
+    labels.push({ i, x: lx, y: ly, text: trig(e), cls: eg.getAttribute('class') });
     eg.onpointerdown = (ev) => { ev.stopPropagation(); if (BV.prop) return; BV.sel = { edge: i }; BV.connecting = false; bRender(); };
     g.append(eg);
   });
@@ -288,6 +289,7 @@ function bRender() {
     eg.onpointerdown = (ev) => { ev.stopPropagation(); if (BV.prop) return; BV.sel = { edge: i }; BV.connecting = false; bRender(); };
     g.append(eg);
   }
+  edgeLabels(g, labels, d, posOf);
   // The "any node" source, if used.
   if ((d.edges || []).some((e) => e.from === '*')) {
     const ag = document.createElementNS(NS, 'g'); ag.setAttribute('class', 'bn');
@@ -318,6 +320,39 @@ function bRender() {
   const pb = $('bProblems');
   pb.innerHTML = !pr.errors.length && !pr.warnings.length ? '<div class="hint">No problems.</div>' : pr.errors.map((m) => `<div class="err">✕ ${esc(m)}</div>`).join('') + pr.warnings.map((m) => `<div class="wrn">! ${esc(m)}</div>`).join('');
   previewControls();
+}
+// Edge labels as pills at the edges' midpoints; overlapping ones (with each
+// other or a node) are pushed apart along y, a few rounds.
+function edgeLabels(g, labels, d, posOf) {
+  const H = 18, wOf = (t) => t.length * 6.1 + 14;
+  for (const l of labels) { l.w = wOf(l.text); l.y0 = l.y; }
+  const boxes = Object.keys(d.nodes || {}).map((n) => { const p = posOf(n); return { x: p[0] - 4, y: p[1] - 4, w: NW + 8, h: NH + 8 }; });
+  if ((d.edges || []).some((e) => e.from === '*')) { const p = posOf('*'); boxes.push({ x: p[0] - 4, y: p[1] - 4, w: 88, h: 40 }); }
+  const hit = (a, b) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < H + b.h;
+  for (let round = 0; round < 12; round++) {
+    let moved = false;
+    for (let m = 0; m < labels.length; m++) {
+      const a = labels[m];
+      for (let n = 0; n < m; n++) {
+        const b = labels[n];
+        if (Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) < H + 2) { const push = (H + 2 - Math.abs(a.y - b.y)) / 2 + 0.5, dir = a.y >= b.y ? 1 : -1; a.y += push * dir; b.y -= push * dir; moved = true; }
+      }
+      for (const bx of boxes) {
+        const c = { x: bx.x + bx.w / 2, y: bx.y + bx.h / 2, w: bx.w, h: bx.h };
+        if (hit(a, c)) { const up = c.y - c.h / 2 - H / 2 - 1, down = c.y + c.h / 2 + H / 2 + 1; a.y = Math.abs(up - a.y) < Math.abs(down - a.y) ? up : down; moved = true; }
+      }
+    }
+    if (!moved) break;
+  }
+  const layer = document.createElementNS(NS, 'g'); layer.setAttribute('class', 'blabs');
+  for (const l of labels) {
+    const lg = document.createElementNS(NS, 'g');
+    lg.setAttribute('class', l.cls + ' blab');
+    lg.innerHTML = `${Math.abs(l.y - l.y0) > 2 ? `<path class="lead" d="M${l.x} ${l.y0} L${l.x} ${l.y + (l.y > l.y0 ? -H / 2 : H / 2)}"/>` : ''}<rect x="${l.x - l.w / 2}" y="${l.y - H / 2}" width="${l.w}" height="${H}" rx="${H / 2}"/><text x="${l.x}" y="${l.y + 4}" text-anchor="middle">${esc(l.text)}</text>`;
+    lg.onpointerdown = (ev) => { ev.stopPropagation(); if (BV.prop) return; BV.sel = { edge: l.i }; BV.connecting = false; bRender(); };
+    layer.append(lg);
+  }
+  g.append(layer);
 }
 const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 60%)`; };
 
@@ -430,11 +465,41 @@ function inspector() {
   box.append(ar);
   box.append(el('div', { class: 'group', text: 'Graph' }));
   box.append(el('label', { class: 'inp', title: 'The node it begins in' }, ['Start', sel(Object.keys(d.nodes), d.start, (v) => edit((x) => (x.start = v)))]));
-  const vt = el('textarea', { rows: 3, title: 'The behavior\'s own vars and their starting values (JSON)', 'aria-label': 'Vars (JSON, with starting values)' });
-  vt.value = JSON.stringify(d.vars || {}); vt.disabled = ro;
-  vt.onchange = () => { try { const v = JSON.parse(vt.value || '{}'); edit((x) => (x.vars = v)); } catch (e) { say('vars: not JSON', true); } };
-  box.append(el('div', { class: 'group', text: 'Vars', title: 'Its own vars and their starting values, as JSON' }), vt);
+  box.append(el('div', { class: 'group', text: 'Vars', title: 'The behavior\'s own vars and the values they start with' }), varsEditor(d, ro));
   box.append(el('p', { class: 'hint', style: 'margin-top:10px', text: 'Select a node or an edge to edit it.' }));
+}
+
+// Vars as rows (name, type, starting value), or as JSON behind a toggle.
+function varsEditor(d, ro) {
+  const vars = d.vars || {}, wrap = el('div', { class: 'vars' });
+  const setVars = (fn) => edit((x) => { const v = { ...(x.vars || {}) }; fn(v); x.vars = v; if (!Object.keys(v).length) delete x.vars; });
+  if (BV.varsJson) {
+    const vt = el('textarea', { rows: 4, 'aria-label': 'Vars as JSON', title: 'The vars and their starting values, as JSON' });
+    vt.value = JSON.stringify(vars, null, 1); vt.disabled = ro;
+    vt.onchange = () => { try { const v = JSON.parse(vt.value || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; edit((x) => { x.vars = v; if (!Object.keys(v).length) delete x.vars; }); } catch (e) { say('Vars: that isn\'t a JSON object like {"visits": 0}', true); } };
+    wrap.append(vt);
+  } else {
+    const typeOf = (v) => (typeof v === 'boolean' ? 'yes/no' : typeof v === 'number' ? 'number' : 'text');
+    const names = Object.keys(vars);
+    if (names.length) wrap.append(el('div', { class: 'vrow vhead', 'aria-hidden': 'true' }, [el('span', { text: 'Name' }), el('span', { text: 'Type' }), el('span', { text: 'Starts at' }), el('span')]));
+    for (const k of names) {
+      const v = vars[k];
+      const name = inp(k, (nv) => { nv = nv.trim(); if (!/^[A-Za-z_][\w]*$/.test(nv)) return say('A var name: letters, digits and _', true), bRender(); if (nv !== k && nv in vars) return say(`There is a var ${nv} already`, true), bRender(); setVars((o) => { const out = {}; for (const [a, b] of Object.entries(o)) out[a === k ? nv : a] = b; Object.keys(o).forEach((a) => delete o[a]); Object.assign(o, out); }); }, { 'aria-label': `Var ${k} name`, disabled: ro });
+      const type = sel(['number', 'yes/no', 'text'], typeOf(v), (t) => setVars((o) => { o[k] = t === 'number' ? (Number(o[k]) || 0) : t === 'yes/no' ? !!o[k] : String(o[k] ?? ''); }), `Var ${k} type`);
+      type.disabled = ro;
+      let val;
+      if (typeof v === 'boolean') { val = el('input', { type: 'checkbox', checked: v, disabled: ro, 'aria-label': `Var ${k} starts at` }); val.onchange = () => setVars((o) => { o[k] = val.checked; }); }
+      else val = inp(typeof v === 'number' ? v : String(v ?? ''), (nv) => setVars((o) => { o[k] = typeof v === 'number' ? (num(nv) ?? 0) : nv; }), { type: typeof v === 'number' ? 'number' : 'text', step: 'any', 'aria-label': `Var ${k} starts at`, disabled: ro });
+      const del = el('button', { class: 'b mini', text: '✕', title: `Remove ${k}`, 'aria-label': `Remove var ${k}`, disabled: ro, onclick: () => setVars((o) => { delete o[k]; }) });
+      wrap.append(el('div', { class: 'vrow' }, [name, type, val, del]));
+    }
+    if (!names.length) wrap.append(el('div', { class: 'hint', text: 'No vars.' }));
+  }
+  const acts = el('div', { class: 'acts' });
+  if (!ro && !BV.varsJson) acts.append(el('button', { class: 'b', text: '+ Add', title: 'A new var, starting at 0', onclick: () => setVars((o) => { let n = 'var1', i = 1; while (n in o) n = `var${++i}`; o[n] = 0; }) }));
+  acts.append(el('button', { class: 'b link', text: BV.varsJson ? 'Edit as rows' : 'Edit as JSON', 'aria-pressed': String(!!BV.varsJson), onclick: () => { BV.varsJson = !BV.varsJson; bRender(); } }));
+  wrap.append(acts);
+  return wrap;
 }
 
 // The left panel's list of nodes: click to select (the graph shows it).
@@ -607,17 +672,19 @@ function previewControls() {
   const d = shown();
   const evs = [...new Set([...(BV.data.events || []), ...(d.edges || []).filter((e) => e.on === 'event' && e.event).map((e) => e.event)])];
   const eb = $('bEvents'); eb.innerHTML = '';
-  for (const ev of evs) eb.append(el('button', { class: 'b', text: ev, title: (BV.data.eventDocs || {})[ev] || 'fire this event', disabled: !BV.run, onclick: () => { const ok = BV.run.event(ev); blog(`event ${ev}${ok ? '' : ' (nothing takes it here)'}`); } }));
+  for (const ev of evs) eb.append(el('button', { class: 'chip', text: ev, title: (BV.data.eventDocs || {})[ev] || 'fire this event', disabled: !BV.run, onclick: () => { const ok = BV.run.event(ev); blog(`event ${ev}${ok ? '' : ' (nothing takes it here)'}`); } }));
   if (!evs.length) eb.append(el('span', { class: 'hint', text: 'none' }));
+  else if (!BV.run) eb.title = 'Run first, then click an event to fire it';
   const vb = $('bVars'); vb.innerHTML = '';
   const names = [...new Set([...(BV.data.vars || []), ...Object.keys(d.vars || {})])];
   for (const k of names) {
     const v = BV.run ? BV.run.get(k) : (d.vars || {})[k];
     const input = typeof v === 'boolean' || (BV.data.vars || []).includes(k) && v == null ? el('input', { type: 'checkbox', checked: !!v }) : el('input', { value: v == null ? '' : JSON.stringify(v), style: 'width:70px' });
     input.onchange = () => { const val = input.type === 'checkbox' ? input.checked : parseVal(input.value); if (BV.run) BV.run.set(k, val); BV.pvars = { ...(BV.pvars || {}), [k]: val }; };
-    vb.append(el('label', { class: 'inp' }, [k, input]));
+    input.setAttribute('aria-label', k);
+    vb.append(el('tr', {}, [el('th', { text: k, scope: 'row' }), el('td', {}, [input])]));
   }
-  if (!names.length) vb.append(el('span', { class: 'hint', text: 'none' }));
+  if (!names.length) vb.append(el('tr', {}, [el('td', { class: 'hint', text: 'none' })]));
   $('bRun').disabled = !!BV.run || !!BV.empty; $('bStop').disabled = !BV.run;
   $('bPrev').classList.toggle('idle', !BV.run && !BV.ran);
   $('bNow').textContent = BV.run ? `in ${BV.live || '—'}` : '';
@@ -650,7 +717,7 @@ async function bRunStart() {
       actors[a] = { setState: (s) => p.setState(s), puppet: p };
     } catch (e) { box.firstChild.textContent = '(not built)'; actors[a] = { setState() {} }; }
   }
-  const wait = () => +$('bStubMs').value || 0, ret = () => $('bStubRet').value === 'true';
+  const wait = () => +$('bStubMs').value || 0, ret = () => $('bStubOk').checked;
   const actions = {};
   for (const name of new Set([...Object.keys(BV.data.actions), ...usedActions(d)])) {
     actions[name] = (args, ctx) => new Promise((ok) => {
@@ -671,7 +738,7 @@ async function bRunStart() {
   BV.run.on('step', (s) => { if (s.do === 'state') blog(`${s.actor} ▸ ${s.state}`); });
   BV.run.on('error', (e) => blog(String(e.message || e), 'e'));
   $('bLog').innerHTML = '';
-  blog('preview started: actions are stubbed', 'n');
+  blog(`test run started: actions take ${+$('bStubMs').value || 0} ms and ${$('bStubOk').checked ? 'succeed' : 'fail'} (stand-ins, not the app's)`, 'n');
   BV.run.start();
   previewControls();
 }
