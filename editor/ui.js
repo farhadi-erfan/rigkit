@@ -66,12 +66,14 @@
   }
 
   // ---- windows --------------------------------------------------------------------------
-  // win({title, body (text or a Node), buttons: [{label, value, primary, danger}], wide})
+  // win({title, body (text or a Node), buttons: [{label, value, primary, danger}], wide, check})
   // -> Promise of the button's value (undefined on Esc / the close button).
-  function win({ title = '', body = '', buttons = [{ label: 'OK', value: true, primary: true }], wide = false } = {}) {
+  // check(value, dialog): before the primary button closes the window; a string
+  // keeps it open and shows as the window's error line.
+  function win({ title = '', body = '', buttons = [{ label: 'OK', value: true, primary: true }], wide = false, check = null } = {}) {
     const back = document.activeElement;
     const d = document.createElement('dialog'); d.className = 'win' + (wide ? ' wide' : '');
-    d.innerHTML = `<div class="wbar"><span class="wtitle"></span><button class="wx" type="button" aria-label="Close" title="Close (Esc)">×</button></div><div class="wbody"></div><div class="wfoot"></div>`;
+    d.innerHTML = `<div class="wbar"><span class="wtitle"></span><button class="wx" type="button" aria-label="Close" title="Close (Esc)">×</button></div><div class="wbody"></div><div class="werr" role="alert" hidden></div><div class="wfoot"></div>`;
     d.querySelector('.wtitle').textContent = title;
     d.setAttribute('aria-label', title);
     const b = d.querySelector('.wbody');
@@ -83,7 +85,12 @@
       const close = (v) => { out = v; d.close(); };
       for (const k of buttons) {
         const x = document.createElement('button'); x.type = 'button'; x.className = 'b' + (k.primary ? ' primary' : '') + (k.danger ? ' danger' : '');
-        x.textContent = k.label; x.onclick = () => close(k.value);
+        x.textContent = k.label;
+        x.onclick = () => {
+          const bad = k.primary && check ? check(k.value, d) : null;
+          if (bad) { const e = d.querySelector('.werr'); e.textContent = bad; e.hidden = false; return; }
+          close(typeof k.value === 'function' ? k.value(d) : k.value);
+        };
         if (k.primary) primary = x;
         foot.append(x);
       }
@@ -92,13 +99,81 @@
       d.addEventListener('cancel', (e) => { e.preventDefault(); close(undefined); });
       d.addEventListener('keydown', (e) => {
         e.stopPropagation();
-        if (e.key === 'Enter' && primary && !(e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON')) { e.preventDefault(); primary.click(); }
+        if (e.key === 'Enter' && primary && !primary.classList.contains('danger') && !(e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON')) { e.preventDefault(); primary.click(); }
+        if (e.key === 'Tab') trap(e, d); // focus stays inside the window
       });
       d.addEventListener('close', () => { d.remove(); if (back && back.focus) back.focus(); resolve(out); });
       document.body.append(d);
       d.showModal();
-      (b.querySelector('input,select,textarea') || primary || d.querySelector('.wx')).focus();
+      // A destructive primary button never has the focus to start with: Enter on it would be too easy.
+      (b.querySelector('input,select,textarea') || (primary && primary.classList.contains('danger') ? foot.querySelector('.b:not(.primary)') : primary) || d.querySelector('.wx')).focus();
     });
+  }
+
+  // Tab and Shift+Tab go round the window's controls, never out of it.
+  function trap(e, root) {
+    const f = [...root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && !x.hidden && x.offsetParent !== null);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  }
+
+  // confirm(title, body, {ok, cancel, danger}) -> Promise<boolean>: the browser's
+  // confirm(), in the studio's window.
+  async function confirm(title, body = '', { ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
+    return (await win({ title, body, buttons: [{ label: cancel, value: false }, { label: ok, value: true, primary: true, danger }] })) === true;
+  }
+
+  // form({title, intro, fields: [{k, label, value, options, placeholder, title}], ok, check})
+  // -> Promise of {k: value} (trimmed), or undefined on Cancel/Esc. check(values)
+  // returns an error to keep the window open.
+  function form({ title, intro = '', fields = [], ok = 'OK', check = null, wide = false }) {
+    const b = document.createElement('div'); b.className = 'wform';
+    if (intro) { const p = document.createElement('p'); p.className = 'hint'; p.innerHTML = intro; b.append(p); }
+    for (const x of fields) {
+      const l = document.createElement('label'); l.className = 'wrow'; if (x.title) l.title = x.title;
+      l.innerHTML = `<span>${esc(x.label)}</span>` + (x.options
+        ? `<select data-k="${esc(x.k)}">${x.options.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === x.value ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`
+        : `<input data-k="${esc(x.k)}" value="${esc(x.value ?? '')}" placeholder="${esc(x.placeholder || '')}" spellcheck="false">`);
+      l.lastChild.setAttribute('aria-label', x.label);
+      b.append(l);
+    }
+    const values = (d) => Object.fromEntries([...d.querySelectorAll('[data-k]')].map((e) => [e.dataset.k, e.value.trim()]));
+    return win({ title, body: b, wide, buttons: [{ label: 'Cancel', value: undefined }, { label: ok, value: values, primary: true }], check: check && ((v, d) => check(values(d))) });
+  }
+
+  // menu(x, y, items): a context menu. items: {label, kb, title, run, disabled} | '-' | {note}.
+  // Arrow keys move, Enter runs, Esc or a click elsewhere closes; focus goes back.
+  function menu(x, y, items) {
+    document.querySelectorAll('.menu').forEach((m) => m.remove());
+    const back = document.activeElement;
+    const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
+    for (const it of items) {
+      if (it === '-') { m.append(document.createElement('hr')); continue; }
+      if (it.note) { const n = document.createElement('div'); n.className = 'mnote'; n.textContent = it.note; m.append(n); continue; }
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.disabled = !!it.disabled;
+      b.innerHTML = `${esc(it.label)}${it.kb ? `<span class="kb">${esc(it.kb)}</span>` : ''}`;
+      if (it.title) b.title = it.title;
+      b.onclick = () => { close(); it.run(); };
+      m.append(b);
+    }
+    const away = (ev) => { if (!m.contains(ev.target)) close(true); };
+    function close(restore) { m.remove(); removeEventListener('pointerdown', away, true); if (restore && back && back.focus) back.focus(); }
+    m.addEventListener('keydown', (e) => {
+      const bs = [...m.querySelectorAll('button:not(:disabled)')], i = bs.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); bs[e.key === 'Home' ? 0 : bs.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      else if (e.key === 'Tab') { e.preventDefault(); close(true); }
+      e.stopPropagation();
+    });
+    m.style.left = x + 'px'; m.style.top = y + 'px'; document.body.append(m);
+    const r = m.getBoundingClientRect(); // keep it on screen
+    if (r.bottom > innerHeight - 4) m.style.top = Math.max(4, y - r.height) + 'px';
+    if (r.right > innerWidth - 4) m.style.left = Math.max(4, x - r.width) + 'px';
+    setTimeout(() => addEventListener('pointerdown', away, true));
+    const first = m.querySelector('button:not(:disabled)'); if (first) first.focus();
+    return m;
   }
 
   // ---- the "?" shortcuts list -----------------------------------------------------------
@@ -114,5 +189,5 @@
     return win({ title, body: t, buttons: [{ label: 'Close', value: true, primary: true }] });
   }
 
-  window.UI = { esc, fmt, scrub, typeIn, wireHot, hot, toast, win, shortcuts };
+  window.UI = { esc, fmt, scrub, typeIn, wireHot, hot, toast, win, confirm, form, menu, shortcuts };
 })();

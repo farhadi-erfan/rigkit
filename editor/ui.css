@@ -84,6 +84,29 @@ dialog.win::backdrop { background: var(--scrim); }
 .win .wx:hover { color: var(--ink); background: var(--hover); }
 .win .wbody { padding: 12px 14px; max-height: 70vh; overflow-y: auto; white-space: pre-wrap; }
 .win .wfoot { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); }
+.win .werr { padding: 6px 14px; color: var(--err); font-size: 12px; border-top: 1px solid var(--line); }
+.win .werr[hidden] { display: none; }
+.win .wform { white-space: normal; display: flex; flex-direction: column; gap: 6px; }
+.win .wform .hint { margin: 0 0 4px; }
+.win .wrow { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; }
+.win .wrow input, .win .wrow select { width: 100%; min-width: 0; }
+button.b.danger.primary { background: var(--err); border-color: var(--err); color: var(--on-accent); }
+
+/* Context menus (UI.menu) and popovers: the windows' surface, smaller */
+.menu { position: fixed; z-index: 30; min-width: 180px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 40px var(--shadow); padding: 4px; font: 13px/1.4 system-ui, sans-serif; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.menu .kb { float: right; margin-left: 18px; color: var(--muted); font-size: 11px; }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 4px; }
+.menu button:hover, .menu button:focus-visible, .menu button.on { background: var(--sel); outline: none; }
+.menu button:disabled { color: var(--faint); cursor: default; background: none; }
+.menu .mnote { color: var(--muted); font-size: 12px; padding: 2px 10px; }
+
+/* Docked windows (the assistants, the timing table): the same title bar as a window */
+.dock { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px 10px; overflow: hidden; }
+.dock > .wbar { display: flex; align-items: center; gap: 8px; margin: 0 -10px 4px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); }
+.dock > .wbar .wtitle { font-weight: 700; flex: 1; }
+.dock > .wbar .wx { border: 0; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+.dock > .wbar .wx:hover { color: var(--ink); background: var(--hover); }
 
 /* The "?" shortcuts list */
 table.kbd { border-collapse: collapse; width: 100%; font-size: 12.5px; white-space: normal; }

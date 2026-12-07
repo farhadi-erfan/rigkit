@@ -299,7 +299,7 @@ $('gen').onclick = async () => {
   if (!$('prompt').value.trim()) return say('Write a prompt first.', true);
   if ($('useRef').checked && !S.base) return say('Choose an image to start from, or untick that box.', true);
   const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name), n = +$('count').value;
-  if (p && p.paid && n > 2 && !confirm(`Make ${n} images with ${p.label}? Each one is billed to your account.`)) return;
+  if (p && p.paid && n > 2 && !(await UI.confirm(`Make ${n} images with ${p.label}?`, 'Each one is billed to your account.', { ok: `Make ${n}` }))) return;
   $('gen').disabled = true;
   if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one on the left, under Generated.');
   providerHint();
