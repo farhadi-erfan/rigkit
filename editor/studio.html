@@ -213,8 +213,23 @@
   #aiWho { margin-left: auto; }
   /* Behavior */
   #tab-behavior aside { flex: none; }
-  #bWhere { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #tab-behavior .acol > .row button.b { padding: 4px 8px; }
+  #bLeft { width: 220px; }
+  #bLeft #bNodes { flex: 1; }
+  #bLeft select { width: 100%; }
+  #bNodes .lrow .gdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  #bNodes .lrow .tag { margin-left: auto; }
+  #bSide { width: 330px; overflow: hidden; }
+  #bSide #bIns { flex: 1; min-height: 0; overflow-y: auto; padding-right: 2px; }
+  #bIns .vrow { display: grid; grid-template-columns: 1fr 78px 1fr 24px; gap: 4px; align-items: center; padding: 2px 0; border-bottom: 1px solid var(--rowline); }
+  #bIns .vrow.vhead { font: 600 10px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #bIns .vrow input:not([type=checkbox]), #bIns .vrow select { width: 100%; min-width: 0; }
+  #bIns .vrow input[type=checkbox] { justify-self: start; }
+  .b.link { border-color: transparent; background: none; color: var(--accent-ink); text-decoration: underline; padding: 2px 4px; }
+  #bIns label.inp { display: grid; grid-template-columns: 76px 1fr; gap: 6px; align-items: center; min-height: 26px; margin: 0; border-bottom: 1px solid var(--rowline); font-size: 12px; color: var(--ink); }
+  #bIns label.inp > select, #bIns label.inp > input:not([type=checkbox]) { justify-self: stretch; }
+  #bIns > .row, #bIns .acts { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 0; }
+  #bIns .tickrow { display: flex; gap: 4px 10px; flex-wrap: wrap; min-height: 26px; align-items: center; border-bottom: 1px solid var(--rowline); }
+  #bIns textarea { width: 100%; font: 12px ui-monospace, monospace; margin-top: 4px; }
   #bchat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
   #bchat[hidden] { display: none; }
   #bGraphBox { flex: 1; min-height: 200px; position: relative; background: var(--track); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -244,10 +259,15 @@
   .be.fired path.l { stroke: var(--ok); stroke-width: 3; }
   .be text { font: 11px system-ui, sans-serif; fill: var(--ink); paint-order: stroke; stroke: var(--track); stroke-width: 4px; cursor: pointer; }
   .be.sel text { fill: var(--accent-ink); font-weight: 700; }
+  .blab rect { fill: var(--panel); stroke: var(--line); stroke-width: 1; cursor: pointer; }
+  .blab text { stroke: none; }
+  .blab path.lead { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 2; fill: none; }
+  .blab.sel rect { stroke: var(--accent); stroke-width: 1.6; }
+  .blab.fired rect { stroke: var(--ok); stroke-width: 2; }
   #bPrev { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; gap: 10px; min-height: 150px; max-height: 34vh; }
   #bPrev.idle { min-height: 0; max-height: 96px; }
   #bPrev.idle #bStage, #bPrev.idle #bLog { display: none; }
-  #bPrev.idle #bCtl { width: auto; flex: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  #bPrev.idle #bCtl { width: auto; flex: 1; display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
   #bPrev.idle #bCtl > * { margin: 0; }
   #bStage { flex: 0 0 200px; display: flex; gap: 6px; align-items: flex-end; justify-content: center; background: var(--stage-bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px; position: relative; }
   #bStage > div { flex: 1; max-width: 130px; text-align: center; font-size: 11px; color: var(--muted); }
@@ -255,7 +275,19 @@
   #bLog { flex: 1; overflow-y: auto; font: 11.5px ui-monospace, monospace; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; min-width: 0; }
   #bLog .n { color: var(--ok); font-weight: 700; }
   #bLog .e { color: var(--err); }
-  #bCtl { width: 210px; overflow-y: auto; }
+  #bCtl { width: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  #bCtl .trun { color: var(--ink); }
+  #bCtl .trun input[type=number] { width: 58px; }
+  #bCtl .cgroup { display: flex; gap: 8px; align-items: flex-start; }
+  #bCtl .clab { color: var(--muted); width: 44px; flex: none; padding-top: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips .chip { font: 12px system-ui, sans-serif; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer; }
+  .chips .chip:hover:not(:disabled) { border-color: var(--accent); }
+  .chips .chip:disabled { opacity: .5; cursor: default; }
+  .vtab { border-collapse: collapse; font-size: 12px; }
+  .vtab th { text-align: left; font-weight: 400; color: var(--ink); padding: 1px 10px 1px 0; font-family: ui-monospace, monospace; }
+  .vtab td { padding: 1px 0; }
+  .vtab input:not([type=checkbox]) { width: 70px; font: 12px ui-monospace, monospace; }
   .steps { border-left: 2px solid var(--line); padding-left: 6px; margin: 4px 0; }
   .step { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 4px; margin: 4px 0; }
   .step .row { margin: 2px 0; }
@@ -363,18 +395,25 @@
     </aside>
   </div></section>
 
-  <section class="tab" id="tab-behavior"><div class="work" style="gap:10px">
+  <section class="tab" id="tab-behavior"><div class="work">
+    <aside id="bLeft" class="panel" aria-label="Behaviors and nodes">
+      <h2>Behavior <button class="b help" id="bHelp" title="How to edit, the project's actions, and the keys (?)" aria-label="How to edit, the project's actions, and the keys">?</button></h2>
+      <select id="bFile" aria-label="Behavior file"></select>
+      <h2>Nodes</h2>
+      <div class="layers" id="bNodes" role="listbox" aria-label="Nodes"></div>
+      <h2>Problems</h2>
+      <div class="problems" id="bProblems"></div>
+    </aside>
     <div class="acol">
-      <div class="row" style="margin:0">
-        <label class="tick">behavior <select id="bFile" aria-label="Behavior file"></select></label>
-        <span class="hint" id="bWhere"></span>
-        <span style="flex:1"></span>
+      <div class="tbar" role="toolbar" aria-label="Behavior tools">
+        <button class="b" id="bUndo" title="Undo (Ctrl/⌘ Z)">Undo</button><button class="b" id="bRedo" title="Redo (Shift+Ctrl/⌘ Z)">Redo</button>
+        <span class="sep"></span>
         <button class="b" id="bAddNode" title="A new node (or double-click the graph)">+ Node</button>
         <button class="b" id="bConnect" title="Connect the selected node to another: press, then click the target (C)">Connect →</button>
         <button class="b" id="bDelete" title="Delete the selected node or edge (Delete)">Delete</button>
+        <span class="sep"></span>
         <button class="b" id="bTidy" title="Lay the graph out again">Tidy</button>
-        <button class="b" id="bUndo" title="Undo (Ctrl/⌘ Z)">↶</button><button class="b" id="bRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷</button>
-        <button class="b primary" id="bSave">Save</button>
+        <span class="grow"></span>
         <button class="b" id="bChatOpen" title="Ask the assistant to change the behavior">✦ Assistant</button>
       </div>
       <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
@@ -383,9 +422,9 @@
         <div id="bLog" aria-live="polite"></div>
         <div id="bCtl">
           <div class="row" style="margin-top:0"><button class="b primary" id="bRun">▶ Run</button><button class="b" id="bStop" disabled>■ Stop</button><span class="hint" id="bNow"></span></div>
-          <div class="hint">Events</div><div class="row" id="bEvents"></div>
-          <div class="hint">Vars</div><div id="bVars"></div>
-          <label class="inp hint">stub actions wait <input type="number" id="bStubMs" value="600" min="0" step="100" style="width:64px"> ms, return <select id="bStubRet"><option value="true">true</option><option value="false">false</option></select></label>
+          <div class="trun" title="A test run plays the graph here, without the app: the project's actions (say, runTo, sfx…) don't really run. Each is a stand-in (a stub) that takes this long and then succeeds, or fails if you untick it, so you can follow every path.">Test run: actions take <input type="number" id="bStubMs" value="600" min="0" step="100" aria-label="Actions take (ms)"> ms and <label class="tick"><input type="checkbox" id="bStubOk" checked> succeed</label></div>
+          <div class="cgroup"><span class="clab">Events</span><div class="chips" id="bEvents" role="group" aria-label="Fire an event"></div></div>
+          <div class="cgroup"><span class="clab">Vars</span><table class="vtab" id="bVars" aria-label="Vars, live"></table></div>
         </div>
       </div>
     </div>
@@ -396,10 +435,10 @@
       <textarea id="bChatIn" rows="3" placeholder="When the pointer is shaken, hide behind the left edge · Add a nap that a click interrupts · Make visits rarer"></textarea>
       <div class="row"><label class="tick"><input type="checkbox" id="bChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="bChatSend">Send</button></div>
     </aside>
-    <aside id="bSide">
-      <div id="bIns"></div>
-      <h2>Problems</h2>
-      <div class="problems" id="bProblems"></div>
+    <aside id="bSide" class="panel" aria-label="Properties">
+      <h2>Properties</h2>
+      <div id="bIns" class="props"></div>
+      <div class="foot"><button class="b primary" id="bSave" title="Save the behavior (Ctrl/⌘ S)" style="flex:1">Save</button></div>
     </aside>
   </div></section>
 
