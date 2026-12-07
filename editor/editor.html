@@ -8,6 +8,7 @@
 <script src="/rigkit/editor/theme.js"></script>
 <link rel="stylesheet" href="/rigkit/editor/ui.css">
 <script src="/rigkit/editor/ui.js"></script>
+<script src="/rigkit/editor/shape-editor.js"></script>
 <style>
   * { box-sizing: border-box; }
   /* Animate's layout: Layers on the left, the stage (a toolbar over the canvas), Properties on the right */
@@ -49,40 +50,7 @@
   .props .acts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
   #right .foot .b.primary { flex: 1; }
   .tbar .b[data-k], .tbar .b { white-space: nowrap; }
-  #vedit { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: stretch; justify-content: center; padding: 12px; z-index: 10; }
-  #vedit[hidden] { display: none; }
-  #vbox { background: var(--panel); border-radius: 10px; display: flex; flex-direction: column; width: 100%; max-width: 1100px; overflow: hidden; }
-  #vbar { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); align-items: center; }
-  #vbar button, #vdrawn button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); cursor: pointer; }
-  #vbar button.help { width: 24px; padding: 3px 0; border-radius: 50%; font-weight: 700; }
-  #vbar button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
-  #vbar input { font: inherit; }
-  #vbar .sp { flex: 1; }
-  #vtitle { font-weight: 700; margin-right: 6px; }
-  #vstatus { font-size: 12px; color: var(--warn-ink); }
-  #vdrawn { display: flex; gap: 8px; align-items: center; padding: 6px 8px; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--field); }
-  #vdrawn[hidden] { display: none; }
-  #vall { display: flex; gap: 6px; align-items: baseline; padding: 6px 8px; font-size: 12px; border-bottom: 1px solid var(--line); background: var(--tag-bg); color: var(--ink); }
-  #vdrawn.changed { background: var(--warn-bg); color: var(--warn-ink); }
   #sel .drawn { color: var(--warn-ink); }
-  #vbody { flex: 1; display: flex; min-height: 0; }
-  #vstage { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; min-width: 0;
-    background: var(--stage-bg); }
-  #vstage svg { max-width: 100%; max-height: 100%; width: auto; height: 100%; }
-  #vstage path { cursor: pointer; }
-  #vstage path.vsel { stroke: #e0382a; stroke-width: 2; vector-effect: non-scaling-stroke; }
-  #vstage path.vhover { stroke: #2b6cb0; stroke-width: 2; vector-effect: non-scaling-stroke; }
-  #vstage .vh-anchor { fill: var(--stage-halo); stroke: #e0382a; vector-effect: non-scaling-stroke; stroke-width: 1.5; cursor: move; }
-  #vstage .vh-anchor.on { fill: #e0382a; }
-  #vstage .vh-handle { fill: #2b6cb0; cursor: move; }
-  #vstage .vh-line { stroke: #2b6cb0; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
-  #vstage .vh-pen { fill: none; stroke: #e0382a; stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
-  #vstage.drawing { cursor: crosshair; }
-  #vbar button.on { background: var(--sel); border-color: var(--accent); }
-  #vlist { width: 190px; overflow-y: auto; border-left: 1px solid var(--line); font: 12px ui-monospace, monospace; }
-  #vlist div { display: flex; gap: 6px; align-items: center; padding: 2px 6px; cursor: pointer; }
-  #vlist div.on { background: var(--sel); }
-  #vlist i { width: 14px; height: 14px; border: 1px solid var(--shadow); border-radius: 3px; flex: none; }
   /* Inside the studio (an iframe): the studio has the character picker. */
   body.embedded .chr, body.embedded #char, body.embedded #sourceLink { display: none !important; }
 </style>
@@ -122,27 +90,6 @@
   </div>
   <div class="foot"><span id="status" class="hint" role="status"></span><button class="b primary" id="save" title="Save the layout (Ctrl/⌘ S): rigkit build puts it in the app">Save layout</button></div>
 </aside>
-<div id="vedit" hidden><div id="vbox">
-  <div id="vbar">
-    <span id="vtitle"></span>
-    <button id="vAll">Select all</button><button id="vNone">Select none</button><button id="vInvert">Invert</button>
-    <button id="vDelete">Delete</button><button id="vSplit">Split off as new part</button><button id="vBreak">Break into pieces</button>
-    <input id="vColor" type="color" value="#7c7993" title="Colour for Recolour and drawing"><button id="vRecolor">Recolour</button>
-    <button id="vPoints" title="Move the points of the selected shape (one shape)">Edit points</button>
-    <button id="vSmooth" title="Make the selected point smooth (curve handles in line) or a corner (no handles). Double-click a point does the same.">Smooth / corner</button>
-    <button id="vClose" title="Close the selected point's path, or open it at that point">Close / open path</button>
-    <button id="vDraw" title="Draw a new shape with the pen">Draw</button>
-    <label style="display:flex;align-items:center;gap:4px;font-size:12px">outline <input id="vStroke" type="number" min="0" max="20" step="0.5" value="0" style="width:52px"></label>
-    <button id="vUndo" title="Undo (Ctrl/⌘ Z). While drawing, removes the last point.">Undo</button>
-    <span id="vstatus"></span>
-    <span class="sp"></span>
-    <button id="vHelp" class="help" title="How isolation mode works, and its keys (?)" aria-label="Isolation mode help">?</button>
-    <button id="vCancel" title="Leave without saving (Esc)">Cancel</button><button class="primary" id="vSave">Save</button>
-  </div>
-  <div id="vall" role="note"><b>Every state:</b> <span id="vallText"></span></div>
-  <div id="vdrawn" hidden><span id="vdrawnText"></span><span class="sp"></span><button id="vKeep" title="Keep your edited shapes; stop the note until draw.py changes the part again">Keep my edit</button><button id="vRevert" title="Drop the edited shapes: the part goes back to how draw.py draws it (Undo brings the edit back)">Revert to drawing</button></div>
-  <div id="vbody"><div id="vstage"></div><div id="vlist"></div></div>
-</div></div>
 <script>
 const U = (p) => (window.RIGKIT_BASE || '') + p;
 // The studio ignores live updates caused by this page's own writes.
@@ -378,7 +325,7 @@ cv.addEventListener('wheel', (ev) => {
 }, { passive: false });
 
 addEventListener('keydown', (ev) => {
-  if (!$('vedit').hidden) return;
+  if (SE || document.querySelector('dialog[open]')) return;
   if ((ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); return save(); }
   if ((ev.metaKey || ev.ctrlKey) && (ev.code === 'KeyZ' || ev.code === 'KeyY')) {
     if (ev.target.tagName === 'INPUT') return;
@@ -672,18 +619,17 @@ function renameFile(a, b) {
   draw();
 }
 
-// ---- Shape editor: edit the paths inside one part's SVG ---------------------
-// Works on the part's file; Save writes it (and any split-off parts) through
-// the server and puts the new parts in the layout at the same place.
-const V = { doc: null, file: null, entry: null, sel: new Set(), hist: [], pending: [] };
+// ---- Shape editor (isolation mode): editor/shape-editor.js, the same one the
+// studio's Animate tab uses. From here an edit changes the part as drawn, in
+// every state and animation. Split off and Break into pieces make new parts;
+// Keep / Revert to drawing when draw.py draws the part differently since.
 // Shape undo history, per character and part, kept for the page session so it
 // survives Save and reopening: key "<character>/<part>" -> { hist, saved }, where
 // saved is the SVG text last written (if the file changes some other way, the
 // old steps no longer apply and are dropped).
 const VH = new Map();
-const vkey = (f = V.file) => `${ch}/${f}`;
-const vsay = (t) => { $('vstatus').textContent = t; };
-const vpaths = () => [...V.doc.querySelectorAll('path')].filter((p) => !p.closest('#vh'));
+const vkey = (f) => `${ch}/${f}`;
+let SE = null; // the open shape editor
 
 async function loadImage(f) {
   const i = await load(`${base()}/${f}.svg?t=${Date.now()}`);
@@ -692,136 +638,6 @@ async function loadImage(f) {
   const x = c.getContext('2d'); x.drawImage(i, 0, 0);
   alpha[f] = x.getImageData(0, 0, c.width, c.height);
 }
-
-async function openShapes({ split = false } = {}) {
-  if (sel < 0) return status('Select a part first.');
-  V.mode = null; V.live = null; V.move = null; $('vstage').classList.remove('drawing');
-  V.entry = layout[sel]; V.file = file(V.entry);
-  const txt = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
-  $('vstage').innerHTML = txt.slice(txt.indexOf('<svg'));
-  V.doc = $('vstage').querySelector('svg');
-  let h = VH.get(vkey());
-  if (!h || h.saved !== txt) h = { hist: [], saved: txt };
-  VH.set(vkey(), h);
-  V.sel.clear(); V.hist = h.hist.slice(); V.pending = []; V.opened = txt; V.touched = false;
-  vsay(V.hist.length ? `Undo can step back past your last save (${V.hist.length} step${V.hist.length > 1 ? 's' : ''}).` : '');
-  $('vtitle').textContent = V.file;
-  { const n = nodeOf(V.file); $('vallText').textContent = `shape and paint edits here change ${n && n.label ? `${n.label} (${V.file})` : V.file} in every state and animation, not only the one you're looking at.`; }
-  $('vedit').hidden = false;
-  V.splitting = split;
-  $('vSplit').classList.toggle('on', split);
-  vrender(); vdrawnShow();
-  if (split) vsay(vpaths().length < 2 ? `${V.file} is one shape: there is nothing to split off (Edit points or Draw can change it).` : 'Split: click the shapes that go to the new part (Shift/⌘-click for more), then press "Split off as new part" and Save. They keep their exact drawing; the new part goes inside this one and can move on its own.');
-}
-
-function vrender() {
-  const ps = vpaths();
-  ps.forEach((p) => p.classList.toggle('vsel', V.sel.has(p)));
-  const list = $('vlist'); list.innerHTML = '';
-  ps.forEach((p, i) => {
-    const b = p.getBoundingClientRect(), r = document.createElement('div');
-    const fill = p.getAttribute('fill') || '';
-    r.innerHTML = `<i style="background:${fill.startsWith('url') ? 'linear-gradient(45deg,#999,#eee)' : fill || '#000'}"></i>${i} · ${Math.round(b.width)}×${Math.round(b.height)}`;
-    r.classList.toggle('on', V.sel.has(p));
-    r.onmouseenter = () => p.classList.add('vhover');
-    r.onmouseleave = () => p.classList.remove('vhover');
-    r.onclick = (ev) => vpick(p, ev);
-    list.append(r);
-  });
-  $('vtitle').textContent = `Isolation · ${V.file} — ${ps.length} shapes, ${V.sel.size} selected`;
-}
-
-function vpick(p, ev) {
-  if (!(ev.shiftKey || ev.metaKey || ev.ctrlKey || V.splitting)) { const had = V.sel.has(p) && V.sel.size === 1; V.sel.clear(); if (had) return vrender(); }
-  V.sel.has(p) ? V.sel.delete(p) : V.sel.add(p);
-  vrender();
-}
-$('vstage').addEventListener('click', (ev) => {
-  if (V.mode) return;
-  if (V.eatClick) { V.eatClick = false; return; }
-  const p = vhitAt(ev);
-  if (p && V.doc && V.doc.contains(p)) vpick(p, ev);
-  else if (!(ev.shiftKey || ev.metaKey)) { V.sel.clear(); vrender(); }
-});
-
-const vclean = () => { const c = V.doc.cloneNode(true); c.querySelectorAll('#vh').forEach((g) => g.remove()); return c; };
-const vsnap = () => { if (V.live) vbake(); V.touched = true; vsay(''); V.hist.push({ svg: vclean().outerHTML, pending: V.pending.slice() }); if (V.hist.length > 200) V.hist.shift(); };
-function vundo() {
-  clearTimeout(V.wheelT); V.live = null; V.move = null;
-  // While drawing, Undo takes back the pen's points one at a time.
-  if (V.mode === 'draw' && V.pen && V.pen.nodes.length) {
-    V.pen.nodes.pop(); V.pen.dragging = null; vhandles();
-    return vsay(V.pen.nodes.length ? `Removed the last point (${V.pen.nodes.length} left)` : 'Removed the last point');
-  }
-  const h = V.hist.pop();
-  if (!h) return vsay(`Nothing to undo for ${V.file}`);
-  V.touched = true;
-  $('vstage').innerHTML = h.svg; V.doc = $('vstage').querySelector('svg'); V.pending = h.pending;
-  const keep = V.mode === 'points' && V.editIndex != null ? vpaths()[V.editIndex] : null;
-  V.sel.clear(); if (keep) V.sel.add(keep);
-  vrender();
-  if (keep) { V.edit = keep; vparse(); vhandles(); }
-  else if (V.mode === 'draw') { V.pen = { nodes: [] }; vhandles(); }
-  else vmode(null);
-  vsay(h.saved ? 'Back to the shapes from before your last save. Save writes them back.' : '');
-}
-
-// A copy of this SVG holding only the given paths (all defs kept).
-function vextract(keep) {
-  const c = vclean(), all = [...c.querySelectorAll('path')], idx = new Set(vpaths().map((p, i) => (keep.includes(p) ? i : -1)));
-  all.forEach((p, i) => { if (!idx.has(i)) p.remove(); else p.removeAttribute('class'); });
-  return c;
-}
-function vname(base) {
-  const taken = new Set([...Object.keys(imgs), ...V.pending.map((p) => p.name)]);
-  let n = 1; while (taken.has(`${base}-${n}`)) n++; return `${base}-${n}`;
-}
-
-$('vAll').onclick = () => { vpaths().forEach((p) => V.sel.add(p)); vrender(); };
-$('vNone').onclick = () => { V.sel.clear(); vrender(); };
-$('vInvert').onclick = () => { vpaths().forEach((p) => (V.sel.has(p) ? V.sel.delete(p) : V.sel.add(p))); vrender(); };
-$('vDelete').onclick = () => { if (!V.sel.size) return; vsnap(); V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender(); };
-$('vSplit').onclick = () => {
-  if (!V.sel.size) return;
-  if (V.sel.size === vpaths().length && !confirm(`That is every shape of ${V.file}: it will be left empty (its shapes all go to the new part). Go on?`)) return;
-  const name = prompt('Name for the new part (e.g. brow, whiskers)', vname(V.file));
-  if (name == null) return;
-  if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,40}$/.test(name)) return alert('Start with a letter; use letters, digits, - and _.');
-  if (imgs[name] || V.pending.some((p) => p.name === name)) return alert(`There is already a part called ${name}.`);
-  vsnap();
-  V.pending.push({ name, svg: vextract([...V.sel]).outerHTML });
-  V.sel.forEach((p) => p.remove()); V.sel.clear(); vrender();
-  $('vSplit').classList.remove('on');
-  vsay(`${name} will be a new part; Save to keep it${V.splitting ? ' (or pick more shapes for another part)' : ''}.`);
-};
-$('vBreak').onclick = () => {
-  // Shapes whose boxes overlap (or nearly touch) are one piece.
-  const ps = vpaths(), bs = ps.map((p) => p.getBoundingClientRect()), parent = ps.map((_, i) => i);
-  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  const near = 2;
-  for (let i = 0; i < ps.length; i++) for (let j = 0; j < i; j++) {
-    const a = bs[i], b = bs[j];
-    if (a.left - near <= b.right && b.left - near <= a.right && a.top - near <= b.bottom && b.top - near <= a.bottom) parent[find(i)] = find(j);
-  }
-  const groups = {}; ps.forEach((p, i) => (groups[find(i)] ||= []).push(p));
-  const pieces = Object.values(groups).sort((a, b) => b.length - a.length);
-  if (pieces.length < 2) return alert('This part is already one piece.');
-  if (!confirm(`Break ${V.file} into ${pieces.length} parts? The biggest piece stays as ${V.file}.`)) return;
-  vsnap();
-  for (const piece of pieces.slice(1)) {
-    const name = vname(V.file);
-    V.pending.push({ name, svg: vextract(piece).outerHTML });
-    piece.forEach((p) => p.remove());
-  }
-  V.sel.clear(); vrender();
-};
-$('vRecolor').onclick = () => {
-  if (!V.sel.size) return;
-  vsnap(); V.sel.forEach((p) => p.setAttribute('fill', $('vColor').value)); vrender();
-};
-$('vUndo').onclick = vundo;
-$('vCancel').onclick = () => { if (!V.touched || confirm('Discard shape edits?')) $('vedit').hidden = true; };
-
 async function vpost(name, svg, from = null) {
   let body = svg.replace(/ class="[^"]*"/g, '');
   body = body.slice(body.indexOf('<svg'));
@@ -840,463 +656,152 @@ async function vrestore(rec, redo) {
   VH.set(rec.key, { hist: (redo ? rec.histAfter : rec.histBefore).slice(), saved });
   await loadImage(rec.file);
 }
-$('vSave').onclick = async () => {
-  let written;
-  try {
-    vmode(null); vbake();
-    written = await vpost(V.file, vclean().outerHTML);
-    for (const p of V.pending) await vpost(p.name, p.svg, V.file); // split off V.file
-  } catch (e) { return alert('Save failed: ' + e.message); }
-  // Keep the history for the next time this part is opened. Split-off parts
-  // are files of their own now, so older steps no longer re-create them.
-  const key = vkey(), histBefore = (VH.get(key) || { hist: [] }).hist;
-  const histAfter = V.hist.map((h) => ({ svg: h.svg, pending: [], saved: true }));
-  VH.set(key, { hist: histAfter, saved: written });
-  snapshot('', { file: V.file, key, before: V.opened, after: written, histBefore, histAfter });
-  await loadImage(V.file);
-  // New parts go in the layout right above the original, in the same place
-  // (same canvas size, same transform), in the same group/option.
-  let at = layout.indexOf(V.entry);
-  for (const p of V.pending) {
-    await loadImage(p.name);
-    const e = JSON.parse(JSON.stringify(V.entry));
-    e[0] = option(V.entry) ? `${option(V.entry)}|${p.name}` : p.name;
-    layout.splice(++at, 0, e);
-  }
-  $('vedit').hidden = true;
-  status(`Saved ${V.file}` + (V.pending.length ? ` and ${V.pending.length} new part(s); save the layout to keep them placed` : ''));
-  dirty = true; draw(); loadDrawing();
-};
-
-// ---- The drawing an edit was made on ---------------------------------------------
-// Edited shapes replace draw.py's for that part. If draw.py draws the part
-// differently later, say so: Keep my edit, or Revert to drawing (Undo in the
-// layout brings the edit back).
-function vdrawnShow() {
-  const d = DRW[V.file], bar = $('vdrawn');
-  bar.hidden = !d || d.made;
-  if (bar.hidden) return;
-  bar.classList.toggle('changed', !!d.changed);
-  $('vdrawnText').textContent = d.changed ? `draw.py draws ${V.file} differently since you edited its shapes. The build keeps your edit.` : `${V.file}'s shapes are your edit, not draw.py's: later changes to its drawing won't show until you revert.`;
-  $('vKeep').hidden = !d.changed;
+function vname(base, pending) {
+  const taken = new Set([...Object.keys(imgs), ...pending.map((p) => p.name)]);
+  let n = 1; while (taken.has(`${base}-${n}`)) n++; return `${base}-${n}`;
 }
-$('vKeep').onclick = async () => {
-  const r = await fetch(U(`/drawing/${encodeURIComponent(ch)}/${V.file}?do=keep`), { method: 'POST' });
-  if (!r.ok) return alert(await r.text());
-  DRW = await r.json(); vdrawnShow(); showSel(); vsay('Kept: your edit, on today\'s drawing.'); status('');
-};
-$('vRevert').onclick = async () => {
-  if (V.touched && !confirm('Revert to the drawing and drop the changes you made here too?')) return;
-  const before = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
-  const drawn = (DRW[V.file] || {}).hash;
-  const r = await fetch(U(`/drawing/${encodeURIComponent(ch)}/${V.file}?do=revert`), { method: 'POST' });
-  if (!r.ok) return alert(await r.text());
+// The note about the drawing an edit was made on (see vdrawnShow's callers).
+function vdrawnShow(f) {
+  const d = DRW[f];
+  if (!d || d.made) return null;
+  return {
+    warn: !!d.changed,
+    text: d.changed ? `draw.py draws ${f} differently since you edited its shapes. The build keeps your edit.` : `${f}'s shapes are your edit, not draw.py's: later changes to its drawing won't show until you revert.`,
+    buttons: [
+      ...(d.changed ? [{ label: 'Keep my edit', title: 'Keep your edited shapes; stop the note until draw.py changes the part again', run: (ed) => vKeep(f, ed) }] : []),
+      { label: 'Revert to drawing', title: 'Drop the edited shapes: the part goes back to how draw.py draws it (Undo in the layout brings the edit back)', run: (ed) => vRevert(f, ed) },
+    ],
+  };
+}
+async function vKeep(f, ed) {
+  const r = await fetch(U(`/drawing/${encodeURIComponent(ch)}/${f}?do=keep`), { method: 'POST' });
+  if (!r.ok) return UI.win({ title: 'Keep failed', body: await r.text() });
+  DRW = await r.json(); showSel(); ed.say('Kept: your edit, on today\'s drawing.'); status('');
+}
+async function vRevert(f, ed) {
+  if (ed.touched) { const ok = await UI.win({ title: 'Revert to the drawing?', body: 'The changes you made here are dropped too.', buttons: [{ label: 'Keep editing', value: false }, { label: 'Revert', value: true, primary: true, danger: true }] }); if (!ok) return; }
+  const before = await (await fetch(`${base()}/${f}.svg?t=${Date.now()}`)).text();
+  const drawn = (DRW[f] || {}).hash;
+  const r = await fetch(U(`/drawing/${encodeURIComponent(ch)}/${f}?do=revert`), { method: 'POST' });
+  if (!r.ok) return UI.win({ title: 'Revert failed', body: await r.text() });
   DRW = await r.json();
-  const after = await (await fetch(`${base()}/${V.file}.svg?t=${Date.now()}`)).text();
-  const key = vkey(), histBefore = (VH.get(key) || { hist: [] }).hist;
+  const after = await (await fetch(`${base()}/${f}.svg?t=${Date.now()}`)).text();
+  const key = vkey(f), histBefore = (VH.get(key) || { hist: [] }).hist;
   VH.set(key, { hist: [], saved: after });
-  snapshot('', { file: V.file, key, before, after, histBefore, histAfter: [], drawn });
-  await loadImage(V.file);
-  $('vedit').hidden = true; status(`${V.file} is back to its drawing (Undo brings your edit back)`); draw(); showSel();
-};
-
-
-// ---- Moving shapes: the selected paths moved, scaled or rotated as a whole.
-// While dragging (or scrolling) the move shows as a transform; when it ends it
-// is baked into each path's data (curves exact; arcs become curves), so the
-// saved SVG is plain path data the build reads.
-function vlive(m) {
-  if (!V.live) { vsnap(); V.live = { m: new DOMMatrix(), paths: [...V.sel].map((p) => ({ p, t: p.getAttribute('transform') })) }; }
-  if (!m) return;
-  V.live.m = m;
-  for (const { p, t } of V.live.paths) {
-    const own = t ? p.transform.baseVal.consolidate() : null;
-    const base = own ? own.matrix : new DOMMatrix();
-    // the move is in the drawing's coordinates, outside the path's own transform
-    p.setAttribute('transform', DOMMatrix.fromMatrix(m).multiply(DOMMatrix.fromMatrix(base)).toString());
-  }
-}
-function vbake() {
-  clearTimeout(V.wheelT);
-  const L = V.live; V.live = null;
-  if (!L) return;
-  const m = L.m, det = Math.abs(m.a * m.d - m.b * m.c);
-  for (const { p, t } of L.paths) {
-    if (t) { p.setAttribute('transform', t); } else p.removeAttribute('transform');
-    // with its own transform T, the path data moves by T^-1 . m . T
-    const T = t ? DOMMatrix.fromMatrix(p.transform.baseVal.consolidate().matrix) : new DOMMatrix();
-    const k = T.inverse().multiply(m).multiply(T);
-    p.setAttribute('d', vmapD(p.getAttribute('d'), k));
-    const w = p.getAttribute('stroke-width');
-    if (w && Math.abs(det - 1) > 1e-6) p.setAttribute('stroke-width', +(parseFloat(w) * Math.sqrt(det)).toFixed(2));
-  }
-  vrender();
-  vsay(`Moved ${L.paths.length} shape${L.paths.length > 1 ? 's' : ''}; Save keeps it.`);
-}
-function vcentre() {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const inv = V.doc.getScreenCTM().inverse();
-  for (const p of V.sel) {
-    const r = p.getBoundingClientRect();
-    for (const [x, y] of [[r.left, r.top], [r.right, r.bottom]]) {
-      const q = new DOMPoint(x, y).matrixTransform(inv);
-      x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y);
-    }
-  }
-  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-}
-// The shape under the pointer, or (for thin lines) the topmost one within a
-// few screen pixels of it.
-function vhitAt(ev) {
-  const t = ev.target.closest && ev.target.closest('path');
-  if (t && V.doc.contains(t) && !t.closest('#vh')) return t;
-  const ps = vpaths(), tol = 6 * vunit();
-  for (let i = ps.length - 1; i >= 0; i--) {
-    const p = ps[i], q = vlocal(p, ev), w = p.getAttribute('stroke-width'), had = p.hasAttribute('stroke');
-    p.setAttribute('stroke-width', Math.max(parseFloat(w) || 0, 2 * tol)); if (!had) p.setAttribute('stroke', '#000');
-    const hit = p.isPointInStroke(q);
-    if (w == null) p.removeAttribute('stroke-width'); else p.setAttribute('stroke-width', w);
-    if (!had) p.removeAttribute('stroke');
-    if (hit) return p;
-  }
-  return null;
-}
-function vnudge(dx, dy) { vlive(); vlive(new DOMMatrix().translateSelf(dx, dy)); vbake(); }
-// Path data through a matrix: every command read (arcs as curves), written as
-// absolute M / L / C / Z.
-function vmapD(d, m) {
-  const P = ([x, y]) => { const q = new DOMPoint(x, y).matrixTransform(m); return `${f2(q.x)} ${f2(q.y)}`; };
-  let out = '';
-  for (const sp of vcubics(d)) {
-    out += `M${P(sp.start)}`;
-    for (const g of sp.segs) out += g.c1 ? `C${P(g.c1)} ${P(g.c2)} ${P(g.p)}` : `L${P(g.p)}`;
-    if (sp.closed) out += 'Z';
-  }
-  return out;
-}
-function vcubics(d) {
-  const toks = String(d).match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
-  const subs = []; let i = 0, cmd = '', cur = null, x = 0, y = 0, lastC = null, lastQ = null;
-  const num = () => parseFloat(toks[i++]), more = () => i < toks.length && !/[a-zA-Z]/.test(toks[i]);
-  const ensure = () => { if (!cur) { cur = { closed: false, start: [x, y], segs: [] }; subs.push(cur); } };
-  while (i < toks.length) {
-    if (/[a-zA-Z]/.test(toks[i])) cmd = toks[i++];
-    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
-    if (C === 'Z') { if (cur) { cur.closed = true; [x, y] = cur.start; } cur = null; lastC = lastQ = null; continue; }
-    if (!more()) { i++; continue; }
-    if (C === 'M') { x = num() + ox; y = num() + oy; cur = { closed: false, start: [x, y], segs: [] }; subs.push(cur); cmd = rel ? 'l' : 'L'; lastC = lastQ = null; continue; }
-    ensure();
-    const line = (nx, ny) => { cur.segs.push({ p: [nx, ny] }); x = nx; y = ny; lastC = lastQ = null; };
-    if (C === 'L') line(num() + ox, num() + oy);
-    else if (C === 'H') line(num() + ox, y);
-    else if (C === 'V') line(x, num() + oy);
-    else if (C === 'C' || C === 'S') {
-      const c1 = C === 'C' ? [num() + ox, num() + oy] : lastC ? [2 * x - lastC[0], 2 * y - lastC[1]] : [x, y];
-      const c2 = [num() + ox, num() + oy], p = [num() + ox, num() + oy];
-      cur.segs.push({ c1, c2, p }); [x, y] = p; lastC = c2; lastQ = null;
-    } else if (C === 'Q' || C === 'T') {
-      const q = C === 'Q' ? [num() + ox, num() + oy] : lastQ ? [2 * x - lastQ[0], 2 * y - lastQ[1]] : [x, y];
-      const p = [num() + ox, num() + oy];
-      cur.segs.push({ c1: [x + (2 / 3) * (q[0] - x), y + (2 / 3) * (q[1] - y)], c2: [p[0] + (2 / 3) * (q[0] - p[0]), p[1] + (2 / 3) * (q[1] - p[1])], p });
-      [x, y] = p; lastQ = q; lastC = null;
-    } else if (C === 'A') {
-      const rx = num(), ry = num(), rot = num(), large = num(), sweep = num(), ex = num() + ox, ey = num() + oy;
-      for (const g of varc(x, y, rx, ry, rot, large, sweep, ex, ey)) cur.segs.push(g);
-      x = ex; y = ey; lastC = lastQ = null;
-    } else i++;
-  }
-  return subs;
-}
-function varc(x1, y1, rx, ry, phiDeg, large, sweep, x2, y2) {
-  if (!rx || !ry) return [{ p: [x2, y2] }];
-  rx = Math.abs(rx); ry = Math.abs(ry);
-  const phi = (phiDeg * Math.PI) / 180, cs = Math.cos(phi), sn = Math.sin(phi);
-  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2, x1p = cs * dx + sn * dy, y1p = -sn * dx + cs * dy;
-  const lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
-  if (lam > 1) { rx *= Math.sqrt(lam); ry *= Math.sqrt(lam); }
-  const nm = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
-  const co = Math.sqrt(Math.max(0, nm) / (rx * rx * y1p * y1p + ry * ry * x1p * x1p)) * (large === sweep ? -1 : 1);
-  const cxp = (co * rx * y1p) / ry, cyp = (-co * ry * x1p) / rx;
-  const cx = cs * cxp - sn * cyp + (x1 + x2) / 2, cy = sn * cxp + cs * cyp + (y1 + y2) / 2;
-  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-  const t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
-  let dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
-  if (sweep && dt < 0) dt += 2 * Math.PI;
-  if (!sweep && dt > 0) dt -= 2 * Math.PI;
-  const n = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2) - 1e-9)), h = dt / n, k = (4 / 3) * Math.tan(h / 4);
-  const pt = (a) => [cx + rx * Math.cos(a) * cs - ry * Math.sin(a) * sn, cy + rx * Math.cos(a) * sn + ry * Math.sin(a) * cs];
-  const dpt = (a) => [-rx * Math.sin(a) * cs - ry * Math.cos(a) * sn, -rx * Math.sin(a) * sn + ry * Math.cos(a) * cs];
-  const out = [];
-  for (let j = 0; j < n; j++) {
-    const a0 = t1 + h * j, a1 = a0 + h, p0 = pt(a0), p1 = pt(a1), d0 = dpt(a0), d1 = dpt(a1);
-    out.push({ c1: [p0[0] + k * d0[0], p0[1] + k * d0[1]], c2: [p1[0] - k * d1[0], p1[1] - k * d1[1]], p: j === n - 1 ? [x2, y2] : p1 });
-  }
-  return out;
+  snapshot('', { file: f, key, before, after, histBefore, histAfter: [], drawn });
+  await loadImage(f);
+  ed.close(); SE = null; status(`${f} is back to its drawing (Undo brings your edit back)`); draw(); showSel();
 }
 
-// ---- Points and pen ---------------------------------------------------------
-// A shape's outline as editable nodes: subpaths of {x, y, in, out} where in/out
-// are curve handles (null = straight). Any SVG path data is read (relative,
-// H/V, S/T, Q) and written back as absolute M / L / C / Z.
-function parseD(d) {
-  const toks = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) || [];
-  const subs = []; let i = 0, cmd = '', cx = 0, cy = 0, sub = null, lastC = null, lastQ = null;
-  const num = () => parseFloat(toks[i++]);
-  const node = (x, y) => ({ x, y, in: null, out: null });
-  while (i < toks.length) {
-    if (/[a-zA-Z]/.test(toks[i])) cmd = toks[i++];
-    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
-    const ox = rel ? cx : 0, oy = rel ? cy : 0;
-    if (C === 'Z') { if (sub) { sub.closed = true; cx = sub.nodes[0].x; cy = sub.nodes[0].y; } sub = null; lastC = lastQ = null; continue; }
-    if (C === 'M') { cx = num() + ox; cy = num() + oy; sub = { closed: false, nodes: [node(cx, cy)] }; subs.push(sub); cmd = rel ? 'l' : 'L'; lastC = lastQ = null; continue; }
-    if (!sub) { sub = { closed: false, nodes: [node(cx, cy)] }; subs.push(sub); }
-    const prev = sub.nodes[sub.nodes.length - 1];
-    if (C === 'L') { cx = num() + ox; cy = num() + oy; sub.nodes.push(node(cx, cy)); lastC = lastQ = null; }
-    else if (C === 'H') { cx = num() + ox; sub.nodes.push(node(cx, cy)); lastC = lastQ = null; }
-    else if (C === 'V') { cy = num() + oy; sub.nodes.push(node(cx, cy)); lastC = lastQ = null; }
-    else if (C === 'C' || C === 'S') {
-      let x1, y1;
-      if (C === 'C') { x1 = num() + ox; y1 = num() + oy; } else { x1 = lastC ? 2 * cx - lastC[0] : cx; y1 = lastC ? 2 * cy - lastC[1] : cy; }
-      const x2 = num() + ox, y2 = num() + oy; cx = num() + ox; cy = num() + oy;
-      prev.out = { x: x1, y: y1 }; const n = node(cx, cy); n.in = { x: x2, y: y2 }; sub.nodes.push(n); lastC = [x2, y2]; lastQ = null;
-    } else if (C === 'Q' || C === 'T') {
-      let qx, qy;
-      if (C === 'Q') { qx = num() + ox; qy = num() + oy; } else { qx = lastQ ? 2 * cx - lastQ[0] : cx; qy = lastQ ? 2 * cy - lastQ[1] : cy; }
-      const x = num() + ox, y = num() + oy;
-      prev.out = { x: cx + (2 / 3) * (qx - cx), y: cy + (2 / 3) * (qy - cy) };
-      const n = node(x, y); n.in = { x: x + (2 / 3) * (qx - x), y: y + (2 / 3) * (qy - y) }; sub.nodes.push(n);
-      cx = x; cy = y; lastQ = [qx, qy]; lastC = null;
-    } else if (C === 'A') { // arcs: keep the end point, drop the curve
-      i += 5; cx = num() + ox; cy = num() + oy; sub.nodes.push(node(cx, cy)); lastC = lastQ = null;
-    } else i++;
-  }
-  // A closed subpath that ends back on its start: merge the duplicate node.
-  for (const sp of subs) {
-    const a = sp.nodes[0], b = sp.nodes[sp.nodes.length - 1];
-    if (sp.closed && sp.nodes.length > 1 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6) { a.in = b.in; sp.nodes.pop(); }
-  }
-  return subs;
-}
-const f2 = (v) => +v.toFixed(2);
-function writeD(subs) {
-  let d = '';
-  for (const sp of subs) {
-    const ns = sp.nodes; if (!ns.length) continue;
-    d += `M${f2(ns[0].x)} ${f2(ns[0].y)}`;
-    const seg = (a, b) => (a.out || b.in
-      ? `C${f2((a.out || a).x)} ${f2((a.out || a).y)} ${f2((b.in || b).x)} ${f2((b.in || b).y)} ${f2(b.x)} ${f2(b.y)}`
-      : `L${f2(b.x)} ${f2(b.y)}`);
-    for (let k = 1; k < ns.length; k++) d += seg(ns[k - 1], ns[k]);
-    if (sp.closed) d += seg(ns[ns.length - 1], ns[0]) + 'Z';
-  }
-  return d;
-}
-
-// Screen point -> the shape's own coordinates (its transform included).
-const vlocal = (el, ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(el.getScreenCTM().inverse());
-const vunit = () => 1 / V.doc.getScreenCTM().a; // one screen pixel, in the drawing's units
-
-function vmode(m) {
-  V.mode = m; V.edit = null; V.editIndex = null; V.pen = null; V.on = null;
-  $('vPoints').classList.toggle('on', m === 'points'); $('vDraw').classList.toggle('on', m === 'draw');
-  $('vstage').classList.toggle('drawing', m === 'draw');
-  vhandles();
-}
-function vparse() { V.subs = parseD(V.edit.getAttribute('d')); }
-function vcommit() { V.edit.setAttribute('d', writeD(V.subs)); vhandles(); }
-
-function vhandles() {
-  V.doc.querySelectorAll('#vh').forEach((g) => g.remove());
-  if (!V.mode) return;
-  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = 'vh';
-  const u = vunit(), add = (tag, a) => { const e = document.createElementNS(g.namespaceURI, tag); for (const k in a) e.setAttribute(k, a[k]); g.append(e); return e; };
-  if (V.mode === 'points' && V.edit) {
-    if (V.edit.getAttribute('transform')) g.setAttribute('transform', V.edit.getAttribute('transform'));
-    V.subs.forEach((sp, si) => sp.nodes.forEach((n, ni) => {
-      for (const h of ['in', 'out']) if (n[h]) {
-        add('line', { class: 'vh-line', x1: n.x, y1: n.y, x2: n[h].x, y2: n[h].y });
-        add('circle', { class: 'vh-handle', cx: n[h].x, cy: n[h].y, r: 3.5 * u, 'data-k': `${si},${ni},${h}` });
+async function openShapes({ split = false } = {}) {
+  if (sel < 0) return status('Select a part first.');
+  if (SE) return;
+  const entry = layout[sel], f = file(entry);
+  const txt = await (await fetch(`${base()}/${f}.svg?t=${Date.now()}`)).text();
+  let h = VH.get(vkey(f));
+  if (!h || h.saved !== txt) h = { hist: [], saved: txt };
+  VH.set(vkey(f), h);
+  let pending = []; // new parts: [{name, svg}] (Split off, Break into pieces)
+  const n = nodeOf(f), label = n && n.label ? n.label : f;
+  const split1 = (ed) => splitOff(ed, f, pending);
+  SE = ShapeEditor.open({
+    mount: document.body, svg: txt, title: label,
+    crumbs: [ch.split('/').pop(), label + (label !== f ? ` (${f})` : '')],
+    scope: { value: 'all', options: [{ value: 'all', label: 'All animations' }], text: () => `Editing: ${label} — all animations (as drawn)` },
+    banner: vdrawnShow(f),
+    extras: [
+      { label: 'Split off as new part', title: 'Move the selected shapes, exactly as drawn, into a new part in the same place (S)', run: split1 },
+      { label: 'Break into pieces', title: 'One part per separate piece of this part', run: (ed) => breakUp(ed, f, pending) },
+      { label: 'Recolour…', title: 'Set the fill of the selected shapes', run: (ed) => recolour(ed) },
+    ],
+    history: h.hist,
+    extra: { get: () => JSON.stringify(pending), set: (v) => { pending = JSON.parse(v); } },
+    cancel: () => { SE = null; },
+    done: async (svg, ed) => {
+      let written;
+      written = await vpost(f, svg);
+      for (const p of pending) await vpost(p.name, p.svg, f); // split off f
+      // Keep the history for the next time this part is opened. Split-off parts
+      // are files of their own now, so older steps no longer re-create them.
+      const key = vkey(f), histBefore = (VH.get(key) || { hist: [] }).hist;
+      const histAfter = ed.history.map((x) => ({ ...x, extra: '[]' }));
+      VH.set(key, { hist: histAfter, saved: written });
+      snapshot('', { file: f, key, before: txt, after: written, histBefore, histAfter });
+      await loadImage(f);
+      // New parts go in the layout right above the original, in the same place
+      // (same canvas size, same transform), in the same group/option.
+      let at = layout.indexOf(entry);
+      for (const p of pending) {
+        await loadImage(p.name);
+        const e = JSON.parse(JSON.stringify(entry));
+        e[0] = option(entry) ? `${option(entry)}|${p.name}` : p.name;
+        layout.splice(++at, 0, e);
       }
-      const on = V.on && V.on[0] === si && V.on[1] === ni;
-      add('rect', { class: 'vh-anchor' + (on ? ' on' : ''), x: n.x - 4 * u, y: n.y - 4 * u, width: 8 * u, height: 8 * u, 'data-k': `${si},${ni},a` });
-    }));
-  }
-  if (V.mode === 'draw' && V.pen && V.pen.nodes.length) {
-    const d = writeD([{ closed: false, nodes: V.pen.nodes.concat(V.pen.hover ? [{ x: V.pen.hover.x, y: V.pen.hover.y, in: null, out: null }] : []) }]);
-    add('path', { class: 'vh-pen', d });
-    V.pen.nodes.forEach((n, k) => add('rect', { class: 'vh-anchor' + (k === 0 ? ' on' : ''), x: n.x - 4 * u, y: n.y - 4 * u, width: 8 * u, height: 8 * u }));
-  }
-  V.doc.append(g);
-}
-
-$('vPoints').onclick = () => {
-  if (V.mode === 'points') return vmode(null);
-  if (V.sel.size !== 1) return alert('Select exactly one shape first.');
-  vmode('points'); V.edit = [...V.sel][0]; V.editIndex = vpaths().indexOf(V.edit); vparse(); vhandles();
-};
-// Smooth <-> corner: a corner loses its handles; a smooth point gets handles in
-// line, along its neighbours (a third of the way to each).
-function vsmooth(si, ni) {
-  const sp = V.subs[si], ns = sp.nodes, n = ns[ni];
-  vsnap();
-  if (n.in || n.out) { n.in = null; n.out = null; }
-  else {
-    const prev = ns[ni - 1] || (sp.closed ? ns[ns.length - 1] : null), next = ns[ni + 1] || (sp.closed ? ns[0] : null);
-    const a = prev || n, b = next || n;
-    let tx = b.x - a.x, ty = b.y - a.y; const len = Math.hypot(tx, ty) || 1; tx /= len; ty /= len;
-    const li = prev ? Math.hypot(n.x - prev.x, n.y - prev.y) / 3 : 0, lo = next ? Math.hypot(next.x - n.x, next.y - n.y) / 3 : 0;
-    if (prev) n.in = { x: n.x - tx * li, y: n.y - ty * li };
-    if (next) n.out = { x: n.x + tx * lo, y: n.y + ty * lo };
-  }
-  V.on = [si, ni]; vcommit();
-}
-$('vSmooth').onclick = () => {
-  if (V.mode !== 'points' || !V.on) return vsay('Edit points, then click a point first.');
-  vsmooth(V.on[0], V.on[1]);
-};
-// Close the selected point's path, or open it at that point (the segment
-// arriving at it goes; the point becomes the path's start).
-$('vClose').onclick = () => {
-  if (V.mode !== 'points' || !V.on) return vsay('Edit points, then click a point first.');
-  const [si, ni] = V.on, sp = V.subs[si];
-  if (sp.nodes.length < 2) return;
-  vsnap();
-  if (sp.closed) { sp.nodes = sp.nodes.slice(ni).concat(sp.nodes.slice(0, ni)); sp.nodes[0].in = null; sp.nodes[sp.nodes.length - 1].out = null; sp.closed = false; V.on = [si, 0]; vsay('Opened the path at that point.'); }
-  else { sp.closed = true; vsay('Closed the path.'); }
-  vcommit();
-};
-$('vstage').addEventListener('dblclick', (ev) => {
-  if (V.mode !== 'points') return;
-  const t = ev.target.closest && ev.target.closest('[data-k]');
-  if (!t) return;
-  const [si, ni, h] = t.dataset.k.split(',');
-  if (h === 'a') { ev.preventDefault(); vsmooth(+si, +ni); }
-});
-$('vDraw').onclick = () => { if (V.mode === 'draw') return vfinishPen(false); vmode('draw'); V.pen = { nodes: [] }; vhandles(); };
-
-// Dragging points and handles.
-let vdrag = null;
-$('vstage').addEventListener('pointerdown', (ev) => {
-  if (!V.mode && V.doc && ev.button === 0) {
-    const p = vhitAt(ev);
-    if (p && V.doc.contains(p) && !p.closest('#vh')) {
-      if (!V.sel.has(p)) { vpick(p, ev); V.eatClick = true; }
-      if (V.sel.has(p)) { V.move = { start: vlocal(V.doc, ev), moved: false }; $('vstage').setPointerCapture(ev.pointerId); }
-    }
-    return;
-  }
-  if (V.mode === 'points') {
-    const t = ev.target.closest && ev.target.closest('[data-k]');
-    if (t) {
-      const [si, ni, h] = t.dataset.k.split(','); vsnap();
-      V.on = [+si, +ni]; vdrag = { si: +si, ni: +ni, h, start: vlocal(V.edit, ev) };
-      vdrag.orig = JSON.parse(JSON.stringify(V.subs[+si].nodes[+ni]));
-      $('vstage').setPointerCapture(ev.pointerId); vhandles(); ev.preventDefault(); return;
-    }
-    if (ev.altKey && ev.target === V.edit) { vsnap(); vinsert(vlocal(V.edit, ev)); ev.preventDefault(); }
-    return;
-  }
-  if (V.mode === 'draw') {
-    const p = vlocal(V.doc, ev), pen = V.pen, u = vunit();
-    if (pen.nodes.length > 2 && Math.hypot(p.x - pen.nodes[0].x, p.y - pen.nodes[0].y) < 7 * u) return vfinishPen(true);
-    pen.nodes.push({ x: p.x, y: p.y, in: null, out: null }); pen.dragging = pen.nodes.length - 1;
-    $('vstage').setPointerCapture(ev.pointerId); vhandles(); ev.preventDefault();
-  }
-});
-$('vstage').addEventListener('pointermove', (ev) => {
-  if (V.mode === 'points' && vdrag) {
-    const p = vlocal(V.edit, ev), dx = p.x - vdrag.start.x, dy = p.y - vdrag.start.y;
-    const n = V.subs[vdrag.si].nodes[vdrag.ni], o = vdrag.orig;
-    if (vdrag.h === 'a') { // the point carries its handles along
-      n.x = o.x + dx; n.y = o.y + dy;
-      if (o.in) n.in = { x: o.in.x + dx, y: o.in.y + dy };
-      if (o.out) n.out = { x: o.out.x + dx, y: o.out.y + dy };
-    } else n[vdrag.h] = { x: o[vdrag.h].x + dx, y: o[vdrag.h].y + dy };
-    vcommit();
-  } else if (V.mode === 'draw' && V.pen) {
-    const p = vlocal(V.doc, ev), pen = V.pen;
-    if (pen.dragging != null) { // click-and-drag: a smooth point with mirrored handles
-      const n = pen.nodes[pen.dragging];
-      if (Math.hypot(p.x - n.x, p.y - n.y) > 2 * vunit()) { n.out = { x: p.x, y: p.y }; n.in = { x: 2 * n.x - p.x, y: 2 * n.y - p.y }; }
-    } else pen.hover = { x: p.x, y: p.y };
-    vhandles();
-  }
-});
-$('vstage').addEventListener('pointerup', () => {
-  vdrag = null; if (V.pen) V.pen.dragging = null;
-  if (V.move) { if (V.move.moved) { vbake(); V.eatClick = true; } V.move = null; }
-});
-$('vstage').addEventListener('pointermove', (ev) => {
-  if (!V.move) return;
-  const p = vlocal(V.doc, ev), dx = p.x - V.move.start.x, dy = p.y - V.move.start.y;
-  if (!V.move.moved) { if (Math.hypot(dx, dy) < 2 * vunit()) return; V.move.moved = true; vlive(); }
-  vlive(new DOMMatrix().translateSelf(dx, dy));
-});
-// Wheel: scale (Shift: rotate) the selected shapes about the selection's middle.
-$('vstage').addEventListener('wheel', (ev) => {
-  if (V.mode || !V.sel.size) return;
-  ev.preventDefault();
-  if (!V.live) vlive();
-  const c = vcentre(), m = new DOMMatrix().translateSelf(c.x, c.y);
-  if (ev.shiftKey) m.rotateSelf(Math.sign(ev.deltaY || ev.deltaX) * 1.5); else { const f = Math.exp(-ev.deltaY * 0.0015); m.scaleSelf(f, f); }
-  m.translateSelf(-c.x, -c.y);
-  vlive(m.multiply(V.live.m));
-  clearTimeout(V.wheelT); V.wheelT = setTimeout(vbake, 350);
-}, { passive: false });
-
-// Alt-click on the outline: add a point where it was clicked (splits the curve).
-function vinsert(p) {
-  let best = null;
-  V.subs.forEach((sp, si) => {
-    const ns = sp.nodes, count = sp.closed ? ns.length : ns.length - 1;
-    for (let k = 0; k < count; k++) {
-      const a = ns[k], b = ns[(k + 1) % ns.length];
-      const P = [a, a.out || a, b.in || b, b];
-      for (let s = 0; s <= 24; s++) {
-        const t = s / 24, mt = 1 - t;
-        const x = mt ** 3 * P[0].x + 3 * mt * mt * t * P[1].x + 3 * mt * t * t * P[2].x + t ** 3 * P[3].x;
-        const y = mt ** 3 * P[0].y + 3 * mt * mt * t * P[1].y + 3 * mt * t * t * P[2].y + t ** 3 * P[3].y;
-        const dist = Math.hypot(x - p.x, y - p.y);
-        if (!best || dist < best.dist) best = { dist, si, k, t, P };
-      }
-    }
+      SE = null;
+      status(`Saved ${f}` + (pending.length ? ` and ${pending.length} new part(s); save the layout to keep them placed` : ''));
+      dirty = true; draw(); loadDrawing();
+      return true;
+    },
   });
-  if (!best) return;
-  const { si, k, t, P } = best, ns = V.subs[si].nodes, a = ns[k], b = ns[(k + 1) % ns.length];
-  const lerp = (p, q) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
-  const ab = lerp(P[0], P[1]), bc = lerp(P[1], P[2]), cd = lerp(P[2], P[3]), abc = lerp(ab, bc), bcd = lerp(bc, cd), mid = lerp(abc, bcd);
-  const curved = a.out || b.in;
-  const n = { x: mid.x, y: mid.y, in: curved ? abc : null, out: curved ? bcd : null };
-  if (curved) { a.out = ab; b.in = cd; }
-  ns.splice(k + 1, 0, n); V.on = [si, k + 1]; vcommit();
+  SE.el.classList.add('full');
+  if (h.hist.length) SE.say(`Undo can step back past your last save (${h.hist.length} step${h.hist.length > 1 ? 's' : ''}).`);
+  if (split) SE.say(SE.paths().length < 2 ? `${f} is one shape: there is nothing to split off (the Pen and Direct Selection tools can change it).` : 'Split: click the shapes that go to the new part (Shift-click for more), then "Split off as new part", then Done. They keep their exact drawing; the new part goes inside this one and can move on its own.');
 }
-
-function vfinishPen(closed) {
-  const pen = V.pen;
-  if (pen && pen.nodes.length >= 2) {
-    vsnap();
-    const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    el.setAttribute('d', writeD([{ closed, nodes: pen.nodes }]));
-    const w = +$('vStroke').value;
-    if (closed || !w) el.setAttribute('fill', $('vColor').value); else el.setAttribute('fill', 'none');
-    if (w) { el.setAttribute('stroke', closed ? '#3b2a20' : $('vColor').value); el.setAttribute('stroke-width', w); el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round'); }
-    V.doc.append(el); V.sel.clear(); V.sel.add(el);
+async function splitOff(ed, f, pending) {
+  const chosen = ed.selected();
+  if (!chosen.length) return ed.say('Select the shapes for the new part first (Selection tool, V).');
+  if (chosen.length === ed.paths().length) {
+    const ok = await UI.win({ title: 'Split off every shape?', body: `That is every shape of ${f}: it will be left empty (its shapes all go to the new part).`, buttons: [{ label: 'Cancel', value: false }, { label: 'Go on', value: true, primary: true }] });
+    if (!ok) return;
   }
-  vmode(null); vrender();
+  const name = await askName('Name for the new part', 'e.g. brow, whiskers', vname(f, pending), (v) => (!/^[a-zA-Z][a-zA-Z0-9_-]{0,40}$/.test(v) ? 'Start with a letter; use letters, digits, - and _.' : imgs[v] || pending.some((p) => p.name === v) ? `There is already a part called ${v}.` : ''));
+  if (!name) return;
+  ed.snap();
+  pending.push({ name, svg: ed.extract(chosen) });
+  ed.remove(chosen);
+  ed.say(`${name} will be a new part; Done keeps it (or pick more shapes for another part).`);
 }
-
-addEventListener('keydown', (ev) => {
-  if ($('vedit').hidden || !V.mode) return;
-  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); return V.mode === 'draw' ? vfinishPen(false) : vmode(null); }
-  if (V.mode === 'draw' && ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); return vfinishPen(true); }
-  if (V.mode === 'points' && (ev.key === 'Delete' || ev.key === 'Backspace')) {
-    ev.preventDefault(); ev.stopImmediatePropagation();
-    if (!V.on) return; // in point mode, Delete only ever removes a point
-    const ns = V.subs[V.on[0]].nodes;
-    if (ns.length <= 2) return;
-    vsnap(); ns.splice(V.on[1], 1); V.on = null; vcommit();
+async function breakUp(ed, f, pending) {
+  // Shapes whose boxes overlap (or nearly touch) are one piece.
+  const ps = ed.paths(), bs = ps.map((p) => p.getBoundingClientRect()), parent = ps.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const near = 2;
+  for (let i = 0; i < ps.length; i++) for (let j = 0; j < i; j++) {
+    const a = bs[i], b = bs[j];
+    if (a.left - near <= b.right && b.left - near <= a.right && a.top - near <= b.bottom && b.top - near <= a.bottom) parent[find(i)] = find(j);
   }
-}, true);
+  const groups = {}; ps.forEach((p, i) => (groups[find(i)] ||= []).push(p));
+  const pieces = Object.values(groups).sort((a, b) => b.length - a.length);
+  if (pieces.length < 2) return ed.say('This part is already one piece.');
+  const ok = await UI.win({ title: `Break ${f} into ${pieces.length} parts?`, body: `The biggest piece stays as ${f}.`, buttons: [{ label: 'Cancel', value: false }, { label: 'Break it up', value: true, primary: true }] });
+  if (!ok) return;
+  ed.snap();
+  for (const piece of pieces.slice(1)) { pending.push({ name: vname(f, pending), svg: ed.extract(piece) }); ed.remove(piece); }
+  ed.say(`${pieces.length - 1} new part(s); Done keeps them.`);
+}
+async function recolour(ed) {
+  const chosen = ed.selected();
+  if (!chosen.length) return ed.say('Select shapes first (Selection tool, V).');
+  const body = document.createElement('label'); body.className = 'row';
+  body.innerHTML = 'Fill <input type="color" value="#7c7993">';
+  const c = body.querySelector('input'); c.value = /^#[0-9a-f]{6}$/i.test(chosen[0].getAttribute('fill') || '') ? chosen[0].getAttribute('fill') : c.value;
+  const ok = await UI.win({ title: `Recolour ${chosen.length} shape${chosen.length > 1 ? 's' : ''}`, body, buttons: [{ label: 'Cancel', value: false }, { label: 'Recolour', value: true, primary: true }] });
+  if (!ok) return;
+  ed.snap(); chosen.forEach((p) => p.setAttribute('fill', c.value)); ed.render();
+}
+// A one-line text window -> the text, or null.
+async function askName(title, hint, value, check) {
+  const body = document.createElement('div');
+  body.innerHTML = `<input type="text" style="width:100%" aria-label="${UI.esc(title)}" placeholder="${UI.esc(hint)}"><div class="hint" style="margin-top:6px;min-height:1.2em"></div>`;
+  const inp = body.querySelector('input'); inp.value = value;
+  for (;;) {
+    const ok = await UI.win({ title, body, buttons: [{ label: 'Cancel', value: false }, { label: 'OK', value: true, primary: true }] });
+    if (!ok) return null;
+    const v = inp.value.trim(), bad = check(v);
+    if (!bad) return v;
+    body.querySelector('.hint').textContent = bad;
+  }
+}
 
 $('editShapes').onclick = () => openShapes();
 // The "?" list: every key of the Parts tab.
@@ -1315,22 +820,6 @@ const KEYS = [
   ['Ctrl/⌘ Z', 'undo'], ['Shift+Ctrl/⌘ Z / Ctrl Y', 'redo'], ['Ctrl/⌘ S', 'save the layout'], ['?', 'this list'],
 ];
 const showKeys = () => UI.shortcuts('Parts: keyboard shortcuts', KEYS);
-// Isolation mode's list (the part alone).
-const ISO_KEYS = [
-  'Shapes',
-  ['Click / Shift+click', 'select a shape / add or remove one (the list on the right shows every shape, top of the stack last, hidden ones too)'],
-  ['Drag', 'move the selected shapes'], ['Arrows', 'nudge them (Shift ×10)'], ['Wheel / Shift+wheel', 'scale / rotate them about the middle of the selection'],
-  ['Delete', 'remove the selected shapes'],
-  ['Split off as new part', 'move the selection into a new part, in the same place'], ['Break into pieces', 'one part per separate piece'], ['Recolour', 'set the fill of the selected shapes'],
-  'Edit points',
-  ['Drag', 'move the red points and blue handles'], ['Alt+click the outline', 'add a point'], ['Delete', 'remove the red point'],
-  ['Double-click a point', 'switch it between smooth and corner'], ['Close / open path', 'close the selected point\'s path, or open it there'],
-  'Draw',
-  ['Click / click-and-drag', 'a corner / a curve'], ['Click the first point / Enter', 'finish the shape'], ['Esc', 'leave Edit points or Draw'],
-  'Undo',
-  ['Ctrl/⌘ Z', 'undo (while drawing: the last point). After Save, reopening the part and pressing Undo steps back to the shapes from before the save (Save again to write them back).'],
-];
-$('vHelp').onclick = () => UI.shortcuts('Isolation mode', ISO_KEYS);
 $('help').onclick = showKeys;
 // Isolation mode: double-click a part to edit it alone.
 cv.addEventListener('dblclick', (ev) => { const n = hit(toStage(ev)); if (n >= 0) { sel = n; draw(); openShapes(); } });
@@ -1348,26 +837,13 @@ addEventListener('message', async (ev) => {
   if (n < 0) return status(`No part ${ev.data.part} in the parts layout.`);
   if (!visible(layout[n])) { const e = layout[n]; if (group(e)) shown[group(e)] = option(e); if (e[6] && 'view' in shown) shown.view = e[6]; hidden.delete(e[0]); buildGroups(); renderLayers(); }
   sel = n; draw(); await openShapes();
-  if (files.length > 1) vsay(`${ev.data.part} is drawn in ${files.length} runs (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
+  if (files.length > 1 && SE) SE.say(`${ev.data.part} is drawn in ${files.length} runs (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
 });
 $('splitPart').onclick = () => openShapes({ split: true });
 $('askPart').onclick = () => {
   const e = sel >= 0 ? layout[sel] : null;
   window.parent.postMessage({ rigkit: 'ask-part', part: e ? file(e) : '', view: e ? (group(e) === 'view' ? option(e) : e[6] || '') : shown.view || '' }, location.origin);
 };
-addEventListener('keydown', (ev) => {
-  if ($('vedit').hidden) return;
-  if (ev.key === '?' && ev.target.tagName !== 'INPUT') { ev.preventDefault(); return $('vHelp').onclick(); }
-  if (ev.key === 'Escape') $('vCancel').onclick();
-  if ((ev.key === 'Delete' || ev.key === 'Backspace') && ev.target.tagName !== 'INPUT') { ev.preventDefault(); $('vDelete').onclick(); }
-  if (!V.mode && V.sel.size && ev.key.startsWith('Arrow') && ev.target.tagName !== 'INPUT') {
-    ev.preventDefault();
-    const st = ev.shiftKey ? 10 : 1;
-    const d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[ev.key];
-    if (d) vnudge(d[0], d[1]);
-  }
-  if ((ev.metaKey || ev.ctrlKey) && ev.code === 'KeyZ') { ev.preventDefault(); ev.stopImmediatePropagation(); vundo(); }
-}, true);
 
 $('save').onclick = save;
 $('refop').oninput = draw; $('refTop').onchange = draw;

@@ -594,7 +594,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -608,6 +608,19 @@ async function studio(req, res, p, configFile, root) {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
     return json(OPS.applyAnim(ch, a.proposal || {}));
+  }
+  // Shape variants (a part's look for some states): make one (a copy of its
+  // art) and show it in a state, show the drawing (option "drawn"), or drop it.
+  // {file, option, state?, drop?} -> {name, group, option, created, state, variants}
+  if (m[2] === 'variant') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const file = String(a.file || ''), option = String(a.option || ''), state = a.state ? String(a.state) : null;
+    let r;
+    if (a.drop) r = { name: OPS.dropVariant(cfg, ch, file, option), dropped: true };
+    else if (option === 'drawn') { if (!state) throw new Error('drawn: in which state?'); OPS.pickVariant(cfg, ch, file, 'drawn', state); r = { group: file, option, state }; }
+    else r = OPS.makeVariant(cfg, ch, file, option, { state });
+    return json({ ...r, variants: OPS.variantList(cfg, ch) });
   }
   // ---- Parts: the assistant, and the whole parts-edit set (apply / undo) ----
   const PA = require('./partassist');
@@ -671,6 +684,7 @@ async function studio(req, res, p, configFile, root) {
     viewOf,
     tree,
     labels: require('./labels').all(rig, E.read(ch, 'labels')),
+    variants: OPS.variantList(cfg, ch),
     // Each part run's paths as drawn (before edits/paint.json), for Appearance.
     paths: require('./paint').list(readRig(ch, { paint: false })),
     states,

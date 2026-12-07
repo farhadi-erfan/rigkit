@@ -65,11 +65,12 @@ function validate(data) {
 }
 const none = (p) => !p || ((!p.palette || !Object.keys(p.palette).length) && (!p.paths || !Object.keys(p.paths).length));
 
-// A rig's paintable paths: {runFile: [{i, fill, stroke, width, alpha, part}]}.
+// A rig's paintable paths: {runFile: [{i, fill, stroke, width, alpha, part, look?}]}
+// (look: a shape variant's option, partedits.js; part is then the part it varies).
 function list(rig) {
   const out = {};
   for (const [file, run] of require('./partedits').runsOf(rig)) {
-    out[file] = run.node.children.slice(run.from, run.to).filter((s) => !s.maskName).map((s, i) => ({ i, part: run.node.name, fill: norm(s.paint && s.paint.fill), stroke: norm(s.paint && s.paint.stroke), width: (s.paint && s.paint.width) || 0, ...(s.paint && s.paint.alpha != null ? { alpha: s.paint.alpha } : {}) }));
+    out[file] = run.node.children.slice(run.from, run.to).filter((s) => !s.maskName).map((s, i) => ({ i, part: run.node.variant && run.parent ? run.parent.name : run.node.name, ...(run.node.variant && run.node.variant.option !== 'drawn' ? { look: run.node.variant.option } : {}), fill: norm(s.paint && s.paint.fill), stroke: norm(s.paint && s.paint.stroke), width: (s.paint && s.paint.width) || 0, ...(s.paint && s.paint.alpha != null ? { alpha: s.paint.alpha } : {}) }));
   }
   return out;
 }

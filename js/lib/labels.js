@@ -39,13 +39,15 @@ function all(rig, saved = {}) {
   const views = Object.keys(rig.views);
   const out = {};
   for (const [v, root] of Object.entries(rig.views)) {
-    const walk = (n) => {
+    const walk = (n, parent) => {
       if (n.kind !== 'part') return;
-      const made = auto(n.name, v, views);
+      // A shape variant (partedits.js): its part's label and the option ("Tail: pounce").
+      const made = n.variant && parent ? `${(out[parent.name] && out[parent.name].label) || auto(parent.name, v, views)}: ${n.variant.option}` : auto(n.name, v, views);
       out[n.name] = saved[n.name] ? { label: saved[n.name], auto: false, view: v, made } : { label: made, auto: true, view: v };
-      n.children.forEach(walk);
+      if (n.variant && parent) out[n.name].variant = { of: parent.name, option: n.variant.option };
+      n.children.forEach((c) => walk(c, n));
     };
-    walk(root);
+    walk(root, null);
   }
   return out;
 }

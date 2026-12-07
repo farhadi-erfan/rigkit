@@ -8,6 +8,7 @@
 <script src="/rigkit/editor/theme.js"></script>
 <link rel="stylesheet" href="/rigkit/editor/ui.css">
 <script src="/rigkit/editor/ui.js"></script>
+<script src="/rigkit/editor/shape-editor.js"></script>
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -311,7 +312,7 @@
       </aside>
   </div></section>
 
-  <section class="tab" id="tab-animate"><div class="work" style="gap:10px">
+  <section class="tab" id="tab-animate"><div class="work" id="aWork" style="gap:10px;position:relative">
     <aside id="aStates" aria-label="States">
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></div>
       <div id="states" role="listbox" aria-label="States"></div>
@@ -544,7 +545,7 @@ function showView() {
   for (const [name, pv] of Object.entries(J.pivots)) origin(name, pv);
   drawHandles(); list(); selPanel();
 }
-const partsInView = () => (D.tree[J.view] || []).filter((n) => n.depth > 0);
+const partsInView = () => (D.tree[J.view] || []).filter((n) => n.depth > 0 && !isVariant(n.name));
 const edited = (name) => { const a = J.pivots[name], b = D.drawnPivots[name]; return a && b && (Math.abs(a[0] - b[0]) > 1e-6 || Math.abs(a[1] - b[1]) > 1e-6); };
 function origin(name, pv) {
   for (const el of J.p.svg.querySelectorAll(`.p-${CSS.escape(name)}, .b-${CSS.escape(name)}`)) el.style.transformOrigin = `${pv[0]}px ${pv[1]}px`;
@@ -830,7 +831,7 @@ const badge = (p) => (D.views.length > 1 && D.labels && D.labels[p] ? `<span cla
 const viewsShown = () => (viewInput() ? D.views : [stateOf().view || D.views[0]]);
 function layers() {
   const out = [], seen = new Set();
-  for (const v of viewsShown()) for (const n of D.tree[v] || []) { out.push({ name: n.name, depth: n.depth }); seen.add(n.name); }
+  for (const v of viewsShown()) for (const n of D.tree[v] || []) { if (isVariant(n.name)) continue; out.push({ name: n.name, depth: n.depth }); seen.add(n.name); }
   // A part of another view that this state animates anyway.
   for (const p of Object.keys(stateOf().parts)) if (!seen.has(p) && D.labels && D.labels[p]) out.push({ name: p, depth: 0 });
   return out;
@@ -1096,7 +1097,9 @@ function renameLayer(part, el) {
 // Anchor Point (the joint: edits/pivots.json, every state). A drag shows live
 // and saves once on release: a key at the playhead where the property is
 // animated (or Auto-key is on), else a held value. Undo takes it back.
-const isLayer = (n) => !!(D.labels && D.labels[n]);
+// A shape variant's wrapper (tail_drawn, tail_pounce) isn't a layer: its part is.
+const isVariant = (n) => !!(D.labels && D.labels[n] && D.labels[n].variant);
+const isLayer = (n) => !!(D.labels && D.labels[n]) && !isVariant(n);
 function partEl(part) { return A.p && A.p.svg.querySelector(`.p-${CSS.escape(part)}`); }
 function partAt(target) {
   for (let g = target; g && g !== A.p.svg; g = g.parentNode) {
@@ -1168,14 +1171,64 @@ $('aStage').addEventListener('dblclick', (ev) => {
   const part = partUnder(ev); if (!part) return;
   isolatePart(part);
 });
-async function isolatePart(part) {
+// Editing a part's shape right on the Animate tab (editor/shape-editor.js).
+// First: this animation only (a shape variant of the part, its own expression
+// option, shown in this state) or every animation (the part as drawn). A state
+// that already shows a variant of the part edits that variant.
+const LOOK_RE = /^[a-zA-Z][a-zA-Z0-9-]*$/;
+const baseRuns = (part) => runsOfPart(part).filter((f) => !D.paths[f][0].look);
+const lookIn = (file, state) => { const g = (D.switches || []).find((x) => x.name === file); const o = g && g.byState[state]; return o && o !== 'drawn' ? o : null; };
+const lookName = (state) => (LOOK_RE.test(state) && state !== 'drawn' ? state : 'look');
+async function askScope(what, label) {
+  return UI.win({
+    title: `Edit ${label}'s ${what}`,
+    body: `Should this change ${label} only in "${A.state}", or in every animation?\n\nThis animation only adds a look of ${label} for ${A.state} (an expression option you can pick for other states too). All animations changes ${label} as drawn.`,
+    buttons: [{ label: 'All animations', value: 'all' }, { label: 'This animation only', value: 'this', primary: true }],
+  });
+}
+async function isolatePart(part, file = null) {
   if (!cur.parts) return say(`${cur.dir} has no parts to edit yet: From drawing in the Build tab runs draw.py --parts.`, true);
   if (A.playing && A.p) pause();
-  await show('parts');
-  const f = $('partsFrame');
-  // The frame may still be loading its character (it sets RIGKIT_READY when it has).
-  for (let i = 0; i < 100 && !(f.contentWindow && f.contentWindow.RIGKIT_READY === cur.dir); i++) await new Promise((r) => setTimeout(r, 50));
-  f.contentWindow.postMessage({ rigkit: 'isolate', part }, location.origin);
+  const runs = baseRuns(part);
+  if (!runs.length) return say(`${labelOf(part)} has no art of its own to edit (its children do)`, true);
+  if (!file && runs.length > 1) {
+    file = await UI.win({ title: `Which piece of ${labelOf(part)}?`, body: `${labelOf(part)} is drawn in ${runs.length} pieces (its children are drawn between them).`, buttons: runs.map((f, i) => ({ label: `${f}`, value: f, primary: i === 0 })) });
+    if (!file) return;
+  }
+  file = file || runs[0];
+  const label = labelOf(part);
+  let look = lookIn(file, A.state), scope = look ? 'this' : await askScope('shape', label);
+  if (!scope) return;
+  if (scope === 'this' && !look) look = lookName(A.state);
+  const load = async (f) => (await fetch(U(`/edit/${encodeURIComponent(cur.dir)}/${f}.svg?t=${Date.now()}`))).text();
+  const hasLook = (o) => !!D.paths[`${file}_${o}`];
+  const svg = await load(scope === 'this' && hasLook(look) ? `${file}_${look}` : file);
+  const state = A.state;
+  const ed = ShapeEditor.open({
+    mount: $('aWork'), svg, title: label,
+    crumbs: [cap1(D.name), label + (runs.length > 1 ? ` (${file})` : '')],
+    scope: {
+      value: scope,
+      options: [{ value: 'this', label: 'This animation only' }, { value: 'all', label: 'All animations' }],
+      text: (v) => (v === 'this' ? `Editing: ${label} — this animation only (expression '${look || lookName(state)}')` : `Editing: ${label} — all animations`),
+      onChange: (v) => { if (v === 'this' && !look) look = lookName(state); },
+    },
+    appearance: () => openAppearance(part),
+    done: async (text, e) => {
+      let target = file;
+      if (e.scope === 'this') {
+        const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/variant`), { method: 'POST', body: JSON.stringify({ file, option: look, state }) });
+        if (!r.ok) throw new Error(await r.text());
+        target = (await r.json()).name;
+      }
+      const r = await fetch(U(`/svg/${encodeURIComponent(cur.dir)}/${target}`), { method: 'POST', body: text });
+      if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      await reloadAnim(); refreshStatus();
+      say(e.scope === 'this' ? `Saved: ${label} in ${state} only (expression ${file}: ${look}). rigkit build puts it in the app.` : `Saved: ${label} in every animation. rigkit build puts it in the app.`);
+      return true;
+    },
+  });
+  ed.say(scope === 'this' ? `${label} in ${state} only: the rest of the animations keep it as it is.` : `${label} everywhere: every animation shows this change.`);
 }
 // A drag on the stage: art (move, selecting it first), or a handle.
 $('aStage').addEventListener('pointerdown', (ev) => {
@@ -1281,8 +1334,15 @@ function pathPaint(file, i) {
   return { fill, stroke, width, edited: Object.keys(e).some((k) => k !== 'was'), drawn: d };
 }
 const runsOfPart = (p) => Object.keys(D.paths || {}).filter((f) => D.paths[f].length && D.paths[f][0].part === p);
-function appearanceHtml(p) {
-  const files = runsOfPart(p);
+// The Properties row: a button with the part's colours as chips (the rows are in a window).
+function appearanceButton(p) {
+  const files = baseRuns(p);
+  if (!files.length) return '';
+  const cols = [...new Set(files.flatMap((f) => D.paths[f].map((_, i) => pathPaint(f, i))).flatMap((x) => [x.fill, x.stroke]).filter(Boolean))].slice(0, 8);
+  const edited = runsOfPart(p).some((f) => D.paths[f].some((_, i) => pathPaint(f, i).edited));
+  return `<div class="group">Look</div><div class="prow"><button class="b" data-editshape="1" title="Edit ${esc(labelOf(p))}'s shape here, alone (or double-click it on the stage)">Edit shape…</button><button class="b" data-appearance="1" title="Fill, outline and width of each path of ${esc(labelOf(p))}, and colour swaps">Appearance…</button><span class="chips" aria-hidden="true">${cols.map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span>${edited ? '<span class="hint" style="margin-left:auto">edited</span>' : ''}</div>`;
+}
+function appearanceHtml(p, files = runsOfPart(p)) {
   if (!files.length) return '';
   const lab = esc(labelOf(p));
   let rows = '';
@@ -1293,7 +1353,7 @@ function appearanceHtml(p) {
   });
   const pal = Object.entries(paintEd().palette || {});
   const palRows = pal.map(([a, b]) => `<div class="palrow"><i style="background:${a}"></i>${a} → <i style="background:${b === 'none' ? 'transparent' : b}"></i>${b}<button class="nb" data-unswap="${a}" title="Undo this swap">✕</button></div>`).join('');
-  return `<div class="group">Appearance · every state</div>${rows}<div class="row" style="margin-top:6px"><button class="b" data-swap="1" title="Swap one colour for another everywhere in ${esc(D.name)} (rigkit parts ${esc(D.name)} palette)">Swap colour…</button></div>${palRows}`;
+  return `${rows}<div class="row" style="margin-top:6px"><button class="b" data-swap="1" title="Swap one colour for another everywhere in ${esc(D.name)} (rigkit parts ${esc(D.name)} palette)">Swap colour…</button></div>${palRows}`;
 }
 function setPaint(file, i, change) {
   const paint = JSON.parse(JSON.stringify(paintEd()));
@@ -1322,26 +1382,64 @@ function setSwap(from, to) {
   return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, paint });
 }
 const usedColors = () => [...new Set(Object.values(D.paths || {}).flat().flatMap((p) => [p.fill, p.stroke]).filter(Boolean))].sort();
-$('aProps').addEventListener('change', (ev) => {
-  const c = ev.target.closest('input[type=color][data-pk]'); if (!c) return;
-  setPaint(c.dataset.file, +c.dataset.i, { [c.dataset.pk]: c.value.toLowerCase() });
-});
-$('aProps').addEventListener('click', (ev) => {
-  const b = ev.target.closest('button'); if (!b) return;
+$('aProps').addEventListener('click', (ev) => { if (!A.layer) return; if (ev.target.closest('[data-appearance]')) openAppearance(A.layer); if (ev.target.closest('[data-editshape]')) isolatePart(A.layer); });
+// The Appearance window: every path of the part (fill, outline, width) and the
+// colour swaps. From Animate it asks what a change is for: this animation only
+// (a look of the part for this state, partedits.js variants) or every animation.
+let APP = null;
+async function openAppearance(part) {
+  const body = document.createElement('div'); body.className = 'props appwin';
+  const look0 = baseRuns(part).map((f) => lookIn(f, A.state)).find(Boolean);
+  APP = { part, body, state: A.state, look: look0 || lookName(A.state), scope: look0 ? 'this' : 'this' };
+  renderAppearance();
+  body.addEventListener('change', async (ev) => {
+    if (ev.target.id === 'appScope') { APP.scope = ev.target.value; return renderAppearance(); }
+    const c = ev.target.closest('input[type=color][data-pk]'); if (!c) return;
+    const f = await appTarget(c.dataset.file); if (!f) return;
+    await setPaint(f, +c.dataset.i, { [c.dataset.pk]: c.value.toLowerCase() }); renderAppearance();
+  });
+  body.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.pnone) { const now = pathPaint(d.file, +d.i); if (now[d.pnone]) { const f = await appTarget(d.file); if (f) await setPaint(f, +d.i, { [d.pnone]: 'none' }); renderAppearance(); } else b.previousElementSibling.click(); return; }
+    if (d.preset) { await setPaint(d.file, +d.i, null); return renderAppearance(); }
+    if (d.unswap) { await setSwap(d.unswap, null); return renderAppearance(); }
+    if (d.swap) appearanceAct(b);
+  });
+  UI.wireHot(body, { value: hotValue, step: stepOf, fmt: (v) => fmt(v), set: async (h, v) => { const f = await appTarget(h.dataset.file); if (f) await setPaint(f, +h.dataset.pwidth, { width: Math.max(0, +(+v).toFixed(3)) }); renderAppearance(); }, cancel: () => renderAppearance() });
+  await UI.win({ title: `Appearance: ${labelOf(part)}`, body, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  APP = null;
+}
+// The files the window shows: as drawn (every animation), or this state's look.
+function appFiles() {
+  return baseRuns(APP.part).map((f) => (APP.scope === 'this' && D.paths[`${f}_${APP.look}`] ? `${f}_${APP.look}` : f));
+}
+// Where a change goes: this state's look (made now, a copy, if new) or the part as drawn.
+async function appTarget(file) {
+  if (APP.scope !== 'this' || file.endsWith(`_${APP.look}`)) return file;
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/variant`), { method: 'POST', body: JSON.stringify({ file, option: APP.look, state: APP.state }) });
+  if (!r.ok) { say(await r.text(), true); return null; }
+  await reloadAnim();
+  return (await r.json()).name;
+}
+function renderAppearance() {
+  if (!APP || !D) return;
+  const lab = esc(labelOf(APP.part));
+  APP.body.innerHTML = `<div class="prow"><label class="pctl" title="This animation only: a look of ${lab} for ${esc(APP.state)} (an expression option). All animations: ${lab} as drawn."><span class="pname">Changes</span><select id="appScope"><option value="this"${APP.scope === 'this' ? ' selected' : ''}>This animation only (${esc(APP.state)}: '${esc(APP.look)}')</option><option value="all"${APP.scope === 'all' ? ' selected' : ''}>All animations</option></select></label></div>
+    <div class="group">Paths</div>${appearanceHtml(APP.part, appFiles())}`;
+}
+function appearanceAct(b) {
   const d = b.dataset;
-  if (d.pnone) { const now = pathPaint(d.file, +d.i); if (now[d.pnone]) setPaint(d.file, +d.i, { [d.pnone]: 'none' }); else b.previousElementSibling.click(); }
-  if (d.preset) setPaint(d.file, +d.i, null);
-  if (d.unswap) setSwap(d.unswap, null);
   if (d.swap) {
     const cols = usedColors();
     const sel = A.layer && runsOfPart(A.layer).length ? pathPaint(runsOfPart(A.layer)[0], 0).drawn.fill : cols[0];
     form(`Swap a colour in ${D.name}`, [{ k: 'from', label: 'colour', options: cols, value: sel }, { k: 'to', label: 'becomes', value: '#', w: 90 }], ({ from, to }) => {
       if (!/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(to) && to !== 'none') { say('A colour like #c9813f, or none', true); return false; }
       let t = to.toLowerCase(); if (t !== 'none' && t[0] !== '#') t = '#' + t; if (t.length === 4) t = '#' + [...t.slice(1)].map((x) => x + x).join('');
-      return setSwap(from, t);
+      return setSwap(from, t).then((ok) => { renderAppearance(); return ok; });
     });
   }
-});
+}
 
 // The Properties panel: the selected layer's Transform, and the selected keys.
 function propsPanel() {
@@ -1354,7 +1452,7 @@ function propsPanel() {
       <div class="pid">id ${esc(p)}${lab.auto === false ? ` · was “${esc(lab.made)}”` : ''}</div>
       <div class="group">Transform · ${esc(A.state)}</div>
       <div class="prow">${anchorCtl(p)}</div>` +
-      PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + appearanceHtml(p);
+      PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + appearanceButton(p);
   }
   keyPanel();
 }

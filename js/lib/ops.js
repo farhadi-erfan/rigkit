@@ -105,6 +105,73 @@ function keepShapes(charDir, file, hash = null) {
   e.drawn = h;
   return PE.write(charDir, pe);
 }
+// ---- shape variants: a part's look for some states only (partedits.js) ----------------
+// A variant of a run's art: edits/parts/<file>_<option>.svg, a copy of its art
+// as it is now (so it starts the same), in the expression group <file>
+// (options: drawn and this one). With state: that state shows it.
+// -> {name, group, option, created, state}
+function makeVariant(cfg, ch, file, option, { state = null } = {}) {
+  const charDir = path.dirname(ch.rig);
+  option = String(option || '').trim();
+  if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(option) || option === 'drawn') throw new Error(`an expression name of letters, digits and -, not "drawn" (that's the part as drawn): got "${option}"`);
+  const pe = PE.read(charDir);
+  if (pe.parts[file] && pe.parts[file].variant) throw new Error(`${file} is itself a variant of ${pe.parts[file].variant}: make the variant of ${pe.parts[file].variant}`);
+  const svg = svgText(charDir, file);
+  if (!svg) throw new Error(`${ch.name} has no part "${file}" (rigkit parts ${ch.name} list)`);
+  if (state) stateOf(cfg, ch, state);
+  const name = PE.variantName(file, option);
+  const created = !pe.parts[name];
+  if (created) {
+    if (pe.parts[name] || fs.existsSync(path.join(partsDirOf(charDir), name + '.svg'))) throw new Error(`"${name}" is already a part`);
+    fs.mkdirSync(path.dirname(PE.svgOf(charDir, name)), { recursive: true });
+    fs.writeFileSync(PE.svgOf(charDir, name), svg);
+    pe.parts[name] = { variant: file, option, shapes: true };
+    PE.write(charDir, pe);
+    // It starts with the part's paint edits too (edits/paint.json), so it looks the same.
+    const E = require('./edits'), paint = E.read(ch, 'paint');
+    if (paint.paths && paint.paths[file]) { paint.paths[name] = JSON.parse(JSON.stringify(paint.paths[file])); E.write(ch, 'paint', paint); }
+  } else if (pe.parts[name].variant !== file) throw new Error(`"${name}" is already a part`);
+  if (state) pickVariant(cfg, ch, file, option, state);
+  return { name, group: file, option, created, state };
+}
+const stateOf = (cfg, ch, state) => {
+  const { setupFor } = require('./config');
+  const states = Object.keys(setupFor(cfg, ch).states || {});
+  if (!states.includes(state)) throw new Error(`${ch.name} has no state "${state}" (${states.join(', ')})`);
+  return state;
+};
+// Which look a state shows: option ('drawn' for the part as drawn).
+function pickVariant(cfg, ch, file, option, state) {
+  stateOf(cfg, ch, state);
+  const E = require('./edits');
+  const poses = E.read(ch, 'poses');
+  const e = (poses[state] = poses[state] || {});
+  e.switches = { ...(e.switches || {}), [file]: option };
+  if (option === 'drawn') { delete e.switches[file]; if (!Object.keys(e.switches).length) delete e.switches; if (!Object.keys(e).length) delete poses[state]; }
+  return E.write(ch, 'poses', poses);
+}
+// Drop a variant: its shapes, and the states that showed it go back to the drawing.
+function dropVariant(cfg, ch, file, option) {
+  const charDir = path.dirname(ch.rig), name = PE.variantName(file, option);
+  const pe = PE.read(charDir);
+  if (!pe.parts[name] || pe.parts[name].variant !== file) throw new Error(`${file} has no variant "${option}"`);
+  delete pe.parts[name];
+  fs.rmSync(PE.svgOf(charDir, name), { force: true });
+  PE.write(charDir, pe);
+  const E = require('./edits');
+  const poses = E.read(ch, 'poses');
+  let changed = false;
+  for (const [st, e] of Object.entries(poses)) if (e.switches && e.switches[file] === option) { delete e.switches[file]; if (!Object.keys(e.switches).length) delete e.switches; if (!Object.keys(e).length) delete poses[st]; changed = true; }
+  if (changed) E.write(ch, 'poses', poses);
+  return name;
+}
+// Every variant: [{name, group (the part's file), option, states: [states showing it]}].
+function variantList(cfg, ch) {
+  const charDir = path.dirname(ch.rig);
+  const { setupFor } = require('./config');
+  const st = setupFor(cfg, ch).states || {};
+  return Object.entries(PE.variantsOf(PE.read(charDir))).flatMap(([file, os]) => os.map((o) => ({ name: o.name, group: file, option: o.option, states: Object.keys(st).filter((s) => st[s][file] === o.option) })));
+}
 // One path's data, as the point editor saves it (the CLI's parts path).
 function setPathD(charDir, file, i, d) {
   const svg = svgText(charDir, file);
@@ -184,9 +251,10 @@ function layers(cfg, ch) {
   const N = require('./names');
   const d = path.dirname(ch.rig);
   const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
-  const withParts = PE.apply(raw, d, () => {});
-  const map = N.read(d);
   const pe = PE.read(d);
+  // The parts as the Parts tab edits them: shape variants (per-state looks) aren't layers of their own.
+  const withParts = PE.apply(raw, d, () => {}, { ...pe, parts: Object.fromEntries(Object.entries(pe.parts).filter(([, e]) => !e.variant)) });
+  const map = N.read(d);
   const runs = PE.runsOf(withParts);
   const filesOf = {};
   for (const [f, r] of runs) (filesOf[r.node.name] = filesOf[r.node.name] || []).push(f);
@@ -308,4 +376,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, saveBehavior, previewsOf };
+module.exports = { makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, saveBehavior, previewsOf };
