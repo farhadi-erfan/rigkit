@@ -122,11 +122,13 @@
   .chip.cur { outline: 2px solid var(--accent); }
   #jobs { color: var(--muted); }
   /* Build */
-  #tab-build .work { flex-direction: column; overflow-y: auto; }
-  .btools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .btools .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
-  .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
-  .bcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  #tab-build .work { flex-direction: column; gap: 10px; }
+  #bStatus { flex: 0 1 auto; min-height: 0; max-height: 62%; }
+  #bLogBox { flex: 1 1 0; min-height: 140px; }
+  #bStatus .bsum { font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+  .bcards:empty { display: none; }
+  .bcard { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   .bcard.cur { outline: 2px solid var(--accent); }
   .bcard h3 { margin: 0 0 4px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
   .bcard h3 button { margin-left: auto; }
@@ -137,7 +139,7 @@
   .brow .f { font-family: ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere; }
   .brow .p { grid-column: 3; color: var(--warn-ink); }
   .brow .n { grid-column: 3; color: var(--muted); }
-  #log { margin: 0; padding: 8px 12px; min-height: 120px; max-height: 40vh; overflow: auto; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap; background: var(--log-bg); color: var(--log-ink); border-radius: 10px; }
+  #log { margin: 0; padding: 8px 12px; flex: 1; min-height: 0; overflow: auto; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap; background: var(--log-bg); color: var(--log-ink); border-radius: 10px; }
   #hStatus.stale { border-color: var(--warn); background: var(--warn-bg); }
   #hStatus.ok::before { content: '✓ '; color: var(--ok); }
   #hStatus.stale::before { content: '● '; color: var(--warn); }
@@ -443,7 +445,7 @@
   </div></section>
 
   <section class="tab" id="tab-build"><div class="work">
-    <div class="btools" role="toolbar" aria-label="Project steps">
+    <div class="tbar" role="toolbar" aria-label="Project steps">
       <button class="b primary" id="tBuild" title="rigkit build for this character: the animated SVG (and its copy in the app, if the config says where)">Build <span id="tBuildName"></span></button>
       <button class="b" id="tBuildAll" title="rigkit build for every character, the runtime and the behaviors">Build all</button>
       <span class="sep"></span>
@@ -452,13 +454,19 @@
       <span class="sep"></span>
       <button class="b" id="tRive" hidden title="The optional Rive export (rive: true in rigkit.config.js turns it on; needs your own rive login)">Export Rive…</button>
       <button class="b" id="tNew" title="rigkit init: a new starter character">New character…</button>
-      <span class="hint" id="bJobs"></span>
+      <span class="grow"></span>
+      <span class="st" id="bJobs" role="status"></span>
+      <button class="b help" id="buildHelp" title="What this tab checks, and the commands behind each button (?)" aria-label="What this tab checks, and the commands behind each button">?</button>
     </div>
-    <p class="hint" style="margin:0">What <code>rigkit check</code> sees: each character's art (and its copy in the app), and the project's runtime and behavior outputs. Build brings them up to date.</p>
-    <div class="bcards" id="bCards"></div>
-    <div class="bcards" id="bRemote"></div>
-    <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:4px 0 0">Log</h2>
+    <section class="panel" id="bStatus" aria-label="What rigkit check sees">
+      <h2>Status <span class="bsum" id="bSum"></span></h2>
+      <div class="bcards" id="bCards"></div>
+      <div class="bcards" id="bRemote"></div>
+    </section>
+    <section class="panel" id="bLogBox" aria-label="Log">
+      <h2>Log <button class="b" id="logClear" title="Clear the log">Clear</button></h2>
     <pre id="log">Nothing run yet.</pre>
+    </section>
   </div></section>
 </main>
 <script src="/rigkit/js/runtime/rigkit.js"></script>
@@ -2063,7 +2071,23 @@ function buildCards() {
     card(c.name, s.ok, s.rows || [], c);
   }
   if (PROJECT && PROJECT.project.length) card('Project: runtime and behaviors', PROJECT.projectOk, PROJECT.project, null);
+  const list = chars.filter((x) => !x.noConfig), stale = list.filter((c) => STATUS[c.name] && !STATUS[c.name].ok).length + (PROJECT && PROJECT.project.length && !PROJECT.projectOk ? 1 : 0);
+  $('bSum').textContent = stale ? `· ${stale} need${stale === 1 ? 's' : ''} Build` : `· all ${list.length} up to date`;
 }
+// The "?" window: what this tab checks (it was standing text), and the command behind each button.
+function buildHelp() {
+  UI.shortcuts('Build: what it checks, and the commands', [
+    'Status',
+    ['What rigkit check sees', "each character's art (and its copy in the app), and the project's runtime and behavior outputs"], ['needs Build', 'something it reads changed after it was built: Build brings it up to date'], ['Click a card\'s name', 'switch to that character'],
+    'The buttons, on the command line',
+    ['Build', 'rigkit build <character>'], ['Build all', 'rigkit build'], ['From drawing', 'python3 <character>/draw.py, then --parts'], ['Previews', 'draw.py --preview and --turn'], ['New character…', 'rigkit init'], ['Status', 'rigkit check'],
+    'Keys',
+    ['?', 'this list'],
+  ]);
+}
+$('buildHelp').onclick = buildHelp;
+$('logClear').onclick = () => { $('log').textContent = 'Nothing run yet.'; };
+addEventListener('keydown', (e) => { if (tab === 'build' && e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); buildHelp(); } });
 // Run one step; the log shows as it goes, and the page catches up after.
 async function run(step, extra = {}, after) {
   const r = await fetch(U('/studio/run'), { method: 'POST', body: JSON.stringify({ step, ...extra }) });

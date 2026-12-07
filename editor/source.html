@@ -6,43 +6,58 @@
 <title>Source artwork</title>
 <link rel="stylesheet" href="/rigkit/editor/theme.css">
 <script src="/rigkit/editor/theme.js"></script>
+<link rel="stylesheet" href="/rigkit/editor/ui.css">
+<script src="/rigkit/editor/ui.js"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
   header { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   header h1 { font-size: 15px; margin: 0 8px 0 0; }
   header a { color: var(--accent); }
-  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; padding: 12px 16px; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
-  p.hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
-  button, select, input, textarea { font: inherit; }
-  button { padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
-  button:disabled { opacity: .5; cursor: default; }
+  /* Inside the studio (an iframe): the studio has the header (character, theme). */
+  body.embedded header { display: none; }
+  .work { flex: 1; display: flex; min-height: 0; min-width: 0; gap: 12px; padding: 10px 14px 14px; }
+  #sLeft { width: 270px; }
+  #sSide { width: 320px; }
+  .acol { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .stage { flex: 1; min-height: 160px; background: var(--stage-bg); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow: hidden; padding: 10px; }
+  #base { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+  #base img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  #baseCap { font-size: 12px; color: var(--muted); margin-top: 6px; text-align: center; }
+  #baseCap code { font-size: 11px; }
+  .stage .empty { color: var(--muted); text-align: center; max-width: 340px; }
+  #videoBox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  #videoBox[hidden] { display: none; }
+  video { width: 100%; max-height: 32vh; background: var(--media); border-radius: 6px; display: block; object-fit: contain; }
+  #seek { width: 100%; }
+  #status { min-height: 1.2em; }
+  #status.err { color: var(--err); }
+  textarea { width: 100%; min-height: 72px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; background: var(--field); color: var(--ink); font: inherit; }
   input[type=number] { width: 70px; }
-  textarea { width: 100%; min-height: 70px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
-  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
-  #drop { border: 2px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted); }
+  .props label.prow { display: grid; grid-template-columns: 92px 1fr; gap: 6px; align-items: center; font-size: 12px; }
+  .props label.prow select, .props label.prow input:not([type=checkbox]) { width: 100%; min-width: 0; }
+  .props .stagewh { display: flex; gap: 4px; align-items: center; }
+  .props .stagewh input { width: 70px !important; }
+  .props .acts { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+  .props .acts .primary { flex: 1; }
+  #genHint { margin: 6px 0; }
+  #drop { border: 2px dashed var(--line); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
   #drop.over { border-color: var(--accent); background: var(--hover); }
-  video, .media img { width: 100%; max-height: 360px; background: var(--media); border-radius: 6px; display: block; object-fit: contain; }
-  input[type=range] { width: 100%; }
-  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-  .thumb { border: 2px solid transparent; border-radius: 8px; padding: 3px; background: var(--field); cursor: pointer; text-align: center; font-size: 11px; color: var(--muted); }
+  #drop .filebtn { position: relative; overflow: hidden; display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); cursor: pointer; }
+  #drop .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  #drop .linkrow { display: flex; gap: 4px; }
+  #drop .linkrow input { flex: 1; min-width: 0; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+  .thumb { position: relative; border: 2px solid transparent; border-radius: 8px; padding: 2px; background: var(--field); cursor: pointer; text-align: center; font-size: 10.5px; color: var(--muted); }
   .thumb img { width: 100%; aspect-ratio: 7 / 10; object-fit: contain; background: var(--thumb); border-radius: 5px; display: block; }
   .thumb.on { border-color: var(--accent); color: var(--ink); font-weight: 700; }
-  .gen { margin-top: 10px; }
-  .gen b { font-weight: 600; }
-  #base img { width: 100%; max-height: 420px; object-fit: contain; background: var(--thumb); border-radius: 6px; }
-  #status { min-height: 1.4em; color: var(--muted); }
-  #status.err { color: var(--err); }
-  code { background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 12px; }
-  /* Inside the studio (an iframe): the studio has the character picker. */
-  body.embedded header h1, body.embedded header select, body.embedded header a { display: none; }
-  body.embedded header { padding: 4px 16px; min-height: 0; }
-  .thumbs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
-  .thumb { position: relative; }
-  .zoom { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); padding: 0 5px; font-size: 12px; cursor: zoom-in; }
+  .zoom { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); color: var(--ink); padding: 0 4px; font-size: 11px; cursor: zoom-in; }
+  .gen { margin-top: 8px; }
+  .gen .gh { font-size: 11.5px; color: var(--muted); margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gen .gh b { color: var(--ink); }
+  #uses p { margin: 4px 0; }
+  code { background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 11.5px; }
   #lightbox { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
   #lightbox[hidden] { display: none; }
   #lightbox img { max-width: 94vw; max-height: 90vh; background: var(--field); border-radius: 8px; }
@@ -52,64 +67,65 @@
 <header>
   <h1>Source artwork</h1>
   <select id="dir" aria-label="Character folder"></select>
-  <span id="status" role="status"></span>
   <span style="flex:1"></span>
   <span class="theme-pick"><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
   <a href="/">Parts editor</a>
 </header>
 <div id="lightbox" hidden role="dialog" aria-label="Large preview"><img alt=""></div>
-<main>
-  <section>
-    <h2>1 · Image or video</h2>
-    <div id="drop">Drop an image, a video or a link here, or <input id="file" type="file" accept="image/*,video/*" aria-label="Image or video file">
-      <div class="row" style="justify-content:center"><input id="link" type="url" placeholder="or paste a link: an image, a video, or a page with one" style="flex:1;min-width:200px" aria-label="Link to import"><button id="linkGo">Import link</button></div></div>
-    <div class="media" id="media"></div>
-    <div id="scrub" hidden>
-      <input id="seek" type="range" min="0" value="0" step="1" aria-label="Frame">
-      <div class="row">
-        <button id="prev" title="Previous frame (←)">◀</button><button id="next" title="Next frame (→)">▶</button>
-        <span>frame <input id="idx" type="number" min="0" aria-label="Frame index"></span>
-        <span id="time"></span>
-        <button class="primary" id="pick">Use this frame</button>
-      </div>
-      <p class="hint">Same as <code id="cliFrame"></code> on the command line.</p>
+<main class="work">
+  <aside id="sLeft" class="panel" aria-label="Images">
+    <h2>Import <button class="b help" id="sHelp" title="How Generate works (?)" aria-label="How Generate works">?</button></h2>
+    <div id="drop">
+      <div>Drop or paste an image, a video or a link</div>
+      <div><span class="filebtn">Choose file…<input id="file" type="file" accept="image/*,video/*" aria-label="Image or video file"></span></div>
+      <div class="linkrow"><input id="link" type="url" placeholder="or a link: an image, a video, a page" aria-label="Link to import"><button class="b" id="linkGo">Import</button></div>
     </div>
-    <div id="framesWrap" hidden><h2 style="margin-top:12px">Picked frames</h2><div class="thumbs" id="frames"></div></div>
-  </section>
-
-  <section>
-    <h2>2 · Generate (optional)</h2>
-    <div class="row">
-      <label>provider <select id="provider" aria-label="Image provider"></select></label>
-      <label>turnaround <select id="turn" aria-label="Turnaround request">
-        <option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: send my prompt as is</option>
-      </select></label>
-    </div>
-    <p class="hint" id="genHint"></p>
-    <textarea id="prompt" placeholder="Describe the character: a round blue bean with tiny feet and a leaf on its head"></textarea>
-    <div class="row">
-      <label>alternatives <input id="count" type="number" min="1" max="8" value="2"></label>
-      <label for="useRef"><input id="useRef" type="checkbox" aria-label="Start from the chosen image"> start from the chosen image</label>
-      <button class="primary" id="gen">Generate</button>
-    </div>
+    <div id="framesWrap" hidden><h2>Picked frames</h2><div class="thumbs" id="frames"></div></div>
+    <h2>Generated</h2>
     <div id="gens"></div>
-  </section>
-
-  <section>
-    <h2>3 · Draw from it</h2>
-    <div id="base"><p class="hint">Choose an image: the imported image, a picked frame or a generated alternative.</p></div>
-    <div class="row">
-      <label>view <input id="view" value="front" size="8"></label>
-      <label>stage <input id="sw" type="number" value="700"> × <input id="sh" type="number" value="1000"></label>
-      <label>from <select id="col" aria-label="Part of the image">
+  </aside>
+  <div class="acol">
+    <div class="tbar" role="toolbar" aria-label="The chosen image"><span class="st" id="status" role="status"></span><span class="grow"></span><button class="b" id="zoomBase" title="Look closer at the chosen image" disabled>Look closer</button></div>
+    <div id="videoBox" hidden>
+      <div class="media" id="media"></div>
+      <div id="scrub" hidden>
+        <input id="seek" type="range" min="0" value="0" step="1" aria-label="Frame">
+        <div class="row">
+          <button class="b" id="prev" title="Previous frame (←)" aria-label="Previous frame">◀</button><button class="b" id="next" title="Next frame (→)" aria-label="Next frame">▶</button>
+          <span>frame <input id="idx" type="number" min="0" aria-label="Frame index"></span>
+          <span id="time" class="hint"></span>
+          <span style="flex:1"></span>
+          <button class="b primary" id="pick">Use this frame</button>
+        </div>
+        <code id="cliFrame" hidden></code>
+      </div>
+    </div>
+    <div class="stage" aria-label="The chosen image"><div id="base"></div><div id="baseCap"></div></div>
+  </div>
+  <aside id="sSide" class="panel" aria-label="Properties">
+    <h2>Properties</h2>
+    <div class="props">
+      <div class="group">Generate</div>
+      <label class="prow">Provider <select id="provider" aria-label="Image provider"></select></label>
+      <label class="prow" title="Ask for the views draw.py needs, side by side in one image">Turnaround <select id="turn" aria-label="Turnaround request">
+        <option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: my prompt as is</option>
+      </select></label>
+      <div class="hint" id="genHint"></div>
+      <textarea id="prompt" aria-label="Prompt" placeholder="Describe the character: a round blue bean with tiny feet and a leaf on its head"></textarea>
+      <label class="prow">Alternatives <input id="count" type="number" min="1" max="8" value="2"></label>
+      <label class="prow" title="Send the chosen image along, to start from it">Start from <span><input id="useRef" type="checkbox"> the chosen image</span></label>
+      <div class="acts"><button class="b primary" id="gen">Generate</button></div>
+      <div class="group">Reference for draw.py</div>
+      <label class="prow" title="The view the reference is for (front, side, …)">View <input id="view" value="front"></label>
+      <label class="prow" title="The drawing's stage size">Stage <span class="stagewh"><input id="sw" type="number" value="700" aria-label="Stage width"> × <input id="sh" type="number" value="1000" aria-label="Stage height"></span></label>
+      <label class="prow" title="Which part of the chosen image (a turnaround has several views side by side)">From <select id="col" aria-label="Part of the image">
         <option value="">the whole image</option><option value="1/2">left half (front)</option><option value="2/2">right half (side)</option>
         <option value="1/3">left third (down)</option><option value="2/3">middle third (up)</option><option value="3/3">right third (side)</option>
       </select></label>
-      <button class="primary" id="use" disabled>Make reference-front.png</button>
+      <div class="acts"><button class="b primary" id="use" disabled title="Fit the chosen image onto the stage, standing on the bottom margin, beside draw.py">Make reference-front.png</button></div>
+      <div id="uses"></div>
     </div>
-    <p class="hint">Fits the chosen image onto the stage, standing on the bottom margin, as <code>reference-&lt;view&gt;.png</code> beside <code>draw.py</code>. Then draw over it (<code>draw.py --preview</code>) and open its parts in the parts editor. Everything here is kept in <code>source/source.json</code>, so you can come back and choose again; the <code>rigkit source</code> commands read and write the same record.</p>
-    <div id="uses"></div>
-  </section>
+  </aside>
 </main>
 <script>
 const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
@@ -142,7 +158,9 @@ function render(fresh) {
       ? `<video id="video" src="${url(m.file)}" muted playsinline preload="auto"></video>`
       : `<img src="${url(m.file)}" alt="Imported image">`;
     $('scrub').hidden = !(m && m.kind === 'video');
-    if (m && m.url) $('media').insertAdjacentHTML('beforeend', `<p class="hint">From <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url.length > 70 ? m.url.slice(0, 67) + '…' : m.url)}</a>${m.downloaded && m.downloaded.via ? ` (${esc(m.downloaded.via)})` : ''}</p>`);
+    $('videoBox').hidden = !(m && m.kind === 'video');
+    if (m && m.kind !== 'video') $('media').innerHTML = '';
+    if (m && m.url && m.kind === 'video') $('media').insertAdjacentHTML('beforeend', `<p class="hint">From <a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.url.length > 70 ? m.url.slice(0, 67) + '…' : m.url)}</a>${m.downloaded && m.downloaded.via ? ` (${esc(m.downloaded.via)})` : ''}</p>`);
     if (m && m.kind === 'video') setupVideo(m);
   }
   // Frames
@@ -152,10 +170,11 @@ function render(fresh) {
   for (const f of fr) $('frames').append(thumb(f.file, `frame ${f.index} · ${f.time}s`, S.base && S.base.from === 'frame' && S.base.index === f.index, () => call('choose', { pick: `frame:${f.index}` })));
   // Generations
   providerPicker();
-  $('gens').innerHTML = '';
+  $('gens').innerHTML = (S.generations || []).length ? '' : '<div class="hint">None yet: Properties › Generate.</div>';
   for (const g of [...(S.generations || [])].reverse()) {
     const box = document.createElement('div'); box.className = 'gen';
-    box.innerHTML = `<div><b>${g.id}</b>${g.provider ? ` · ${esc(g.provider)}${g.model ? ' ' + esc(g.model) : ''}` : ''} · ${esc(g.description || g.prompt)}${g.turnaround ? ` (${esc(g.turnaround)} turnaround)` : ''}${g.reference ? ` · from <code>${esc(g.reference)}</code>` : ''}</div>`;
+    const about = `${g.id}${g.provider ? ` · ${g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${g.turnaround} turnaround)` : ''}${g.reference ? ` · from ${g.reference}` : ''}`;
+    box.innerHTML = `<div class="gh" title="${esc(about)}"><b>${g.id}</b> ${esc(g.description || g.prompt)}</div>`;
     const t = document.createElement('div'); t.className = 'thumbs';
     g.files.forEach((f, i) => t.append(thumb(f, `${g.id}:${i + 1}`, S.base && S.base.generation === g.id && S.base.n === i + 1, () => call('choose', { pick: `${g.id}:${i + 1}` }))));
     box.append(t); $('gens').append(box);
@@ -165,24 +184,31 @@ function render(fresh) {
     const t = thumb(m.file, 'the image', S.base && S.base.from === 'image', () => call('choose', { pick: 'image' }));
     $('frames').append(t); $('framesWrap').hidden = false; $('framesWrap').querySelector('h2').textContent = 'Imported image';
   } else $('framesWrap').querySelector('h2').textContent = 'Picked frames';
-  $('base').innerHTML = S.base
-    ? `<img src="${url(S.base.file)}" alt="Chosen image"><p class="hint">Chosen: <code>${esc(S.base.file)}</code> (${S.base.from === 'frame' ? `frame ${S.base.index}, ${S.base.time}s` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'})</p>`
-    : '<p class="hint">Choose an image: the imported image, a picked frame or a generated alternative.</p>';
+  $('base').innerHTML = S.base ? `<img src="${url(S.base.file)}" alt="Chosen image">` : '<div class="empty">Import an image or a video, or generate one, then choose it on the left.</div>';
+  $('baseCap').innerHTML = S.base ? `Chosen: ${S.base.from === 'frame' ? `frame ${S.base.index} (${S.base.time}s)` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'} · <code>${esc(S.base.file)}</code>` : '';
+  $('zoomBase').disabled = !S.base;
   $('use').disabled = !S.base; viewLabel();
-  $('uses').innerHTML = Object.entries(S.uses || {}).map(([v, u]) => `<p class="hint"><code>${esc(u.file)}</code> (${u.stage.join(' × ')}) from <code>${esc(u.base.file)}</code></p>`).join('');
+  $('uses').innerHTML = Object.entries(S.uses || {}).map(([v, u]) => `<p class="hint" title="${esc(u.stage.join(' × '))}, from ${esc(u.base.file)}">Made <code>${esc(u.file)}</code></p>`).join('');
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function thumb(file, label, on, onclick) {
   const d = document.createElement('div'); d.className = 'thumb' + (on ? ' on' : '');
   const b = document.createElement('button'); b.title = 'Choose ' + label; b.style.cssText = 'all:unset;cursor:pointer;display:block';
-  b.innerHTML = `<img src="${url(file)}" alt="">${esc(label)}`; b.onclick = onclick;
+  b.innerHTML = `<img src="${url(file)}" alt="">${esc(label)}`; b.onclick = (e) => { e.stopPropagation(); onclick(); }; d.onclick = onclick;
   const z = document.createElement('button'); z.className = 'zoom'; z.textContent = '⤢'; z.title = 'Look closer'; z.setAttribute('aria-label', 'Look closer at ' + label);
   z.onclick = (e) => { e.stopPropagation(); $('lightbox').querySelector('img').src = url(file); $('lightbox').hidden = false; };
   d.append(b, z); return d;
 }
 $('lightbox').onclick = () => ($('lightbox').hidden = true);
-addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lightbox').hidden = true; });
+$('zoomBase').onclick = () => { if (!S.base) return; $('lightbox').querySelector('img').src = url(S.base.file); $('lightbox').hidden = false; };
+// The "?" window: how the page works (it was standing text).
+$('sHelp').onclick = () => {
+  const b = document.createElement('div'); b.style.cssText = 'font-size:13px;max-width:540px';
+  b.innerHTML = '<p><b>1 · Import</b> an image or a video: drop it, paste it, choose a file, or give a link. From a video, scrub to a frame and <b>Use this frame</b>.</p><p><b>2 · Generate</b> (optional): alternatives from a prompt, with the provider you pick; a turnaround asks for the views draw.py needs, side by side. Paid providers bill each alternative to your own account; Placeholder cards cost nothing.</p><p><b>3 · Choose</b> an image on the left, then <b>Make reference-&lt;view&gt;.png</b>: it fits the image onto the stage, standing on the bottom margin, beside <code>draw.py</code>. Draw over it (<code>draw.py --preview</code>) and open its parts in the Parts tab.</p><p class="hint">Everything here is kept in <code>source/source.json</code>, so you can come back and choose again; the <code>rigkit source</code> commands read and write the same record.</p>';
+  UI.win({ title: 'Generate: how it works', body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+};
+addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lightbox').hidden = true; if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) $('sHelp').click(); });
 if (window.top !== window) document.body.classList.add('embedded');
 
 // Video: scrub by frame; the server extracts the exact frame with ffmpeg.
@@ -263,7 +289,8 @@ function providerHint() {
   else if (!p) h = '';
   else if (!p.ready) h = `<b>${esc(p.needs)} isn't set.</b> Set it yourself, in the shell you start <code>rigkit editor</code> from, or in a <code>.env</code> file next to <code>rigkit.config.js</code> that git ignores; then reload. rigkit never stores keys, and this page never sees them.`;
   else h = `${esc(p.label)}, model <code>${esc(p.model)}</code>.` + (p.paid ? ' Each alternative is one paid image on your account.' : '');
-  $('genHint').innerHTML = h + ' Same as <code>rigkit source generate</code>.';
+  $('genHint').innerHTML = h;
+  $('genHint').title = 'Same as rigkit source generate on the command line';
   $('gen').disabled = !name || (p && !p.ready);
 }
 $('provider').onchange = providerHint;
@@ -274,7 +301,7 @@ $('gen').onclick = async () => {
   const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name), n = +$('count').value;
   if (p && p.paid && n > 2 && !confirm(`Make ${n} images with ${p.label}? Each one is billed to your account.`)) return;
   $('gen').disabled = true;
-  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one below.');
+  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one on the left, under Generated.');
   providerHint();
 };
 
