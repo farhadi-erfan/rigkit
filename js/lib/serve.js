@@ -550,7 +550,8 @@ async function studio(req, res, p, configFile, root) {
   if (p === '/studio/characters') {
     return json(cfg.characters.map((ch) => {
       const dir = path.dirname(ch.rig);
-      return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')) };
+      // rive: the project opted in to the Rive export (a fallback; the SVG art is the output).
+      return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')), rive: ch.rive != null ? !!ch.rive : !!cfg.rive };
     }));
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });

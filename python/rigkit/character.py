@@ -1,8 +1,8 @@
 # A character: one or more views (front, side, ...), each a tree of pivoted
 # parts holding vector art. Draw in stage pixels (any canvas size; the
 # examples use 700 x 1000, the size of their reference images), then export to
-# <name>.rig.json for the Node builder (rigkit build), which makes the Rive
-# file and the animated SVG.
+# <name>.rig.json for the Node builder (rigkit build), which makes the
+# animated SVG (and, only if asked, the optional Rive fallback file).
 #
 #   from rigkit import Character, Part, Mask
 #   from rigkit.vec import fill, ellipse
@@ -75,8 +75,8 @@ def _stretch(points, park):
     park direction: the points on its back half (along the park) move by
     -park. Home, its edge on the park side stays where it was; parked, it
     reaches back over where it used to be, so it covers what it clipped and
-    hides nothing (the same in the SVG and the Rive file, which has no way
-    to switch a clip off). For convex outlines, which masks usually are."""
+    hides nothing, in the SVG (and in the optional Rive export's RML, which
+    has no way to switch a clip off). For convex outlines, which masks usually are."""
     dx, dy = park
     if not (dx or dy):
         return points

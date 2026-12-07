@@ -3,7 +3,7 @@
 // a state's frame comes out pixel-identical every time. rigkit render and
 // rigkit verify use it; nothing else in rigkit needs it.
 //
-// It needs playwright-core (and, for Rive, the @rive-app/canvas runtime),
+// It needs playwright-core (and, for the optional Rive export, the @rive-app/canvas runtime),
 // which rigkit doesn't install by default: `rigkit render --setup` puts them
 // in a cache outside the project (RIGKIT_RENDER_CACHE, default
 // ~/.cache/rigkit/render) and downloads Chromium's headless shell once
@@ -29,17 +29,21 @@ function find(name, from) {
   }
   return null;
 }
-const SETUP_HINT = 'run `rigkit render --setup` once: it installs playwright-core (~14 MB), the Rive web runtime (~6 MB) and resvg (~4 MB, the browserless fallback) into ~/.cache/rigkit/render, and uses an installed Chrome or Edge (downloading Chromium\'s headless shell, ~100 MB, only without one)';
+const SETUP_HINT = 'run `rigkit render --setup` once: it installs playwright-core (~14 MB) and resvg (~4 MB, the browserless fallback) into ~/.cache/rigkit/render, and uses an installed Chrome or Edge (downloading Chromium\'s headless shell, ~100 MB, only without one)';
+const RIVE_HINT = 'run `rigkit render --setup --rive` once: it adds the Rive web runtime (~6 MB), for comparing with the optional Rive export';
 
 // rigkit render --setup: the optional pieces, outside the project.
-function setup({ log = console.log, download = false } = {}) {
+// What --setup installs: the Rive web runtime only with rive (the optional Rive export's frames).
+const pinsFor = (rive) => Object.entries(PINS).filter(([k]) => rive || k !== '@rive-app/canvas');
+function setup({ log = console.log, download = false, rive = false } = {}) {
+  const pins = pinsFor(rive);
   const { spawnSync } = require('child_process');
   const dir = cacheDir();
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(dir, 'package.json'))) fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'rigkit-render-cache', private: true }) + '\n');
-  log(`installing ${Object.entries(PINS).map(([k, v]) => `${k}@${v}`).join(', ')} into ${dir}`);
+  log(`installing ${pins.map(([k, v]) => `${k}@${v}`).join(', ')} into ${dir}`);
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  let r = spawnSync(npm, ['install', '--no-audit', '--no-fund', '--silent', ...Object.entries(PINS).map(([k, v]) => `${k}@${v}`)], { cwd: dir, stdio: 'inherit' });
+  let r = spawnSync(npm, ['install', '--no-audit', '--no-fund', '--silent', ...pins.map(([k, v]) => `${k}@${v}`)], { cwd: dir, stdio: 'inherit' });
   if (r.status !== 0) throw new Error('npm install failed');
   // An installed Chrome or Edge does; Chromium is downloaded only without one.
   const probe = (ch) => spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(dir, 'node_modules', 'playwright-core'))}).chromium.launch({channel:${JSON.stringify(ch)}}).then(b=>b.close()).then(()=>process.exit(0),()=>process.exit(1))`], { stdio: 'ignore', timeout: 60000 }).status === 0;
@@ -110,7 +114,7 @@ async function openChromium({ root, size = 240, virtual = true, browser: browser
       add(`/${name}.rigkit.js`, artFile, 'text/javascript');
       await page.addScriptTag({ url: `${ORIGIN}/${name}.rigkit.js` });
       if (rivFile) {
-        if (!rivejs) throw new Error(`comparing with Rive needs the Rive web runtime: ${SETUP_HINT}`);
+        if (!rivejs) throw new Error(`comparing with Rive needs the Rive web runtime: ${RIVE_HINT}`);
         add(`/${name}.riv`, rivFile, 'application/octet-stream');
         if (!riveReady) { await page.addScriptTag({ url: `${ORIGIN}/rive.js` }); await page.evaluate((o) => { rive.RuntimeLoader.setWasmUrl(o + '/rive.wasm'); }, ORIGIN); riveReady = true; }
       }
@@ -338,4 +342,4 @@ function framesOf(total, { every, frames, skip = 0 } = {}) {
   return out;
 }
 
-module.exports = { open, openChromium, openResvg, setup, find, framesOf, cacheDir, SETUP_HINT, PINS };
+module.exports = { open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, SETUP_HINT, PINS };
