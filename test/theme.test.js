@@ -71,6 +71,18 @@ for (const page of ['studio.html', 'editor.html', 'source.html']) {
   const used = new Set([...html.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]));
   for (const v of used) assert.ok(defined.has(v), `${page} uses ${v}, which theme.css doesn't define`);
 }
+// The shared look (ui.css, ui.js): theme variables only, and the studio and
+// Parts pages load it.
+for (const f of ['ui.css', 'ui.js']) {
+  const src = fs.readFileSync(path.join(ED, f), 'utf8');
+  assert.deepStrictEqual([...src.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]), [], `${f}: colours outside the theme`);
+  assert.ok(!/rgba?\(/.test(src), `${f}: rgba() outside the theme`);
+  for (const m of src.matchAll(/var\((--[\w-]+)\)/g)) assert.ok(defined.has(m[1]), `${f} uses ${m[1]}, which theme.css doesn't define`);
+}
+for (const page of ['studio.html', 'editor.html']) {
+  const head = fs.readFileSync(path.join(ED, page), 'utf8').split('</head>')[0];
+  assert.ok(head.includes('/rigkit/editor/ui.css') && head.includes('/rigkit/editor/ui.js'), `${page} loads ui.css and ui.js`);
+}
 const tab = fs.readFileSync(path.join(ED, 'behavior-tab.js'), 'utf8');
 for (const m of tab.matchAll(/var\((--[\w-]+)\)/g)) assert.ok(defined.has(m[1]), `behavior-tab.js uses ${m[1]}`);
 

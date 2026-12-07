@@ -6,6 +6,8 @@
 <title>rigkit studio</title>
 <link rel="stylesheet" href="/rigkit/editor/theme.css">
 <script src="/rigkit/editor/theme.js"></script>
+<link rel="stylesheet" href="/rigkit/editor/ui.css">
+<script src="/rigkit/editor/ui.js"></script>
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -34,17 +36,11 @@
   aside { width: 330px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-y: auto; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 6px; }
   aside h2:first-child { margin-top: 0; }
-  button.b, select, input { font: inherit; }
-  button.b { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); cursor: pointer; }
-  button.b.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
-  button.b:disabled { opacity: .5; cursor: default; }
-  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
   .list { max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); font: 12px ui-monospace, monospace; }
   .list div { padding: 2px 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
   .list div:hover { background: var(--hover); }
   .list div.on { background: var(--sel); }
   .list .ed { color: var(--edit); font-weight: 700; }
-  .hint { color: var(--muted); font-size: 12px; }
   .pv { fill: var(--stage-halo); stroke: var(--accent); cursor: grab; }
   .pv.ed { stroke: var(--edit); }
   .pv.on { fill: var(--accent); }
@@ -60,24 +56,12 @@
   #states button.ed .nm::after { content: ' ●'; color: var(--edit); font-size: 9px; vertical-align: middle; }
   #states button.on.ed .nm::after { color: var(--on-accent); }
   /* Animate: layers and their Transform properties (After Effects' model) */
-  .vbadge { font: 600 10px system-ui, sans-serif; padding: 0 5px; border-radius: 4px; background: var(--tag-bg); color: var(--ink); border: 1px solid var(--tag-line); flex: none; }
   .tlrow.layer .tllab { font: 600 12.5px system-ui, sans-serif; cursor: pointer; }
   .tlrow.layer.on, .tlrow.layer.on .tllab { background: var(--sel); }
   .tlrow.layer .lname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tlrow.layer .anim { color: var(--accent-ink); font-size: 9px; }
   .tlrow.grp .tllab { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .tllab button.tw { border: 0; background: none; padding: 0 2px; width: 16px; color: var(--faint); font-size: 11px; }
-  .pctl { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font: 12px system-ui, sans-serif; }
-  .pctl .pname { width: 76px; flex: none; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pctl.ed .pname { color: var(--edit); font-weight: 600; }
-  .pctl .vals { display: inline-flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
-  .pctl .unit, .pctl .sep { color: var(--muted); }
-  .hot { color: var(--accent-ink); cursor: ew-resize; border-bottom: 1px dotted var(--accent-ink); padding: 0 1px; user-select: none; min-width: 2ch; text-align: right; }
-  .hot:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  input.hotin { width: 62px; font: inherit; padding: 0 2px; }
-  .pctl button { font: 12px system-ui; line-height: 1; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--faint); cursor: pointer; }
-  .pctl button:hover:not(:disabled) { border-color: var(--line); background: var(--field); color: var(--ink); }
-  .pctl button:disabled { opacity: .35; cursor: default; }
   .pctl button.sw.on, .pctl button.chain.on { color: var(--accent-ink); }
   .pctl button.kdia.on { color: var(--accent-ink); }
   .pctl .knav { display: inline-flex; margin-left: auto; }
@@ -86,13 +70,14 @@
   #tlGrid .empty { padding: 14px; }
   /* Animate: the Properties panel */
   #aSide { width: 320px; flex: none; }
-  #aProps .phead { display: flex; gap: 6px; align-items: center; margin-bottom: 2px; }
+  /* Rig: Joints on the left, Properties on the right */
+  #jLeft { width: 230px; }
+  #jLeft #jList { flex: 1; }
+  #jSide { width: 300px; }
+  #jSel .prow .lab { width: 84px; flex: none; }
+  #jSel .prow .val { color: var(--muted); font-size: 12px; }
+  #jSel .acts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
   #aProps .phead .lname { font-size: 15px; font-weight: 700; cursor: text; }
-  #aProps .phead button { margin-left: auto; }
-  #aProps .pid { font: 11px ui-monospace, monospace; color: var(--muted); margin-bottom: 8px; }
-  #aProps .prow { display: flex; align-items: center; min-height: 26px; border-bottom: 1px solid var(--rowline); }
-  #aProps .group { font: 600 11px system-ui, sans-serif; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; }
-  #aProps .pctl .pname { width: 84px; }
   .arow { display: flex; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
   .arow.ed .pn { color: var(--edit); font-weight: 600; }
   .arow .pn { width: 84px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -106,9 +91,6 @@
   .palrow i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); }
   .tool.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   /* A short note that fades (edits from outside the studio) */
-  #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 40; pointer-events: none; }
-  .toast { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 10px; box-shadow: 0 4px 14px var(--shadow); max-width: 420px; font-size: 12.5px; transition: opacity .6s; }
-  .toast.out { opacity: 0; }
   #hStatus.b.primary::before { content: '● '; }
   .keys { font: 12px ui-monospace, monospace; }
   .keys .part { margin-top: 6px; font-weight: 700; }
@@ -118,7 +100,6 @@
   .k { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--field); cursor: pointer; }
   .k:hover { border-color: var(--accent); }
   label.inp { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 3px 0; }
-  input[type=range] { accent-color: var(--accent); }
   .pair { display: flex; gap: 16px; align-items: flex-end; justify-content: center; width: 100%; }
   .pair > div { text-align: center; color: var(--muted); font-size: 12px; }
   .empty { color: var(--muted); padding: 20px; text-align: center; }
@@ -297,9 +278,8 @@
 <main>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
-  <section class="tab" id="tab-parts"><div class="work" style="padding-top:8px">
+  <section class="tab" id="tab-parts"><div class="work">
     <div class="acol">
-      <div class="row" id="pBar"><button class="b primary" id="pChatOpen" title="Ask the assistant to split, change or add parts and expressions">✦ Ask the assistant</button><span class="hint">to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye). You see a preview first.</span></div>
       <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column">
       <iframe id="partsFrame" title="Parts: layout, shapes and expressions"></iframe>
       <div id="pPreview" hidden><div class="row" style="justify-content:space-between"><b id="pPrevTitle">The assistant's proposal</b><span class="hint">Apply or Discard it in the assistant panel.</span></div><div id="pPrevArt"></div></div>
@@ -316,15 +296,17 @@
   </div></section>
 
   <section class="tab" id="tab-rig"><div class="work">
-      <div class="stage"><div class="holder" id="jHold"></div></div>
-      <aside>
+      <aside id="jLeft" class="panel" aria-label="Joints">
         <h2>View</h2>
         <select id="jView" aria-label="View"></select>
-        <h2>Joints</h2>
-        <p class="hint">Drag a joint's handle to move the pivot its part turns about. Bend a part to check its joint looks clean when it moves. Edited joints are green.</p>
-        <div class="list" id="jList"></div>
-        <div id="jSel" style="margin-top:8px"></div>
-        <div class="row"><button class="b primary" id="jSave" disabled>Save joints</button><button class="b" id="jRevert" disabled>Discard changes</button></div>
+        <h2 title="Each part turns about its joint (its pivot, After Effects' Anchor Point). Click a joint here or its handle on the stage; drag the handle to move it. Edited joints have a dot.">Joints <button class="b help" id="jHelp" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button></h2>
+        <div class="layers" id="jList" role="listbox" aria-label="Joints"></div>
+      </aside>
+      <div class="stage" title="Drag a joint's handle to move the pivot its part turns about"><div class="holder" id="jHold"></div></div>
+      <aside id="jSide" class="panel" aria-label="Properties">
+        <h2>Properties</h2>
+        <div id="jSel" class="props"></div>
+        <div class="foot"><button class="b primary" id="jSave" disabled title="Save the joints you moved (Ctrl/⌘ S)">Save joints</button><button class="b" id="jRevert" disabled title="Drop the joint changes you haven't saved">Discard</button></div>
         <p class="hint" id="jWhere"></p>
       </aside>
   </div></section>
@@ -366,7 +348,7 @@
     </aside>
     <aside id="aSide" aria-label="Properties">
       <h2>Properties</h2>
-      <div id="aProps"></div>
+      <div id="aProps" class="props"></div>
       <div id="aKey"></div>
     </aside>
   </div></section>
@@ -577,49 +559,87 @@ function drawHandles() {
     c.setAttribute('stroke-width', r / 2.5);
     c.setAttribute('class', 'pv' + (edited(n.name) ? ' ed' : '') + (n.name === J.sel ? ' on' : ''));
     c.dataset.part = n.name;
-    const t = document.createElementNS(NS, 'title'); t.textContent = n.name; c.append(t);
+    const t = document.createElementNS(NS, 'title'); t.textContent = `${labelOf(n.name)} (${n.name})`; c.append(t);
     ov.append(c);
     if (n.name === J.sel) {
       const l = document.createElementNS(NS, 'text'); l.setAttribute('x', pv[0] + r * 2); l.setAttribute('y', pv[1] - r * 1.5); l.setAttribute('class', 'pvl');
-      l.style.fontSize = r * 2.2 + 'px'; l.textContent = n.name; ov.append(l);
+      l.style.fontSize = r * 2.2 + 'px'; l.textContent = labelOf(n.name); ov.append(l);
     }
   }
 }
 function list() {
-  $('jList').innerHTML = '';
+  const box = $('jList'), keep = box.scrollTop;
+  box.innerHTML = '';
   for (const n of partsInView()) {
     const d = document.createElement('div');
-    d.className = n.name === J.sel ? 'on' : '';
-    d.innerHTML = `<span>${'·'.repeat(n.depth - 1)} ${esc(n.name)}</span>${edited(n.name) ? '<span class="ed">edited</span>' : ''}`;
+    d.className = 'lrow' + (n.name === J.sel ? ' on' : '');
+    d.style.paddingLeft = 6 + (n.depth - 1) * 12 + 'px';
+    d.title = `id: ${n.name}`;
+    d.innerHTML = `<span class="nm">${esc(labelOf(n.name))}</span>${edited(n.name) ? '<span class="ed" title="Joint moved">●</span>' : ''}`;
     d.onclick = () => select(n.name);
-    d.setAttribute('role', 'button'); d.tabIndex = 0; d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.name); } };
-    $('jList').append(d);
+    d.setAttribute('role', 'option'); d.setAttribute('aria-selected', n.name === J.sel); d.tabIndex = 0;
+    d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.name); } };
+    box.append(d);
   }
+  box.scrollTop = keep;
   $('jSave').disabled = !J.dirty; $('jRevert').disabled = !J.dirty;
 }
 function select(name) {
   if (J.sel && J.sel !== name) bend(J.sel, 0);
-  J.sel = name;
+  J.sel = name; J.bend = 0;
   for (const el of J.p.svg.querySelectorAll('g[class^="p-"]')) el.style.filter = '';
   const g = J.p.svg.querySelector('.p-' + CSS.escape(name));
   if (g) g.style.filter = 'drop-shadow(0 0 1.2px var(--accent)) drop-shadow(0 0 .6px var(--accent))';
   drawHandles(); list(); selPanel();
+  const row = $('jList').querySelector('.lrow.on'); if (row) row.scrollIntoView({ block: 'nearest' });
 }
 function bend(name, deg) { const g = J.p.svg.querySelector('.p-' + CSS.escape(name)); if (g) g.style.rotate = deg ? `${deg}deg` : ''; }
+// Properties: the joint's Anchor Point (hot text: drag to scrub, click to type)
+// and a Bend to try it (a preview only: Bend isn't saved).
 function selPanel() {
   const n = J.sel;
-  if (!n) return ($('jSel').innerHTML = '<p class="hint">Pick a joint: click its handle or its name.</p>');
-  const pv = J.pivots[n], dv = D.drawnPivots[n];
-  $('jSel').innerHTML = `<b>${esc(n)}</b> pivot <code>${pv.map((v) => v.toFixed(2)).join(', ')}</code>${edited(n) ? ` (drawn at <code>${dv.map((v) => v.toFixed(2)).join(', ')}</code>)` : ''}
-    <label class="inp">bend <input type="range" id="jBend" min="-120" max="120" value="0" style="flex:1" aria-label="Bend ${esc(n)}"> <span id="jDeg">0°</span></label>
-    <div class="row"><button class="b" id="jWiggle">Wiggle</button><button class="b" id="jReset" ${edited(n) ? '' : 'disabled'}>Back to drawn pivot</button></div>`;
-  $('jBend').oninput = () => { bend(n, +$('jBend').value); $('jDeg').textContent = $('jBend').value + '°'; };
+  if (!n) return ($('jSel').innerHTML = '<div class="empty">Pick a joint: click its handle or its name.</div>');
+  const pv = J.pivots[n], dv = D.drawnPivots[n], ed = edited(n);
+  $('jSel').innerHTML = `<div class="phead"><span class="lname" title="${esc(labelOf(n))}">${esc(labelOf(n))}</span>${badge(n)}</div>
+    <div class="pid" title="The part's id: the build, poses and edits use it">${esc(n)}</div>
+    <div class="group">Joint</div>
+    <div class="prow"><div class="pctl${ed ? ' ed' : ''}" title="The point the part turns about, in rig units (drag the handle on the stage, or scrub here)"><span class="pname">Anchor Point</span><span class="vals">${UI.hot(pv[0], { j: 0 }, 'Anchor point X')}<span class="sep">,</span>${UI.hot(pv[1], { j: 1 }, 'Anchor point Y')}</span></div></div>
+    ${ed ? `<div class="prow"><span class="lab">Drawn at</span><span class="val">${dv.map((v) => fmt(v)).join(', ')}</span></div>` : ''}
+    <div class="group" title="Turn the part to check its joint looks clean when it moves. Only a preview: not saved.">Try it</div>
+    <div class="prow"><div class="pctl" title="Turn the part about its joint (a preview, not saved)"><span class="pname">Bend</span><span class="vals">${UI.hot(J.bend || 0, { bend: 1 }, 'Bend')}<span class="unit">°</span></span><input type="range" id="jBend" min="-120" max="120" value="${J.bend || 0}" aria-label="Bend ${esc(labelOf(n))}"></div></div>
+    <div class="acts"><button class="b" id="jWiggle" title="Swing the part back and forth once">Wiggle</button><button class="b" id="jReset" ${ed ? '' : 'disabled'} title="Put the joint back where draw.py drew it">Back to drawn pivot</button></div>`;
+  $('jBend').oninput = () => { J.bend = +$('jBend').value; bend(n, J.bend); const h = $('jSel').querySelector('[data-bend]'); if (h) h.textContent = fmt(J.bend); };
   $('jWiggle').onclick = () => {
     const g = J.p.svg.querySelector('.p-' + CSS.escape(n));
     g.animate([{ rotate: '0deg' }, { rotate: '-35deg' }, { rotate: '35deg' }, { rotate: '0deg' }], { duration: 1200, easing: 'ease-in-out' });
   };
   $('jReset').onclick = () => { J.pivots[n] = dv.slice(); origin(n, dv); J.dirty = true; drawHandles(); list(); selPanel(); };
 }
+const JHOT = {
+  value: (h) => (h.dataset.bend ? J.bend || 0 : J.pivots[J.sel][+h.dataset.j]),
+  step: (h) => (h.dataset.bend ? 1 : 0.1),
+  clamp: (h, v) => (h.dataset.bend ? Math.max(-180, Math.min(180, v)) : v),
+  live: (h, v) => { if (h.dataset.bend) bend(J.sel, v); },
+  set: (h, v) => {
+    const n = J.sel;
+    if (h.dataset.bend) { J.bend = v; bend(n, v); return selPanel(); }
+    const pv = J.pivots[n].slice(); pv[+h.dataset.j] = +(+v).toFixed(2);
+    J.pivots[n] = pv; origin(n, pv); J.dirty = true; drawHandles(); list(); selPanel();
+  },
+  cancel: () => selPanel(),
+};
+UI.wireHot($('jSel'), JHOT);
+const RIG_KEYS = [
+  'Stage', ['Drag a handle', 'move the joint'],
+  'Properties', ['Drag a value', 'scrub it (Shift ×10, Alt ×0.1)'], ['Click a value', 'type a number (Enter keeps it, Esc drops it)'],
+  'Joints', ['Ctrl/⌘ S', 'save joints'], ['?', 'this list'],
+];
+$('jHelp').onclick = () => UI.shortcuts('Rig: keyboard shortcuts', RIG_KEYS);
+addEventListener('keydown', (e) => {
+  if (tab !== 'rig' || !J || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  if (e.key === '?') { e.preventDefault(); UI.shortcuts('Rig: keyboard shortcuts', RIG_KEYS); }
+  if ((e.metaKey || e.ctrlKey) && e.key === 's' && !$('jSave').disabled) { e.preventDefault(); $('jSave').click(); }
+});
 // Dragging a handle moves the pivot (in rig units: the SVG's own coordinates).
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
@@ -635,7 +655,7 @@ document.addEventListener('pointermove', (ev) => {
   const pv = [+pt.x.toFixed(2), +pt.y.toFixed(2)];
   J.pivots[drag.name] = pv; origin(drag.name, pv); J.dirty = true;
   drawHandles();
-  $('jSel').querySelector('code').textContent = pv.map((v) => v.toFixed(2)).join(', ');
+  const hs = $('jSel').querySelectorAll('[data-j]'); if (hs.length === 2) { hs[0].textContent = fmt(pv[0]); hs[1].textContent = fmt(pv[1]); }
 });
 document.addEventListener('pointerup', () => { if (drag) { drag = null; list(); selPanel(); } });
 $('jSave').onclick = async () => {
@@ -986,33 +1006,10 @@ wireProps($('aProps'));
 // Hot text: drag to scrub, click to type. Anchor points edit the joint.
 const stepOf = (h) => (h.dataset.anchor != null || h.dataset.pwidth != null ? 0.1 : PR.propOf(h.dataset.chan).step);
 const hotValue = (h) => (h.dataset.pwidth != null ? pathPaint(h.dataset.file, +h.dataset.pwidth).width : h.dataset.anchor != null ? anchorOf(h.dataset.part)[+h.dataset.anchor] : PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
-function hotDown(ev, h) {
-  const x0 = ev.clientX, v0 = hotValue(h), st = stepOf(h);
-  let v = v0, dragging = false;
-  h.setPointerCapture(ev.pointerId);
-  h.onpointermove = (e) => {
-    const dx = e.clientX - x0;
-    if (!dragging && Math.abs(dx) < 3) return;
-    dragging = true; h.classList.add('drag');
-    v = +(v0 + dx * st * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1)).toFixed(3);
-    if (h.dataset.chan === 'opacity') v = Math.max(0, Math.min(100, v));
-    h.textContent = fmt(v);
-  };
-  h.onpointerup = () => { h.onpointermove = h.onpointerup = null; h.classList.remove('drag'); if (dragging) hotSet(h, v); else typeIn(h); };
-}
-function typeIn(h) {
-  const v0 = hotValue(h), inp = document.createElement('input');
-  inp.type = 'number'; inp.step = 'any'; inp.className = 'hotin'; inp.value = fmt(v0); inp.setAttribute('aria-label', h.getAttribute('aria-label'));
-  h.replaceWith(inp); inp.focus(); inp.select();
-  let done = false;
-  const fin = (ok) => {
-    if (done) return; done = true;
-    if (ok && inp.value.trim() !== '' && Number.isFinite(+inp.value) && +inp.value !== v0) hotSet(h, +inp.value);
-    else timeline();
-  };
-  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
-  inp.onblur = () => fin(true);
-}
+// The shared hot text (editor/ui.js) with Animate's values.
+const HOT = { value: hotValue, step: stepOf, set: (h, v) => hotSet(h, v), fmt: (v) => fmt(v), cancel: () => timeline(), clamp: (h, v) => (h.dataset.chan === 'opacity' ? Math.max(0, Math.min(100, v)) : v) };
+const hotDown = (ev, h) => UI.scrub(ev, h, HOT);
+const typeIn = (h) => UI.typeIn(h, HOT);
 function hotSet(h, v) { if (h.dataset.pwidth != null) return setPaint(h.dataset.file, +h.dataset.pwidth, { width: Math.max(0, +(+v).toFixed(3)) }); return h.dataset.anchor != null ? setAnchor(h.dataset.part, +h.dataset.anchor, v) : setProp(h.dataset.part, h.dataset.chan, v); }
 
 // A new value at the playhead (editor/props.js decides: key or hold).
@@ -1714,7 +1711,6 @@ async function pDraw(prop) {
   $('pPrevTitle').textContent = `The assistant's proposal (${prop.view} view; changed parts are outlined)`;
   $('pPreview').hidden = false;
 }
-$('pChatOpen').onclick = pOpen;
 // A part renamed in the Parts tab's Layers: the other tabs reload the character.
 addEventListener('message', (ev) => {
   if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'parts-renamed') return;
@@ -1822,12 +1818,7 @@ async function refreshStatus() {
 let PROJECT = null;
 $('hStatus').onclick = () => { if (cur && !cur.noConfig) run('build', { character: cur.name }, reloadChar); };
 // A short note that fades.
-function toast(text) {
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
-  $('toasts').append(t);
-  setTimeout(() => t.classList.add('out'), 4000);
-  setTimeout(() => t.remove(), 4700);
-}
+const toast = (text) => UI.toast(text);
 // The Build tab: a card per character and one for the project.
 function buildCards() {
   const box = $('bCards'); if (!box) return;
