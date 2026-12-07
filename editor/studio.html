@@ -308,7 +308,6 @@
         <h2>Properties</h2>
         <div id="jSel" class="props"></div>
         <div class="foot"><button class="b primary" id="jSave" disabled title="Save the joints you moved (Ctrl/⌘ S)">Save joints</button><button class="b" id="jRevert" disabled title="Drop the joint changes you haven't saved">Discard</button></div>
-        <p class="hint" id="jWhere"></p>
       </aside>
   </div></section>
 
@@ -528,8 +527,8 @@ function joints() {
   $('jView').innerHTML = '';
   for (const v of D.views) $('jView').add(new Option(v, v));
   $('jView').value = J.view;
-  $('jView').onchange = () => { J.view = $('jView').value; J.sel = null; showView(); };
-  $('jWhere').innerHTML = `Saved to <code>${esc(D.edits.dir)}/pivots.json</code>, which <code>rigkit build</code> merges on top of the rig; <code>draw.py</code> isn't changed.`;
+  $('jView').onchange = () => { if (J.sel) bend(J.sel, 0); J.view = $('jView').value; J.sel = null; J.bend = 0; showView(); };
+  $('jSave').title = `Save the joints you moved (Ctrl/⌘ S): to ${D.edits.dir}/pivots.json, which rigkit build merges on top of the rig; draw.py isn't changed.`;
   const ov = document.createElementNS(NS, 'svg');
   ov.setAttribute('class', 'overlay');
   ov.setAttribute('viewBox', p.svg.getAttribute('viewBox'));

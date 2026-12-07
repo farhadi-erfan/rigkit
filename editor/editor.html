@@ -35,12 +35,13 @@
   .ly.dim .nm { color: var(--faint); }
   .ly.drop-above { border-top-color: var(--accent); }
   .ly.drop-below { border-bottom-color: var(--accent); }
-  .ly .tw, .ly .ic { width: 16px; flex: none; text-align: center; color: var(--faint); font-size: 11px; }
-  .ly .ic { cursor: pointer; opacity: .35; }
-  .ly .ic.set { opacity: 1; color: var(--ink); }
-  .ly .nm { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 40px; }
+  .ly .tw { width: 16px; flex: none; text-align: center; color: var(--muted); font-size: 11px; }
+  .ly .ic { width: 18px; height: 18px; flex: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--muted); border-radius: 4px; }
+  .ly .ic:hover { color: var(--ink); background: var(--hover); }
+  .ly .ic.set { color: var(--accent); }
+  .ly .nm { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 40px; }
   .ly .ed { color: var(--edit); font-size: 9px; flex: none; }
-  .ly .tag { font-size: 10px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; flex: none; }
+  .ly .tag { font-size: 10px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .ly input { width: 100%; font: inherit; padding: 0 2px; margin: 0; }
   #layersHint:empty { display: none; }
   .props .prow .pctl .pname { width: 70px; }
@@ -75,7 +76,7 @@
     <span class="sep"></span>
     <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button>
     <span class="sep"></span>
-    <button class="b" id="editShapes" title="Edit the selected part's shapes and points, alone (isolation mode) (E, or double-click it)">Edit shapes…</button><button class="b" id="splitPart" title="Move some of the selected part's shapes, exactly as drawn, into a new part (S)">Split…</button>
+
     <button class="b primary" id="askPart" title="Ask the assistant to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye), about the selected part if any. You see a preview first.">✦ Ask the assistant</button>
   </div>
   <div id="wrap"><canvas id="cv" aria-label="The parts on the stage: drag to move, wheel to scale, Shift+wheel to rotate"></canvas></div>
@@ -470,6 +471,14 @@ function renderLayers() {
   if (root) walk(root, 0);
   box.scrollTop = keepScroll;
 }
+// Layers icons: drawn in the text colour, so they read in both themes.
+const svgIc = (d) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  eye: svgIc('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
+  eyeOff: svgIc('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>'),
+  lock: svgIc('<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>'),
+  unlock: svgIc('<rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1"/>'),
+};
 function layerRow(n, depth, selFile) {
   const r = document.createElement('div');
   r.className = 'ly'; r.setAttribute('role', 'treeitem'); r.dataset.name = n.name;
@@ -484,21 +493,23 @@ function layerRow(n, depth, selFile) {
   tw.textContent = n.children.length ? (LY.collapsed.has(n.name) ? '▸' : '▾') : '';
   tw.onclick = (ev) => { ev.stopPropagation(); LY.collapsed.has(n.name) ? LY.collapsed.delete(n.name) : LY.collapsed.add(n.name); renderLayers(); };
   const allHidden = ents.length && ents.every((i) => hidden.has(layout[i][0]));
-  const eye = document.createElement('span'); eye.className = 'ic' + (allHidden ? ' set' : ''); eye.textContent = allHidden ? '⊘' : '👁'; eye.title = allHidden ? 'Show' : 'Hide (not saved)';
+  const eye = document.createElement('span'); eye.className = 'ic' + (allHidden ? ' set' : ''); eye.innerHTML = allHidden ? ICON.eyeOff : ICON.eye; eye.title = allHidden ? 'Hidden: click to show' : 'Hide (not saved)';
   eye.onclick = (ev) => { ev.stopPropagation(); for (const i of ents) allHidden ? hidden.delete(layout[i][0]) : hidden.add(layout[i][0]); if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); };
   const allLocked = ents.length && ents.every((i) => locked.has(layout[i][0]));
-  const lk = document.createElement('span'); lk.className = 'ic' + (allLocked ? ' set' : ''); lk.textContent = '🔒'; lk.title = allLocked ? 'Unlock' : 'Lock: no clicking or dragging it on the stage';
+  const lk = document.createElement('span'); lk.className = 'ic' + (allLocked ? ' set' : ''); lk.innerHTML = allLocked ? ICON.lock : ICON.unlock; lk.title = allLocked ? 'Unlock' : 'Lock: no clicking or dragging it on the stage';
   lk.onclick = (ev) => { ev.stopPropagation(); for (const i of ents) allLocked ? locked.delete(layout[i][0]) : locked.add(layout[i][0]); renderLayers(); };
   const nm = document.createElement('span'); nm.className = 'nm';
-  nm.textContent = (n.label || n.name) + (n.files.length > 1 ? ` (${n.files.length} runs)` : '');
-  nm.title = [`id: ${n.name}`, n.orig && n.orig !== n.name ? `draw.py: ${n.orig}` : '', n.studio ? 'made in the studio' : '', n.files.length ? `files: ${n.files.join(', ')}` : 'no art of its own (only its children)'].filter(Boolean).join('\n');
+  nm.textContent = n.label || n.name;
+  nm.title = [`id: ${n.name}`, n.files.length > 1 ? `drawn in ${n.files.length} pieces, with its children drawn between them` : '', n.orig && n.orig !== n.name ? `draw.py: ${n.orig}` : '', n.studio ? 'made in the studio' : '', n.files.length ? `files: ${n.files.join(', ')}` : 'no art of its own (only its children)'].filter(Boolean).join('\n');
   r.append(tw, eye, lk, nm);
   const ed = n.files.filter((f) => DRW[f]);
   if (ed.length) { const d = document.createElement('span'); d.className = 'ed'; d.textContent = '●'; d.title = ed.some((f) => DRW[f].changed) ? 'Shapes edited; draw.py draws it differently since' : 'Shapes edited'; r.append(d); }
   if (n.expr) {
     const t = document.createElement('span'); t.className = 'tag';
     const on = shown[n.expr.group] ? layout.some((e) => n.files.includes(file(e)) && option(e) === shown[n.expr.group]) : n.expr.option === n.expr.def;
-    t.textContent = `${n.expr.option}${on ? ' ●' : ''}`; t.title = `${n.expr.group}: ${n.expr.option}` + (on ? ' (the option shown)' : ' (an expression option: Showing picks which)');
+    // The label usually names the option already ("Mouth: smile"): then just a dot.
+    const named = (n.label || '').toLowerCase().includes(String(n.expr.option).toLowerCase());
+    t.textContent = named ? (on ? '●' : '○') : `${n.expr.option}${on ? ' ●' : ''}`; t.title = `${n.expr.group}: ${n.expr.option}` + (on ? ' (the option shown)' : ' (an expression option: Showing picks which)');
     r.append(t);
   }
   r.onclick = () => {
@@ -803,7 +814,6 @@ async function askName(title, hint, value, check) {
   }
 }
 
-$('editShapes').onclick = () => openShapes();
 // The "?" list: every key of the Parts tab.
 const KEYS = [
   'Stage',
@@ -839,7 +849,6 @@ addEventListener('message', async (ev) => {
   sel = n; draw(); await openShapes();
   if (files.length > 1 && SE) SE.say(`${ev.data.part} is drawn in ${files.length} runs (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
 });
-$('splitPart').onclick = () => openShapes({ split: true });
 $('askPart').onclick = () => {
   const e = sel >= 0 ? layout[sel] : null;
   window.parent.postMessage({ rigkit: 'ask-part', part: e ? file(e) : '', view: e ? (group(e) === 'view' ? option(e) : e[6] || '') : shown.view || '' }, location.origin);
