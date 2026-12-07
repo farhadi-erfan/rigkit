@@ -704,6 +704,21 @@ async function vRevert(f, ed) {
   ed.close(); SE = null; status(`${f} is back to its drawing (Undo brings your edit back)`); draw(); showSel();
 }
 
+// The rest of the character for the shape editor, dimmed where it is: the
+// layout drawn without this part, and the matrix from the stage to the part's SVG.
+function partsContext(n, svgText) {
+  const e = layout[n], i = imgs[file(e)]; if (!i) return null;
+  const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement;
+  const v = (doc.getAttribute('viewBox') || `0 0 ${i.naturalWidth} ${i.naturalHeight}`).split(/[\s,]+/).map(Number);
+  const k = 2, c = document.createElement('canvas'); c.width = STAGE.w * k; c.height = STAGE.h * k;
+  const x = c.getContext('2d'); x.scale(k, k);
+  layout.forEach((o, j) => { if (j === n || !visible(o)) return; x.save(); transform(x, o); x.drawImage(imgs[file(o)], 0, 0); x.restore(); });
+  const img = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+  img.setAttribute('href', c.toDataURL()); img.setAttribute('width', STAGE.w); img.setAttribute('height', STAGE.h);
+  const [sx, sy] = scl(e), w = i.naturalWidth, h = i.naturalHeight;
+  const P = new DOMMatrix().translate(e[1] + w / 2, e[2]).scale(sx, sy).rotate(e[4]).translate(-w / 2, 0).scale(w / v[2], h / v[3]).translate(-v[0], -v[1]);
+  return { node: img, matrix: P.inverse() };
+}
 async function openShapes({ split = false } = {}) {
   if (sel < 0) return status('Select a part first.');
   if (SE) return;
@@ -716,7 +731,7 @@ async function openShapes({ split = false } = {}) {
   const n = nodeOf(f), label = n && n.label ? n.label : f;
   const split1 = (ed) => splitOff(ed, f, pending);
   SE = ShapeEditor.open({
-    mount: document.body, svg: txt, title: label,
+    mount: document.body, svg: txt, title: label, context: partsContext(sel, txt),
     crumbs: [ch.split('/').pop(), label + (label !== f ? ` (${f})` : '')],
     scope: { value: 'all', options: [{ value: 'all', label: 'All animations' }], text: () => `Editing: ${label} — all animations (as drawn)` },
     banner: vdrawnShow(f),

@@ -91,16 +91,62 @@
   const smooth = (n) => !!(n.in && n.out && Math.abs((n.in.x - n.x) * (n.out.y - n.y) - (n.in.y - n.y) * (n.out.x - n.x)) < 1e-3 * (Math.hypot(n.in.x - n.x, n.in.y - n.y) * Math.hypot(n.out.x - n.x, n.out.y - n.y) + 1e-9) && ((n.in.x - n.x) * (n.out.x - n.x) + (n.in.y - n.y) * (n.out.y - n.y)) < 0);
 
   // ---- the editor ---------------------------------------------------------------------
+  // Tool icons: 24-unit SVGs in the text colour.
+  const ic = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const NIB = '<path d="M11 3.5l5.5 8.5-3 6.5h-5l-3-6.5z"/><path d="M11 3.5v6.8"/><circle cx="11" cy="11.6" r="1.3"/><path d="M8.2 21h5.6"/>';
+  const ICONS = {
+    select: ic('<path d="M6 3.5l12 9-5.6 1-3.2 5.5z" fill="currentColor"/>'),
+    direct: ic('<path d="M6 3.5l12 9-5.6 1-3.2 5.5z"/>'),
+    pen: ic(NIB),
+    add: ic(`<g transform="translate(-2 1) scale(.9)">${NIB}</g><path d="M18 4v5M15.5 6.5h5"/>`),
+    del: ic(`<g transform="translate(-2 1) scale(.9)">${NIB}</g><path d="M15.5 6.5h5"/>`),
+    convert: ic('<path d="M4.5 19.5L12 6l7.5 13.5"/><rect x="10.3" y="4.3" width="3.4" height="3.4" fill="currentColor" stroke="none"/><path d="M5 12.5c2.5-1 4.5-3 6-5.5"/>'),
+    hand: ic('<path d="M8 13V6.5a1.5 1.5 0 013 0V11M11 11V4.8a1.5 1.5 0 013 0V11M14 11V6.3a1.5 1.5 0 013 0V14c0 3.9-2.4 6.5-5.8 6.5-2.6 0-4-1.4-5.4-3.6L4 13a1.5 1.5 0 012.4-1.8L8 13.5"/>'),
+    zoom: ic('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/>'),
+  };
   const TOOLS = [
-    ['select', 'V', '⬉', 'Selection (V): click or drag around shapes to select them, drag to move them'],
-    ['direct', 'A', '⬁', 'Direct Selection (A): click or drag around points to select them, drag points and handles'],
-    ['pen', 'P', '✒', 'Pen (P): click a path to add a point; click on empty canvas for corners, drag for curves, click the first point (or Enter) to finish a new shape'],
-    ['add', '+', '+', 'Add Anchor Point (+): click a path to add a point there'],
-    ['del', '-', '−', 'Delete Anchor Point (−): click a point to remove it'],
-    ['convert', 'Shift+C', '⌃', 'Convert Anchor Point (Shift+C): click a point to switch smooth / corner; drag from it to pull out curve handles'],
-    ['hand', 'H', '✋', 'Hand (H, or hold Space): drag to pan'],
-    ['zoom', 'Z', '🔍', 'Zoom (Z): click to zoom in, Alt-click to zoom out (⌘ + / ⌘ − / ⌘ 0 to fit)'],
+    ['select', 'V', ICONS.select, 'Selection (V): click or drag around shapes to select them, drag to move them'],
+    ['direct', 'A', ICONS.direct, 'Direct Selection (A): click or drag around points to select them, drag points and handles'],
+    ['pen', 'P', ICONS.pen, 'Pen (P): click a path to add a point; click on empty canvas for corners, drag for curves, click the first point (or Enter) to finish a new shape'],
+    ['add', '+', ICONS.add, 'Add Anchor Point (+): click a path to add a point there'],
+    ['del', '-', ICONS.del, 'Delete Anchor Point (−): click a point to remove it'],
+    ['convert', 'Shift+C', ICONS.convert, 'Convert Anchor Point (Shift+C): click a point to switch smooth / corner; drag from it to pull out curve handles'],
+    ['hand', 'H', ICONS.hand, 'Hand (H, or hold Space): drag to pan'],
+    ['zoom', 'Z', ICONS.zoom, 'Zoom (Z): click to zoom in, Alt-click to zoom out (⌘ + / ⌘ − ; ⌘ 0 fits all, Shift+⌘ 0 the part)'],
   ];
+
+  // ---- path names -------------------------------------------------------------------
+  // A name for each path from its paint: its own name if it has one, else a
+  // guess: no fill but an outline -> Outline; the biggest filled path -> Fill;
+  // one made of several pieces -> Markings; lighter or darker than the Fill ->
+  // Highlight / Shade; with the colour in brackets. items: [{fill, stroke,
+  // area, subs, name}] -> ['Fill (#7c7993)', 'Outline', ...].
+  const hexOf = (c) => {
+    if (!c || c === 'none' || String(c).startsWith('url')) return null;
+    const m = String(c).match(/rgba?\(([^)]+)\)/);
+    if (m) { const [r, g, b, a] = m[1].split(',').map((x) => parseFloat(x)); if (a === 0) return null; return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); }
+    let h = String(c).toLowerCase(); if (/^#[0-9a-f]{3}$/.test(h)) h = '#' + [...h.slice(1)].map((x) => x + x).join('');
+    return h;
+  };
+  const lum = (h) => { const v = parseInt(h.slice(1), 16); return 0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255); };
+  function nameAll(items) {
+    const filled = items.map((x, i) => [i, x]).filter(([, x]) => hexOf(x.fill));
+    const main = filled.length ? filled.reduce((a, b) => ((b[1].area || 0) > (a[1].area || 0) ? b : a))[0] : -1;
+    const mainLum = main >= 0 ? lum(/^#[0-9a-f]{6}$/.test(hexOf(items[main].fill)) ? hexOf(items[main].fill) : '#808080') : 128;
+    const seen = {};
+    return items.map((x, i) => {
+      if (x.name) return x.name;
+      const f = hexOf(x.fill), st = hexOf(x.stroke);
+      let n;
+      if (!f) n = st ? 'Outline' : 'Empty path';
+      else {
+        const role = i === main ? 'Fill' : (x.subs || 1) >= 3 ? 'Markings' : /^#[0-9a-f]{6}$/.test(f) && lum(f) > mainLum + 12 ? 'Highlight' : /^#[0-9a-f]{6}$/.test(f) && lum(f) < mainLum - 12 ? 'Shade' : 'Shape';
+        n = `${role} (${f})`;
+      }
+      seen[n] = (seen[n] || 0) + 1;
+      return seen[n] > 1 ? `${n} ${seen[n]}` : n;
+    });
+  }
 
   function open(o) {
     const mount = o.mount;
@@ -140,8 +186,26 @@
       return { x: 0, y: 0, w: parseFloat(attr0.width) || 100, h: parseFloat(attr0.height) || 100 };
     })();
     doc.setAttribute('width', '100%'); doc.setAttribute('height', '100%'); doc.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    // The rest of the character, dimmed and out of reach, where it is
+    // (o.context: { node, matrix }: node in its own units, matrix from those
+    // to the part's). Fit all shows it; Fit part only the part.
+    const ctxSvg = document.createElementNS(NS, 'svg');
+    ctxSvg.setAttribute('class', 'se-ctx'); ctxSvg.setAttribute('aria-hidden', 'true');
+    ctxSvg.setAttribute('width', '100%'); ctxSvg.setAttribute('height', '100%'); ctxSvg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    let all = vb0;
+    if (o.context && o.context.node) {
+      const m = DOMMatrix.fromMatrix(o.context.matrix || new DOMMatrix());
+      const g = document.createElementNS(NS, 'g'); g.setAttribute('transform', `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
+      g.append(o.context.node); ctxSvg.append(g); stage.prepend(ctxSvg);
+      try {
+        const b = o.context.node.getBBox();
+        const cs = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => m.transformPoint(new DOMPoint(x, y)));
+        const x0 = Math.min(vb0.x, ...cs.map((q) => q.x)), y0 = Math.min(vb0.y, ...cs.map((q) => q.y)), x1 = Math.max(vb0.x + vb0.w, ...cs.map((q) => q.x)), y1 = Math.max(vb0.y + vb0.h, ...cs.map((q) => q.y));
+        if (b.width > 0 && b.height > 0) all = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      } catch (e) { /* not laid out: Fit all is the part */ }
+    }
     let vb = { ...vb0 };
-    const setVB = () => doc.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    const setVB = () => { const v = `${vb.x} ${vb.y} ${vb.w} ${vb.h}`; doc.setAttribute('viewBox', v); ctxSvg.setAttribute('viewBox', v); };
 
     const S = { tool: 'select', shapes: new Set(), pts: new Set(), hover: null, snapPts: true, snapGrid: false, past: (o.history || []).slice(), future: [], touched: false, pen: null, spaceHand: false, drag: null, hits: [] };
     const paths = () => [...doc.querySelectorAll('path')].filter((p) => !p.closest('defs, clipPath, mask'));
@@ -205,7 +269,7 @@
     // Tools palette.
     for (const [id, k, ic, title] of TOOLS) {
       const b = document.createElement('button'); b.className = 'b'; b.dataset.tool = id; b.title = title; b.setAttribute('aria-label', title.split(':')[0]);
-      b.innerHTML = `<span class="ic" aria-hidden="true">${ic}</span><span class="k">${esc(k)}</span>`;
+      b.innerHTML = ic; void k;
       b.onclick = () => setTool(id); $('.se-tools').append(b);
     }
     function setTool(t) {
@@ -265,7 +329,7 @@
         void M;
       }
       if (S.drag && S.drag.marquee) { const m = S.drag.marquee; add('rect', { x: Math.min(m.x0, m.x1), y: Math.min(m.y0, m.y1), width: Math.abs(m.x1 - m.x0), height: Math.abs(m.y1 - m.y0), class: 'mq' }); }
-      $('.se-path').textContent = S.shapes.size === 1 ? ` › path ${ps.indexOf([...S.shapes][0])}` : S.shapes.size > 1 ? ` › ${S.shapes.size} paths` : '';
+      $('.se-path').textContent = S.shapes.size === 1 ? ` › ${pathNames()[ps.indexOf([...S.shapes][0])]}` : S.shapes.size > 1 ? ` › ${S.shapes.size} paths` : '';
       sidePanel();
     }
 
@@ -275,6 +339,9 @@
       const [pi, si, ni] = unkey([...S.pts][0]), p = paths()[pi];
       const n = p && subsOf(p)[si] && subsOf(p)[si].nodes[ni];
       return n ? { p, pi, si, ni, n } : null;
+    }
+    function pathNames() {
+      return nameAll(paths().map((p) => { const cs = getComputedStyle(p); let area = 0; try { const b = p.getBBox(); area = b.width * b.height; } catch (e) { /* hidden */ } return { fill: cs.fill, stroke: cs.stroke, area, subs: subsOf(p).length, name: p.getAttribute('data-name') }; }));
     }
     function sidePanel() {
       const ps = paths(), fp = firstPt();
@@ -287,24 +354,37 @@
         h += '<div class="acts"><button class="b" data-do="smooth" title="Make the selected points smooth: curve handles in line">Smooth</button><button class="b" data-do="corner" title="Make the selected points corners: no handles">Corner</button><button class="b" data-do="delpts" title="Remove the selected points (Delete)">Delete</button></div>';
       } else h += `<div class="hint">${S.tool === 'direct' ? 'Click a point, or drag around points.' : 'Direct Selection (A) picks points.'}</div>`;
       h += '<div class="group">Paths</div><div class="layers se-list">';
+      const names = pathNames();
       ps.forEach((p, i) => {
-        const fill = p.getAttribute('fill') || '', subs = subsOf(p), closed = subs.length && subs.every((s) => s.closed);
-        h += `<div class="lrow${S.shapes.has(p) ? ' on' : ''}" data-pi="${i}" title="Path ${i}: click to select (Shift adds)"><i class="sw" style="background:${fill && !fill.startsWith('url') && fill !== 'none' ? esc(fill) : 'transparent'}"></i><span class="nm">Path ${i}</span><button class="b mini" data-close="${i}" title="${closed ? 'Open the path at its last segment' : 'Close the path'}">${closed ? 'Open' : 'Close'}</button></div>`;
+        const cs = getComputedStyle(p), fill = hexOf(cs.fill), stroke = hexOf(cs.stroke), subs = subsOf(p), closed = subs.length && subs.every((s) => s.closed);
+        const sw = fill ? `background:${esc(fill)}` : stroke ? `background:transparent;border:2px solid ${esc(stroke)}` : 'background:transparent';
+        h += `<div class="lrow${S.shapes.has(p) ? ' on' : ''}" data-pi="${i}" title="${esc(names[i])} (path ${i + 1} of ${ps.length}): click to select (Shift adds), double-click the name to rename"><i class="sw" style="${sw}"></i><span class="nm" data-rename="${i}">${esc(names[i])}</span><button class="b mini" data-close="${i}" title="${closed ? 'Open the path at its last segment' : 'Close the path'}">${closed ? 'Open' : 'Close'}</button></div>`;
       });
       h += '</div>';
       h += `<div class="group">Snap</div><div class="prow"><label class="pctl" title="A dragged point snaps to other points within a few pixels"><span class="pname">To points</span><input type="checkbox" data-snap="pts"${S.snapPts ? ' checked' : ''}></label></div><div class="prow"><label class="pctl" title="Points land on whole units of the drawing"><span class="pname">To pixel grid</span><input type="checkbox" data-snap="grid"${S.snapGrid ? ' checked' : ''}></label></div>`;
       const z = Math.round((vb0.w / vb.w) * 100);
-      h += `<div class="group">View</div><div class="prow"><div class="pctl"><span class="pname">Zoom</span><span class="vals">${UI.hot(z, { k: 'zoom' }, 'Zoom')}<span class="unit">%</span></span><button class="b mini" data-do="fit" title="Fit the part in the window (⌘ 0)">Fit</button></div></div>`;
+      h += `<div class="group">View</div><div class="prow"><div class="pctl"><span class="pname">Zoom</span><span class="vals">${UI.hot(z, { k: 'zoom' }, 'Zoom')}<span class="unit">%</span></span></div></div><div class="acts">${all !== vb0 ? '<button class="b mini" data-do="fit" title="The whole character (⌘ 0)">Fit all</button>' : ''}<button class="b mini" data-do="fitpart" title="Zoom to the part (Shift+⌘ 0)">Fit part</button></div>`;
       side.innerHTML = h;
     }
     side.addEventListener('click', (ev) => {
       const b = ev.target.closest('button'), row = ev.target.closest('.lrow');
       if (b && b.dataset.close != null) return toggleClosed(paths()[+b.dataset.close]);
-      if (b && b.dataset.do === 'fit') return fit();
+      if (b && b.dataset.do === 'fit') return fit('all');
+      if (b && b.dataset.do === 'fitpart') return fit('part');
       if (b && b.dataset.do === 'smooth') return convertPts(true);
       if (b && b.dataset.do === 'corner') return convertPts(false);
       if (b && b.dataset.do === 'delpts') return deletePts();
       if (row && !b) { const p = paths()[+row.dataset.pi]; if (ev.shiftKey) { S.shapes.has(p) ? S.shapes.delete(p) : S.shapes.add(p); } else { S.shapes = new Set([p]); S.pts.clear(); } render(); }
+    });
+    side.addEventListener('dblclick', (ev) => {
+      const nm = ev.target.closest('[data-rename]'); if (!nm) return;
+      const p = paths()[+nm.dataset.rename]; if (!p) return;
+      const inp = document.createElement('input'); inp.type = 'text'; inp.value = pathNames()[+nm.dataset.rename]; inp.setAttribute('aria-label', 'Path name');
+      nm.replaceWith(inp); inp.focus(); inp.select();
+      let gone = false;
+      const end = (keep) => { if (gone) return; gone = true; const v = inp.value.trim(); if (keep && v !== (p.getAttribute('data-name') || '')) { snap(); if (v) p.setAttribute('data-name', v); else p.removeAttribute('data-name'); } render(); root.focus({ preventScroll: true }); };
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); });
+      inp.addEventListener('blur', () => end(true));
     });
     side.addEventListener('change', (ev) => { const c = ev.target.closest('[data-snap]'); if (!c) return; if (c.dataset.snap === 'pts') S.snapPts = c.checked; else S.snapGrid = c.checked; });
     side.addEventListener('mouseover', (ev) => { const row = ev.target.closest('.lrow'); const p = row ? paths()[+row.dataset.pi] : null; if (p !== S.hover) { S.hover = p; render(); } });
@@ -467,11 +547,12 @@
       const M = doc.getScreenCTM(); if (!M) return;
       const u = new DOMPoint(cx, cy).matrixTransform(M.inverse());
       const w = vb.w / f, h = vb.h / f;
-      if (w < vb0.w / 32 || w > vb0.w * 10) return;
+      if (w < vb0.w / 32 || w > Math.max(vb0.w, all.w) * 10) return;
       vb = { x: u.x - (u.x - vb.x) / f, y: u.y - (u.y - vb.y) / f, w, h }; setVB(); render();
     }
     function zoomTo(k) { const r = stage.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, (vb.w / vb0.w) * k); }
-    function fit() { const pad = 0.06; vb = { x: vb0.x - vb0.w * pad, y: vb0.y - vb0.h * pad, w: vb0.w * (1 + 2 * pad), h: vb0.h * (1 + 2 * pad) }; setVB(); render(); }
+    // Fit the whole character (what = 'all', the default) or just the part.
+    function fit(what = 'all') { const b = what === 'part' ? vb0 : all, pad = 0.06; vb = { x: b.x - b.w * pad, y: b.y - b.h * pad, w: b.w * (1 + 2 * pad), h: b.h * (1 + 2 * pad) }; setVB(); render(); }
     function panBy(dx, dy) { const u = pxUnit(); vb.x -= dx * u; vb.y -= dy * u; setVB(); render(); }
 
     // ---- pointer --------------------------------------------------------------------
@@ -631,7 +712,7 @@
       if (mod && ev.key === 'y') { stop(); return undo(true); }
       if (mod && (ev.key === '=' || ev.key === '+')) { stop(); return zoomTo(1.25); }
       if (mod && ev.key === '-') { stop(); return zoomTo(0.8); }
-      if (mod && ev.key === '0') { stop(); return fit(); }
+      if (mod && (ev.key === '0' || ev.code === 'Digit0')) { stop(); return fit(ev.shiftKey ? 'part' : 'all'); }
       if (mod) return;
       if (ev.key === ' ') { stop(); if (!S.spaceHand) { S.spaceHand = true; stage.dataset.tool = 'hand'; } return; }
       if (ev.key === 'Enter') { stop(); return S.pen ? finishPen(false) : done(); }
@@ -716,5 +797,24 @@
     return api;
   }
 
-  window.ShapeEditor = { open, parseD, writeD };
+  // The affine matrix taking path data `from` onto `to` (the same path,
+  // moved, scaled, turned): from three of their points, or null.
+  function matchMatrix(from, to) {
+    const pts = (d) => parseD(d).flatMap((sp) => sp.nodes.map((n) => [n.x, n.y]));
+    const A = pts(from), B = pts(to);
+    if (A.length < 3 || A.length !== B.length) return null;
+    const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+    let j = 1; A.forEach((p, k) => { if (d2(p, A[0]) > d2(A[j], A[0])) j = k; });
+    const area = (k) => Math.abs((A[j][0] - A[0][0]) * (A[k][1] - A[0][1]) - (A[j][1] - A[0][1]) * (A[k][0] - A[0][0]));
+    let k = 0; A.forEach((_, q) => { if (area(q) > area(k)) k = q; });
+    if (area(k) < 1e-6) return null;
+    const P = [A[0], A[j], A[k]], Q = [B[0], B[j], B[k]];
+    const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const M = P.map(([x, y]) => [x, y, 1]), D = det(M);
+    const solve = (v) => [0, 1, 2].map((c) => det(M.map((row, r) => row.map((x, cc) => (cc === c ? v[r] : x)))) / D);
+    const [a, c, e] = solve(Q.map((q) => q[0])), [b, d, f] = solve(Q.map((q) => q[1]));
+    return new DOMMatrix([a, b, c, d, e, f]);
+  }
+
+  window.ShapeEditor = { open, parseD, writeD, nameAll, hexOf, matchMatrix };
 })();

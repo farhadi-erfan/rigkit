@@ -110,9 +110,10 @@ kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-
 .se-banner .grow { flex: 1; }
 .se-body { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; }
 .se-tools { display: flex; flex-direction: column; gap: 3px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; align-self: flex-start; }
-.se-tools .b { width: 40px; height: 34px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-.se-tools .b .ic { font-size: 15px; }
-.se-tools .b .k { font-size: 9px; opacity: .7; margin-top: 2px; }
+.se-tools .b { width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--ink); border-color: transparent; background: none; }
+.se-tools .b:hover { background: var(--hover); }
+.se-tools .b.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.se-ctx { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .3; pointer-events: none; }
 .se-stage { flex: 1; min-width: 0; position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--stage-bg); overflow: hidden; touch-action: none; cursor: default; }
 .se-stage[data-tool="pen"], .se-stage[data-tool="add"] { cursor: crosshair; }
 .se-stage[data-tool="hand"] { cursor: grab; }
