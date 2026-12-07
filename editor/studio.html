@@ -90,7 +90,7 @@
   .csw.none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--err) calc(50% - 1px), var(--err) calc(50% + 1px), transparent calc(50% + 1px)), var(--field); }
   .csw:focus-visible, .cchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .arow button.nb { border: 1px solid var(--line); background: var(--field); color: var(--muted); border-radius: 4px; font-size: 11px; padding: 1px 4px; cursor: pointer; }
-  .cpop { position: fixed; z-index: 50; width: 216px; padding: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px var(--shadow); font-size: 12px; }
+  .cpop { position: fixed; z-index: 50; width: 216px; padding: 8px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 40px var(--shadow); font-size: 12px; }
   .cpop .cchips { display: grid; grid-template-columns: repeat(8, 20px); gap: 5px; margin-bottom: 8px; }
   .cchip { width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
   .cchip.on { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -143,9 +143,6 @@
   #hStatus.stale { border-color: var(--warn); background: var(--warn-bg); }
   #hStatus.ok::before { content: '✓ '; color: var(--ok); }
   #hStatus.stale::before { content: '● '; color: var(--warn); }
-  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); max-width: min(720px, 92vw); }
-  dialog::backdrop { background: var(--backdrop); }
-  dialog h2 { margin: 0 0 8px; font-size: 15px; }
   .previews { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; max-height: 70vh; overflow: auto; }
   .previews figure { margin: 0; } .previews img { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
   .warn { background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
@@ -174,10 +171,14 @@
   .dia.sel { fill: var(--accent); stroke: var(--key-sel-line); }
   .dia.sum { fill: var(--key-sum); stroke: none; cursor: default; }
   .curve { fill: none; stroke: var(--curve); stroke-width: 1.4; }
-  #tlTable { overflow: auto; flex: 1; padding: 4px 8px; }
+  #tlTable { overflow: auto; flex: 1; padding: 0 8px 4px; }
+  #tlTable > .wbar { display: flex; align-items: center; gap: 8px; margin: 0 -8px 4px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; left: 0; background: var(--panel); z-index: 2; }
+  #tlTable > .wbar .wtitle { font-weight: 700; flex: 1; }
+  #tlTable > .wbar .wx { border: 0; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; border-radius: 4px; }
+  #tlTable > .wbar .wx:hover { color: var(--ink); background: var(--hover); }
   #tlTable[hidden], #tlGrid[hidden] { display: none; }
   #tlTable table { border-collapse: collapse; font: 12px ui-monospace, monospace; width: 100%; }
-  #tlTable th { text-align: left; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); padding: 2px 4px; }
+  #tlTable th { text-align: left; color: var(--muted); font-weight: 600; position: sticky; top: 34px; background: var(--panel); padding: 2px 4px; }
   #tlTable td { padding: 1px 4px; border-top: 1px solid var(--rowline); }
   #tlTable tr.ed td:first-child { color: var(--edit); font-weight: 700; }
   #tlTable input { width: 64px; font: inherit; }
@@ -207,11 +208,6 @@
   #aOver .oline { stroke: var(--accent); stroke-width: 1; }
   #aOver .oxhair { stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
   #aHold svg path, #aHold svg polygon { cursor: move; }
-  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
-  .menu .kb { float: right; margin-left: 18px; color: var(--muted); font-size: 11px; }
-  .menu { position: fixed; z-index: 30; background: var(--field); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 14px var(--shadow); padding: 4px; }
-  .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; font: inherit; cursor: pointer; border-radius: 4px; }
-  .menu button:hover, .menu button.on { background: var(--sel); }
   #aiWho { margin-left: auto; }
   /* Behavior */
   #tab-behavior aside { flex: none; }
@@ -319,7 +315,6 @@
   <span id="status" role="status"></span>
   <span class="theme-pick" title="The studio's colours (System follows your computer's light or dark setting), and the background the artwork is shown on. Saved in this browser."><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
 </header>
-<dialog id="dlg"></dialog>
 <main>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
@@ -330,8 +325,8 @@
       <div id="pPreview" hidden><div class="row" style="justify-content:space-between"><b id="pPrevTitle">The assistant's proposal</b><span class="hint">Apply or Discard it in the assistant panel.</span></div><div id="pPrevArt"></div></div>
       </div>
     </div>
-    <aside id="pchat" hidden aria-label="Parts assistant">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Parts assistant</h2><button class="b" id="pChatClose" aria-label="Close the parts assistant">✕</button></div>
+    <aside id="pchat" class="dock" hidden aria-label="Parts assistant">
+      <div class="wbar"><span class="wtitle">Parts assistant</span><button class="wx" type="button" id="pChatClose" aria-label="Close the parts assistant" title="Close (Esc)">×</button></div>
       <label class="inp">view <select id="pView" aria-label="View to work on"></select></label>
       <p class="hint" id="pChatWho"></p>
       <div id="pChatLog" class="chatlog"></div>
@@ -361,7 +356,6 @@
       <div id="states" role="listbox" aria-label="States"></div>
       <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
       <div id="aExpr" aria-label="Expressions in this state"></div>
-      <div id="aForm"></div>
       <h2>Preview inputs</h2>
       <div id="aInputs"></div>
     </aside>
@@ -383,8 +377,8 @@
         <div id="tlTable" hidden></div>
       </div>
     </div>
-    <aside id="chat" hidden aria-label="Assistant">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Assistant</h2><button class="b" id="chatClose" aria-label="Close the assistant">✕</button></div>
+    <aside id="chat" class="dock" hidden aria-label="Assistant">
+      <div class="wbar"><span class="wtitle">Assistant</span><button class="wx" type="button" id="chatClose" aria-label="Close the assistant" title="Close (Esc)">×</button></div>
       <p class="hint" id="chatWho"></p>
       <div id="chatLog"></div>
       <textarea id="chatIn" rows="3" placeholder="Make the wave bigger and faster · Add a state where it hops twice · Add a tail-wag input"></textarea>
@@ -430,8 +424,8 @@
         </div>
       </div>
     </div>
-    <aside id="bchat" hidden aria-label="Behavior assistant">
-      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Behavior assistant</h2><button class="b" id="bChatClose" aria-label="Close the behavior assistant">✕</button></div>
+    <aside id="bchat" class="dock" hidden aria-label="Behavior assistant">
+      <div class="wbar"><span class="wtitle">Behavior assistant</span><button class="wx" type="button" id="bChatClose" aria-label="Close the behavior assistant" title="Close (Esc)">×</button></div>
       <p class="hint" id="bChatWho"></p>
       <div id="bChatLog" class="chatlog"></div>
       <textarea id="bChatIn" rows="3" placeholder="When the pointer is shaken, hide behind the left edge · Add a nap that a click interrupts · Make visits rarer"></textarea>
@@ -855,9 +849,11 @@ function timingTable() {
   const ed = (D.edits.poses[A.state] || {}).parts || {};
   const rows = T.table({ frames: F, parts: st.parts });
   const box = $('tlTable');
-  box.innerHTML = `<table><thead><tr><th>part</th><th>channel</th><th>seg</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(r.part)}</td><td>${esc(r.channel)}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(r.part)} ${esc(r.channel)} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option${e === r.easing ? ' selected' : ''}>${e}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
+  box.innerHTML = `<div class="wbar"><span class="wtitle">Timing table: ${esc(A.state)}</span><button class="wx" type="button" data-tclose aria-label="Close the timing table" title="Back to the timeline (Esc)">×</button></div><table><thead><tr><th>part</th><th>channel</th><th>seg</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(r.part)}</td><td>${esc(r.channel)}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(r.part)} ${esc(r.channel)} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option${e === r.easing ? ' selected' : ''}>${e}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
     (rows.length ? '' : '<p class="hint">Nothing animates in this state yet: key a part on the timeline, or use + animate another part.</p>') +
     `<p class="hint">Times are frames at 60 fps (${F} in this state). A held channel turns into two keys when edited. The same table is <code>rigkit anim ${esc(D.name)} timing ${esc(A.state)}</code>.</p>`;
+  box.querySelector('[data-tclose]').onclick = () => $('aTiming').click();
+  box.onkeydown = (e) => { if (e.key === 'Escape' && !e.target.closest('select')) { e.stopPropagation(); $('aTiming').click(); $('aTiming').focus(); } };
   box.querySelectorAll('input, select').forEach((el) => (el.onchange = () => {
     const r = rows[+el.closest('tr').dataset.i], k = el.dataset.k;
     if (k === 'easing' && !T.EASES.includes(el.value)) return; // "held", or an easing this table doesn't know: left as it is
@@ -1082,13 +1078,13 @@ function setProp(part, chan, shown) {
   A.layer = part;
   return commit(touched.map((c) => `${part}|${c}`));
 }
-function toggleStopwatch(part, prop) {
+async function toggleStopwatch(part, prop) {
   const st = stateOf(), F = st.frames, chs = propChans(part, prop);
   const on = prop.chans.some((c) => PR.keyed(chs[c]));
   if (on) {
     const n = prop.chans.reduce((s, c) => s + (PR.keyed(chs[c]) ? chs[c].length : 0), 0);
     const now = prop.chans.map((c) => fmt(PR.show(prop, valueNow(part, c)))).join(', ') + prop.unit;
-    if (n > 1 && !confirm(`Remove the ${n} keyframes of ${labelOf(part)}'s ${prop.label} in "${A.state}"? It keeps the value at the playhead (${now}). Undo brings them back.`)) return;
+    if (n > 1 && !(await UI.confirm(`Remove ${n} keyframes?`, `The keyframes of ${labelOf(part)}'s ${prop.label} in "${A.state}" go; it keeps the value at the playhead (${now}). Undo brings them back.`, { ok: 'Remove', danger: true }))) return;
   }
   st.parts[part] = st.parts[part] || {};
   for (const c of prop.chans) st.parts[part][c] = PR.stopwatch(chs[c], !on, { t: A.t, frames: F, chan: c }).value;
@@ -1603,24 +1599,9 @@ autokeyButton();
 // After Effects' keyframe assistants (editor/props.js easeKeys; rigkit anim ease).
 const ASSISTS = [['easy', 'Easy Ease', 'F9'], ['easeIn', 'Easy Ease In', MAC ? '⇧F9' : 'Shift+F9'], ['easeOut', 'Easy Ease Out', MAC ? '⌘⇧F9' : 'Ctrl+Shift+F9'], ['linear', 'Linear', ''], ['hold', 'Toggle Hold Keyframe', MAC ? '⌘⌥H' : 'Ctrl+Alt+H']];
 function easeMenu(x, y) {
-  document.querySelectorAll('.menu').forEach((m) => m.remove());
-  const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu');
   const n = A.sel.size;
-  for (const [mode, label, kb] of ASSISTS) {
-    const b = document.createElement('button'); b.setAttribute('role', 'menuitem');
-    b.innerHTML = `${esc(label)}${kb ? `<span class="kb">${esc(kb)}</span>` : ''}`;
-    b.title = { easy: 'Slow into these keys and out of them', easeIn: 'Slow arriving at these keys', easeOut: 'Slow leaving these keys', linear: 'Constant speed on both sides of these keys', hold: 'Hold the value until the next key (again: back to linear)' }[mode];
-    b.onclick = () => { m.remove(); assist(mode); };
-    m.append(b);
-  }
-  m.append(document.createElement('hr'));
-  const info = document.createElement('div'); info.className = 'hint'; info.style.padding = '2px 10px'; info.textContent = `${n} key${n > 1 ? 's' : ''} selected`; m.append(info);
-  m.style.left = x + 'px'; m.style.top = y + 'px'; document.body.append(m);
-  const r = m.getBoundingClientRect(); // keep it on screen
-  if (r.bottom > innerHeight - 4) m.style.top = Math.max(4, y - r.height) + 'px';
-  if (r.right > innerWidth - 4) m.style.left = Math.max(4, x - r.width) + 'px';
-  setTimeout(() => addEventListener('pointerdown', (ev) => { if (!m.contains(ev.target)) m.remove(); }, { once: true }));
-  m.querySelector('button').focus();
+  const why = { easy: 'Slow into these keys and out of them', easeIn: 'Slow arriving at these keys', easeOut: 'Slow leaving these keys', linear: 'Constant speed on both sides of these keys', hold: 'Hold the value until the next key (again: back to linear)' };
+  UI.menu(x, y, [...ASSISTS.map(([mode, label, kb]) => ({ label, kb, title: why[mode], run: () => assist(mode) })), '-', { note: `${n} key${n > 1 ? 's' : ''} selected` }]);
 }
 function assist(mode) {
   if (!A.sel.size) return say('Select keyframes first (click a diamond; Shift-click adds).', true);
@@ -1680,7 +1661,7 @@ function visibleKeyTimes() {
 addEventListener('keydown', (e) => {
   const tg = e.target instanceof Element ? e.target : document.body;
   if (tab !== 'animate' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(tg.tagName) || tg.isContentEditable) return;
-  if (tg.closest('#chat, #aForm, .menu')) return;
+  if (tg.closest('#chat, .menu')) return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.code === 'KeyZ') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (e.key === 'F9') { e.preventDefault(); return assist(mod && e.shiftKey ? 'easeOut' : e.shiftKey ? 'easeIn' : 'easy'); }
@@ -1735,36 +1716,29 @@ async function redo() { const h = hist(); if (!h.future.length) return say('Noth
 $('aUndo').onclick = undo; $('aRedo').onclick = redo;
 
 // Forms in the side panel.
-function form(title, fields, onOk) {
-  const f = $('aForm');
-  f.innerHTML = `<h2>${esc(title)}</h2>` + fields.map((x) => `<label class="inp">${esc(x.label)} ${x.options
-    ? `<select data-k="${x.k}" aria-label="${esc(x.label)}">${x.options.map((o) => `<option ${o === x.value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-    : `<input data-k="${x.k}" value="${esc(x.value ?? '')}" style="width:${x.w || 150}px" aria-label="${esc(x.label)}">`}</label>`).join('') +
-    `<div class="row"><button class="b primary" id="fOk">Apply</button><button class="b" id="fCancel">Cancel</button></div>`;
-  const val = () => Object.fromEntries([...f.querySelectorAll('[data-k]')].map((e) => [e.dataset.k, e.value.trim()]));
-  $('fOk').onclick = async () => { if ((await onOk(val())) !== false) f.innerHTML = ''; };
-  $('fCancel').onclick = () => (f.innerHTML = '');
-  f.onkeydown = (e) => { if (e.key === 'Enter') $('fOk').click(); if (e.key === 'Escape') $('fCancel').click(); };
-  const first = f.querySelector('input,select'); if (first) first.focus();
-}
 $('aRevertState').onclick = async () => {
   const isNew = (D.newStates || []).includes(A.state);
-  if (!confirm(`Remove every edit to "${A.state}"${isNew ? ' (a new state: it goes too)' : ''}?`)) return;
+  if (!(await UI.confirm(`Revert "${A.state}"?`, `Every edit to "${A.state}" goes${isNew ? ', and so does the state: it is a new one' : ''}. Undo brings it back.`, { ok: 'Revert', danger: true }))) return;
   const poses = JSON.parse(JSON.stringify(D.edits.poses)); delete poses[A.state];
   if (isNew) A.state = null;
   await saveEdits({ poses, inputs: D.edits.inputs });
 };
-$('aNew').onclick = () => {
+$('aNew').onclick = async () => {
   const from = stateOf();
-  form('New state', [{ k: 'name', label: 'name', value: '', w: 120 }, { k: 'from', label: 'start from', value: from.name, options: D.states.map((x) => x.name) }], async ({ name, from: fromName }) => {
-    if (!/^[\w-]+$/.test(name)) { say('Use letters, digits and -.', true); return false; }
-    if (D.art.meta.states.includes(name)) { say(`"${name}" exists already.`, true); return false; }
+  const v = await UI.form({
+    title: 'New state', ok: 'Make it',
+    intro: `A copy of another state to start from. The same as <code>rigkit anim ${esc(D.name)} new-state</code>.`,
+    fields: [{ k: 'name', label: 'Name', placeholder: 'hop' }, { k: 'from', label: 'Start from', value: from.name, options: D.states.map((x) => x.name) }],
+    check: ({ name }) => (!/^[\w-]+$/.test(name) ? 'Name it with letters, digits and -.' : D.art.meta.states.includes(name) ? `"${name}" exists already.` : null),
+  });
+  if (!v) return;
+  { const { name, from: fromName } = v;
     const src = D.states.find((x) => x.name === fromName);
     const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
     poses[name] = { frames: src.frames, loop: src.loop, ...(src.view ? { view: src.view } : {}), parts: JSON.parse(JSON.stringify(src.parts)) };
     A.state = name;
     return saveEdits({ poses, inputs: D.edits.inputs });
-  });
+  }
 };
 
 // ---- the assistant -----------------------------------------------------------------
@@ -1825,7 +1799,7 @@ async function askServer(url, body) {
     const r = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, expect }) });
     if (r.status === 409) {
       const j = await r.json();
-      if (j.fallbackKind === 'provider' && !confirm(`${j.error}\n\nSend it as a paid request to ${j.fallback} instead?`)) throw new Error('Not sent: your agent went away, and you chose not to make a paid request.');
+      if (j.fallbackKind === 'provider' && !(await UI.confirm(`Send it to ${j.fallback} instead?`, `${j.error}\n\nThat is a paid request.`, { ok: 'Send' }))) throw new Error('Not sent: your agent went away, and you chose not to make a paid request.');
       expect = j.fallbackKind; aiStatus(); continue;
     }
     if (!r.ok) throw new Error(await r.text());
@@ -1833,11 +1807,12 @@ async function askServer(url, body) {
   }
 }
 window.askServer = askServer;
+for (const [a, x] of [['chat', 'chatClose'], ['pchat', 'pChatClose'], ['bchat', 'bChatClose']]) $(a).addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $(x).click(); } });
 $('chatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('chatSend').click(); };
 $('chatSend').onclick = async () => {
   const text = $('chatIn').value.trim(); if (!text) return;
   const c = AI.chat;
-  if ($('chatAsk').checked && c.kind === 'provider' && !confirm(`Send this to ${c.label}? It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`)) return;
+  if ($('chatAsk').checked && c.kind === 'provider' && !(await UI.confirm(`Send this to ${c.label}?`, `It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`, { ok: 'Send' }))) return;
   const log = (CHATS[cur.name] = CHATS[cur.name] || []);
   const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
   log.push({ role: 'you', text }); $('chatIn').value = ''; chatHeader();
@@ -1952,7 +1927,7 @@ $('pChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlK
 $('pChatSend').onclick = async () => {
   const text = $('pChatIn').value.trim(); if (!text) return;
   const c = AI.chat;
-  if ($('pChatAsk').checked && c.kind === 'provider' && !confirm(`Send this to ${c.label}? It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`)) return;
+  if ($('pChatAsk').checked && c.kind === 'provider' && !(await UI.confirm(`Send this to ${c.label}?`, `It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`, { ok: 'Send' }))) return;
   const log = (PCHATS[cur.name] = PCHATS[cur.name] || []);
   const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
   log.push({ role: 'you', text }); $('pChatIn').value = ''; pLog();
@@ -2118,46 +2093,38 @@ $('tDraw').onclick = () => run('draw', { character: cur.name, flags: ['--parts']
 $('tPreview').onclick = () => run('draw', { character: cur.name, flags: ['--preview', '--turn'] }, showPreviews);
 async function showPreviews() {
   const list = await (await fetch(U(`/studio/previews/${encodeURIComponent(cur.name)}`))).json();
-  const d = $('dlg');
-  d.innerHTML = `<h2>Previews of ${esc(cur.name)}</h2><div class="previews">${list.map((p) => `<figure><img src="${U(p.url)}?t=${p.at}" alt="${esc(p.name)}"><figcaption class="hint">${esc(p.name)}</figcaption></figure>`).join('') || '<p class="hint">No preview images.</p>'}</div><div class="row"><button class="b" id="dClose">Close</button></div>`;
-  $('dClose').onclick = () => d.close();
-  d.showModal();
+  const b = document.createElement('div'); b.className = 'previews';
+  b.innerHTML = list.map((p) => `<figure><img src="${U(p.url)}?t=${p.at}" alt="${esc(p.name)}"><figcaption class="hint">${esc(p.name)}</figcaption></figure>`).join('') || '<p class="hint">No preview images.</p>';
+  UI.win({ title: `Previews of ${cur.name}`, body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
 }
 $('tRive').onclick = async () => {
-  const d = $('dlg');
-  d.innerHTML = '<h2>Export to Rive</h2><p class="hint">Checking the Rive CLI…</p>';
-  d.showModal();
   const st = await (await fetch(U('/studio/rive-status'))).json();
-  d.innerHTML = `<h2>Export to Rive (optional)</h2>
-    <p>The animated SVG is what web pages and desktop apps play. A <code>.riv</code> is for native or mobile runtimes, or for handing the character to an animator in the Rive editor.</p>
+  const b = document.createElement('div'); b.style.whiteSpace = 'normal';
+  b.innerHTML = `<p>The animated SVG is what web pages and desktop apps play. A <code>.riv</code> is for native or mobile runtimes, or for handing the character to an animator in the Rive editor.</p>
     ${!st.installed ? '<p class="warn">The Rive CLI isn\'t installed. Install it (rive.app/docs/cli) and sign in to export.</p>'
       : st.ok ? `<p>Rive CLI: signed in as <b>${esc(st.who.split(' ')[0])}</b>.</p>`
       : `<p class="warn">The Rive CLI isn't signed in. Open a terminal and run <code>rive login</code> yourself: the studio never signs in for you. Then come back here.</p>`}
-    <p class="warn">Each export publishes the <code>.riv</code> with your Rive account, which uses your monthly publish allowance (the Free plan allows 50 a month, and adds Rive's watermark).</p>
-    <div class="row"><button class="b primary" id="dOne" ${st.ok ? '' : 'disabled'}>Export ${esc(cur.name)}</button><button class="b" id="dAll" ${st.ok ? '' : 'disabled'}>Export every character</button><button class="b" id="dClose">Cancel</button></div>`;
-  $('dClose').onclick = () => d.close();
-  $('dOne').onclick = () => { d.close(); run('rive', { character: cur.name }, reloadChar); };
-  $('dAll').onclick = () => { d.close(); run('rive', {}, reloadChar); };
+    <p class="warn">Each export publishes the <code>.riv</code> with your Rive account, which uses your monthly publish allowance (the Free plan allows 50 a month, and adds Rive's watermark).</p>`;
+  const go = await UI.win({ title: 'Export to Rive (optional)', body: b, wide: true, buttons: st.ok
+    ? [{ label: 'Cancel', value: undefined }, { label: 'Export every character', value: 'all' }, { label: `Export ${cur.name}`, value: 'one', primary: true }]
+    : [{ label: 'Close', value: undefined, primary: true }] });
+  if (go === 'one') run('rive', { character: cur.name }, reloadChar);
+  if (go === 'all') run('rive', {}, reloadChar);
 };
 $('tNew').onclick = () => newCharacter();
-function newCharacter() {
-  const d = $('dlg');
-  d.innerHTML = `<h2>New character</h2>
-    <p class="hint">Makes <code>characters/&lt;name&gt;/draw.py</code> from rigkit's starter and adds it to <code>rigkit.config.js</code> (or tells you what to add), like <code>rigkit init</code>.</p>
-    <label class="inp">name <input id="nName" placeholder="bean" aria-label="Name"></label>
-    <label class="inp">kind <select id="nKind" aria-label="Kind"><option value="">side-on (biped): front + side views</option><option value="top">top-down: down, up and side views</option></select></label>
-    <div class="row"><button class="b primary" id="dMake">Make it</button><button class="b" id="dClose">Cancel</button></div>`;
-  $('dClose').onclick = () => d.close();
-  $('dMake').onclick = async () => {
-    const name = $('nName').value.trim().toLowerCase();
-    if (!/^[a-z][a-z0-9-]*$/.test(name)) return say('Use lowercase letters, digits and -.', true);
-    d.close();
-    await run('init', { name, topdown: $('nKind').value === 'top' }, async () => {
-      say(`Made ${name}. If rigkit.config.js already existed, the log says the line to add to its characters.`);
-      setTimeout(() => location.reload(), 1200);
-    });
-  };
-  d.showModal();
+async function newCharacter() {
+  const v = await UI.form({
+    title: 'New character', ok: 'Make it',
+    intro: "Makes <code>characters/&lt;name&gt;/draw.py</code> from rigkit's starter and adds it to <code>rigkit.config.js</code> (or tells you what to add), like <code>rigkit init</code>.",
+    fields: [{ k: 'name', label: 'Name', placeholder: 'bean' }, { k: 'kind', label: 'Kind', value: '', options: [['', 'side-on (biped): front + side views'], ['top', 'top-down: down, up and side views']] }],
+    check: ({ name }) => (/^[a-z][a-z0-9-]*$/.test(name.toLowerCase()) ? null : 'Name it with lowercase letters, digits and -, starting with a letter.'),
+  });
+  if (!v) return;
+  const name = v.name.toLowerCase();
+  await run('init', { name, topdown: v.kind === 'top' }, async () => {
+    say(`Made ${name}. If rigkit.config.js already existed, the log says the line to add to its characters.`);
+    setTimeout(() => location.reload(), 1200);
+  });
 }
 setInterval(refreshStatus, 15000);
 
@@ -2239,7 +2206,7 @@ async function remoteCards() {
       <div class="row"><label class="tick">channel <select id="pubCh">${PUB.channels.map((c) => `<option${c === PUB.channel ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><button class="b primary" id="pubGo" ${PUB.ready ? '' : 'disabled'}>Publish</button></div><div id="pubOut" class="hint"></div>`;
     box.append(k);
     $('pubGo').onclick = async () => {
-      if (!confirm(`Publish to the ${$('pubCh').value} channel?`)) return;
+      if (!(await UI.confirm(`Publish to ${$('pubCh').value}?`, `${PUB.host} builds and publishes the commit to the ${$('pubCh').value} channel.`, { ok: 'Publish' }))) return;
       $('pubGo').disabled = true; $('pubOut').textContent = 'Publishing…';
       const r = await fetch(U('/studio/publish'), { method: 'POST', body: JSON.stringify({ channel: $('pubCh').value }) });
       const a = r.ok ? await r.json() : { ok: false, status: r.status, body: await r.text() };

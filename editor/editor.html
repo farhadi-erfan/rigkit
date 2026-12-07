@@ -871,7 +871,7 @@ $('askPart').onclick = () => {
 
 $('save').onclick = save;
 $('refop').oninput = draw; $('refTop').onchange = draw;
-$('char').onchange = () => { if (!dirty || confirm('Discard unsaved changes?')) open($('char').value); else $('char').value = ch; };
+$('char').onchange = async () => { if (!dirty || (await UI.confirm('Discard the unsaved changes?', 'The changes to these parts aren\'t saved.', { ok: 'Discard', danger: true }))) open($('char').value); else $('char').value = ch; };
 addEventListener('resize', () => { fit(); draw(); });
 addEventListener('beforeunload', (ev) => { if (dirty) ev.preventDefault(); });
 // The characters with parts/ to edit (python3 draw.py --parts); open the one

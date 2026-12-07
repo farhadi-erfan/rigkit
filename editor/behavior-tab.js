@@ -33,7 +33,7 @@ async function behaviorTab() {
   // Follow the studio's character: when it changes (or on first opening), open
   // a behavior that exists for it.
   const name = cur && cur.name;
-  if (!BV.id || BV.char !== name) { BV.char = name; bOpen(defaultFor(name)); }
+  if (!BV.id || BV.char !== name) { BV.char = name; await bOpen(defaultFor(name)); }
   bRender();
 }
 // The character's own behavior.json if it has one; else the first project
@@ -60,8 +60,8 @@ function bOptions() {
 }
 function bFileInfo() { return BV.data.files.find((f) => f.id === BV.id); }
 const bDirty = () => !!BV.doc && !BV.empty && JSON.stringify(BV.doc) !== BV.saved;
-function bOpen(id) {
-  if (bDirty() && !confirm('Discard the unsaved changes to this behavior?')) { $('bFile').value = BV.id; return; }
+async function bOpen(id) {
+  if (bDirty() && !(await UI.confirm('Discard the unsaved changes?', `The changes to this behavior aren't saved.`, { ok: 'Discard', danger: true }))) { $('bFile').value = BV.id; return; }
   bStop();
   const f = BV.data.files.find((x) => x.id === id);
   if (!f) return;
@@ -89,10 +89,10 @@ function bEmptyState(f) {
   box.append(mk);
   if (shared.length) {
     box.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: `${f.name} acts in ${shared.length === 1 ? 'a project behavior' : 'these project behaviors'}:` }));
-    for (const x of shared) { const b = document.createElement('button'); b.className = 'b'; b.textContent = `Open ${x.name} (${actorsOf(x).join(', ')})`; b.onclick = () => { bOpen(x.id); bRender(); }; box.append(b); }
+    for (const x of shared) { const b = document.createElement('button'); b.className = 'b'; b.textContent = `Open ${x.name} (${actorsOf(x).join(', ')})`; b.onclick = async () => { await bOpen(x.id); bRender(); }; box.append(b); }
   }
 }
-$('bFile').onchange = () => { bOpen($('bFile').value); bRender(); };
+$('bFile').onchange = async () => { await bOpen($('bFile').value); bRender(); };
 
 // ---- editing, undo ------------------------------------------------------------------
 function edit(fn, { keepSel = true } = {}) {
@@ -703,7 +703,7 @@ let pvN = 0;
 async function bRunStart() {
   const d = shown();
   const pr = problemsOf(d);
-  if (pr.errors.length && !confirm(`This behavior has ${pr.errors.length} problem(s); run it anyway?`)) return;
+  if (pr.errors.length && !(await UI.confirm('Run it anyway?', `This behavior has ${pr.errors.length} problem${pr.errors.length > 1 ? 's' : ''} (see Problems on the left).`, { ok: 'Run' }))) return;
   BV.ran = true; $('bPrev').classList.remove('idle'); // the preview strip opens up (and stays open) once it has run
   const stage = $('bStage'); stage.innerHTML = '';
   const bubble = el('div', { class: 'bubble' }); stage.append(bubble);
@@ -778,7 +778,7 @@ $('bChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlK
 $('bChatSend').onclick = async () => {
   const text = $('bChatIn').value.trim(); if (!text) return;
   const c = AI.chat;
-  if ($('bChatAsk').checked && c.kind === 'provider' && !confirm(`Send this to ${c.label}? It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`)) return;
+  if ($('bChatAsk').checked && c.kind === 'provider' && !(await UI.confirm(`Send this to ${c.label}?`, `It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`, { ok: 'Send' }))) return;
   const log = (BV.chats[BV.id] = BV.chats[BV.id] || []);
   const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
   log.push({ role: 'you', text }); $('bChatIn').value = ''; bChatHeader();
@@ -808,7 +808,7 @@ window.behaviorReload = () => {
   if (bDirty() || BV.prop) return false;
   const id = BV.id, sel = BV.sel, view = { ...BV.view };
   BV.data = null; BV.doc = null;
-  bLoad().then(() => { if (!BV.data) return; BV.char = cur && cur.name; bOpen(id); BV.sel = sel; requestAnimationFrame(() => { BV.view = view; bRender(); }); });
+  bLoad().then(async () => { if (!BV.data) return; BV.char = cur && cur.name; await bOpen(id); BV.sel = sel; requestAnimationFrame(() => { BV.view = view; bRender(); }); });
   return true;
 };
 window.BV = BV; // for debugging

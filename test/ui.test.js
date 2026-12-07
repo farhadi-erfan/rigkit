@@ -17,7 +17,7 @@ const ctx = { window: {}, document: {}, setTimeout };
 vm.createContext(ctx);
 vm.runInContext(read('ui.js'), ctx);
 const UI = ctx.window.UI;
-for (const k of ['esc', 'fmt', 'scrub', 'typeIn', 'wireHot', 'hot', 'toast', 'win', 'shortcuts']) assert.strictEqual(typeof UI[k], 'function', `UI.${k}`);
+for (const k of ['esc', 'fmt', 'scrub', 'typeIn', 'wireHot', 'hot', 'toast', 'win', 'confirm', 'form', 'menu', 'shortcuts']) assert.strictEqual(typeof UI[k], 'function', `UI.${k}`);
 assert.strictEqual(UI.esc('<a href="x">&</a>'), '&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;');
 assert.strictEqual(UI.fmt(1.23456), '1.23');
 const h = UI.hot(12.5, { key: 'x' }, 'Position X');
@@ -49,6 +49,20 @@ for (const id of ['aria-label="Project steps"', 'class="panel" id="bStatus"', 'c
 assert.ok(!studio.includes('class="btools"') && /function buildHelp\(\)/.test(studio), 'Build: the shared toolbar, and the help in the ? list');
 assert.ok(/UI\.wireHot\(\$\('jSel'\), JHOT\)/.test(studio), 'Rig: Anchor Point and Bend are hot text');
 assert.ok(!studio.includes('id="pBar"'), 'Parts: the assistant button is in the Parts toolbar');
+
+// Windows: one style. No native confirm/prompt/alert anywhere in the studio; the
+// Build windows, New state and the keyframe menu use UI.win/UI.form/UI.menu; the
+// docked assistants and the timing table have the windows' title bar.
+for (const f of fs.readdirSync(ED).filter((f) => /\.(html|js)$/.test(f))) {
+  const code = read(f).replace(/\/\/.*$/gm, '');
+  assert.ok(!/(^|[^.\w])(?<!function )(confirm|prompt|alert)\(/m.test(code) && !/window\.(confirm|prompt|alert)\(/.test(code), `${f}: a native confirm/prompt/alert`);
+}
+const uijs = read('ui.js');
+assert.ok(/function trap\(e, root\)/.test(uijs) && /e\.key === 'Tab'\) trap\(e, d\)/.test(uijs), 'UI.win keeps the focus inside');
+assert.ok(!studio.includes('id="dlg"') && !studio.includes('id="aForm"') && !studio.includes('showModal'), 'the studio has no windows of its own');
+assert.ok(/UI\.form\(\{\s*title: 'New state'/.test(studio) && /UI\.form\(\{\s*title: 'New character'/.test(studio) && /UI\.menu\(x, y,/.test(studio), 'New state, New character and the keyframe menu are the shared ones');
+for (const id of ['chat', 'pchat', 'bchat']) assert.ok(new RegExp(`<aside id="${id}" class="dock"[^>]*>\\s*<div class="wbar">`).test(studio), `${id}: a docked window`);
+assert.ok(studio.includes('<div class="wbar"><span class="wtitle">Timing table'), 'the timing table has the title bar');
 
 // layers.json: a label for every part (edits/labels.json, else made from its id).
 const C = require(path.join(ROOT, 'js/lib/config'));
