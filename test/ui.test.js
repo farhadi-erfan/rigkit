@@ -85,4 +85,9 @@ assert.ok(ch, 'the example cat is in rigkit.config.js');
   const ear = all.find((n) => n.name === 'earL');
   assert.ok(ear && ear.label === 'Left ear', ear && ear.label);
 }
+// Parts: shift-click adds parts to the selection; moves act on all of them.
+assert.ok(/pick\(vis\[0\], ev\.shiftKey\)/.test(editor), 'shift-click in Layers adds to the selection');
+assert.ok(/if \(ev\.shiftKey\) \{ pick\(n, true\)/.test(editor), 'shift-click on the stage adds to the selection');
+assert.ok(/for \(const \[e, l, t\] of drag\.at\)/.test(editor), 'dragging moves every selected part');
+assert.ok(/Shift\+click/.test(editor), 'the keys list names shift-click');
 console.log('ui: ok');
