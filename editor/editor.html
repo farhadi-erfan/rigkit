@@ -105,6 +105,15 @@ const base = () => U(`/edit/${encodeURIComponent(ch)}`); // the character's part
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const $ = (id) => document.getElementById(id);
 let ch = '', layout = [], imgs = {}, alpha = {}, ref = null, refImg = null;
+// sel: the part Properties shows; more: other parts shift-clicked with it.
+let more = new Set();
+const selAll = () => sel < 0 ? [] : [sel, ...layout.map((e, n) => (n !== sel && more.has(e[0]) && visible(e) ? n : -1)).filter((n) => n >= 0)];
+function pick(n, add) {
+  if (!add || sel < 0) { more.clear(); sel = n; return; }
+  if (n < 0) return;
+  if (n === sel) { const rest = selAll().slice(1); more.clear(); sel = rest.length ? rest[0] : -1; rest.slice(1).forEach((i) => more.add(layout[i][0])); return; }
+  const k = layout[n][0]; more.has(k) ? more.delete(k) : more.add(k);
+}
 let shown = {}, sel = -1, view = { k: 1, x: 0, y: 0 }, dirty = false;
 
 const file = (e) => e[0].split('|').pop();
@@ -168,7 +177,7 @@ async function open(name) {
   }));
   shown = {}; picked.clear();
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
-  hidden.clear(); locked.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
+  hidden.clear(); locked.clear(); more.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
   window.RIGKIT_READY = null; await loadLayers(); await loadDrawing(); window.RIGKIT_READY = name;
   if (warn) status('Some edits no longer match draw.py\'s parts: ' + warn);
 }
@@ -238,7 +247,7 @@ function draw() {
   layout.forEach((e, n) => {
     if (!visible(e)) return;
     ctx.save(); transform(ctx, e); ctx.drawImage(imgs[file(e)], 0, 0);
-    if (n === sel) {
+    if (n === sel || (sel >= 0 && more.has(e[0]))) {
       ctx.strokeStyle = RigkitTheme.color('--accent'); ctx.lineWidth = 2 / view.k / Math.abs(scl(e)[0]);
       ctx.setLineDash([6 / view.k, 4 / view.k]);
       ctx.strokeRect(0, 0, imgs[file(e)].naturalWidth, imgs[file(e)].naturalHeight);
@@ -277,6 +286,7 @@ function showSel() {
   const opt = option(e) || group(e) ? (group(e) === 'view' ? `${option(e)} view` : `${group(e) || 'option'}: ${option(e)}`) : '';
   box.innerHTML = `<div class="phead"><span class="lname" title="${esc(label)}">${esc(label)}</span>${badge}</div>
     <div class="pid" title="The part's id: the build, poses and edits use it">${esc(f)}${n && n.files.length > 1 ? ` · run ${n.files.indexOf(f) + 1} of ${n.files.length}` : ''}</div>
+    ${selAll().length > 1 ? `<div class="pid" title="Shift-click adds or removes parts; Esc keeps only this one. Dragging, arrows, Mirror, No rotation and Hide act on all of them.">+ ${selAll().length - 1} more selected: ${esc(selAll().slice(1).map((i) => file(layout[i])).join(', '))}</div>` : ''}
     <div class="group">Transform${ro ? ' · locked' : ''}</div>
     <div class="prow"><div class="pctl" title="Where the part's top centre is on the stage, in stage pixels"><span class="pname">Position</span><span class="vals">${hv(e[1], 'x', 'Position X')}<span class="sep">,</span>${hv(e[2], 'y', 'Position Y')}</span><span class="unit">px</span></div></div>
     <div class="prow"><div class="pctl" title="Width and height, in percent of the part as drawn"><span class="pname">Scale</span><span class="vals">${hv(Math.abs(sx) * 100, 'sx', 'Scale X', '%')}<span class="sep">,</span>${hv(sy * 100, 'sy', 'Scale Y', '%')}</span></div></div>
@@ -334,8 +344,11 @@ let drag = null;
 cv.addEventListener('pointerdown', (ev) => {
   // Take keyboard focus back from a dropdown or slider, so keys reach the editor.
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-  const p = toStage(ev); sel = hit(p);
-  if (sel >= 0) { drag = { p, l: layout[sel][1], t: layout[sel][2], moved: false }; cv.setPointerCapture(ev.pointerId); }
+  const p = toStage(ev), n = hit(p);
+  if (ev.shiftKey) { pick(n, true); revealSel(); renderLayers(); draw(); return; }
+  if (!(n >= 0 && (n === sel || more.has(layout[n][0])))) pick(n, false);
+  else if (n !== sel) { more.add(layout[sel][0]); more.delete(layout[n][0]); sel = n; }
+  if (sel >= 0) { drag = { p, at: selAll().filter((i) => !locked.has(layout[i][0])).map((i) => [layout[i], layout[i][1], layout[i][2]]), moved: false }; cv.setPointerCapture(ev.pointerId); }
   revealSel();
   draw();
 });
@@ -343,7 +356,7 @@ cv.addEventListener('pointermove', (ev) => {
   if (!drag) { cv.style.cursor = hit(toStage(ev)) >= 0 ? 'grab' : 'default'; return; }
   const p = toStage(ev);
   if (!drag.moved) { snapshot(); drag.moved = true; }
-  layout[sel][1] = drag.l + p.x - drag.p.x; layout[sel][2] = drag.t + p.y - drag.p.y; changed();
+  for (const [e, l, t] of drag.at) { e[1] = l + p.x - drag.p.x; e[2] = t + p.y - drag.p.y; } changed();
 });
 cv.addEventListener('pointerup', () => (drag = null));
 cv.addEventListener('wheel', (ev) => {
@@ -372,13 +385,14 @@ addEventListener('keydown', (ev) => {
   if (ev.key === 'Tab') {
     ev.preventDefault();
     const vis = layout.map((e, n) => (visible(e) ? n : -1)).filter((n) => n >= 0);
-    sel = vis[(vis.indexOf(sel) + (ev.shiftKey ? vis.length - 1 : 1)) % vis.length]; draw(); return;
+    more.clear(); sel = vis[(vis.indexOf(sel) + (ev.shiftKey ? vis.length - 1 : 1)) % vis.length]; draw(); renderLayers(); return;
   }
   if (sel < 0) return;
   if (ev.code === 'KeyE' && !ev.metaKey && !ev.ctrlKey) return openShapes();
   if (ev.code === 'KeyS' && !ev.metaKey && !ev.ctrlKey) return openShapes({ split: true });
   if (ev.code === 'KeyH' && !ev.metaKey && !ev.ctrlKey) return hidePart();
   if (ev.key === 'F2') { ev.preventDefault(); return renameStart(); }
+  if (ev.key === 'Escape' && more.size) { more.clear(); draw(); renderLayers(); return; }
   act(ev.code, ev.shiftKey, ev);
 });
 
@@ -388,11 +402,12 @@ function act(code, shift, ev) {
   const known = ['KeyF', 'KeyR', 'BracketLeft', 'BracketRight', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
   if (!known.includes(code)) return;
   snapshot(code.startsWith('Arrow') ? 'nudge' + sel : '');
-  const e = layout[sel], step = shift ? 10 : 1;
+  // Moves, mirror and rotation go to every selected part that isn't locked.
+  const all = selAll().filter((i) => !locked.has(layout[i][0])).map((i) => layout[i]), step = shift ? 10 : 1;
   const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-  if (moves[code]) { if (ev) ev.preventDefault(); e[1] += moves[code][0]; e[2] += moves[code][1]; }
-  else if (code === 'KeyF') { const [sx, sy] = scl(e); e[3] = [-sx, sy]; }
-  else if (code === 'KeyR') e[4] = 0;
+  if (moves[code]) { if (ev) ev.preventDefault(); for (const e of all) { e[1] += moves[code][0]; e[2] += moves[code][1]; } }
+  else if (code === 'KeyF') for (const e of all) { const [sx, sy] = scl(e); e[3] = [-sx, sy]; }
+  else if (code === 'KeyR') for (const e of all) e[4] = 0;
   else if (code === 'BracketLeft' && sel > 0) { [layout[sel - 1], layout[sel]] = [layout[sel], layout[sel - 1]]; sel--; }
   else if (code === 'BracketRight' && sel < layout.length - 1) { [layout[sel + 1], layout[sel]] = [layout[sel], layout[sel + 1]]; sel++; }
   else return;
@@ -401,7 +416,8 @@ function act(code, shift, ev) {
 document.querySelectorAll('.tbar button[data-k]').forEach((b) => (b.onclick = () => act(b.dataset.k, false)));
 function hidePart() {
   if (sel < 0) return status('Select a part first.');
-  hidden.add(layout[sel][0]); status(`Hid ${layout[sel][0]} (Show hidden brings it back)`); sel = -1; draw();
+  const names = selAll().map((i) => layout[i][0]);
+  names.forEach((k) => hidden.add(k)); status(`Hid ${names.length > 1 ? names.length + ' parts' : names[0]} (Show hidden brings ${names.length > 1 ? 'them' : 'it'} back)`); sel = -1; more.clear(); draw(); renderLayers();
 }
 $('hide').onclick = hidePart;
 $('showAll').onclick = () => { const n = hidden.size; hidden.clear(); status(n ? `Showing ${n} hidden part${n > 1 ? 's' : ''} again` : 'Nothing is hidden'); draw(); };
@@ -522,7 +538,7 @@ function layerRow(n, depth, selFile) {
   r.style.paddingLeft = depth * 12 + 'px';
   const ents = entriesOf(subtreeFiles(n));
   const own = entriesOf(n.files);
-  if (selFile && n.files.includes(selFile)) r.classList.add('on');
+  if ((selFile && n.files.includes(selFile)) || own.some((i) => i !== sel && more.has(layout[i][0]) && visible(layout[i]))) r.classList.add('on');
   // An expression option that isn't the one shown is drawn dim.
   const optHidden = own.length && own.every((i) => !visible(layout[i]) && !hidden.has(layout[i][0]));
   if (optHidden) r.classList.add('dim');
@@ -549,9 +565,10 @@ function layerRow(n, depth, selFile) {
     t.textContent = named ? (on ? '●' : '○') : `${n.expr.option}${on ? ' ●' : ''}`; t.title = `${n.expr.group}: ${n.expr.option}` + (on ? ' (the option shown)' : ' (an expression option: Showing picks which)');
     r.append(t);
   }
-  r.onclick = () => {
+  r.onmousedown = (ev) => { if (ev.shiftKey) ev.preventDefault(); }; // no text selection on shift-click
+  r.onclick = (ev) => {
     const vis = own.filter((i) => visible(layout[i]));
-    if (vis.length) { sel = vis[0]; draw(); renderLayers(); }
+    if (vis.length) { pick(vis[0], ev.shiftKey); draw(); renderLayers(); }
     else if (own.length) status(`${n.name} isn't shown now (an expression option or hidden): pick it under Showing`);
     else status(`${n.name} has no art of its own; its children do`);
   };
@@ -869,7 +886,7 @@ async function askName(title, hint, value, check) {
 // The "?" list: every key of the Parts tab.
 const KEYS = [
   'Stage',
-  ['Drag', 'move the part'], ['Wheel', 'scale'], ['Shift+wheel', 'rotate'],
+  ['Drag', 'move the part (all selected parts)'], ['Shift+click', 'add or remove a part from the selection (stage or Layers)'], ['Esc', 'keep only the first selected part'], ['Wheel', 'scale'], ['Shift+wheel', 'rotate'],
   ['Arrows', 'nudge (Shift ×10)'], ['Tab / Shift+Tab', 'next / previous part'],
   ['F', 'mirror'], ['R', 'no rotation'], ['[ / ]', 'one layer back / forward'],
   ['H', 'hide the part to see what it covers (not saved)'],
