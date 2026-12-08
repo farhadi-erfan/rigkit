@@ -188,7 +188,7 @@ function merge(fresh, pe) {
   const out = fresh.map((e) => e.slice());
   const at = new Map(out.map((e, i) => [fileName(e[0]), e]));
   for (const [file, edit] of Object.entries(pe.parts)) {
-    if (edit.split || edit.variant) continue;
+    if (edit.split || edit.variant || (edit.add && !at.has(file))) continue; // added parts are placed below
     const e = at.get(file);
     if (!e) { warnings.push(`${file}: no such part in parts/ any more (draw.py changed?); its edit is kept but not shown`); continue; }
     if (edit.layout) {
@@ -218,6 +218,7 @@ function merge(fresh, pe) {
     const lay = edit.layout || [edit.base[0], edit.base[1], 1, 0];
     const view = edit.view || (after && after[5] === 'view' ? after[0].split('|')[0] : null);
     const entry = [edit.option ? `${edit.option}|${file}` : view ? `${view}|${file}` : file, lay[0], lay[1], lay[2], lay[3], edit.group || (view ? 'view' : '')];
+    if (edit.option && view) entry[6] = view; // an option drawn in one view (the editor shows it only there)
     if (after) out.splice(out.indexOf(after) + 1, 0, entry); else out.push(entry);
     at.set(file, entry);
   }

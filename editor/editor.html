@@ -112,9 +112,39 @@ const option = (e) => (e[0].includes('|') ? e[0].split('|')[0] : null);
 const group = (e) => e[5] || '';
 const scl = (e) => (Array.isArray(e[3]) ? e[3] : [e[3] ?? 1, e[3] ?? 1]);
 const hidden = new Set(); // parts hidden for a look behind them (H); not saved
+const picked = new Set(); // groups the user picked under Showing (else each shows its default)
 const locked = new Set(); // parts that can't be clicked or dragged on the stage (the Layers lock); not saved
 // e[6]: the view of an option from another group (the side view's mouths).
-const visible = (e) => (!group(e) || shown[group(e)] === option(e)) && (!e[6] || !('view' in shown) || shown.view === e[6]) && !hidden.has(e[0]);
+const visible = (e) => (!group(e) || shown[group(e)] === option(e)) && (!e[6] || !('view' in shown) || shown.view === e[6]) && !hidden.has(e[0]) && !underHidden(file(e)) && !exprOff(file(e));
+// Parts that hang on an expression option that isn't shown go with it (the
+// pupils with the eyes), as in the built art, where children are drawn inside
+// their parent. From the layers tree; without one, nothing extra is hidden.
+let UNDER = { key: null, files: new Set(), off: new Set(), ex: new Map() }, treeStamp = 0;
+// An expression option is shown when Showing picks it (a part can be in several
+// options: an open mouth for "open" and "pant"), else when it's the default.
+const exprOn = (x) => (shown[x.group] ? (x.options || [x.option]).includes(shown[x.group]) : x.option === x.def);
+// A part that is an option of a group the layout doesn't name it in (the
+// default look of a group made in the studio: the eyes, drawn in the front
+// view, are "open" of a new eyes group), hidden when another option is shown.
+function exprOff(f) { underHidden(f); return UNDER.off.has(f); }
+function underHidden(f) {
+  let tree = null; try { tree = LY.tree; } catch (e) { /* before the layers load */ }
+  if (!tree) { UNDER = { key: null, files: new Set(), off: new Set(), ex: new Map() }; return false; }
+  const key = `${treeStamp}|${JSON.stringify(shown)}`;
+  if (UNDER.key !== key) {
+    const s = new Set(), off = new Set(), ex = new Map();
+    const walk = (n, under) => {
+      if (under) n.files.forEach((x) => s.add(x));
+      const mine = !!(n.expr && n.files.length && !exprOn(n.expr));
+      if (mine) n.files.forEach((x) => off.add(x));
+      if (n.expr) n.files.forEach((x) => ex.set(x, n.expr));
+      (n.children || []).forEach((c) => walk(c, under || mine));
+    };
+    for (const r of Object.values(tree.views || {})) walk(r, false);
+    UNDER = { key, files: s, off, ex };
+  }
+  return UNDER.files.has(f);
+}
 
 function load(src) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
@@ -136,7 +166,7 @@ async function open(name) {
     const x = c.getContext('2d'); x.drawImage(i, 0, 0);
     alpha[f] = x.getImageData(0, 0, c.width, c.height);
   }));
-  shown = {};
+  shown = {}; picked.clear();
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
   hidden.clear(); locked.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
   window.RIGKIT_READY = null; await loadLayers(); await loadDrawing(); window.RIGKIT_READY = name;
@@ -147,12 +177,17 @@ function buildGroups() {
   const box = $('groups'); box.innerHTML = '';
   const opts = {};
   for (const e of layout) if (group(e)) (opts[group(e)] ||= new Set()).add(option(e));
+  // A group's options from the layers tree too (a group made in the studio,
+  // whose default look the layout files under the view).
+  let tree = null; try { tree = LY.tree; } catch (e) { /* not loaded yet */ }
+  const walk = (n) => { if (n.expr) for (const o of n.expr.options || [n.expr.option]) (opts[n.expr.group] ||= new Set()).add(o); (n.children || []).forEach(walk); };
+  if (tree) Object.values(tree.views || {}).forEach(walk);
   if (!Object.keys(opts).length) box.textContent = 'No alternatives.';
   for (const [g, set] of Object.entries(opts)) {
     const l = document.createElement('label'); const t = document.createElement('span'); t.textContent = g; l.append(t);
     const s = document.createElement('select');
     for (const o of set) s.add(new Option(o, o, false, o === shown[g]));
-    s.onchange = () => { s.blur(); shown[g] = s.value; if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); renderLayers(); };
+    s.onchange = () => { s.blur(); shown[g] = s.value; picked.add(g); if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); renderLayers(); };
     l.append(s); box.append(l);
   }
 }
@@ -436,7 +471,9 @@ async function loadDrawing() {
 async function loadLayers() {
   LY.tree = null;
   try { const r = await fetch(`${base()}/layers.json`); if (r.ok) LY.tree = await r.json(); else LY.note = await r.text(); } catch (e) { LY.note = e.message; }
-  renderLayers();
+  treeStamp++;
+  if (LY.tree) { const walk = (n) => { if (n.expr && n.expr.def && !picked.has(n.expr.group)) shown[n.expr.group] = n.expr.def; (n.children || []).forEach(walk); }; Object.values(LY.tree.views || {}).forEach(walk); }
+  buildGroups(); renderLayers(); draw();
 }
 const curView = () => {
   if (!LY.tree) return null;
@@ -506,7 +543,7 @@ function layerRow(n, depth, selFile) {
   if (ed.length) { const d = document.createElement('span'); d.className = 'ed'; d.textContent = '●'; d.title = ed.some((f) => DRW[f].changed) ? 'Shapes edited; draw.py draws it differently since' : 'Shapes edited'; r.append(d); }
   if (n.expr) {
     const t = document.createElement('span'); t.className = 'tag';
-    const on = shown[n.expr.group] ? layout.some((e) => n.files.includes(file(e)) && option(e) === shown[n.expr.group]) : n.expr.option === n.expr.def;
+    const on = exprOn(n.expr);
     // The label usually names the option already ("Mouth: smile"): then just a dot.
     const named = (n.label || '').toLowerCase().includes(String(n.expr.option).toLowerCase());
     t.textContent = named ? (on ? '●' : '○') : `${n.expr.option}${on ? ' ●' : ''}`; t.title = `${n.expr.group}: ${n.expr.option}` + (on ? ' (the option shown)' : ' (an expression option: Showing picks which)');
@@ -860,7 +897,7 @@ addEventListener('message', async (ev) => {
   const want = ev.data.run && files.includes(ev.data.run) ? ev.data.run : files[0];
   const n = layout.findIndex((e) => file(e) === want);
   if (n < 0) return status(`No part ${ev.data.part} in the parts layout.`);
-  if (!visible(layout[n])) { const e = layout[n]; if (group(e)) shown[group(e)] = option(e); if (e[6] && 'view' in shown) shown.view = e[6]; hidden.delete(e[0]); buildGroups(); renderLayers(); }
+  if (!visible(layout[n])) { const e = layout[n]; if (group(e)) shown[group(e)] = option(e); if (exprOff(file(e))) { const x = UNDER.ex.get(file(e)); if (x) { shown[x.group] = x.option; picked.add(x.group); } } if (e[6] && 'view' in shown) shown.view = e[6]; hidden.delete(e[0]); buildGroups(); renderLayers(); }
   sel = n; draw(); await openShapes();
   if (files.length > 1 && SE) SE.say(`${ev.data.part} is drawn in ${files.length} runs (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
 });

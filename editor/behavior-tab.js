@@ -79,7 +79,7 @@ async function bOpen(id) {
 function bEmptyState(f) {
   const box = $('bEmpty');
   box.hidden = !BV.empty;
-  for (const b of ['bAddNode', 'bConnect', 'bDelete', 'bTidy', 'bSave', 'bChatOpen', 'bRun']) $(b).disabled = BV.empty;
+  for (const b of ['bAddNode', 'bConnect', 'bDelete', 'bTidy', 'bSave', 'bRun']) $(b).disabled = BV.empty;
   if (!BV.empty) return;
   const shared = BV.data.files.filter((x) => x.project && x.exists && actorsOf(x).includes(f.name));
   box.innerHTML = '';
@@ -771,9 +771,7 @@ function bChatHeader() {
   }
   log.scrollTop = log.scrollHeight;
 }
-// The chat takes the inspector's place while it's open (its proposals list their own problems).
-$('bChatOpen').onclick = () => { $('bchat').hidden = false; $('bSide').hidden = true; bChatHeader(); $('bChatIn').focus(); };
-$('bChatClose').onclick = () => { $('bchat').hidden = true; $('bSide').hidden = false; };
+// The chat lives in the studio's assistant drawer (Behavior area); its proposals show in the graph here.
 $('bChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('bChatSend').click(); };
 $('bChatSend').onclick = async () => {
   const text = $('bChatIn').value.trim(); if (!text) return;

@@ -31,6 +31,16 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   assert.throws(() => AG.claim(tmp, id, 'other'));
   AG.complete(tmp, id, { json: { ok: 1 } });
   assert.deepStrictEqual(await AG.wait(tmp, id), { json: { ok: 1 } });
+  // An answer the studio can't use is refused to the agent, and the task stays its own.
+  const bad = AG.submit(tmp, 'chat', { prompt: 'p', schema: { required: ['reply'] } }, 'bad answers');
+  AG.claim(tmp, bad, 'tester');
+  assert.throws(() => AG.complete(tmp, bad, undefined), /result must be an object/);
+  assert.throws(() => AG.complete(tmp, bad, { json: 'not json' }), /isn't valid JSON/);
+  assert.throws(() => AG.complete(tmp, bad, { json: [1] }), /JSON object/);
+  assert.throws(() => AG.complete(tmp, bad, { json: { other: 1 } }), /missing reply/);
+  assert.strictEqual(AG.get(tmp, bad).state, 'claimed');
+  AG.complete(tmp, bad, { json: JSON.stringify({ reply: 'ok' }) }); // a string of the object is parsed
+  assert.deepStrictEqual(AG.get(tmp, bad).result.json, { reply: 'ok' });
   const lonely = AG.submit(tmp, 'chat', {}, 'nobody');
   await assert.rejects(AG.wait(tmp, lonely, { claimMs: 200, every: 50 }), /didn't pick the task up/);
   assert.strictEqual(AG.get(tmp, lonely).state, 'cancelled');
@@ -66,10 +76,13 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   for (let i = 0; i < 40 && !task; i++) { const t = (await c.call('rigkit_agent_tasks', {})).json; task = t && t[0]; if (!task) await sleep(100); }
   assert.ok(task && task.kind === 'chat' && task.input.prompt.includes('bigger wave') && task.input.schema.properties.states);
   await c.call('rigkit_agent_claim', { id: task.id });
+  // No result: refused with the reason (the call that used to finish it with nothing).
+  const none = await c.call('rigkit_agent_complete', { id: task.id });
+  assert.ok(none.isError); assert.match(none.content[0].text, /result must be an object/);
   await c.call('rigkit_agent_progress', { id: task.id, message: 'reading the wave' });
   const shown = (await (await fetch(`${B}/studio/agent`)).json()).tasks.find((t) => t.id === task.id);
   assert.strictEqual(shown.state, 'claimed'); assert.strictEqual(shown.progress, 'reading the wave');
-  await c.call('rigkit_agent_complete', { id: task.id, result: { json: { reply: 'From the agent.', states: [{ name: 'wave', existing: true, view: '', expressions: [], frames: 0, loop: true, channels: [{ part: 'armR', channel: 'rot', keys: [{ t: 0, v: -100, ease: 'inout' }, { t: 1, v: -100, ease: 'inout' }] }] }], inputs: [] } } });
+  await c.call('rigkit_agent_complete', { id: task.id, json: { reply: 'From the agent.', states: [{ name: 'wave', existing: true, view: '', expressions: [], frames: 0, loop: true, channels: [{ part: 'armR', channel: 'rot', keys: [{ t: 0, v: -100, ease: 'inout' }, { t: 1, v: -100, ease: 'inout' }] }] }], inputs: [] } });
   const ans = await asked;
   assert.strictEqual(ans.reply, 'From the agent.');
   assert.ok(ans.poses.wave.parts.armR.rot);

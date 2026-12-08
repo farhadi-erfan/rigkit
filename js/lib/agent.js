@@ -108,7 +108,24 @@ function complete(root, id, result) {
   const size = JSON.stringify(result == null ? null : result).length;
   if (size > MAX_RESULT) throw new Error(`the result is too large (${Math.round(size / 1e6)} MB; at most ${MAX_RESULT / 1e6} MB)`);
   if (result && Array.isArray(result.images) && result.images.length > MAX_IMAGES) throw new Error(`at most ${MAX_IMAGES} images`);
-  return update(root, id, (t) => { if (t.state !== 'claimed' && t.state !== 'open') throw new Error(`task ${id} is ${t.state}`); t.state = 'done'; t.result = result; });
+  return update(root, id, (t) => {
+    if (t.state !== 'claimed' && t.state !== 'open') throw new Error(`task ${id} is ${t.state}`);
+    t.result = checkResult(t, result); t.state = 'done';
+  });
+}
+// A result the studio can use, or an error back to the agent (the task stays
+// as it was, so the agent can send it again): a chat answer is a JSON object
+// (a string of one is parsed), under "json" or as the whole result.
+function checkResult(t, result) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('result must be an object: {"json": {...}} for a chat task, {"images": [...]} (or {}) for an images task');
+  if (t.kind !== 'chat') return result;
+  let j = result.json !== undefined ? result.json : result;
+  if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) { throw new Error(`result.json isn't valid JSON (${e.message}); send the answer object itself: {"json": {...}}`); } }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('a chat task\'s answer is a JSON object matching input.schema: {"json": {...}}');
+  const req = (t.input && t.input.schema && t.input.schema.required) || [];
+  const missing = req.filter((k) => !(k in j));
+  if (missing.length) throw new Error(`the answer is missing ${missing.join(', ')} (input.schema requires ${req.join(', ')})`);
+  return { ...result, json: j };
 }
 function fail(root, id, error) {
   return update(root, id, (t) => { if (t.state === 'done') throw new Error(`task ${id} is done`); t.state = 'failed'; t.error = String(error).slice(0, 1000); });
@@ -162,4 +179,4 @@ async function images(root, { prompt, count, reference, out }) {
   return { model: (r && r.model) || 'your agent' };
 }
 
-module.exports = { enable, enabledRoot, beat, connected, list, get, submit, claim, progress, complete, fail, wait, chat, images, FRESH_MS };
+module.exports = { checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, complete, fail, wait, chat, images, FRESH_MS };

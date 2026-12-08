@@ -184,10 +184,22 @@
   #tlTable input { width: 64px; font: inherit; }
   #tlTable select { font: inherit; }
   #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--playhead); z-index: 4; pointer-events: none; }
-  #chat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
-  #chat[hidden] { display: none; }
-  #pchat { width: 320px; display: flex; flex-direction: column; gap: 6px; flex: none; }
-  #pchat[hidden] { display: none; }
+  /* The assistant: one drawer on the right, for every tab; the page makes room for it. */
+  #asst { width: 380px; flex: none; display: flex; flex-direction: column; gap: 6px; margin: 10px 10px 10px 0; min-height: 0; }
+  #asst[hidden] { display: none; }
+  #asst .asst-areas { display: flex; }
+  #asst .asst-areas button { flex: 1 1 auto; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+  #asst .asst-areas button[hidden] { display: none; }
+  #asst .pane { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+  #asst .pane[hidden] { display: none; }
+  .asst-btn { display: inline-flex; gap: 6px; align-items: center; }
+  .asst-btn .spark { color: var(--accent); }
+  .asst-btn[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .asst-btn[aria-expanded="true"] .spark { color: inherit; }
+  .asst-btn .who { font-size: 11px; color: var(--muted); }
+  .asst-btn[aria-expanded="true"] .who { color: inherit; opacity: .85; }
+  .asst-btn .who.busy::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; animation: rkpulse 1s ease-in-out infinite; vertical-align: 1px; }
+  @keyframes rkpulse { 50% { opacity: .25; } }
   #pPreview { position: absolute; inset: 0; background: var(--overlay); border: 2px solid var(--warn); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
   #pPreview[hidden] { display: none; }
   #pPrevArt { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
@@ -208,7 +220,7 @@
   #aOver .oline { stroke: var(--accent); stroke-width: 1; }
   #aOver .oxhair { stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
   #aHold svg path, #aHold svg polygon { cursor: move; }
-  #aiWho { margin-left: auto; }
+  #asstBtn { margin-left: auto; }
   /* Behavior */
   #tab-behavior aside { flex: none; }
   #bLeft { width: 220px; }
@@ -228,8 +240,6 @@
   #bIns > .row, #bIns .acts { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 0; }
   #bIns .tickrow { display: flex; gap: 4px 10px; flex-wrap: wrap; min-height: 26px; align-items: center; border-bottom: 1px solid var(--rowline); }
   #bIns textarea { width: 100%; font: 12px ui-monospace, monospace; margin-top: 4px; }
-  #bchat { width: 320px; display: flex; flex-direction: column; gap: 6px; }
-  #bchat[hidden] { display: none; }
   #bGraphBox { flex: 1; min-height: 200px; position: relative; background: var(--track); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   #bGraph { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
   #bGraph.connecting { cursor: crosshair; }
@@ -309,9 +319,8 @@
   <nav>
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
-  <span id="aiWho" class="hint" title="The AI the studio uses: your project's own keys stay on the server"></span>
+  <button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
-  <span id="agentWho" class="chip" hidden title="An agent connected through rigkit mcp: the studio sends it the AI work"></span>
   <span id="status" role="status"></span>
   <span class="theme-pick" title="The studio's colours (System follows your computer's light or dark setting), and the background the artwork is shown on. Saved in this browser."><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
 </header>
@@ -325,14 +334,6 @@
       <div id="pPreview" hidden><div class="row" style="justify-content:space-between"><b id="pPrevTitle">The assistant's proposal</b><span class="hint">Apply or Discard it in the assistant panel.</span></div><div id="pPrevArt"></div></div>
       </div>
     </div>
-    <aside id="pchat" class="dock" hidden aria-label="Parts assistant">
-      <div class="wbar"><span class="wtitle">Parts assistant</span><button class="wx" type="button" id="pChatClose" aria-label="Close the parts assistant" title="Close (Esc)">×</button></div>
-      <label class="inp">view <select id="pView" aria-label="View to work on"></select></label>
-      <p class="hint" id="pChatWho"></p>
-      <div id="pChatLog" class="chatlog"></div>
-      <textarea id="pChatIn" rows="3" placeholder="Split the eyebrow and the whiskers out of the side head · Make the ears bigger · Recolour the scarf red · Add a frowning mouth"></textarea>
-      <div class="row"><label class="tick"><input type="checkbox" id="pChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="pChatSend">Send</button></div>
-    </aside>
   </div></section>
 
   <section class="tab" id="tab-rig"><div class="work">
@@ -371,19 +372,11 @@
           <button class="b" id="aTiming" aria-pressed="false" title="The state as a timing table: part, channel, start, duration, values, easing (editable)">Timing table</button>
           <button class="b" id="aUndo" title="Undo (Ctrl/⌘ Z)">↶ Undo</button><button class="b" id="aRedo" title="Redo (Shift+Ctrl/⌘ Z)">↷ Redo</button>
           <label class="tick">zoom <input type="range" id="aZoom" min="2" max="30" value="8" aria-label="Timeline zoom"></label>
-          <button class="b" id="chatOpen" title="Ask the assistant to change the animation">✦ Assistant</button>
         </div>
         <div id="tlGrid"></div>
         <div id="tlTable" hidden></div>
       </div>
     </div>
-    <aside id="chat" class="dock" hidden aria-label="Assistant">
-      <div class="wbar"><span class="wtitle">Assistant</span><button class="wx" type="button" id="chatClose" aria-label="Close the assistant" title="Close (Esc)">×</button></div>
-      <p class="hint" id="chatWho"></p>
-      <div id="chatLog"></div>
-      <textarea id="chatIn" rows="3" placeholder="Make the wave bigger and faster · Add a state where it hops twice · Add a tail-wag input"></textarea>
-      <div class="row"><label class="tick"><input type="checkbox" id="chatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="chatSend">Send</button></div>
-    </aside>
     <aside id="aSide" aria-label="Properties">
       <h2>Properties</h2>
       <div id="aProps" class="props"></div>
@@ -410,7 +403,6 @@
         <span class="sep"></span>
         <button class="b" id="bTidy" title="Lay the graph out again">Tidy</button>
         <span class="grow"></span>
-        <button class="b" id="bChatOpen" title="Ask the assistant to change the behavior">✦ Assistant</button>
       </div>
       <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
       <div id="bPrev" aria-label="Preview">
@@ -424,13 +416,6 @@
         </div>
       </div>
     </div>
-    <aside id="bchat" class="dock" hidden aria-label="Behavior assistant">
-      <div class="wbar"><span class="wtitle">Behavior assistant</span><button class="wx" type="button" id="bChatClose" aria-label="Close the behavior assistant" title="Close (Esc)">×</button></div>
-      <p class="hint" id="bChatWho"></p>
-      <div id="bChatLog" class="chatlog"></div>
-      <textarea id="bChatIn" rows="3" placeholder="When the pointer is shaken, hide behind the left edge · Add a nap that a click interrupts · Make visits rarer"></textarea>
-      <div class="row"><label class="tick"><input type="checkbox" id="bChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="bChatSend">Send</button></div>
-    </aside>
     <aside id="bSide" class="panel" aria-label="Properties">
       <h2>Properties</h2>
       <div id="bIns" class="props"></div>
@@ -462,6 +447,43 @@
     <pre id="log">Nothing run yet.</pre>
     </section>
   </div></section>
+  <aside id="asst" class="dock" hidden aria-label="Assistant">
+    <div class="wbar"><span class="wtitle">✦ Assistant</span><button class="wx" type="button" id="asstClose" aria-label="Close the assistant" title="Close (Esc)">×</button></div>
+    <div class="sub asst-areas" role="tablist" aria-label="What it works on">
+      <button data-area="generate" role="tab" title="Images to draw from (the Generate tab)">Generate</button><button data-area="parts" role="tab" title="Parts: move, recolour, redraw, split, new parts and expressions">Parts</button><button data-area="animate" role="tab" title="States, keys and inputs">Animate</button><button data-area="behavior" role="tab" title="The behavior graph">Behavior</button><button data-area="any" role="tab" id="areaAny" title="Anything, across the whole pipeline: your connected agent does it with rigkit's tools">Anything</button>
+    </div>
+    <div class="pane" data-pane="generate">
+      <p class="hint" id="gChatWho"></p>
+      <div id="gChatLog" class="chatlog"></div>
+      <textarea id="gChatIn" rows="3" placeholder="The cat asleep, same style as the model sheet · A side view of the chosen image"></textarea>
+      <div class="row"><label class="tick">images <input type="number" id="gCount" min="1" max="8" value="2" aria-label="How many images"></label><label class="tick"><input type="checkbox" id="gRef"> start from the chosen image</label><span style="flex:1"></span><button class="b primary" id="gChatSend">Generate</button></div>
+    </div>
+    <div class="pane" data-pane="parts">
+      <label class="inp">view <select id="pView" aria-label="View to work on"></select></label>
+      <p class="hint" id="pChatWho"></p>
+      <div id="pChatLog" class="chatlog"></div>
+      <textarea id="pChatIn" rows="3" placeholder="Split the eyebrow and the whiskers out of the side head · Make the ears bigger · Recolour the scarf red · Add a frowning mouth"></textarea>
+      <div class="row"><label class="tick"><input type="checkbox" id="pChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="pChatSend">Send</button></div>
+    </div>
+    <div class="pane" data-pane="animate">
+      <p class="hint" id="chatWho"></p>
+      <div id="chatLog"></div>
+      <textarea id="chatIn" rows="3" placeholder="Make the wave bigger and faster · Add a state where it hops twice · Add a tail-wag input"></textarea>
+      <div class="row"><label class="tick"><input type="checkbox" id="chatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="chatSend">Send</button></div>
+    </div>
+    <div class="pane" data-pane="behavior">
+      <p class="hint" id="bChatWho"></p>
+      <div id="bChatLog" class="chatlog"></div>
+      <textarea id="bChatIn" rows="3" placeholder="When the pointer is shaken, hide behind the left edge · Add a nap that a click interrupts · Make visits rarer"></textarea>
+      <div class="row"><label class="tick"><input type="checkbox" id="bChatAsk" checked aria-label="Ask before each paid message"> ask before each paid message</label><span style="flex:1"></span><button class="b primary" id="bChatSend">Send</button></div>
+    </div>
+    <div class="pane" data-pane="any">
+      <p class="hint" id="xChatWho"></p>
+      <div id="xChatLog" class="chatlog"></div>
+      <textarea id="xChatIn" rows="3" placeholder="Add a sleepy eyes expression and use it in the sleep state · Make a gallery image into the reference, then redraw the ears"></textarea>
+      <div class="row"><span class="hint" style="flex:1">It works on the files directly; the studio saves each change as usual.</span><button class="b primary" id="xChatSend">Send</button></div>
+    </div>
+  </aside>
 </main>
 <script src="/rigkit/js/runtime/rigkit.js"></script>
 <script src="/rigkit/js/runtime/behavior.js"></script>
@@ -530,6 +552,8 @@ async function show(name) {
   history.replaceState(null, '', `#${cur.dir}@${tab}`);
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.id === 'tab-' + name));
+  // The assistant follows the tab (Rig works on parts; Build keeps what it was on).
+  if (!$('asst').hidden && AREA_OF[name] && name !== 'build' && AREA !== 'any' && AREA !== AREA_OF[name]) setArea(AREA_OF[name], { focus: false, follow: false });
   if (name === 'generate') return say('');
   if (name === 'parts') { partsTab(); return say(''); }
   if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
@@ -1661,7 +1685,7 @@ function visibleKeyTimes() {
 addEventListener('keydown', (e) => {
   const tg = e.target instanceof Element ? e.target : document.body;
   if (tab !== 'animate' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(tg.tagName) || tg.isContentEditable) return;
-  if (tg.closest('#chat, .menu')) return;
+  if (tg.closest('#asst, .menu')) return;
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.code === 'KeyZ') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (e.key === 'F9') { e.preventDefault(); return assist(mod && e.shiftKey ? 'easeOut' : e.shiftKey ? 'easeIn' : 'easy'); }
@@ -1747,7 +1771,16 @@ async function aiStatus() {
   const r = await fetch(U('/studio/ai'));
   AI = r.ok ? await r.json() : null;
   const c = AI && AI.chat;
-  $('aiWho').textContent = c ? `AI: ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${c.needs})` : ''}${AI.env.length ? ` · keys from ${AI.env.join(', ')}` : ''}` : '';
+  aiLabel();
+  $('areaAny').hidden = !(c && c.kind === 'agent');
+  if (!$('asst').hidden) setArea(AREA, { focus: false, follow: false });
+}
+// The header's Assistant button: who answers (the one place the studio names its AI).
+function aiLabel() {
+  const c = AI && AI.chat, who = $('asstWho');
+  if (who.classList.contains('busy')) return;
+  who.textContent = !c ? '' : c.kind === 'agent' ? 'your agent' : c.kind === 'command' ? 'project command' : c.ready ? (c.provider === 'openai' ? 'OpenAI' : c.provider === 'gemini' ? 'Gemini' : c.label) : `needs ${c.needs}`;
+  if (!AGENT) $('asstBtn').title = c ? `The assistant, for every step (generate, parts, animation, behavior). It uses ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${c.needs})` : ''}${AI.env.length ? `; keys from ${AI.env.join(', ')}` : ''}.` : 'The assistant needs a rigkit.config.js.';
 }
 function chatHeader() {
   const c = AI && AI.chat;
@@ -1787,8 +1820,6 @@ function describe(p) {
   for (const [n, d] of Object.entries(p.inputs || {})) out.push(`new input ${n} (${d.blend ? `blend ${d.blend.from}..${d.blend.to}` : 'toggle'})`);
   return out.join('\n') || 'no changes';
 }
-$('chatOpen').onclick = () => { $('chat').hidden = false; chatHeader(); $('chatIn').focus(); };
-$('chatClose').onclick = () => ($('chat').hidden = true);
 // One assistant message. The page says which AI it told the user about
 // (expect); if that was the agent and it went away, the server refuses (409)
 // rather than make a paid call, and the user is asked before it's re-sent as one.
@@ -1807,7 +1838,100 @@ async function askServer(url, body) {
   }
 }
 window.askServer = askServer;
-for (const [a, x] of [['chat', 'chatClose'], ['pchat', 'pChatClose'], ['bchat', 'bChatClose']]) $(a).addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $(x).click(); } });
+
+// ---- one assistant for the whole pipeline: a drawer on the right, opened from the header ----
+// Areas: Generate (images), Parts, Animate, Behavior, and Anything (only with a
+// connected agent: it does the work with rigkit's MCP tools across every step).
+// The area follows the tab; picking an area goes to its tab, where its
+// proposals show.
+const AREA_OF = { generate: 'generate', parts: 'parts', rig: 'parts', animate: 'animate', behavior: 'behavior', build: 'any' };
+const TAB_OF = { generate: 'generate', parts: 'parts', animate: 'animate', behavior: 'behavior' };
+let AREA = null;
+const agentOn = () => !!(AI && AI.chat && AI.chat.kind === 'agent');
+async function asstOpen(area, { focus = true } = {}) {
+  $('asst').hidden = false; $('asstBtn').setAttribute('aria-expanded', 'true');
+  await setArea(area || AREA || AREA_OF[tab] || 'parts', { focus });
+}
+function asstClose() {
+  $('asst').hidden = true; $('asstBtn').setAttribute('aria-expanded', 'false');
+  $('asstBtn').focus();
+}
+async function setArea(area, { focus = true, follow = true } = {}) {
+  if (area === 'any' && !agentOn()) area = AREA_OF[tab] && AREA_OF[tab] !== 'any' ? AREA_OF[tab] : 'parts';
+  AREA = area;
+  document.querySelectorAll('#asst .asst-areas button').forEach((b) => { b.classList.toggle('on', b.dataset.area === area); b.setAttribute('aria-selected', String(b.dataset.area === area)); });
+  document.querySelectorAll('#asst .pane').forEach((p) => (p.hidden = p.dataset.pane !== area));
+  if (follow && TAB_OF[area] && tab !== TAB_OF[area] && !(area === 'parts' && tab === 'rig')) await show(TAB_OF[area]);
+  if (area === 'parts') await pOpen();
+  else if (area === 'animate') { if (!D && cur && !cur.noConfig) await loadChar(); chatHeader(); }
+  else if (area === 'behavior') { if (typeof bChatHeader === 'function') bChatHeader(); }
+  else if (area === 'generate') gHeader();
+  else if (area === 'any') xHeader();
+  if (focus) { const box = document.querySelector(`#asst .pane[data-pane="${area}"] textarea`); if (box) box.focus(); }
+}
+$('asstBtn').onclick = () => ($('asst').hidden ? asstOpen() : asstClose());
+$('asstClose').onclick = asstClose;
+document.querySelectorAll('#asst .asst-areas button').forEach((b) => (b.onclick = () => setArea(b.dataset.area)));
+
+// Generate: the prompt goes to the Generate tab, which makes the images with
+// the provider picked there (and asks first for a paid run); they land in its gallery.
+const GCHATS = {};
+function gHeader() {
+  const c = AI && AI.chat;
+  $('gChatWho').innerHTML = `Makes images to draw from, in the <b>Generate</b> tab's gallery, with the provider picked there${c && c.kind === 'agent' ? ' (your agent: no paid request)' : ' (a paid one asks first)'}. To change the character itself, pick Parts or Animate.`;
+  const log = $('gChatLog'); log.innerHTML = '';
+  for (const m of GCHATS[cur.dir] || []) { const d = document.createElement('div'); d.className = 'msg ' + m.role; d.textContent = m.text; log.append(d); }
+  log.scrollTop = log.scrollHeight;
+}
+$('gChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('gChatSend').click(); };
+$('gChatSend').onclick = async () => {
+  const text = $('gChatIn').value.trim(); if (!text) return;
+  const log = (GCHATS[cur.dir] = GCHATS[cur.dir] || []);
+  log.push({ role: 'you', text }); $('gChatIn').value = ''; gHeader();
+  if (tab !== 'generate') await show('generate');
+  $('gChatSend').disabled = true; say('Generating…');
+  const done = new Promise((ok) => {
+    const on = (ev) => { if (ev.source === $('genFrame').contentWindow && ev.data && ev.data.rigkit === 'gen-done') { removeEventListener('message', on); ok(ev.data); } };
+    addEventListener('message', on);
+  });
+  $('genFrame').contentWindow.postMessage({ rigkit: 'gen-run', prompt: text, count: +$('gCount').value || 2, useRef: $('gRef').checked }, location.origin);
+  const r = await done;
+  log.push(r.ok ? { role: 'ai', text: `Made ${r.count} image${r.count === 1 ? '' : 's'} (${r.id}): they're in the gallery. Click one to choose it; "Build on it" starts the next round from it.` } : { role: 'err', text: r.error || 'Nothing was made.' });
+  $('gChatSend').disabled = false; say(''); gHeader();
+};
+
+// Anything: a free-form task for the connected agent, which does it with
+// rigkit's tools (parts, rig, anim, behavior, source, build) on the project's
+// files. The studio reloads what it shows when the agent is done.
+const XCHATS = {};
+function xHeader() {
+  const c = AI && AI.chat;
+  $('xChatWho').innerHTML = agentOn() ? `Sent to <b>${esc(c.label)}</b>, which can work across every step (images, parts, rig, animation, behavior, build) with rigkit's tools. No paid request. Changes are saved as they're made; Undo in each tab, or the draft branch's history, takes them back.` : 'Needs your agent connected (rigkit mcp). Without one, pick an area above.';
+  $('xChatSend').disabled = !agentOn();
+  const log = $('xChatLog'); log.innerHTML = '';
+  for (const m of XCHATS[cur.name] || []) { const d = document.createElement('div'); d.className = 'msg ' + m.role; d.textContent = m.text; if (m.changed && m.changed.length) { const p = document.createElement('div'); p.className = 'prop'; p.style.whiteSpace = 'pre-wrap'; p.textContent = m.changed.join('\n'); d.append(p); } log.append(d); }
+  log.scrollTop = log.scrollHeight;
+}
+$('xChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('xChatSend').click(); };
+$('xChatSend').onclick = async () => {
+  const text = $('xChatIn').value.trim(); if (!text) return;
+  const log = (XCHATS[cur.name] = XCHATS[cur.name] || []);
+  const history = log.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
+  log.push({ role: 'you', text }); $('xChatIn').value = ''; xHeader();
+  $('xChatSend').disabled = true; say('Your agent is on it…');
+  try {
+    const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/agent-do`), { method: 'POST', body: JSON.stringify({ message: text, tab, state: (typeof A !== 'undefined' && A.state) || null, history }) });
+    if (!r.ok) throw new Error(await r.text());
+    const a = await r.json();
+    log.push({ role: 'ai', text: a.reply || '(done)', changed: a.changed || [] });
+    // What it changed shows everywhere: reload the character, the parts, Generate and the behavior.
+    D = null; $('partsFrame').contentWindow.location.reload(); $('genFrame').contentWindow.location.reload();
+    if (typeof BV !== 'undefined') BV.char = null;
+    refreshStatus(); await show(tab); say('Done: the studio shows the changes.');
+  } catch (e) { log.push({ role: 'err', text: String(e.message || e) }); say('Your agent couldn\'t do it: see the assistant.', true); }
+  $('xChatSend').disabled = !agentOn(); xHeader();
+};
+$('asst').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.stopPropagation(); asstClose(); } });
 $('chatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('chatSend').click(); };
 $('chatSend').onclick = async () => {
   const text = $('chatIn').value.trim(); if (!text) return;
@@ -1860,7 +1984,6 @@ let PPROP = null;
 async function pOpen() {
   if (!D) await loadChar();
   if (!D) return;
-  $('pchat').hidden = false;
   const keep = $('pView').value;
   $('pView').innerHTML = ''; for (const v of D.views) $('pView').add(new Option(v, v));
   if (D.views.includes(keep)) $('pView').value = keep;
@@ -1916,13 +2039,12 @@ addEventListener('message', (ev) => {
 // the part's view, with the part named in the message box.
 addEventListener('message', async (ev) => {
   if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'ask-part') return;
-  await pOpen();
+  await asstOpen('parts', { focus: false });
   const part = String(ev.data.part || '');
   if (ev.data.view && [...$('pView').options].some((o) => o.value === ev.data.view)) $('pView').value = ev.data.view;
   if (part && !$('pChatIn').value.includes(part)) $('pChatIn').value = `${part}: ` + $('pChatIn').value;
   $('pChatIn').focus();
 });
-$('pChatClose').onclick = () => ($('pchat').hidden = true);
 $('pChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('pChatSend').click(); };
 $('pChatSend').onclick = async () => {
   const text = $('pChatIn').value.trim(); if (!text) return;
@@ -2242,13 +2364,13 @@ async function agentWatch() {
   const was = AGENT && !!AGENT.connected;
   AGENT = a;
   if (was !== !!a.connected) aiStatus(); // the assistants switch between the agent and the keys
-  const chip = $('agentWho');
+  // One place for the AI in the header: the Assistant button says who answers and, while your agent works, what on.
   const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
-  chip.hidden = !a.connected && !live.length;
-  chip.className = 'chip ' + (a.connected ? 'ok' : 'stale');
-  const t = live[live.length - 1];
-  chip.textContent = !a.connected ? 'agent disconnected' : t ? `${a.connected.client}: ${t.title} · ${t.state === 'open' ? 'waiting for it to pick up' : t.progress || 'working'}` : `agent: ${a.connected.client}`;
-  chip.title = (a.connected ? `${a.connected.client} is connected through rigkit mcp; the studio sends it the AI work instead of a paid call.` : 'No agent: the studio uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+  const t = live[live.length - 1], who = $('asstWho');
+  who.classList.toggle('busy', !!t);
+  if (t) who.textContent = t.state === 'open' ? 'waiting for your agent' : (t.progress || 'your agent is working');
+  else aiLabel();
+  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant and Generate send it the work, with no paid request.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);

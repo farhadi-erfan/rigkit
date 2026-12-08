@@ -21,7 +21,7 @@
 //   GET  /source                editor: the Source page (reference artwork)
 //   GET  /source-dirs           editor: folders under the project with a draw.py or source/
 //   GET  /source/<id>           editor: <id>/source/source.json (+ whether a generator is set)
-//   POST /source/<id>/<step>    editor: import (raw file, ?name=), frame, generate, choose, use (JSON)
+//   POST /source/<id>/<step>    editor: import (raw file, ?name=), frame, generate, choose, use, mark (JSON)
 //   GET  /built                 demo: the characters in the build folder
 //   GET  /<anything else>       the project's files
 // Listens on 127.0.0.1 unless --host says otherwise. With --base /x every
@@ -374,7 +374,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         return send(res, 200, JSON.stringify(PE.drawing(path.dirname(d))), 'application/json');
       }
       if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, e.configError ? 422 : 400, e.message)));
-      m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use)$/);
+      m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use|mark)$/);
       if (m) {
         const d = sourceDir(m[1]);
         if (!d) return send(res, 404, 'no such folder');
@@ -400,6 +400,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
               await source.generate(d, { agent, prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
             }
             if (m[2] === 'choose') source.choose(d, a.pick);
+            if (m[2] === 'mark') source.mark(d, String(a.id || ''), { notes: a.notes, picked: a.picked });
             if (m[2] === 'use') source.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });
           }
           return send(res, 200, JSON.stringify(state(d)), 'application/json');
@@ -594,7 +595,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|agent-do))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -630,6 +631,11 @@ async function studio(req, res, p, configFile, root) {
     const a = JSON.parse((await readBody()) || '{}');
     PA.writeSet(charDir, a.set || {}, { replaceSvgs: !!a.replace });
     return json({ saved: true });
+  }
+  if (m[2] === 'agent-do') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    return json(await OPS.agentDo(cfg, ch, { message: a.message, tab: a.tab, state: a.state, history: Array.isArray(a.history) ? a.history : [] }));
   }
   if (m[2] === 'parts-assist') {
     if (req.method !== 'POST') throw new Error('POST it');
