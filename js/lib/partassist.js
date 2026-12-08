@@ -85,7 +85,7 @@ function context(charDir, ch, rig, view, setup) {
     name: ch.name, view, stage, parts: parts.map(({ entry, svgBox, ...p }) => p), allParts: [...new Set([...allParts, ...merged.map((e) => fileName(e[0]))])],
     groups: groups.map((g) => ({ name: g.name, options: g.options })), palette: top(fills).slice(0, 16), ink: top(strokes)[0] || '#3B2A20', line: +(top(widths)[0] || 5), hasImage: !!image,
   };
-  return { ctx, image, state: { fresh, merged, pe, parts, groups, view, views, inView, runs } };
+  return { ctx, image, state: { fresh, merged, pe, parts, groups, view, views, inView, runs, parentOf } };
 }
 
 const fmtN = (v) => +(+v).toFixed(1);
@@ -180,14 +180,23 @@ function propose(norm, charDir, st, setup) {
   const hide = new Set(); // a new group's default look, while its new option is shown
   for (const s of norm.shapes) if (s.new && s.group) { shownOpt[s.group] = s.option || s.part; if (s.basePart) hide.add(s.basePart); }
   const merged = PE.merge(st.fresh, pe).layout.filter(st.inView);
-  const entries = merged.filter((e) => {
+  const ownShown = (e) => {
     if (hide.has(fileName(e[0]))) return false;
     const p = st.parts.find((x) => x.entry[0] === e[0]);
     const g = (p && p.group) || (pe.parts[fileName(e[0])] && pe.parts[fileName(e[0])].group);
     if (!g) return true;
     const opt = p ? p.option : pe.parts[fileName(e[0])].option;
     return shownOpt[g] ? opt === shownOpt[g] : p ? p.shown : false;
-  });
+  };
+  // A hidden option hides what hangs on it too (the pupils go with the eyes),
+  // as in the built art, where children are drawn inside their parent.
+  const rigPart = (f) => (st.parentOf && st.parentOf[f] ? st.parentOf[f].part : f);
+  const parentPart = {};
+  for (const r of Object.values(st.parentOf || {})) if (r.parent) parentPart[r.part] = r.parent;
+  for (const [f, x] of Object.entries(pe.parts)) if (x.add && x.add.parent) parentPart[f] = x.add.parent;
+  const hiddenPart = new Set(merged.filter((e) => !ownShown(e)).map((e) => rigPart(fileName(e[0]))));
+  const underHidden = (part) => { for (let p = parentPart[part], n = 0; p && n < 64; p = parentPart[p], n++) if (hiddenPart.has(p)) return true; return false; };
+  const entries = merged.filter((e) => ownShown(e) && !underHidden(rigPart(fileName(e[0]))));
   const sizes = {};
   for (const e of entries) { const f = fileName(e[0]); const b = boxOf(svgs[f] || svgText(charDir, f)); sizes[f] = [b[2], b[3]]; }
   const set = { parts: pe, svgs, expressions };

@@ -83,6 +83,13 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                                  in rigkit.config.js (a provider or a command).
                                  --turnaround: the prompt is a description, sent
                                  as a front + side (or top-down) model sheet
+      record <dir> <image...> --prompt "..." [--provider chatgpt] [--model M]
+             [--at 2026-11-17] [--reference <file>] [--note "..."] [--picked 1,2]
+                                 keep images made elsewhere (a chat app, a design
+                                 tool) in the history, with their prompt: the
+                                 Generate tab's gallery shows them
+      mark <dir> <generation> [--note "..."] [--picked 1,2 | --picked ""]
+                                 a note on a generation, and which images you liked
       providers [dir]            which providers are ready (keys set?)
       choose <dir> image | frame:<N> | <generation>:<n>
                                  the image to draw from (e.g. g1:2)
@@ -248,7 +255,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape'];
+const VALUED = ['--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -479,6 +486,14 @@ async function source() {
     console.log(`${g.id}: ${g.files.length} alternative(s) from ${g.provider}${g.model ? ' ' + g.model : ''}` + (g.reference ? `, starting from ${g.reference}` : ''));
     g.files.forEach((f, i) => console.log(`  ${g.id}:${i + 1}  ${r(f)}`));
     console.log(`choose one: rigkit source choose ${dirArg} ${g.id}:1`);
+  } else if (step === 'record') {
+    const files = positional().slice(2).map((f) => path.resolve(f));
+    const g = S.record(dir, files, { prompt: opt('--prompt'), provider: opt('--provider'), model: opt('--model'), at: opt('--at'), reference: opt('--reference', null), notes: opt('--note'), picked: opt('--picked') ? opt('--picked').split(',').map(Number) : undefined });
+    console.log(`${g.id}: ${g.files.length} image(s) recorded (${g.provider}${g.model ? ' ' + g.model : ''}, ${g.at.slice(0, 10)})`);
+    g.files.forEach((f, i) => console.log(`  ${g.id}:${i + 1}  ${r(f)}`));
+  } else if (step === 'mark') {
+    const g = S.mark(dir, fileArg, { notes: opt('--note'), picked: opt('--picked') != null ? (opt('--picked') ? opt('--picked').split(',').map(Number) : []) : undefined });
+    console.log(`${g.id}: ${g.notes ? `note "${g.notes}"` : 'no note'}; picked ${g.picked ? g.picked.join(', ') : 'none'}`);
   } else if (step === 'choose') {
     const b = S.choose(dir, fileArg);
     console.log(`base: ${r(b.file)}`);
@@ -495,7 +510,7 @@ async function source() {
     for (const g of s.generations || []) console.log(`${g.id}: ${g.provider ? '[' + g.provider + '] ' : ''}"${g.description || g.prompt}"${g.reference ? ` (reference ${g.reference})` : ''}\n` + g.files.map((f, i) => `  ${g.id}:${i + 1}  ${f}`).join('\n'));
     console.log(`base: ${s.base ? s.base.file : '(none chosen)'}`);
     for (const [v, u] of Object.entries(s.uses || {})) console.log(`reference-${v}: ${u.file} from ${u.base.file}`);
-  } else throw new Error(`unknown step "${step}" (import, frame, generate, choose, use, status)`);
+  } else throw new Error(`unknown step "${step}" (import, frame, generate, record, mark, choose, use, status)`);
 }
 
 // Where the studio / demo is served: --base (RIGKIT_BASE), --host (RIGKIT_HOST),

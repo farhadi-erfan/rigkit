@@ -362,6 +362,32 @@ async function askBehavior(cfg, entry, doc, message, { history = [], expect } = 
   const answer = await A.ask(set, BA.prompt(ctx, doc, String(message || '').slice(0, 2000), history.slice(-8)), BA.schema(), 'rigkit_behavior');
   return { ...BA.normalize(answer, doc, ctx), by: set.label };
 }
+// "Anything" (the assistant's last area): a free-form task for the connected
+// agent, which does it with rigkit's MCP tools on the project's files (parts,
+// rig, anim, behavior, source, build), across every step. Only with an agent:
+// it never becomes a paid call. -> {reply, changed: [lines]}
+async function agentDo(cfg, ch, { message, tab, state, history = [] } = {}) {
+  const AG = require('./agent');
+  const root = AG.enabledRoot();
+  if (!root || !AG.connected(root)) throw new Error('your agent isn\'t connected (rigkit mcp), so "Anything" can\'t run: pick an area (Parts, Animate…) in the assistant instead');
+  const text = String(message || '').trim().slice(0, 4000);
+  if (!text) throw new Error('say what to do');
+  const dir = path.relative(root, path.dirname(ch.rig)).split(path.sep).join('/');
+  const past = history.slice(-8).map((m) => `${m.role === 'user' ? 'User' : 'You'}: ${String(m.text || '').slice(0, 1000)}`).join('\n');
+  const prompt = [
+    `You are the rigkit studio's assistant. The user works on the character "${ch.name}" (folder ${dir || '.'}) and is on the ${tab || 'parts'} tab${state ? `, state "${state}"` : ''}.`,
+    past ? `The conversation so far:\n${past}` : '',
+    `The user asks: ${text}`,
+    'Do it yourself with rigkit\'s MCP tools on this project: rigkit_parts, rigkit_rig, rigkit_anim, rigkit_behavior, rigkit_source (the Generate gallery), rigkit_build, rigkit_status, rigkit_render_frame. They write the same files the studio does, and the studio saves them. Make the smallest change that does what was asked, in the studio\'s edits (never draw.py); look at the result (rigkit_render_frame) when it changes how the character looks. Don\'t generate images (that\'s paid; the user does it in Generate). If the request is unclear, change nothing and ask in reply.',
+    'Answer with {"reply": one or two sentences on what you did, or your question; "changed": one short line per change, [] if none}.',
+  ].filter(Boolean).join('\n\n');
+  const schema = { type: 'object', properties: { reply: { type: 'string' }, changed: { type: 'array', items: { type: 'string' } } }, required: ['reply', 'changed'], additionalProperties: false };
+  const id = AG.submit(root, 'chat', { prompt, schema, name: 'rigkit_anything', character: ch.name, tab: tab || null }, `anything: ${text.slice(0, 60)}`);
+  const r = await AG.wait(root, id, { timeoutMs: 30 * 60000 });
+  const j = (r && r.json) || {};
+  return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), by: (AG.connected(root) || {}).client || 'your agent' };
+}
+
 // The Behavior tab's Save.
 function saveBehavior(entry, doc) {
   if (!doc || typeof doc !== 'object' || doc['rigkit-behavior'] !== 1 || typeof doc.nodes !== 'object') throw new Error('not a behavior (rigkit-behavior 1 with nodes)');
@@ -376,4 +402,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, saveBehavior, previewsOf };
+module.exports = { makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, agentDo, saveBehavior, previewsOf };

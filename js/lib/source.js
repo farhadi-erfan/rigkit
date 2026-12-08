@@ -8,7 +8,10 @@
 //                source/frames/frame-<index>.png, so a choice can be revisited)
 //   generations  AI runs: prompt, optional reference (a picked frame, the
 //                image, or any file), and the alternatives it produced
-//                (source/gen/<id>-<n>.png)
+//                (source/gen/<id>/<n>.png); also images made elsewhere (a
+//                chat app, a design tool) recorded with their prompts
+//                (rigkit source record), and the user's notes and picks:
+//                the Generate tab's gallery
 //   base         the image chosen to draw from: the image, a frame, or one
 //                generated alternative
 //   uses         reference-<view>.png files made from a base, fitted onto
@@ -232,6 +235,55 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
   return g;
 }
 
+const nextId = (s) => 'g' + ((s.generations || []).reduce((m, g) => Math.max(m, +g.id.slice(1) || 0), 0) + 1);
+const IMG = /\.(png|jpe?g|webp)$/i;
+
+// Images made elsewhere (a chat app, a design tool, by hand), kept as a
+// generation with the prompt they were made from, so the gallery has the whole
+// history to build on. Copied into source/gen/<id>/.
+//   meta: {prompt, provider, model, at (a date), reference, notes, picked ([n] or true)}
+function record(dir, files, { prompt, provider, model, at, reference, notes, picked } = {}) {
+  if (!files || !files.length) throw new Error('give the image files');
+  if (!prompt || !String(prompt).trim()) throw new Error('give the prompt the images were made from (--prompt)');
+  for (const f of files) {
+    if (!IMG.test(f)) throw new Error(`${path.basename(f)}: record png, jpg or webp images`);
+    if (!fs.existsSync(f)) throw new Error(`no file ${f}`);
+  }
+  const when = at ? new Date(at) : new Date();
+  if (isNaN(when)) throw new Error(`"${at}" isn't a date`);
+  const s = read(dir);
+  const id = nextId(s);
+  const out = path.join(dir, 'source', 'gen', id);
+  fs.mkdirSync(out, { recursive: true });
+  const kept = files.map((f, i) => {
+    const to = path.join(out, `${i + 1}${path.extname(f).toLowerCase().replace('.jpeg', '.jpg')}`);
+    fs.copyFileSync(f, to);
+    return rel(dir, to);
+  });
+  const g = {
+    id, prompt: String(prompt).trim(), provider: provider || 'elsewhere', ...(model ? { model } : {}), count: kept.length,
+    reference: reference || null, files: kept, at: when.toISOString(), recorded: new Date().toISOString(),
+    ...(notes ? { notes: String(notes) } : {}), ...(picked ? { picked: picked === true ? kept.map((_, i) => i + 1) : [].concat(picked).map(Number) } : {}),
+  };
+  s.generations = (s.generations || []).concat(g);
+  write(dir, s);
+  return g;
+}
+
+// The gallery's notes and picks on a generation: {notes?, picked?: [n]}.
+function mark(dir, id, { notes, picked } = {}) {
+  const s = read(dir);
+  const g = (s.generations || []).find((x) => x.id === id);
+  if (!g) throw new Error(`no generation ${id}`);
+  if (notes !== undefined) { if (String(notes).trim()) g.notes = String(notes).slice(0, 2000); else delete g.notes; }
+  if (picked !== undefined) {
+    const p = [].concat(picked || []).map(Number).filter((n) => n >= 1 && n <= g.files.length);
+    if (p.length) g.picked = [...new Set(p)].sort((a, b) => a - b); else delete g.picked;
+  }
+  write(dir, s);
+  return g;
+}
+
 // Generate through the connected agent (agent.js): the same record as a provider's.
 async function generateWith(dir, { prompt, count, reference, turnaround }, run) {
   const G = require('./generate');
@@ -366,4 +418,4 @@ bg.convert('RGB').save(out)
   return s.uses[view];
 }
 
-module.exports = { read, write, importMedia, importUrl, pickFrame, generate, generator, choose, use, probe, parseTime, IMAGE, VIDEO };
+module.exports = { read, write, importMedia, importUrl, pickFrame, generate, record, mark, generator, choose, use, probe, parseTime, IMAGE, VIDEO };

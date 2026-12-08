@@ -58,6 +58,28 @@
   .gen .gh b { color: var(--ink); }
   #uses p { margin: 4px 0; }
   code { background: var(--field); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; font-size: 11.5px; }
+  /* The gallery: every generation (and image recorded from elsewhere), newest first. */
+  #gallery { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  #gallery[hidden], .stage[hidden] { display: none; }
+  .gbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .gbar input[type=search] { flex: 1; min-width: 140px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); font: inherit; }
+  .gcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .gcard .ghead { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .gcard .ghead b { color: var(--ink); font-size: 13px; }
+  .gcard .chip { border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; font-size: 11px; background: var(--field); }
+  .gcard .gprompt { font-size: 12.5px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+  .gcard .gprompt.open { display: block; }
+  .gcard .gnote { font-size: 12px; color: var(--ink); background: var(--field); border-left: 3px solid var(--accent); padding: 4px 8px; border-radius: 4px; white-space: pre-wrap; }
+  .gcard .gimgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .gimg { position: relative; border: 2px solid transparent; border-radius: 8px; background: var(--thumb); cursor: pointer; }
+  .gimg img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; border-radius: 6px; }
+  .gimg.on { border-color: var(--accent); }
+  .gimg .star, .gimg .zoom2 { position: absolute; top: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); color: var(--muted); padding: 0 5px; font-size: 13px; cursor: pointer; }
+  .gimg .star { left: 4px; }
+  .gimg .star.on { color: var(--accent); }
+  .gimg .zoom2 { right: 4px; cursor: zoom-in; }
+  .gimg .gn { position: absolute; bottom: 4px; left: 6px; font-size: 10.5px; color: var(--muted); background: var(--field); border-radius: 4px; padding: 0 4px; }
+  .gcard .gacts { display: flex; gap: 6px; flex-wrap: wrap; }
   #lightbox { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
   #lightbox[hidden] { display: none; }
   #lightbox img { max-width: 94vw; max-height: 90vh; background: var(--field); border-radius: 8px; }
@@ -81,11 +103,15 @@
       <div class="linkrow"><input id="link" type="url" placeholder="or a link: an image, a video, a page" aria-label="Link to import"><button class="b" id="linkGo">Import</button></div>
     </div>
     <div id="framesWrap" hidden><h2>Picked frames</h2><div class="thumbs" id="frames"></div></div>
-    <h2>Generated</h2>
+    <h2>Generated <button class="b" id="openGallery" title="Every generation, with its prompt and notes (G)">Gallery</button></h2>
     <div id="gens"></div>
   </aside>
   <div class="acol">
-    <div class="tbar" role="toolbar" aria-label="The chosen image"><span class="st" id="status" role="status"></span><span class="grow"></span><button class="b" id="zoomBase" title="Look closer at the chosen image" disabled>Look closer</button></div>
+    <div class="tbar" role="toolbar" aria-label="The chosen image"><button class="b" id="vChosen" aria-pressed="true" title="The image chosen to draw from">Chosen image</button><button class="b" id="vGallery" aria-pressed="false" title="Every generation, with its prompt and notes (G)">Gallery</button><span class="sep"></span><span class="st" id="status" role="status"></span><span class="grow"></span><button class="b" id="zoomBase" title="Look closer at the chosen image" disabled>Look closer</button></div>
+    <div id="gallery" hidden aria-label="Gallery of generations">
+      <div class="gbar"><input type="search" id="gSearch" placeholder="Search prompts and notes" aria-label="Search the gallery"><label class="tick"><input type="checkbox" id="gPicked"> picked only</label><span class="hint" id="gCount"></span></div>
+      <div id="gList"></div>
+    </div>
     <div id="videoBox" hidden>
       <div class="media" id="media"></div>
       <div id="scrub" hidden>
@@ -100,7 +126,7 @@
         <code id="cliFrame" hidden></code>
       </div>
     </div>
-    <div class="stage" aria-label="The chosen image"><div id="base"></div><div id="baseCap"></div></div>
+    <div class="stage" id="stage" aria-label="The chosen image"><div id="base"></div><div id="baseCap"></div></div>
   </div>
   <aside id="sSide" class="panel" aria-label="Properties">
     <h2>Properties</h2>
@@ -170,8 +196,11 @@ function render(fresh) {
   for (const f of fr) $('frames').append(thumb(f.file, `frame ${f.index} · ${f.time}s`, S.base && S.base.from === 'frame' && S.base.index === f.index, () => call('choose', { pick: `frame:${f.index}` })));
   // Generations
   providerPicker();
-  $('gens').innerHTML = (S.generations || []).length ? '' : '<div class="hint">None yet: Properties › Generate.</div>';
-  for (const g of [...(S.generations || [])].reverse()) {
+  const allGens = S.generations || [];
+  $('gens').innerHTML = allGens.length ? (allGens.length > 3 ? `<div class="hint">The latest 3 of ${allGens.length}: the Gallery has them all.</div>` : '') : '<div class="hint">None yet: Properties › Generate.</div>';
+  $('vGallery').textContent = `Gallery${allGens.length ? ` (${allGens.length})` : ''}`;
+  gallery();
+  for (const g of [...allGens].reverse().slice(0, 3)) {
     const box = document.createElement('div'); box.className = 'gen';
     const about = `${g.id}${g.provider ? ` · ${g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${g.turnaround} turnaround)` : ''}${g.reference ? ` · from ${g.reference}` : ''}`;
     box.innerHTML = `<div class="gh" title="${esc(about)}"><b>${g.id}</b> ${esc(g.description || g.prompt)}</div>`;
@@ -188,6 +217,7 @@ function render(fresh) {
   $('baseCap').innerHTML = S.base ? `Chosen: ${S.base.from === 'frame' ? `frame ${S.base.index} (${S.base.time}s)` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'} · <code>${esc(S.base.file)}</code>` : '';
   $('zoomBase').disabled = !S.base;
   $('use').disabled = !S.base; viewLabel();
+  if (VIEW === 'gallery') $('videoBox').hidden = true;
   $('uses').innerHTML = Object.entries(S.uses || {}).map(([v, u]) => `<p class="hint" title="${esc(u.stage.join(' × '))}, from ${esc(u.base.file)}">Made <code>${esc(u.file)}</code></p>`).join('');
 }
 
@@ -304,6 +334,77 @@ $('gen').onclick = async () => {
   if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one on the left, under Generated.');
   providerHint();
 };
+
+// ---- the gallery: every generation, newest first, with its prompt, notes and picks ----
+let VIEW = 'chosen';
+function setView(v) {
+  VIEW = v;
+  $('vChosen').setAttribute('aria-pressed', String(v === 'chosen')); $('vGallery').setAttribute('aria-pressed', String(v === 'gallery'));
+  $('vChosen').classList.toggle('on', v === 'chosen'); $('vGallery').classList.toggle('on', v === 'gallery');
+  $('gallery').hidden = v !== 'gallery'; $('stage').hidden = v === 'gallery';
+  if (v === 'gallery') { $('videoBox').hidden = true; gallery(); } else render(true);
+}
+$('vChosen').onclick = () => setView('chosen');
+$('vGallery').onclick = () => setView('gallery');
+$('openGallery').onclick = () => setView('gallery');
+$('gSearch').oninput = () => gallery();
+$('gPicked').onchange = () => gallery();
+addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && !e.metaKey && !e.ctrlKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) setView(VIEW === 'gallery' ? 'chosen' : 'gallery'); });
+const PROVIDER_NAMES = { openai: 'OpenAI', gemini: 'Gemini', agent: 'your agent', placeholder: 'placeholder', command: 'project command', chatgpt: 'ChatGPT', recraft: 'Recraft', elsewhere: 'made elsewhere' };
+function when(iso) { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+function gallery() {
+  if (!S || $('gallery').hidden) return;
+  const q = $('gSearch').value.trim().toLowerCase(), onlyPicked = $('gPicked').checked;
+  const all = [...(S.generations || [])].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')) || (+b.id.slice(1) - +a.id.slice(1)));
+  const list = all.filter((g) => (!q || `${g.prompt} ${g.description || ''} ${g.notes || ''} ${g.provider || ''} ${g.model || ''} ${g.id}`.toLowerCase().includes(q)) && (!onlyPicked || (g.picked && g.picked.length)));
+  $('gCount').textContent = `${list.length} of ${all.length} run${all.length === 1 ? '' : 's'} · ${all.reduce((n, g) => n + g.files.length, 0)} images`;
+  const box = $('gList'); box.innerHTML = '';
+  if (!all.length) { box.innerHTML = '<div class="empty hint">No generations yet. Generate some (Properties › Generate), or keep images made elsewhere with <code>rigkit source record</code>.</div>'; return; }
+  for (const g of list) {
+    const c = document.createElement('div'); c.className = 'gcard';
+    const prov = PROVIDER_NAMES[g.provider] || g.provider || '';
+    c.innerHTML = `<div class="ghead"><b>${esc(g.id)}</b><span>${esc(when(g.at))}</span>${prov ? `<span class="chip" title="${esc(g.model || '')}">${esc(prov)}${g.model ? ` · ${esc(g.model)}` : ''}</span>` : ''}${g.turnaround ? `<span class="chip">${esc(g.turnaround)} turnaround</span>` : ''}${g.reference ? `<span class="chip" title="${esc(g.reference)}">from ${esc(g.reference.split('/').pop())}</span>` : ''}${g.recorded ? '<span class="chip" title="Made outside the studio and recorded with its prompt (rigkit source record)">recorded</span>' : ''}</div>`;
+    const pr = document.createElement('div'); pr.className = 'gprompt'; pr.textContent = g.description || g.prompt; pr.title = 'Click to show it all'; pr.onclick = () => pr.classList.toggle('open'); c.append(pr);
+    if (g.notes) { const n = document.createElement('div'); n.className = 'gnote'; n.textContent = g.notes; c.append(n); }
+    const imgs = document.createElement('div'); imgs.className = 'gimgs';
+    g.files.forEach((f, i) => {
+      const n = i + 1, on = S.base && S.base.generation === g.id && S.base.n === n, picked = (g.picked || []).includes(n);
+      const d = document.createElement('div'); d.className = 'gimg' + (on ? ' on' : ''); d.title = `Choose ${g.id}:${n} to draw from`;
+      d.innerHTML = `<img src="${url(f)}" alt="${esc(g.id)}:${n}" loading="lazy"><button class="star${picked ? ' on' : ''}" title="${picked ? 'Picked: click to unpick' : 'Pick it (a favourite to build on)'}" aria-label="Pick ${esc(g.id)}:${n}">${picked ? '★' : '☆'}</button><button class="zoom2" title="Look closer" aria-label="Look closer at ${esc(g.id)}:${n}">⤢</button><span class="gn">${esc(g.id)}:${n}${on ? ' · chosen' : ''}</span>`;
+      d.onclick = () => call('choose', { pick: `${g.id}:${n}` });
+      d.querySelector('.star').onclick = (e) => { e.stopPropagation(); const p = new Set(g.picked || []); p.has(n) ? p.delete(n) : p.add(n); call('mark', { id: g.id, picked: [...p] }); };
+      d.querySelector('.zoom2').onclick = (e) => { e.stopPropagation(); $('lightbox').querySelector('img').src = url(f); $('lightbox').hidden = false; };
+      imgs.append(d);
+    });
+    c.append(imgs);
+    const acts = document.createElement('div'); acts.className = 'gacts';
+    acts.innerHTML = '<button class="b" title="Put this prompt in Properties, to change it and generate again">Use prompt</button><button class="b" title="Choose the first picked (or first) image and start from it, with this prompt">Build on it</button><button class="b" title="A note to yourself about this run">Note…</button>';
+    acts.children[0].onclick = () => { $('prompt').value = g.description || g.prompt; $('prompt').focus(); say(`Prompt from ${g.id} is in Properties: change it, then Generate.`); };
+    acts.children[1].onclick = async () => {
+      const n = (g.picked && g.picked[0]) || 1;
+      if (await call('choose', { pick: `${g.id}:${n}` })) { $('useRef').checked = true; $('prompt').value = g.description || g.prompt; $('prompt').focus(); say(`Starting from ${g.id}:${n}: describe the change in Properties, then Generate.`); }
+    };
+    acts.children[2].onclick = async () => {
+      const v = await UI.form({ title: `Note on ${g.id}`, intro: 'Empty removes the note.', fields: [{ k: 'notes', label: 'Note', value: g.notes || '', placeholder: 'What worked, what to change next' }], ok: 'Save', wide: true });
+      if (v) call('mark', { id: g.id, notes: v.notes });
+    };
+    c.append(acts); box.append(c);
+  }
+  if (!list.length) box.innerHTML = '<div class="empty hint">Nothing matches.</div>';
+}
+// The studio's assistant (Generate): fill the prompt and generate, as the Generate button would.
+addEventListener('message', async (ev) => {
+  if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'gen-run') return;
+  const a = ev.data;
+  $('prompt').value = String(a.prompt || '');
+  if (a.count) $('count').value = Math.max(1, Math.min(8, +a.count));
+  $('useRef').checked = !!a.useRef;
+  const before = (S.generations || []).length;
+  await $('gen').onclick();
+  const g = (S.generations || []).length > before ? S.generations[S.generations.length - 1] : null;
+  if (g) setView('gallery');
+  window.parent.postMessage({ rigkit: 'gen-done', ok: !!g, id: g && g.id, count: g ? g.files.length : 0, error: g ? '' : $('status').textContent }, location.origin);
+});
 
 const viewLabel = () => ($('use').textContent = `Make reference-${$('view').value || 'front'}.png`);
 $('view').oninput = viewLabel;

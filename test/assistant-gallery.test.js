@@ -1,0 +1,73 @@
+// The studio's one assistant and the Generate gallery:
+//  - a parts proposal that adds an option to a new group (eyes: open / sleep)
+//    previews without what hangs on the hidden default (the pupils go with the eyes);
+//  - images made elsewhere are recorded with their prompts, and notes and picks kept;
+//  - "Anything" only runs with a connected agent (never a paid call);
+//  - the gallery and the drawer are on their pages.
+//   node test/assistant-gallery.test.js
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const C = require(path.join(ROOT, 'js/lib/config'));
+const A = require(path.join(ROOT, 'js/lib/assistant'));
+const PA = require(path.join(ROOT, 'js/lib/partassist'));
+const S = require(path.join(ROOT, 'js/lib/source'));
+const OPS = require(path.join(ROOT, 'js/lib/ops'));
+
+(async () => {
+  // 1. Sleep eyes: the preview shows the new option, hides the eyes and the pupils on them.
+  const cfg = C.load(path.join(ROOT, 'rigkit.config.js'));
+  const ch = cfg.characters.find((c) => c.name === 'cat');
+  const dir = path.dirname(ch.rig);
+  const { ctx, state } = PA.context(dir, ch, C.readRig(ch), 'front', C.setupFor(cfg, ch));
+  assert.ok(ctx.parts.some((p) => p.name === 'pupils' && p.parent === 'eyes'), 'the example cat has pupils on its eyes');
+  const answer = {
+    reply: 'Added sleepy eyes.', transforms: [], restyles: [], splits: [],
+    shapes: [{ part: 'eyesSleep', new: true, parent: 'head', group: 'eyes', option: 'sleep', base_part: 'eyes', base_option: 'open', paths: [
+      { d: 'M292 226 Q322 254 352 226', fill: 'none', stroke: '#3B2A20', stroke_width: 4.5 },
+      { d: 'M375 229 Q399 255 423 229', fill: 'none', stroke: '#3B2A20', stroke_width: 4.5 },
+    ] }],
+  };
+  const prop = PA.propose(A.partsNormalize(answer, ctx), dir, state, C.setupFor(cfg, ch));
+  const shown = prop.preview.entries.map((e) => e[0].split('|').pop());
+  assert.ok(shown.includes('eyesSleep'), 'the new option is shown');
+  assert.ok(!shown.includes('eyes'), 'the default look it replaces is hidden');
+  assert.ok(!shown.includes('pupils'), 'and so is what hangs on it (the pupils)');
+  assert.ok(shown.includes('head') && shown.includes('mSmile') && !shown.includes('mOpen'), 'the rest as before');
+  assert.deepStrictEqual(prop.set.expressions.eyes.options, { open: ['eyes'], sleep: ['eyesSleep'] });
+
+  // 2. The gallery's record: images made elsewhere, with their prompt; notes and picks.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-gallery-'));
+  const png = path.join(tmp, 'sheet.png');
+  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  const c = path.join(tmp, 'c'); fs.mkdirSync(c);
+  const g = S.record(c, [png, png], { prompt: 'a model sheet', provider: 'chatgpt', at: '2026-11-17T21:40Z', notes: 'the approved design', picked: [1] });
+  assert.strictEqual(g.id, 'g1'); assert.strictEqual(g.files.length, 2);
+  assert.ok(fs.existsSync(path.join(c, g.files[1])));
+  assert.strictEqual(g.at, '2026-11-17T21:40:00.000Z'); assert.deepStrictEqual(g.picked, [1]);
+  assert.throws(() => S.record(c, [png], {}), /prompt/);
+  assert.throws(() => S.record(c, [path.join(tmp, 'x.svg')], { prompt: 'p' }), /png, jpg or webp/);
+  assert.throws(() => S.record(c, [png], { prompt: 'p', at: 'someday' }), /isn't a date/);
+  S.mark(c, 'g1', { notes: 'build on this', picked: [2, 2, 9] });
+  let r = S.read(c).generations[0];
+  assert.strictEqual(r.notes, 'build on this'); assert.deepStrictEqual(r.picked, [2]);
+  S.mark(c, 'g1', { notes: '', picked: [] });
+  r = S.read(c).generations[0];
+  assert.ok(!('notes' in r) && !('picked' in r), 'empty clears');
+  assert.strictEqual(S.record(c, [png], { prompt: 'next' }).id, 'g2');
+  S.choose(c, 'g1:2');
+  assert.strictEqual(S.read(c).base.file, g.files[1]);
+
+  // 3. "Anything" needs the agent: no agent, no task, and never a paid call.
+  await assert.rejects(OPS.agentDo(cfg, ch, { message: 'add sleepy eyes' }), /agent isn't connected/);
+
+  // 4. The pages: the gallery on Generate, the drawer on the studio.
+  const src = fs.readFileSync(path.join(ROOT, 'editor/source.html'), 'utf8');
+  assert.ok(src.includes('id="gallery"') && src.includes('id="vGallery"') && /rigkit !== 'gen-run'/.test(src), 'the gallery, and Generate driven by the assistant');
+  const studio = fs.readFileSync(path.join(ROOT, 'editor/studio.html'), 'utf8');
+  assert.ok(/agent-do/.test(studio) && /gen-run/.test(studio), 'the drawer talks to Anything and Generate');
+  console.log('assistant and gallery: ok');
+})().catch((e) => { console.error(e); process.exit(1); });
