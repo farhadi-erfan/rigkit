@@ -209,12 +209,26 @@ function saveChats(root, charDir, { areas, coordinator } = {}) {
   }
   if (Array.isArray(coordinator)) {
     const f = path.join(root, '.rigkit', 'coordinator.json');
-    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(tidy(coordinator), null, 2));
+    // An agent's messages (rigkit_agent_say) the page hasn't shown yet stay.
+    let had = []; try { had = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { /* none */ }
+    const ids = new Set(coordinator.map((m) => m && m.id).filter(Boolean));
+    const keep = had.filter((m) => m.said && m.id && !ids.has(m.id));
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(tidy([...coordinator, ...keep]), null, 2));
   }
+}
+// A message from the agent into the coordinator chat (rigkit_agent_say).
+function say(root, { text, character, choices } = {}) {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('say needs a message');
+  const f = path.join(root, '.rigkit', 'coordinator.json');
+  let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { /* none yet */ }
+  const m = { role: 'ai', text: text.slice(0, 4000), character: character || null, choices: (Array.isArray(choices) ? choices : []).slice(0, 4).map(String), id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), said: true, at: Date.now() };
+  list.push(m);
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(list, null, 2));
+  return m;
 }
 function loadChats(root, charDir) {
   const read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
   return { areas: charDir ? read(path.join(charDir, 'source', 'chats.json'), { areas: {} }).areas || {} : {}, coordinator: read(path.join(root, '.rigkit', 'coordinator.json'), []) };
 }
 
-module.exports = { exportChar, importPackage, readPackage, zip, unzip, setupOf, saveChats, loadChats };
+module.exports = { exportChar, importPackage, readPackage, zip, unzip, setupOf, saveChats, loadChats, say };

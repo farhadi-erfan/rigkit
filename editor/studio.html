@@ -2058,10 +2058,11 @@ function xHeader() {
   const c = AI && AI.chat;
   const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: ${esc(c.needs)} isn't set`) : `<b>${esc(c.label)}</b>`;
   $('xChatWho').innerHTML = `Across the whole project: it creates characters, asks Generate for images (your image provider, paid per image), and hands work to Parts, Animate and Behavior, which you can follow in their tabs. Answered by ${who}.`;
-  $('xChatSend').disabled = !c || (c.kind === 'provider' && !c.ready) || (BUSY && BUSY.area === 'any');
+  $('xChatSend').disabled = !c || (c.kind === 'provider' && !c.ready); // open while it works: new messages reach the running task
   const log = $('xChatLog'); log.innerHTML = '';
   for (const m of XCHAT) {
     const d = document.createElement('div'); d.className = 'msg ' + m.role; d.textContent = m.text;
+    if (m.note) { const n = document.createElement('div'); n.className = 'mnote'; n.style.cssText = 'font-size:11px;opacity:.7;margin-top:2px'; n.textContent = m.note; d.append(n); }
     const lines = [...(m.changed || []), ...(m.steps || [])];
     if (lines.length) { const p = document.createElement('div'); p.className = 'prop'; p.style.whiteSpace = 'pre-wrap'; p.textContent = lines.join('\n'); d.append(p); }
     // The coordinator's question, answered with a click (the last message only).
@@ -2075,8 +2076,30 @@ function xHeader() {
   log.scrollTop = log.scrollHeight;
 }
 $('xChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('xChatSend').click(); };
+// Messages while the coordinator works: to the running task when an agent has
+// it (it gets them with its next step), else held and sent when the answer is in.
+let TELL = { task: null, held: [] };
+async function tellWhileBusy(text) {
+  const m = { role: 'you', text, character: cur ? cur.name : null };
+  XCHAT.push(m); $('xChatIn').value = '';
+  let r = { delivered: null };
+  try { r = await (await fetch(U('/studio/agent/tell'), { method: 'POST', body: JSON.stringify({ text }) })).json(); } catch (e) { /* held below */ }
+  if (r.delivered) { TELL.task = r.delivered; m.note = 'sent to your agent while it works'; busyStep(`you: ${text}`); }
+  else { TELL.held.push(text); m.note = 'held: sent when this answer is in'; }
+  xHeader();
+}
+// After an answer: what the agent didn't read, and what was held, go next.
+async function tellLeftover() {
+  const left = [...TELL.held];
+  if (TELL.task) { try { const a = await (await fetch(U('/studio/agent'))).json(); const t = a.tasks.find((x) => x.id === TELL.task); if (t && t.unread) left.unshift(...t.unread); } catch (e) { /* none */ } }
+  TELL = { task: null, held: [] };
+  if (!left.length) return;
+  $('xChatIn').value = left.length > 1 ? left.map((x) => `- ${x}`).join('\n') : left[0];
+  setTimeout(() => $('xChatSend').click(), 50);
+}
 $('xChatSend').onclick = async () => {
   const text = $('xChatIn').value.trim(); if (!text) return;
+  if (BUSY && BUSY.area === 'any') return tellWhileBusy(text);
   const c = AI && AI.chat;
   if (c && c.kind === 'provider' && $('xChatAsk').checked && !(await UI.confirm(`Send this to ${c.label}?`, `It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`, { ok: 'Send' }))) return;
   const history = XCHAT.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
@@ -2084,7 +2107,7 @@ $('xChatSend').onclick = async () => {
   busyStart('any', c && c.kind === 'agent' ? 'Your agent is thinking…' : `Asking ${c ? c.label : ''}…`); xHeader();
   try {
     const a = await askServer(U('/studio/coordinate'), { message: text, character: cur ? cur.name : null, tab, state: (typeof A !== 'undefined' && A.state) || null, history });
-    const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: [], choices: a.choices || [], character: cur ? cur.name : null };
+    const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: BUSY ? BUSY.steps.filter((x) => !/^you: /.test(x)) : [], choices: a.choices || [], character: cur ? cur.name : null };
     XCHAT.push(msg); xHeader();
     if (a.changed && a.changed.length) { D = null; $('partsFrame').contentWindow.location.reload(); $('genFrame').contentWindow.location.reload(); if (typeof BV !== 'undefined') BV.char = null; await loadChars(); }
     await runActions(a.actions || [], msg);
@@ -2092,6 +2115,7 @@ $('xChatSend').onclick = async () => {
     say(a.actions && a.actions.length ? 'The coordinator\'s steps are done.' : '');
   } catch (e) { XCHAT.push({ role: 'err', text: String(e.message || e), character: cur ? cur.name : null }); say('The coordinator couldn\'t do it: see the assistant.', true); }
   busyEnd(); xHeader();
+  tellLeftover();
 };
 function touch(area) { const b = document.querySelector(`#asst .asst-areas button[data-area="${area}"]`); if (b && AREA !== area) b.classList.add('touched'); }
 // The coordinator's steps, one at a time, each shown above and in its tab.
@@ -2539,6 +2563,12 @@ async function onChange(c) {
   const ownHere = Date.now() - Math.max(OWN, genOwn) < 4000 && c.by === 'studio'; // this page did it, and shows it already
   const follow = c.by === 'mcp' && $('agentFollow').checked && !(AGL && AGL.paused);
   const here = cur && cur.dir === c.dir;
+  // The agent wrote in the coordinator chat (rigkit_agent_say).
+  if (c.type === 'say') {
+    if (!XCHAT.some((m) => m.id === c.id)) { XCHAT.push({ role: 'ai', text: c.text, character: c.character, choices: c.choices || [], id: c.id, said: true }); xHeader(); }
+    if (typeof AREA !== 'undefined' && (AREA !== 'any' || $('asst').hidden)) toast(`Your agent: ${c.text.slice(0, 120)}`);
+    return;
+  }
   if (c.type === 'character') {
     await loadChars();
     if (follow) await pickByName(c.character, 'generate');
@@ -2704,7 +2734,7 @@ async function agentWatch() {
   const t = live[live.length - 1] || null; // null: nothing open, so the label clears
   assistantWho(t);
   const note = t && t.progress && t.progress !== 'claimed' ? t.progress : null;
-  if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); if (note) busyStep(note); }
+  if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); for (const x of t.steps && t.steps.length ? t.steps : note ? [note] : []) if (!BUSY.steps.includes(x)) busyStep(x); }
   if (BUSY && a.live && a.live.last && a.live.last.write && a.live.last.at > (BUSY.since || 0)) { BUSY.since = a.live.last.at; busyStep(`${a.live.last.ok ? '✓' : '✗'} ${agentWhat(a.live.last)}`); }
   $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant sends it the work; images come from your image provider.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
