@@ -49,7 +49,7 @@ function read(ch, kind) {
 }
 
 function write(ch, kind, data) {
-  if (!['pivots', 'poses', 'inputs', 'expressions', 'labels', 'paint'].includes(kind)) throw new Error('edits are pivots, poses, inputs, expressions, labels or paint');
+  if (!['pivots', 'poses', 'inputs', 'expressions', 'labels', 'paint', 'views'].includes(kind)) throw new Error('edits are pivots, poses, inputs, expressions, labels, paint or views');
   if (kind === 'paint') data = require('./paint').validate(data);
   validate(kind, data);
   fs.mkdirSync(dirOf(ch), { recursive: true });

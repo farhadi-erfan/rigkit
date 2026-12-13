@@ -107,6 +107,7 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                                  --column 2/2: just the right half of a sheet)
       status <dir>               what's recorded
   rigkit render <char...> [--states a,b] [--frames 0,30 | --every 10] [--size 240] [--rive] [--out rigkit-render]
+                [--input facing=2,holding=true]  input overrides (chromium engine)
                              PNGs of the built art's frames on a virtual clock:
                              the same frame is pixel-identical every time
                              (--rive: the .riv's frames too)
@@ -184,6 +185,7 @@ commands prints JSON, for scripts and agents. --config <file> for another config
       expressions [list] | add <group> <option> <part>... [--default]
                   | set-default <group> <option>
   rigkit rig <char> show | pivot <part> <x> <y> | reset <part>
+  rigkit rig <char> view list | add <name> --from <view> [--input facing [--mirror]] [--tracks reuse|copy] | rm <name>
                              the joints (rig units), as the Rig tab edits them
   rigkit anim <char> <command>
       states                     every state: frames, loop, view, edited or new

@@ -62,6 +62,8 @@ const rkStatus = (...a) => { try { rk(...a); return 0; } catch (e) { return e.st
   let r = await M.handle(core, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'rigkit_render_frame', arguments: { character: 'cat', state: 'wave', frame: 30, size: 120 } } });
   const img = r.result.content.find((x) => x.type === 'image');
   assert.ok(img && img.mimeType === 'image/png' && Buffer.from(img.data, 'base64').slice(1, 4).toString() === 'PNG');
+  r = await M.handle(core, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'rigkit_render_frame', arguments: { character: 'cat', state: 'wave', frame: 30, size: 120, inputs: { nope: 1 } } } });
+  assert.ok(r.result.isError && /no input "nope"/.test(r.result.content[0].text), JSON.stringify(r.result));
   r = await M.handle(core, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'rigkit_verify', arguments: { characters: ['cat'], states: 'wave', every: 80, size: 140 } } });
   assert.ok(r.result.content.some((x) => x.type === 'image'), 'the failing sheet is attached');
   assert.match(r.result.content[0].text, /FAIL\s+cat wave/);
@@ -93,6 +95,18 @@ const rkStatus = (...a) => { try { rk(...a); return 0; } catch (e) { return e.st
     assert.strictEqual(rr.renderer.engine, 'resvg');
     assert.ok(rr.notes.some((n) => /rendered by chromium.*this run by resvg/.test(n)), rr.notes.join('\n'));
   } else console.log('render: resvg not set up; its checks skipped');
+  // Input overrides (issue #57): the scout's facing picks its view; checked names and values.
+  rk('build', '--only', 'scout');
+  const cfgS = require(path.join(tmp, 'js/lib/config')).load(path.join(tmp, 'rigkit.config.js'));
+  const scout = cfgS.characters.find((c) => c.name === 'scout');
+  assert.deepStrictEqual(R.inputsFor(cfgS, scout, 'facing=2'), { facing: 2 });
+  assert.throws(() => R.inputsFor(cfgS, scout, 'facing=9'), /picks a view: 0-3 \(0 down, 1 up, 2 side, 3 side mirrored\)/);
+  assert.throws(() => R.inputsFor(cfgS, scout, 'nope=1'), /no input "nope" \(facing\)/);
+  rk('render', 'scout', '--states', 'idle', '--frames', '0', '--input', 'facing=2', '--out', path.join(tmp, 'rin'));
+  rk('render', 'scout', '--states', 'idle', '--frames', '0', '--out', path.join(tmp, 'rin'));
+  const fSide = fs.readFileSync(path.join(tmp, 'rin/scout/idle/f0000-facing2.png')), fDown = fs.readFileSync(path.join(tmp, 'rin/scout/idle/f0000.png'));
+  assert.ok(!fSide.equals(fDown), 'facing=2 draws another view');
+  if (R.find('@resvg/resvg-js', tmp)) assert.ok(/inputs at their defaults/.test((() => { try { rk('render', 'scout', '--states', 'idle', '--frames', '0', '--input', 'facing=1', '--engine', 'resvg', '--out', path.join(tmp, 'rin')); return ''; } catch (e) { return e.stderr; } })()), 'resvg refuses an override');
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('render and verify: ok');
 })().catch((e) => { console.error(e); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(1); });
