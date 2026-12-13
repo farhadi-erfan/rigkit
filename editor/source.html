@@ -185,7 +185,12 @@ async function call(step, body, raw) {
   const r = await fetch(U(`/source/${encodeURIComponent(dir)}/${step}${raw ? '?name=' + encodeURIComponent(raw) : ''}`),
     { method: 'POST', body: raw ? body : JSON.stringify(body) });
   window.RIGKIT_OWN = Date.now(); // and when it's done (images take a while)
-  if (!r.ok) { say(await r.text(), true); return false; }
+  if (!r.ok) {
+    const t = await r.text(); say(t, true);
+    // No key yet, or images off: the project settings, open on the part that fixes it.
+    if (/Image key|is off in this project/.test(t) && parent !== window && parent.projectDialog) parent.projectDialog({ focus: /Image key/.test(t) ? 'keys' : 'ai' });
+    return false;
+  }
   S = await r.json(); say(''); render(); return true;
 }
 

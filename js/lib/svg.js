@@ -286,6 +286,7 @@ function build(rig, setup, ch, frame, scene = null) {
     if (def.blend) inputs[name].blend = { from: def.blend.from, to: def.blend.to };
     if (def.toggle) inputs[name].toggle = { when: def.toggle.when || ['equal', true] };
     if (def.views) inputs[name].views = def.views.map((v) => ({ view: v.view, mirror: !!v.mirror }));
+    if (typeof def.blendMs === 'number' && def.blendMs >= 0) inputs[name].blendMs = def.blendMs; // its own transition (0: snap), apart from state changes
   }
   const meta = {
     name: rig.name,

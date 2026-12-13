@@ -105,8 +105,8 @@
     // into whatever the CSS now animates, over meta.blendMs (Rive cross-fades
     // the same way). The easing animation has only its starting keyframe, so
     // it ends on the live value of the new animation, not a frozen copy.
-    _ease(change) {
-      const ms = this.blendMs != null ? this.blendMs : this.art.meta.blendMs != null ? this.art.meta.blendMs : 110;
+    _ease(change, own) {
+      const ms = own != null ? own : this.blendMs != null ? this.blendMs : this.art.meta.blendMs != null ? this.art.meta.blendMs : 110;
       const els = ms > 0 && this.svg.isConnected && typeof Element.prototype.animate === 'function' ? this.svg.querySelectorAll('g[class^="p-"]') : [];
       const before = [];
       const PROPS = ['translate', 'rotate', 'scale', 'opacity', 'transform'];
@@ -127,15 +127,19 @@
         this._easing.push(el.animate([{ ...from, offset: 0 }], { duration: ms, easing: 'ease-in-out' }));
       }
     }
-    set(name, value) {
+    // An input's own transition (meta.inputs[name].blendMs, or opts.blendMs
+    // here; 0 snaps, e.g. a facing flip) is apart from state changes; the
+    // running clip keeps its phase either way.
+    set(name, value, opts = {}) {
       const def = this.art.meta.inputs[name];
       if (!def) throw new Error(`${this.art.meta.name} has no input "${name}"`);
+      const own = opts.blendMs != null ? opts.blendMs : def.blendMs;
       if (def.views) {
         const v = String(Math.max(0, Math.min(def.views.length - 1, Math.round(value))));
-        if (this.svg.getAttribute(`data-${name}`) !== v) this._ease(() => this.svg.setAttribute(`data-${name}`, v));
+        if (this.svg.getAttribute(`data-${name}`) !== v) this._ease(() => this.svg.setAttribute(`data-${name}`, v), own);
       } else if (def.toggle) {
         const v = toggleOn(def.toggle.when, value) ? 'on' : 'off';
-        if (this.svg.getAttribute(`data-${name}`) !== v) this._ease(() => this.svg.setAttribute(`data-${name}`, v));
+        if (this.svg.getAttribute(`data-${name}`) !== v) this._ease(() => this.svg.setAttribute(`data-${name}`, v), own);
       } else if (def.blend) {
         const t = (value - def.blend.from) / (def.blend.to - def.blend.from);
         this.svg.style.setProperty(`--rk-${name}`, String(Math.max(0, Math.min(1, t))));

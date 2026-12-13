@@ -120,9 +120,12 @@ async function openChromium({ root, size = 240, virtual = true, browser: browser
       }
     },
     // PNG (Buffer) of a state's frame. kind: 'svg' | 'rive'.
-    async frame(name, state, f, { kind = 'svg', inputs = {} } = {}) {
-      const ok = await page.evaluate(async ({ name, state, f, kind, inputs, size, origin }) => {
+    // css: extra rules for this frame (rigkit project eyes tints a part, hides another).
+    async frame(name, state, f, { kind = 'svg', inputs = {}, css = '' } = {}) {
+      const ok = await page.evaluate(async ({ name, state, f, kind, inputs, size, origin, css }) => {
         const stage = document.getElementById('stage');
+        let xs = document.getElementById('__rkx'); if (!xs) { xs = document.createElement('style'); xs.id = '__rkx'; document.head.append(xs); }
+        xs.textContent = css || '';
         if (window.__rkP) { try { window.__rkP.destroy(); } catch (e) { /* gone */ } }
         stage.innerHTML = '';
         stage.style.width = size + 'px';
@@ -166,7 +169,7 @@ async function openChromium({ root, size = 240, virtual = true, browser: browser
         }
         await new Promise((r) => setTimeout(r, 30));
         return true;
-      }, { name, state, f, kind, inputs, size: this.size, origin: ORIGIN });
+      }, { name, state, f, kind, inputs, size: this.size, origin: ORIGIN, css });
       if (ok !== true) throw new Error(ok);
       const el = await page.$('#stage');
       return el.screenshot({ animations: 'allow', caret: 'hide', scale: 'css' });

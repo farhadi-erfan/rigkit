@@ -72,7 +72,7 @@ function keyFor(name) {
   const p = PROVIDERS[name];
   const k = process.env[p.key];
   if (!k) {
-    throw new Error(`${p.key} is not set, so the ${name} generator can't run. Set it yourself, in your shell (export ${p.key}=...) or in a .env file next to rigkit.config.js that git ignores. rigkit never stores keys, and don't paste one into a chat.`);
+    throw Object.assign(new Error(`${p.key} is not set, so the ${name} generator can't run. Add it in the studio (\u24d8 \u2192 Image key: it opens the page to make one and saves it to the project's git-ignored .env), or set it yourself in your shell or .env. Don't paste a key into a chat.`), { setup: 'key', provider: name });
   }
   return k;
 }

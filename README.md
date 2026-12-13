@@ -211,6 +211,25 @@ module.exports = {
 };
 ```
 
+### Project settings (`rigkit.project.json`)
+
+One file beside `rigkit.config.js`, shared by the studio (ⓘ in the header), the CLI (`rigkit project`) and MCP (`rigkit_project`). The studio asks for it once, the first time a project opens:
+
+- **Assistant:** your agent (Claude Code, Codex or another MCP harness, signed in with your own account), API keys only, or no AI. The dialog shows which harnesses are installed, whether one is connected, and the one command that connects it.
+- **Images:** your agent if it can make images, otherwise your image key; always the key; or none (import only). With no key yet, **Get a key** opens OpenAI's or Google's key page, and the key you paste is saved to the project's `.env` (git-ignored, readable only by you) and never shown again. Generate opens this section by itself when a key is missing.
+- **Perspective** (side, top-down or both) and **the directions every character must have** (`views.required`, e.g. `down, up, right, left`). `views.map` says which authored view a direction uses (`"left": "side:mirror"`), and `views.fallbacks` allows a stand-in, reported as one. Changing either asks first and names the characters drawn for something else.
+- **Characters:** each one's missing directions, and **Delete…**, which takes its line out of `rigkit.config.js` and moves its folder to `.rigkit/trash`.
+- **Eye rules** (optional, per character): `characters.<name>.eyes: [{ "views": ["downRight"], "far": "eyeF", "occluder": "beak", "expect": "partial" }]`. `rigkit project eyes` renders the far eye with and without its occluder, on each view, state and sample frame, and reports a missing, fully hidden or fully exposed eye. Three-quarter views with no rule are listed as unverified.
+
+```bash
+rigkit project check [--strict]     # missing required directions, per character
+rigkit project eyes [hen] [--strict]
+rigkit project set '{"perspective":"topdown","views":{"required":["down","up","right","left"]}}' --yes
+rigkit project remove chest
+```
+
+An input's own transition, apart from state changes: `rigkit anim scout inputs blend facing 0` makes facing changes snap (no visible flip), while idle/walk/run still ease and the running clip keeps its phase. At runtime, `puppet.set('facing', 2, { blendMs: 0 })` does the same for one change.
+
 ### Sharing your project's API with the studio
 
 The studio uses your project's own AI keys and settings. They stay in your project and on the studio's server: the page never sees a key, and the studio shows only which provider and model are active.

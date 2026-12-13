@@ -750,6 +750,16 @@ function animCmd(argv) {
       E.write(ch, 'inputs', { ...ins, [name]: d });
       return say(`input ${name} added; saved to ${rel(path.join(E.dirOf(ch), 'inputs.json'))}`);
     }
+    if (op === 'blend') {
+      // An input's own transition, apart from state changes: 0 snaps (a facing flip).
+      const name = pos[3], ms = Number(pos[4]);
+      const all = call(setup.inputs || {}, ch.options) || {};
+      if (!all[name]) throw new Error(`${ch.name} has no input "${name}" (inputs list)`);
+      if (!(ms >= 0 && ms <= 5000)) throw new Error('inputs blend <name> <ms>: 0 (snap) to 5000');
+      const was = ins[name];
+      E.write(ch, 'inputs', { ...ins, [name]: was && (was.blend || was.toggle) ? { ...was, blendMs: ms } : { blendMs: ms } });
+      return say(`${name} changes over ${ms} ms${ms === 0 ? ' (a snap)' : ''}, apart from state changes; rigkit build puts it in the app`);
+    }
     if (op === 'remove') {
       const name = pos[3];
       if (!ins[name]) throw new Error(`"${name}" isn't an input added in the studio (edits/inputs.json); the project's own inputs live in rigkit.config.js`);
@@ -757,7 +767,7 @@ function animCmd(argv) {
       E.write(ch, 'inputs', ins);
       return say(`input ${name} removed`);
     }
-    throw new Error('inputs: list, add or remove');
+    throw new Error('inputs: list, add, remove or blend <name> <ms>');
   }
   throw new Error(`anim: unknown command "${sub}" (states, show, set, stopwatch, reset, ease, timing, timing-set, from-clip, from-mocap, key, unkey, new-state, inputs)`);
 }

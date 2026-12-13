@@ -87,6 +87,8 @@ function validate(kind, data) {
     };
     for (const [name, d] of Object.entries(data)) {
       if (!/^\w+$/.test(name)) throw new Error(`inputs: bad name "${name}"`);
+      if (d.blendMs != null && !(typeof d.blendMs === 'number' && d.blendMs >= 0 && d.blendMs <= 5000)) throw new Error(`inputs.${name}.blendMs: milliseconds, 0 to 5000`);
+      if (!d.blend && !d.toggle && d.blendMs != null && Object.keys(d).every((k) => k === 'blendMs')) continue; // only its transition: for an input the project defines
       if (d.blend) { if (!Array.isArray(d.blend.poses) || d.blend.poses.length !== 2) throw new Error(`inputs.${name}.blend.poses: [a, b]`); d.blend.poses.forEach((p, i) => pose(p, `inputs.${name}.blend.poses[${i}]`)); }
       else if (d.toggle) { if (!Array.isArray(d.toggle.when) || d.toggle.when.length !== 2) throw new Error(`inputs.${name}.toggle.when: [op, value]`); pose(d.toggle.on, `inputs.${name}.toggle.on`); }
       else throw new Error(`inputs.${name}: a blend or a toggle`);
@@ -157,7 +159,13 @@ function applyPoses(setup, poses) {
 function applyInputs(setup, inputs) {
   if (!inputs || !Object.keys(inputs).length) return setup;
   const base = setup.inputs;
-  return { ...setup, inputs: (o) => ({ ...(typeof base === 'function' ? base(o) : base || {}), ...inputs }) };
+  return { ...setup, inputs: (o) => {
+    const b = typeof base === 'function' ? base(o) : base || {};
+    const out = { ...b };
+    for (const [n, d] of Object.entries(inputs)) out[n] = !d.blend && !d.toggle && d.blendMs != null ? (b[n] ? { ...b[n], blendMs: d.blendMs } : out[n]) : d;
+    for (const n of Object.keys(out)) if (out[n] === undefined) delete out[n];
+    return out;
+  } };
 }
 
 // The setup with new expression options (edits/expressions.json): an option

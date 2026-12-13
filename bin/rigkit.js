@@ -578,6 +578,37 @@ try {
     // The motion library (clips that ship with rigkit, CMU's catalog, BVH folders).
     try { require('../js/lib/cli').mocapCmd(args.slice(1)); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
+  else if (cmd === 'project') {
+    // The project's settings (rigkit.project.json), shared with the studio's ⓘ dialog and MCP.
+    (async () => {
+      const cfgFile = path.resolve(opt('--config') || 'rigkit.config.js');
+      const P = require('../js/lib/project'), sub = args[1] || 'show';
+      if (sub === 'show') return console.log(JSON.stringify({ settings: P.read(cfgFile) || {}, keys: Object.fromEntries(Object.entries(P.keys()).map(([k, v]) => [k, v.set ? 'set' : 'not set'])) }, null, 2));
+      if (sub === 'check') {
+        const r = P.check(cfgFile);
+        for (const c of r) console.log(`${c.character.padEnd(12)} ${c.setup.padEnd(8)} ${c.missing.length ? 'missing ' + c.missing.join(', ') : 'all required directions'}${c.directions.filter((d) => d.fallback).map((d) => `; ${d.direction} uses ${d.view} (fallback)`).join('')}${c.unverified.length ? `; unverified: ${c.unverified.join(', ')} (no eye rules)` : ''}`);
+        if (flag('--strict') && r.some((c) => c.missing.length)) process.exit(1);
+        return;
+      }
+      if (sub === 'eyes') {
+        const only = args.slice(2).filter((x) => !x.startsWith('--'));
+        const r = await P.eyes(cfgFile, { characters: only.length ? only : null });
+        if (!r.length) return console.log('no eye rules: add characters.<name>.eyes to rigkit.project.json');
+        for (const x of r) console.log(`${x.ok ? 'ok  ' : 'FAIL'} ${x.character} ${x.view} ${x.state}@${x.frame}: far eye ${x.far} ${Math.round(x.share * 100)}% visible${x.problem ? ` — ${x.problem}` : ''}`);
+        if (flag('--strict') && r.some((x) => !x.ok)) process.exit(1);
+        return;
+      }
+      if (sub === 'set') {
+        const next = P.validate({ ...(P.read(cfgFile) || {}), ...JSON.parse(args[2] || '{}') });
+        const warn = P.warnings(cfgFile, next);
+        if (warn.length && !flag('--yes')) { console.log(warn.join('\n') + '\nNot saved: add --yes to save anyway.'); return process.exit(1); }
+        P.write(cfgFile, next);
+        return console.log(`saved ${path.basename(P.fileOf(cfgFile))}${warn.length ? '\n' + warn.join('\n') : ''}`);
+      }
+      if (sub === 'remove') { const r = P.removeCharacter(cfgFile, args[2]); return console.log(`removed ${args[2]} from ${r.config}${r.moved ? `; its folder is in ${r.moved}` : ''}`); }
+      throw new Error('rigkit project show | check [--strict] | eyes [characters] [--strict] | set \'{json}\' [--yes] | remove <character>');
+    })().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
   else if (cmd === 'export' || cmd === 'import') {
     // .golzar packages: one character, with or without its history.
     try {
