@@ -2065,15 +2065,36 @@ function xHeader() {
     if (m.note) { const n = document.createElement('div'); n.className = 'mnote'; n.style.cssText = 'font-size:11px;opacity:.7;margin-top:2px'; n.textContent = m.note; d.append(n); }
     const lines = [...(m.changed || []), ...(m.steps || [])];
     if (lines.length) { const p = document.createElement('div'); p.className = 'prop'; p.style.whiteSpace = 'pre-wrap'; p.textContent = lines.join('\n'); d.append(p); }
-    // The coordinator's question, answered with a click (the last message only).
+    // The images it made or points at: click to look closely (Generate's viewer).
+    if ((m.images || []).length) {
+      const row = document.createElement('div'); row.className = 'mimgs'; row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px';
+      for (const im of m.images) {
+        const b = document.createElement('button'); b.className = 'mimg'; b.title = `${im.label}: click to look closely`; b.style.cssText = 'padding:0;border:1px solid var(--line);border-radius:6px;background:var(--field);cursor:zoom-in;width:110px;height:110px;overflow:hidden';
+        b.innerHTML = `<img src="${esc(U(`/${im.dir}/${im.file}`.replace(/\/+/g, '/')))}" alt="${esc(im.label)}" style="width:100%;height:100%;object-fit:contain;display:block" loading="lazy">`;
+        b.onclick = () => lookAt(im);
+        row.append(b);
+      }
+      d.append(row);
+    }
+    // The coordinator's question, answered with a click (the last message only),
+    // always with a way to say something else first.
     if (m === XCHAT[XCHAT.length - 1] && (m.choices || []).length) {
       const row = document.createElement('div'); row.className = 'row'; row.style.flexWrap = 'wrap';
       for (const ch of m.choices) { const b = document.createElement('button'); b.className = 'b'; b.textContent = ch; b.onclick = () => { $('xChatIn').value = ch; $('xChatSend').click(); }; row.append(b); }
+      if (!m.choices.some((ch) => /^change something/i.test(ch))) { const b = document.createElement('button'); b.className = 'b'; b.textContent = 'Change something…'; b.title = 'Say what to change before going on'; b.onclick = () => { $('xChatIn').focus(); $('xChatIn').placeholder = 'What should change?'; }; row.append(b); }
       d.append(row);
     }
     log.append(d);
   }
   log.scrollTop = log.scrollHeight;
+}
+// An image from the chat, big, in Generate's viewer (with ‹ › through its gallery).
+async function lookAt(im) {
+  const c = im.character ? await pickByName(im.character, 'generate') : (await show('generate'), cur);
+  if (!c) return;
+  await frameReady($('genFrame'), c.dir);
+  const w = $('genFrame').contentWindow; const L = w.galleryList(); const i = L.findIndex((x) => x.pick === im.label || x.file === im.file);
+  w.look(i >= 0 ? L : [{ file: im.file, label: im.label }], Math.max(0, i));
 }
 $('xChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('xChatSend').click(); };
 // Messages while the coordinator works: to the running task when an agent has
@@ -2141,6 +2162,7 @@ async function runActions(actions, msg) {
         const r = await done;
         (GCHATS[cur.dir] = GCHATS[cur.dir] || []).push({ role: 'you', text: `(from the coordinator) ${a.prompt}` }, r.ok ? { role: 'ai', text: `Made ${r.count} image${r.count === 1 ? '' : 's'} (${r.id}).` } : { role: 'err', text: r.error || 'Nothing was made.' });
         note(r.ok ? `✓ ${r.count} image${r.count === 1 ? '' : 's'} for ${who} (${r.id})` : `✗ images for ${who}: ${r.error || 'nothing was made'}`);
+        if (r.ok) { try { const g = ($('genFrame').contentWindow.S.generations || []).find((x) => x.id === r.id); if (g) (msg.images = msg.images || []).push(...g.files.map((f, i) => ({ dir: gc.dir, file: f, label: `${r.id}:${i + 1}`, character: gc.name }))); } catch (e) { /* no pictures */ } }
       } else if (a.do === 'use') {
         const who = a.character || (cur && cur.name);
         const c = await pickByName(who, 'generate');
@@ -2565,7 +2587,7 @@ async function onChange(c) {
   const here = cur && cur.dir === c.dir;
   // The agent wrote in the coordinator chat (rigkit_agent_say).
   if (c.type === 'say') {
-    if (!XCHAT.some((m) => m.id === c.id)) { XCHAT.push({ role: 'ai', text: c.text, character: c.character, choices: c.choices || [], id: c.id, said: true }); xHeader(); }
+    if (!XCHAT.some((m) => m.id === c.id)) { XCHAT.push({ role: 'ai', text: c.text, character: c.character, choices: c.choices || [], images: c.images || [], id: c.id, said: true }); xHeader(); }
     if (typeof AREA !== 'undefined' && (AREA !== 'any' || $('asst').hidden)) toast(`Your agent: ${c.text.slice(0, 120)}`);
     return;
   }
@@ -2577,9 +2599,10 @@ async function onChange(c) {
   }
   if (ownHere) return;
   if (['generated', 'chosen', 'marked', 'reference'].includes(c.type)) {
-    if (follow && !here) { await pickByName(c.character, c.type === 'reference' ? 'parts' : 'generate'); if (c.type === 'reference') await partsTo(cur.dir); return; }
+    const showIt = c.type === 'generated' ? c.id : null; // a new run opens big in the gallery
+    if (follow && !here) { await pickByName(c.character, c.type === 'reference' ? 'parts' : 'generate'); if (c.type === 'reference') await partsTo(cur.dir); else if (showIt) { await frameReady($('genFrame'), cur.dir); try { $('genFrame').contentWindow.showRun(showIt); } catch (e) { /* not loaded */ } } return; }
     if (!here) return;
-    try { $('genFrame').contentWindow.postMessage({ rigkit: 'refresh' }, location.origin); } catch (e) { /* not loaded */ }
+    try { $('genFrame').contentWindow.postMessage({ rigkit: 'refresh', show: showIt }, location.origin); } catch (e) { /* not loaded */ }
     if (c.type === 'reference') {
       let dirty = false; try { dirty = $('partsFrame').contentWindow.eval('dirty'); } catch (e) { /* not loaded */ }
       if (follow && tab !== 'parts') await partsTo(cur.dir);
