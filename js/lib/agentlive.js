@@ -20,6 +20,7 @@ const READ_TOOLS = new Set(['rigkit_export', 'rigkit_characters', 'rigkit_status
 const READ_ARGS = { rigkit_anim: ['states', 'show', 'timing'], rigkit_parts: ['list', 'show', 'tree'], rigkit_rig: ['show'], rigkit_behavior: ['show', 'graph', 'validate', 'run'] };
 function isWrite(tool, args) {
   if (READ_TOOLS.has(tool)) return false;
+  if (tool === 'rigkit_project') return ['set', 'remove'].includes(args && args.action);
   // rigkit_source's status (as step or args) only reads; its other steps write.
   if (tool === 'rigkit_source') return ((args && args.step) || ((args && args.args) || [])[0] || 'status') !== 'status';
   const a = (args && args.args) || [];

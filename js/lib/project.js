@@ -1,0 +1,287 @@
+// The project's settings, one versioned file beside rigkit.config.js
+// (rigkit.project.json, or the file rigkit.config.js names as `project`),
+// shared by the studio, the CLI and MCP:
+//
+//   { "rigkit-project": 1,
+//     "name": "DBKH",
+//     "perspective": "side" | "topdown" | "mixed",
+//     "ai": { "mode": "harness" | "keys" | "none",       how the assistant is answered
+//             "harness": "claude" | "codex" | "other" | null,
+//             "images": "auto" | "harness" | "provider" | "none",
+//             "provider": "openai" | "gemini" | null },
+//     "views": { "required": ["down", "up", "right", "left"],   directions every character must have
+//                "optional": ["downRight"],
+//                "map": { "right": "side", "left": "side:mirror" },   direction -> authored view[:mirror]
+//                "fallbacks": { "downRight": "down" } },             allowed stand-ins, reported as such
+//     "characters": { "hen": { "views": {...the same, for this one},
+//                              "eyes": [ { "views": ["downRight"], "near": "eyeN", "far": "eyeF",
+//                                          "occluder": "beak", "expect": "partial" } ] } } }
+//
+// Everything is optional; a project without the file works as before (the
+// studio asks once).
+// The project's own copy of the settings lives beside rigkit.config.js. check() reports which required directions each
+// character lacks; eyes() renders the far eye with and without its occluder.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const VERSION = 1;
+const PERSPECTIVES = ['side', 'topdown', 'mixed'];
+const AI_MODES = ['harness', 'keys', 'none'];
+const HARNESSES = ['claude', 'codex', 'other'];
+const IMAGES = ['auto', 'harness', 'provider', 'none'];
+// Names people use for camera-relative directions, and the view they usually mean.
+const DEFAULT_MAP = { front: 'front', back: 'back', down: 'down', up: 'up', side: 'side', right: 'side', left: 'side:mirror' };
+
+const fileOf = (cfgFile) => path.join(path.dirname(cfgFile), 'rigkit.project.json');
+// The settings by project folder (the assistant and Generate know the root, not the config).
+function readRoot(root) { try { return read(path.join(root, 'rigkit.config.js')); } catch (e) { return null; } }
+const aiOf = (root) => ({ mode: null, harness: null, images: 'auto', provider: null, ...((root && (readRoot(root) || {}).ai) || {}) });
+const exists = (cfgFile) => fs.existsSync(fileOf(cfgFile));
+function read(cfgFile) {
+  const f = fileOf(cfgFile);
+  if (!fs.existsSync(f)) return null;
+  const p = JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (p['rigkit-project'] > VERSION) throw new Error(`${path.basename(f)} is version ${p['rigkit-project']}; this rigkit reads up to ${VERSION}: update rigkit`);
+  return p;
+}
+
+const viewsSpec = (v, where) => {
+  if (v == null) return;
+  if (typeof v !== 'object') throw new Error(`${where}: an object`);
+  for (const k of ['required', 'optional']) if (v[k] != null && !(Array.isArray(v[k]) && v[k].every((x) => /^[\w-]+$/.test(x)))) throw new Error(`${where}.${k}: a list of direction names`);
+  for (const k of ['map', 'fallbacks']) if (v[k] != null) {
+    if (typeof v[k] !== 'object') throw new Error(`${where}.${k}: {direction: view}`);
+    for (const [d, t] of Object.entries(v[k])) if (!/^[\w-]+$/.test(d) || !/^[\w-]+(:mirror)?$/.test(String(t))) throw new Error(`${where}.${k}.${d}: a view name, or "<view>:mirror"`);
+  }
+};
+function validate(p) {
+  if (!p || typeof p !== 'object') throw new Error('the project settings are an object');
+  if (p.perspective != null && !PERSPECTIVES.includes(p.perspective)) throw new Error(`perspective is ${PERSPECTIVES.join(', ')}`);
+  if (p.ai != null) {
+    if (p.ai.mode != null && !AI_MODES.includes(p.ai.mode)) throw new Error(`ai.mode is ${AI_MODES.join(', ')}`);
+    if (p.ai.harness != null && !HARNESSES.includes(p.ai.harness)) throw new Error(`ai.harness is ${HARNESSES.join(', ')}`);
+    if (p.ai.images != null && !IMAGES.includes(p.ai.images)) throw new Error(`ai.images is ${IMAGES.join(', ')}`);
+    if (p.ai.provider != null && !['openai', 'gemini'].includes(p.ai.provider)) throw new Error('ai.provider is openai or gemini');
+  }
+  viewsSpec(p.views, 'views');
+  for (const [name, c] of Object.entries(p.characters || {})) {
+    viewsSpec(c.views, `characters.${name}.views`);
+    if (c.eyes != null) {
+      if (!Array.isArray(c.eyes)) throw new Error(`characters.${name}.eyes: a list`);
+      c.eyes.forEach((e, i) => {
+        for (const k of ['near', 'far', 'occluder']) if (e[k] != null && !/^[\w-]+$/.test(e[k])) throw new Error(`characters.${name}.eyes[${i}].${k}: a part name`);
+        if (!e.far) throw new Error(`characters.${name}.eyes[${i}]: name the far eye (far)`);
+        if (e.expect != null && !['partial', 'visible', 'hidden'].includes(e.expect)) throw new Error(`characters.${name}.eyes[${i}].expect is partial, visible or hidden`);
+        if (e.views != null && !(Array.isArray(e.views) && e.views.every((x) => /^[\w-]+$/.test(x)))) throw new Error(`characters.${name}.eyes[${i}].views: direction names`);
+      });
+    }
+  }
+  return p;
+}
+
+// What changing the settings would do, before it's done: a different
+// perspective for a project with characters drawn for another one.
+function warnings(cfgFile, next) {
+  if (!exists(cfgFile)) return []; // the first setup changes nothing yet
+  const was = read(cfgFile) || {}, out = [];
+  if (next.perspective && was.perspective && next.perspective !== was.perspective) {
+    const cfg = require('./config').load(cfgFile);
+    const odd = cfg.characters.filter((c) => { const s = setupOf(c); return next.perspective !== 'mixed' && s !== next.perspective; }).map((c) => c.name);
+    out.push(`The perspective changes from ${was.perspective} to ${next.perspective}.${odd.length ? ` These characters are drawn for another one and keep their views until redrawn: ${odd.join(', ')}.` : ''} Required directions may need updating too.`);
+  }
+  const req = (p) => JSON.stringify(((p.views || {}).required) || []);
+  if (next.views && req(next) !== req(was)) out.push('The required directions change: rigkit project check reports which characters are missing them.');
+  return out;
+}
+
+function write(cfgFile, p) {
+  validate(p);
+  const f = fileOf(cfgFile);
+  const out = { 'rigkit-project': VERSION, ...p, 'rigkit-project': VERSION };
+  fs.writeFileSync(f, JSON.stringify(out, null, 2) + '\n');
+  return out;
+}
+
+// A character's views as drawn, and the directions its inputs can show
+// (a views input's choices: "side", "side:mirror").
+function rigOf(ch) { return JSON.parse(fs.readFileSync(ch.rig, 'utf8')); }
+function setupOf(ch) { try { return 'down' in (rigOf(ch).views || {}) ? 'topdown' : 'side'; } catch (e) { return 'side'; } }
+function shownOf(cfg, ch) {
+  const rig = rigOf(ch), views = new Set(Object.keys(rig.views || {}));
+  const shown = new Set(views);
+  try {
+    const setup = require('./config').setupFor(cfg, ch);
+    const inputs = setup && setup.inputs ? (typeof setup.inputs === 'function' ? setup.inputs(ch.options || {}) : setup.inputs) : {};
+    for (const d of Object.values(inputs || {})) for (const c of (d && d.views) || []) shown.add(c.mirror ? `${c.view}:mirror` : c.view);
+  } catch (e) { /* views only */ }
+  return { views, shown };
+}
+const merged = (a = {}, b = {}) => ({
+  required: b.required || a.required || [],
+  optional: b.optional || a.optional || [],
+  map: { ...(a.map || {}), ...(b.map || {}) },
+  fallbacks: { ...(a.fallbacks || {}), ...(b.fallbacks || {}) },
+});
+// -> [{character, setup, directions: [{direction, need: 'required'|'optional', view, ok, fallback?}], missing, unverified}]
+function check(cfgFile, p = read(cfgFile)) {
+  const cfg = require('./config').load(cfgFile);
+  p = p || {};
+  return cfg.characters.map((ch) => {
+    const spec = merged(p.views, ((p.characters || {})[ch.name] || {}).views);
+    const { views, shown } = shownOf(cfg, ch);
+    const has = (t) => { const [v, m] = String(t).split(':'); return m ? shown.has(`${v}:mirror`) : views.has(v); };
+    const dirs = [];
+    for (const [need, list] of [['required', spec.required], ['optional', spec.optional]]) for (const d of list) {
+      const view = spec.map[d] || DEFAULT_MAP[d] || d;
+      if (has(view)) { dirs.push({ direction: d, need, view, ok: true }); continue; }
+      const fb = spec.fallbacks[d];
+      if (fb && has(fb)) dirs.push({ direction: d, need, view: fb, ok: true, fallback: true });
+      else dirs.push({ direction: d, need, view, ok: false });
+    }
+    const eyes = ((p.characters || {})[ch.name] || {}).eyes || [];
+    const quarter = [...views].filter((v) => /^(down|up)(Side|Right|Left)|quarter|three/i.test(v));
+    return {
+      character: ch.name, setup: setupOf(ch), views: [...views], directions: dirs,
+      missing: dirs.filter((x) => !x.ok && x.need === 'required').map((x) => x.direction),
+      unverified: quarter.length && !eyes.length ? quarter : [],
+    };
+  });
+}
+
+// The far eye in each annotated view, rendered: its pixels with the occluder
+// hidden (U) and as drawn (V). Missing: U = 0. Hidden: V = 0. Exposed: V = U.
+// expect "partial" (the default when an occluder is named) needs 0 < V < U.
+// samples: frames of each state to check. -> [{character, view, state, frame, far, occluder, visible, total, share, ok, problem}]
+async function eyes(cfgFile, { characters = null, states = null, frames = [0, 15, 30], size = 320, open } = {}) {
+  const cfg = require('./config').load(cfgFile);
+  const p = read(cfgFile) || {};
+  const R = require('./render');
+  const page = open ? await open() : await R.open({ root: path.dirname(cfgFile), size });
+  const out = [];
+  try {
+    for (const ch of cfg.characters) {
+      if (characters && !characters.includes(ch.name)) continue;
+      const list = ((p.characters || {})[ch.name] || {}).eyes || [];
+      if (!list.length) continue;
+      const art = path.join(cfg.out, `${ch.name}.rigkit.js`);
+      if (!fs.existsSync(art)) throw new Error(`${ch.name} isn't built: rigkit build ${ch.name}`);
+      await page.load(ch.name, art);
+      delete require.cache[path.resolve(art)];
+      const meta = require(path.resolve(art)).meta || {};
+      const spec = merged(p.views, ((p.characters || {})[ch.name] || {}).views);
+      const inputFor = (dir) => {
+        // A direction -> the views input value that shows it.
+        const target = spec.map[dir] || DEFAULT_MAP[dir] || dir;
+        for (const [name, d] of Object.entries(meta.inputs || {})) {
+          if (!d.views) continue;
+          const i = d.views.findIndex((c) => (c.mirror ? `${c.view}:mirror` : c.view) === target);
+          if (i >= 0) return { [name]: i };
+        }
+        return {};
+      };
+      for (const e of list) {
+        for (const dir of e.views && e.views.length ? e.views : [null]) {
+          for (const state of states || [meta.states[0]]) {
+            for (const f of frames) {
+              const inputs = dir ? inputFor(dir) : {};
+              // Only the far eye's own shapes: parts drawn inside it (pupils in an eye) aren't it.
+              const own = (part) => `.p-${part} :is(path,circle,ellipse,rect,polygon,polyline,line,use):not(.p-${part} [class^="p-"] *)`;
+              const tint = `${own(e.far)} { fill: #ff00ff !important; stroke: #ff00ff !important; }`;
+              const hide = e.occluder ? `${own(e.occluder)} { visibility: hidden !important; }` : '';
+              const shot = (css) => page.frame(ch.name, state, f, { inputs, css });
+              const [a, b, c, d] = [await shot(''), await shot(tint), await shot(hide), await shot(hide + tint)];
+              const visible = (await page.compare(a, b, { tolerance: 40 })).pixels;
+              const total = (await page.compare(c, d, { tolerance: 40 })).pixels;
+              const expect = e.expect || (e.occluder ? 'partial' : 'visible');
+              let problem = null;
+              if (!total) problem = 'the far eye is missing';
+              else if (expect === 'partial' && visible === 0) problem = `the far eye is fully hidden${e.occluder ? '' : ''}`;
+              else if (expect === 'partial' && visible >= total * 0.98) problem = `the far eye is fully exposed: ${e.occluder || 'the occluder'} doesn't cover it`;
+              else if (expect === 'visible' && visible < total * 0.5) problem = 'the far eye is mostly hidden';
+              else if (expect === 'hidden' && visible > 0) problem = 'the far eye shows';
+              out.push({ character: ch.name, view: dir || '(as set)', state, frame: f, far: e.far, occluder: e.occluder || null, visible, total, share: total ? +(visible / total).toFixed(2) : 0, ok: !problem, problem });
+            }
+          }
+        }
+      }
+    }
+  } finally { if (!open && page.close) await page.close(); }
+  return out;
+}
+
+// A character out of the project: its folder to .rigkit/trash (kept, to
+// restore by hand), its line out of rigkit.config.js. -> {moved, config}
+function removeCharacter(cfgFile, name) {
+  const cfg = require('./config').load(cfgFile);
+  const ch = cfg.characters.find((c) => c.name === name);
+  if (!ch) throw new Error(`no character "${name}"`);
+  const root = path.dirname(cfgFile);
+  const dir = path.dirname(ch.rig);
+  const rel = path.relative(root, ch.rig).split(path.sep).join('/');
+  const src = fs.readFileSync(cfgFile, 'utf8');
+  const esc = rel.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const line = new RegExp(`^[ \\t]*\\{[^\\n]*rig:\\s*['"\`](?:\\./)?${esc}['"\`][^\\n]*\\},?[ \\t]*\\r?\\n`, 'm');
+  if (!line.test(src)) throw new Error(`couldn't find ${name}'s line in ${path.basename(cfgFile)} (an entry over several lines): remove it there by hand`);
+  const shared = cfg.characters.some((c) => c !== ch && path.dirname(c.rig) === dir);
+  if (!path.resolve(dir).startsWith(path.resolve(root) + path.sep)) throw new Error(`${name}'s folder is outside the project; not moving it`);
+  let moved = null;
+  if (!shared) {
+    const trash = path.join(root, '.rigkit', 'trash');
+    fs.mkdirSync(trash, { recursive: true });
+    moved = path.join(trash, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    fs.renameSync(dir, moved);
+  }
+  fs.writeFileSync(cfgFile, src.replace(line, ''));
+  // Its project settings go too.
+  const p = read(cfgFile);
+  if (p && p.characters && p.characters[name]) { delete p.characters[name]; write(cfgFile, p); }
+  return { moved: moved && path.relative(root, moved), config: path.basename(cfgFile), shared };
+}
+
+// The image and chat keys: which are set (never their values), and saving
+// one the user pasted into the studio to the project's .env (kept out of git).
+const KEY_NAMES = { openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY' };
+const KEY_PAGES = { openai: 'https://platform.openai.com/api-keys', gemini: 'https://aistudio.google.com/apikey' };
+const keys = () => Object.fromEntries(Object.entries(KEY_NAMES).map(([p, k]) => [p, { name: k, set: !!process.env[k], page: KEY_PAGES[p] }]));
+function saveKey(root, provider, value) {
+  const name = KEY_NAMES[provider];
+  if (!name) throw new Error('a key for openai or gemini');
+  const v = String(value || '').trim();
+  if (!v || /[\s'"#]/.test(v) || v.length < 20 || v.length > 400) throw new Error("that doesn't look like an API key (one line, no spaces)");
+  const env = path.join(root, '.env');
+  const lines = fs.existsSync(env) ? fs.readFileSync(env, 'utf8').split(/\r?\n/) : [];
+  const i = lines.findIndex((l) => new RegExp(`^\\s*(export\\s+)?${name}\\s*=`).test(l));
+  if (i >= 0) lines[i] = `${name}=${v}`; else { if (lines.length && lines[lines.length - 1] === '') lines.pop(); lines.push(`${name}=${v}`, ''); }
+  fs.writeFileSync(env, lines.join('\n'), { mode: 0o600 });
+  try { fs.chmodSync(env, 0o600); } catch (e) { /* not on every system */ }
+  // Kept out of git: .env joins .gitignore (made if the project is a git repo without one).
+  let ignored = false;
+  const gi = path.join(root, '.gitignore');
+  if (fs.existsSync(gi) || fs.existsSync(path.join(root, '.git'))) {
+    const was = fs.existsSync(gi) ? fs.readFileSync(gi, 'utf8') : '';
+    if (!/^\/?\.env\s*$/m.test(was)) fs.writeFileSync(gi, was + (was && !was.endsWith('\n') ? '\n' : '') + '.env\n');
+    ignored = true;
+  }
+  process.env[name] = v; // works now, without a restart
+  return { saved: name, file: '.env', gitignored: ignored };
+}
+
+// The harnesses on this computer and how to connect each to this project.
+function harnesses(root) {
+  const { spawnSync } = require('child_process');
+  const on = (bin) => { try { return spawnSync('which', [bin], { encoding: 'utf8' }).status === 0; } catch (e) { return false; } };
+  const AG = require('./agent');
+  const live = AG.connected(root);
+  const abs = root.replace(/"/g, '\\"');
+  return {
+    connected: live ? { client: live.client } : null,
+    list: [
+      { id: 'claude', label: 'Claude Code', installed: on('claude'), connect: `cd "${abs}" && claude mcp add rigkit -- npx rigkit mcp .`, images: false, note: 'Claude makes no images itself: Generate uses your image key.' },
+      { id: 'codex', label: 'Codex', installed: on('codex'), connect: `codex mcp add rigkit -- npx rigkit mcp "${abs}"`, images: null, note: 'If your Codex can make images it does; otherwise Generate uses your image key.' },
+      { id: 'other', label: 'Another MCP harness', installed: null, connect: `{ "mcpServers": { "rigkit": { "command": "npx", "args": ["rigkit", "mcp", "${abs}"] } } }`, images: null, note: "Add this to its MCP config. Once it's connected, ask it to watch rigkit_agent_tasks." },
+    ],
+  };
+}
+
+module.exports = { KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };

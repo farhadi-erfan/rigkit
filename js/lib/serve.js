@@ -607,6 +607,24 @@ async function studio(req, res, p, configFile, root) {
     }));
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+  // The project's settings (rigkit.project.json): the studio's setup/info dialog.
+  if (p === '/studio/project' || p === '/studio/project/remove' || p === '/studio/keys') {
+    const P = require('./project'), pr = path.dirname(configFile);
+    const ctx = { config: configFile, root: pr, by: 'studio' };
+    if (p === '/studio/project' && req.method !== 'POST') {
+      return json({ exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: path.basename(pr) });
+    }
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    if (p === '/studio/keys') return json(P.saveKey(pr, a.provider, a.value)); // the value is never sent back or logged
+    if (p === '/studio/project/remove') { const r = P.removeCharacter(configFile, String(a.character || '')); require('./actions').record(pr, { type: 'removed', character: a.character, by: 'studio' }); return json(r); }
+    const next = P.validate({ ...(P.read(configFile) || {}), ...(a.settings || {}) });
+    const warn = P.warnings(configFile, next);
+    if (warn.length && !a.confirm) return json({ warnings: warn, saved: false });
+    const saved = P.write(configFile, next);
+    require('./actions').record(pr, { type: 'project', by: 'studio' });
+    return json({ saved: true, settings: saved, warnings: warn, check: P.check(configFile) });
+  }
   // Which AI the studio uses (never the keys).
   if (p === '/studio/ai') {
     const A = require('./assistant');

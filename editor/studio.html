@@ -204,7 +204,18 @@
   #asst .pane[hidden] { display: none; }
   .asst-btn { display: inline-flex; gap: 6px; align-items: center; }
   /* An agent editing over MCP: the Assistant button says so, with a pause attached to it, and a lock over the workspace. */
-  .asst-group { display: inline-flex; margin-left: auto; }
+  #projBtn { margin-left: auto; padding: 0 8px; }
+  .asst-group { display: inline-flex; margin-left: 4px; }
+  .pj { display: flex; flex-direction: column; gap: 10px; width: min(640px, 80vw); white-space: normal; }
+  .pj fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .pj legend { font-weight: 600; padding: 0 4px; }
+  .pj label { display: flex; gap: 8px; align-items: center; }
+  .pj label input:not([type=radio]), .pj label select { flex: 1; min-width: 0; }
+  .pj .row { display: flex; gap: 6px; align-items: center; }
+  .pj code { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--ink); overflow-x: auto; white-space: nowrap; }
+  .pj .hint { margin: 0; }
+  .pj .warn { color: var(--warn-ink); }
+  .pjChars { width: 100%; border-collapse: collapse; } .pjChars td { padding: 4px 6px; border-top: 1px solid var(--line); font-size: 13px; }
   .asst-group:has(#agentPause:not([hidden])) .asst-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   #agentPause { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 9px; }
   #agentPause[hidden] { display: none; }
@@ -345,6 +356,7 @@
   </nav>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
   <span id="status" role="status"></span>
+  <button class="b" id="projBtn" title="Project settings: the assistant and image keys, the perspective and the directions every character needs, and the characters" aria-label="Project settings">ⓘ</button>
   <span class="asst-group"><button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button><button class="b" id="agentPause" hidden aria-label="Pause the agent">⏸</button></span>
   <span class="theme-pick" title="The studio's colours (System follows your computer's light or dark setting), and the background the artwork is shown on. Saved in this browser."><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
 </header>
@@ -561,7 +573,9 @@ async function pickByName(name, toTab) {
 async function boot() {
   aiStatus();
   await loadChars();
-  if (!chars.length) return say('No characters here: run rigkit init, or start rigkit editor in a project folder.', true);
+  // A project without settings yet: ask once (Later keeps asking on the next visit).
+  try { if (!(await (await fetch(U('/studio/project'))).json()).exists) setTimeout(() => projectDialog({ first: true }), 300); } catch (e) { /* older server */ }
+  if (!chars.length) return say('No characters here yet: + New character… in the list, or run rigkit init.', true);
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
   const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
   $('char').value = c.dir;
@@ -2534,6 +2548,98 @@ $('tRive').onclick = async () => {
   if (go === 'all') run('rive', {}, reloadChar);
 };
 $('tNew').onclick = () => newCharacter();
+// ---- project settings (rigkit.project.json): asked once for a new project, then ⓘ ----
+const PJ_DIRS = { side: 'front, right', topdown: 'down, up, right, left', mixed: '' };
+async function projectDialog({ first = false, focus = null } = {}) {
+  const j = await (await fetch(U('/studio/project'))).json();
+  const st = j.settings || {}, ai = { mode: 'harness', images: 'auto', provider: 'openai', harness: null, ...(st.ai || {}) };
+  const kinds = new Set(j.check.map((c) => c.setup));
+  const persp = st.perspective || (kinds.size > 1 ? 'mixed' : kinds.has('topdown') ? 'topdown' : 'side');
+  const req = ((st.views || {}).required || []).join(', ');
+  const el = document.createElement('div'); el.className = 'pj';
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const opt = (v, cur, label) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
+  const hs = j.harness;
+  el.innerHTML = `
+    ${first ? '<p>A few choices for this project. You can change all of them later with ⓘ.</p>' : ''}
+    <label>Project name <input id="pjName" value="${esc(st.name || '')}" placeholder="${esc(j.folder || '')}"></label>
+    <fieldset id="pjAI"><legend>Assistant</legend>
+      <label><input type="radio" name="pjMode" value="harness"${ai.mode === 'harness' ? ' checked' : ''}> My agent (Claude Code, Codex or another), signed in with my own account</label>
+      <label><input type="radio" name="pjMode" value="keys"${ai.mode === 'keys' ? ' checked' : ''}> API keys only (every message is a paid request)</label>
+      <label><input type="radio" name="pjMode" value="none"${ai.mode === 'none' ? ' checked' : ''}> No AI: I draw, rig and animate by hand</label>
+      <div id="pjHarness"><label>Which agent <select id="pjH">${hs.list.map((h) => opt(h.id, ai.harness || (hs.connected ? '' : 'claude'), `${h.label}${h.installed === true ? ' (installed)' : h.installed === false ? ' (not found)' : ''}`)).join('')}</select></label>
+        <p class="hint" id="pjHState">${hs.connected ? `● Connected: ${esc(hs.connected.client)}` : '○ Not connected yet.'}</p>
+        <p class="hint">To connect it, run this once in a terminal, then ask it to watch the studio's tasks:</p>
+        <div class="row"><code id="pjCmd"></code><button class="b" type="button" id="pjCopy">Copy</button></div>
+        <p class="hint" id="pjHNote"></p></div>
+    </fieldset>
+    <fieldset id="pjImg"><legend>Images (Generate)</legend>
+      <label>Make images with <select id="pjImages">${opt('auto', ai.images, 'My agent if it can, otherwise my image key')}${opt('provider', ai.images, 'Always my image key')}${opt('none', ai.images, 'Nothing: I import images myself')}</select></label>
+      <label>Image key for <select id="pjProv">${opt('openai', ai.provider, 'OpenAI (GPT Image)')}${opt('gemini', ai.provider, 'Google Gemini')}</select></label>
+      <div id="pjKey"></div>
+    </fieldset>
+    <fieldset><legend>Perspective</legend>
+      <label>How the game shows its characters <select id="pjPersp">${opt('side', persp, 'From the side (front and side views)')}${opt('topdown', persp, 'From above, top-down (down, up, sideways)')}${opt('mixed', persp, 'Both kinds')}</select></label>
+      <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="${esc(PJ_DIRS[persp])}" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… rigkit project check reports who lacks one"></label>
+    </fieldset>
+    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td><td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td><td><button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
+  const $$ = (q) => el.querySelector(q);
+  const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
+  const keyRow = () => {
+    const pv = $$('#pjProv').value, k = j.keys[pv];
+    $$('#pjKey').innerHTML = k.set ? `<p class="hint">✓ ${k.name} is set for this project.</p><button class="b" type="button" id="pjKeyChange">Replace it…</button>` : `<p class="hint">No ${pv === 'openai' ? 'OpenAI' : 'Gemini'} key yet. Make one on their page (your account is billed per image), then paste it here. It's saved in this project's .env, which git ignores, and never shown again.</p>`;
+    if (!k.set || $$('#pjKeyChange')) {
+      const box = document.createElement('div'); box.className = 'row'; box.hidden = !!k.set;
+      box.innerHTML = `<button class="b" type="button" id="pjGet">Get a key ↗</button><input id="pjKeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key"><button class="b primary" type="button" id="pjSave">Save key</button>`;
+      $$('#pjKey').append(box);
+      if (k.set) $$('#pjKeyChange').onclick = () => { box.hidden = false; $$('#pjKeyIn').focus(); };
+      box.querySelector('#pjGet').onclick = () => window.open(k.page, '_blank', 'noopener');
+      box.querySelector('#pjSave').onclick = async () => {
+        const v = $$('#pjKeyIn').value; $$('#pjKeyIn').value = '';
+        const r = await fetch(U('/studio/keys'), { method: 'POST', body: JSON.stringify({ provider: pv, value: v }) });
+        if (!r.ok) return toast(await r.text());
+        j.keys[pv].set = true; keyRow(); toast(`${k.name} saved to .env (git-ignored).`);
+      };
+    }
+  };
+  const sync = () => {
+    const m = mode(), h = hs.list.find((x) => x.id === $$('#pjH').value) || hs.list[0];
+    $$('#pjHarness').hidden = m !== 'harness';
+    $$('#pjCmd').textContent = h.connect; $$('#pjHNote').textContent = h.note;
+    $$('#pjImg').hidden = m === 'none';
+    $$('#pjKey').hidden = $$('#pjImages').value === 'none' && m !== 'keys';
+    if (!$$('#pjReq').value) $$('#pjReq').placeholder = PJ_DIRS[$$('#pjPersp').value] || 'e.g. front, right';
+  };
+  el.addEventListener('change', sync);
+  $$('#pjProv').addEventListener('change', keyRow);
+  $$('#pjCopy').onclick = () => navigator.clipboard.writeText($$('#pjCmd').textContent).then(() => toast('Copied.'));
+  el.addEventListener('click', async (e) => {
+    const n = e.target.dataset && e.target.dataset.del; if (!n) return;
+    if (!(await UI.confirm(`Delete ${n}?`, `${n} leaves the project: its line comes out of rigkit.config.js, and its folder (drawing, gallery, history) moves to .rigkit/trash, where you can still get it back by hand.`, { ok: 'Delete', danger: true }))) return;
+    const r = await fetch(U('/studio/project/remove'), { method: 'POST', body: JSON.stringify({ character: n }) });
+    if (!r.ok) return toast(await r.text());
+    const x = await r.json(); e.target.closest('tr').remove();
+    toast(`Deleted ${n}${x.moved ? `; its folder is in ${x.moved}` : ''}.`);
+    await loadChars(); if (cur && cur.name === n) await pickByName((chars[0] || {}).name, tab);
+  });
+  keyRow(); sync();
+  const collect = () => {
+    const reqs = $$('#pjReq').value.split(',').map((x) => x.trim()).filter(Boolean);
+    return { name: $$('#pjName').value.trim() || undefined, perspective: $$('#pjPersp').value, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs } };
+  };
+  setTimeout(() => { const f = focus === 'keys' ? $$('#pjKeyIn') || $$('#pjProv') : focus === 'ai' ? $$('#pjImages') : null; if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 50);
+  const v = await UI.win({ title: first ? 'Set up this project' : 'Project settings', body: el, wide: true, buttons: [{ label: first ? 'Later' : 'Cancel', value: null }, { label: 'Save', value: collect, primary: true }] });
+  if (!v) return;
+  let r = await (await fetch(U('/studio/project'), { method: 'POST', body: JSON.stringify({ settings: v }) })).json();
+  if (r.warnings && r.warnings.length && !r.saved) {
+    if (!(await UI.confirm('Change the project settings?', r.warnings.join('\n\n'), { ok: 'Change them' }))) return;
+    r = await (await fetch(U('/studio/project'), { method: 'POST', body: JSON.stringify({ settings: v, confirm: true }) })).json();
+  }
+  if (r.saved) { toast('Project settings saved.'); aiStatus(); }
+}
+window.projectDialog = projectDialog;
+$('projBtn').onclick = () => projectDialog();
+
 async function newCharacter() {
   const v = await UI.form({
     title: 'New character', ok: 'Create',

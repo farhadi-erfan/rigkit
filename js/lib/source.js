@@ -220,6 +220,11 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
   const G = require('./generate');
   if (!prompt) throw new Error('give a prompt');
   const conf = generator(cwd || dir);
+  // The project's settings (rigkit.project.json): images off, or only from the key.
+  const ai = require('./project').aiOf(conf.root);
+  if (ai.mode === 'none' || ai.images === 'none') throw Object.assign(new Error('image generation is off in this project\u2019s settings (\u24d8 in the studio, or rigkit project set): import images instead'), { setup: 'ai' });
+  if (ai.images === 'provider') agent = null;
+  if (!provider && ai.provider) provider = ai.provider;
   if (agent) {
     // An agent without an image model of its own hands the task back
     // (rigkit_agent_fail "use-provider"): the project's image provider makes them.
@@ -229,7 +234,7 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
       G.loadEnv(conf.root);
       const ready = G.available().filter((p) => p.ready);
       provider = provider || (conf.command && G.PROVIDERS[conf.command] ? conf.command : null) || ((ready.find((p) => p.paid) || ready[0]) || {}).name;
-      if (!provider) throw new Error('your agent has no image model, and no image provider is ready: set OPENAI_API_KEY or GEMINI_API_KEY in the project\u2019s .env');
+      if (!provider) throw Object.assign(new Error('your agent has no image model, and no image key is set yet: add one in the studio (\u24d8 \u2192 Image key) or set OPENAI_API_KEY or GEMINI_API_KEY in the project\u2019s .env'), { setup: 'key' });
     }
   }
   if (G.loadEnv(conf.root) && !G.envIgnored(conf.root)) console.warn('rigkit: WARNING: .env is not git-ignored; add .env to .gitignore so a key is never committed.');
