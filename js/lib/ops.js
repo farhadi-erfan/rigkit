@@ -366,26 +366,73 @@ async function askBehavior(cfg, entry, doc, message, { history = [], expect } = 
 // agent, which does it with rigkit's MCP tools on the project's files (parts,
 // rig, anim, behavior, source, build), across every step. Only with an agent:
 // it never becomes a paid call. -> {reply, changed: [lines]}
-async function agentDo(cfg, ch, { message, tab, state, history = [] } = {}) {
-  const AG = require('./agent');
-  const root = AG.enabledRoot();
-  if (!root || !AG.connected(root)) throw new Error('your agent isn\'t connected (rigkit mcp), so "Anything" can\'t run: pick an area (Parts, Animate…) in the assistant instead');
+// The coordinator: one chat for the whole project. It breaks a request into
+// actions the studio runs in order (a new character, images from the project's
+// image provider, a message for an area's assistant), and a connected agent
+// may also do the work itself with rigkit's MCP tools. Works with the agent
+// or with the project's chat provider. -> {reply, changed, actions, by}
+const COORD_ACTIONS = ['new_character', 'generate', 'ask'];
+function coordinatorSchema() {
+  const S = (d) => ({ type: ['string', 'null'], description: d });
+  return {
+    type: 'object',
+    properties: {
+      reply: { type: 'string', description: 'One to three sentences to the user, in their language: the plan, or what you did, or a question when the request is unclear (then no actions).' },
+      changed: { type: 'array', items: { type: 'string' }, description: 'What you changed yourself with rigkit tools, one short line each; [] if nothing.' },
+      actions: {
+        type: 'array',
+        description: 'Steps for the studio to run, in order; [] if none.',
+        items: {
+          type: 'object',
+          properties: {
+            do: { type: 'string', enum: COORD_ACTIONS },
+            name: S('new_character: the name, lowercase letters, digits and -'),
+            kind: S('new_character: "side" (front and side views) or "topdown" (top-down games)'),
+            character: S('generate / ask: the character it is for (a new one by its name)'),
+            prompt: S('generate: a complete image prompt for one image style: who the character is, the style, the look'),
+            count: { type: ['integer', 'null'], description: 'generate: how many images, 1 to 4' },
+            area: S('ask: "parts", "animate" or "behavior"'),
+            message: S('ask: the instruction for that area\'s assistant'),
+          },
+          required: ['do', 'name', 'kind', 'character', 'prompt', 'count', 'area', 'message'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['reply', 'changed', 'actions'],
+    additionalProperties: false,
+  };
+}
+async function coordinate(cfg, { message, character, tab, state, history = [], expect } = {}) {
+  const set = chatFor(cfg, expect);
   const text = String(message || '').trim().slice(0, 4000);
   if (!text) throw new Error('say what to do');
-  const dir = path.relative(root, path.dirname(ch.rig)).split(path.sep).join('/');
+  const names = cfg.characters.map((c) => c.name);
   const past = history.slice(-8).map((m) => `${m.role === 'user' ? 'User' : 'You'}: ${String(m.text || '').slice(0, 1000)}`).join('\n');
+  const agent = set.kind === 'agent';
   const prompt = [
-    `You are the rigkit studio's assistant. The user works on the character "${ch.name}" (folder ${dir || '.'}) and is on the ${tab || 'parts'} tab${state ? `, state "${state}"` : ''}.`,
+    'You are the coordinator in the rigkit studio, an app for making animated vector characters (drawn as SVG parts, rigged and animated).',
+    `The project's characters: ${names.join(', ') || 'none yet'}. The user is on ${character ? `"${character}"` : 'no character'}, ${tab || 'generate'} tab${state ? `, state "${state}"` : ''}.`,
+    'The studio\'s areas: generate (reference images and style ideas for one character, made by the project\'s image provider), parts (the drawing: move, recolour, redraw, split parts, expressions), animate (states, keys, inputs), behavior (the behavior graph).',
+    'Break the request into actions the studio runs in order: new_character (name, kind), generate (character, prompt, count: one action per style or idea; a new character can be generated for in the same answer), ask (area, character, message: an instruction for that area\'s own assistant).',
+    agent ? 'You can also do work yourself with rigkit\'s MCP tools on this project (rigkit_new_character, rigkit_generate: images from the project\'s image provider, which is paid; rigkit_parts, rigkit_rig, rigkit_anim, rigkit_behavior, rigkit_source, rigkit_build, rigkit_render_frame). List what you did in "changed", and return actions only for what you leave to the studio. Never draw images yourself: use rigkit_generate or a generate action.' : '',
     past ? `The conversation so far:\n${past}` : '',
     `The user asks: ${text}`,
-    'Do it yourself with rigkit\'s MCP tools on this project: rigkit_parts, rigkit_rig, rigkit_anim, rigkit_behavior, rigkit_source (the Generate gallery), rigkit_build, rigkit_status, rigkit_render_frame. They write the same files the studio does, and the studio saves them. Make the smallest change that does what was asked, in the studio\'s edits (never draw.py); look at the result (rigkit_render_frame) when it changes how the character looks. Don\'t generate images (that\'s paid; the user does it in Generate). If the request is unclear, change nothing and ask in reply.',
-    'Answer with {"reply": one or two sentences on what you did, or your question; "changed": one short line per change, [] if none}.',
+    'Ask instead of acting when the request is unclear. Keep to what was asked.',
   ].filter(Boolean).join('\n\n');
-  const schema = { type: 'object', properties: { reply: { type: 'string' }, changed: { type: 'array', items: { type: 'string' } } }, required: ['reply', 'changed'], additionalProperties: false };
-  const id = AG.submit(root, 'chat', { prompt, schema, name: 'rigkit_anything', character: ch.name, tab: tab || null }, `anything: ${text.slice(0, 60)}`);
-  const r = await AG.wait(root, id, { timeoutMs: 30 * 60000 });
-  const j = (r && r.json) || {};
-  return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), by: (AG.connected(root) || {}).client || 'your agent' };
+  const schema = coordinatorSchema();
+  let j;
+  if (agent) {
+    const AG = require('./agent');
+    const id = AG.submit(set.root, 'chat', { prompt, schema, name: 'rigkit_coordinator', character: character || null, tab: tab || null }, `coordinator: ${text.slice(0, 60)}`);
+    j = ((await AG.wait(set.root, id, { timeoutMs: 30 * 60000 })) || {}).json || {};
+  } else j = await require('./assistant').ask(set, prompt, schema, 'rigkit_coordinator');
+  const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const actions = [].concat(j.actions || []).filter((a) => a && COORD_ACTIONS.includes(a.do)).slice(0, 12).map((a) => ({
+    do: a.do, name: str(a.name), kind: a.kind === 'topdown' ? 'topdown' : 'side', character: str(a.character), prompt: str(a.prompt),
+    count: Math.max(1, Math.min(4, Math.round(+a.count || 1))), area: ['parts', 'animate', 'behavior'].includes(a.area) ? a.area : null, message: str(a.message),
+  })).filter((a) => (a.do === 'new_character' ? a.name : a.do === 'generate' ? a.prompt : a.area && a.message));
+  return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), actions, by: set.label };
 }
 
 // The Behavior tab's Save.
@@ -402,4 +449,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, agentDo, saveBehavior, previewsOf };
+module.exports = { makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };
