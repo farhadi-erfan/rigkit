@@ -37,7 +37,7 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
   rigkit mocap [list | search <words> | get <clip> | credits] [--folder dir]
                              the motion library for anim from-mocap: clips that
                              ship with rigkit (walks in many styles, runs, jumps,
-                             dances...), CMU's 2,435 clips (an id like 91_09
+                             dances...; 232), CMU's 2,435 clips (an id like 91_09
                              downloads once into .rigkit/mocap/), BVH folders
   rigkit check [--config f] [--rive]
                              exit 1 if any character's art (<name>.rigkit.js) is

@@ -11,23 +11,33 @@ const L = require('../js/lib/mocaplib');
 const ROOT = path.join(__dirname, '..');
 
 const idx = L.index();
-assert.ok(idx.clips.length >= 30, 'clips ship with rigkit');
+assert.ok(idx.clips.length >= 200 && idx.credits['100style'] && idx.credits.cmu, 'clips ship with rigkit');
 for (const c of idx.clips) {
   const bvh = M.parse(fs.readFileSync(path.join(L.LIB, c.file), 'utf8'));
   const roles = M.bvhRoles(bvh);
   assert.ok(roles.hips !== undefined && roles.thighL !== undefined, `${c.id}: a humanoid skeleton`);
   assert.ok(idx.credits[c.set], `${c.id}: its set is credited`);
   if (c.loop) {
-    // One cycle: the limbs (relative to the hips) end about where they start.
-    const rel = (f) => { const p = M.pose(bvh, f); return ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'].map((k) => p[roles[k]].map((v, d) => v - p[roles.hips][d])); };
-    const a = rel(0), b = rel(bvh.frames - 1), mid = rel(Math.floor(bvh.frames / 2));
+    // One cycle: the legs (relative to the hips, in the hips' heading, since
+    // some walks curve) end about where they start.
+    const p0 = M.pose(bvh, 0), upv = p0[roles.head].map((v, d) => v - p0[roles.hips][d]);
+    const ax = upv.map(Math.abs).indexOf(Math.max(...upv.map(Math.abs))), up = [0, 0, 0]; up[ax] = Math.sign(upv[ax]);
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => a.map((v, d) => v - b[d]);
+    const rel = (f) => {
+      const p = M.pose(bvh, f); let a = sub(p[roles.thighR], p[roles.thighL]); a = sub(a, up.map((u) => u * dot(a, up)));
+      const n = Math.hypot(...a); a = a.map((x) => x / n); const fw = [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]];
+      return ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'].map((k) => { const v = sub(p[roles[k]], p[roles.hips]); return [dot(v, a), dot(v, up), dot(v, fw)]; });
+    };
     const d = (x, y) => x.reduce((s, v, n) => s + Math.hypot(...v.map((q, k) => q - y[n][k])), 0);
-    assert.ok(d(a, b) < 0.6 * d(a, mid) + 1, `${c.id}: the loop closes (${d(a, b).toFixed(1)} vs ${d(a, mid).toFixed(1)} mid-cycle)`);
+    const a = rel(0); let most = 0;
+    for (let f = 1; f < bvh.frames; f++) most = Math.max(most, d(a, rel(f)));
+    const q = d(a, rel(bvh.frames - 1)) / most;
+    assert.ok(q < 0.3, `${c.id}: the loop closes (${q.toFixed(2)} of its widest change)`);
   }
 }
 assert.strictEqual(L.catalog().length, 2435);
 let s = L.search('drunk');
-assert.ok(s.clips[0].id === 'drunk-walk' && s.clips.some((c) => c.id === '91_09'), 'shipped first, then CMU');
+assert.ok(s.clips[0].where === 'embedded' && s.clips.some((c) => c.id === 'drunk-walk') && s.clips.some((c) => c.id === 'drunk-run') && s.clips.some((c) => c.id === '91_09'), 'shipped first, then CMU');
 assert.strictEqual(L.search('').total, idx.clips.length, 'no query: what ships');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-mlib-'));

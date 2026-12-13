@@ -1,0 +1,3104 @@
+{
+ "set": "100style",
+ "dir": null,
+ "clips": [
+  {
+   "id": "aeroplane-walk",
+   "src": "Aeroplane/Aeroplane_FW.bvh",
+   "title": "Aeroplane walk",
+   "loop": true,
+   "cut": [
+    351,
+    7411
+   ],
+   "source": "100STYLE Aeroplane FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "aeroplane-run",
+   "src": "Aeroplane/Aeroplane_FR.bvh",
+   "title": "Aeroplane run",
+   "loop": true,
+   "cut": [
+    299,
+    4428
+   ],
+   "source": "100STYLE Aeroplane FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "akimbo-walk",
+   "src": "Akimbo/Akimbo_FW.bvh",
+   "title": "Akimbo walk",
+   "loop": true,
+   "cut": [
+    384,
+    7204
+   ],
+   "source": "100STYLE Akimbo FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "akimbo-run",
+   "src": "Akimbo/Akimbo_FR.bvh",
+   "title": "Akimbo run",
+   "loop": true,
+   "cut": [
+    347,
+    4067
+   ],
+   "source": "100STYLE Akimbo FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "angry-walk",
+   "src": "Angry/Angry_FW.bvh",
+   "title": "Angry walk",
+   "loop": true,
+   "cut": [
+    569,
+    4407
+   ],
+   "source": "100STYLE Angry FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "angry-run",
+   "src": "Angry/Angry_FR.bvh",
+   "title": "Angry run",
+   "loop": true,
+   "cut": [
+    443,
+    3013
+   ],
+   "source": "100STYLE Angry FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-above-head-walk",
+   "src": "ArmsAboveHead/ArmsAboveHead_FW.bvh",
+   "title": "Arms above head walk",
+   "loop": true,
+   "cut": [
+    536,
+    6456
+   ],
+   "source": "100STYLE ArmsAboveHead FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-above-head-run",
+   "src": "ArmsAboveHead/ArmsAboveHead_FR.bvh",
+   "title": "Arms above head run",
+   "loop": true,
+   "cut": [
+    306,
+    3528
+   ],
+   "source": "100STYLE ArmsAboveHead FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-behind-back-walk",
+   "src": "ArmsBehindBack/ArmsBehindBack_FW.bvh",
+   "title": "Arms behind back walk",
+   "loop": true,
+   "cut": [
+    433,
+    6912
+   ],
+   "source": "100STYLE ArmsBehindBack FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-behind-back-run",
+   "src": "ArmsBehindBack/ArmsBehindBack_FR.bvh",
+   "title": "Arms behind back run",
+   "loop": true,
+   "cut": [
+    377,
+    4261
+   ],
+   "source": "100STYLE ArmsBehindBack FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-by-side-walk",
+   "src": "ArmsBySide/ArmsBySide_FW.bvh",
+   "title": "Arms by side walk",
+   "loop": true,
+   "cut": [
+    350,
+    7120
+   ],
+   "source": "100STYLE ArmsBySide FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-by-side-run",
+   "src": "ArmsBySide/ArmsBySide_FR.bvh",
+   "title": "Arms by side run",
+   "loop": true,
+   "cut": [
+    421,
+    3936
+   ],
+   "source": "100STYLE ArmsBySide FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-folded-walk",
+   "src": "ArmsFolded/ArmsFolded_FW.bvh",
+   "title": "Arms folded walk",
+   "loop": true,
+   "cut": [
+    392,
+    7284
+   ],
+   "source": "100STYLE ArmsFolded FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "arms-folded-run",
+   "src": "ArmsFolded/ArmsFolded_FR.bvh",
+   "title": "Arms folded run",
+   "loop": true,
+   "cut": [
+    382,
+    4323
+   ],
+   "source": "100STYLE ArmsFolded FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "balance-walk",
+   "src": "Balance/Balance_FW.bvh",
+   "title": "Balance walk",
+   "loop": true,
+   "cut": [
+    541,
+    13249
+   ],
+   "source": "100STYLE Balance FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "balance-run",
+   "src": "Balance/Balance_FR.bvh",
+   "title": "Balance run",
+   "loop": true,
+   "cut": [
+    321,
+    5183
+   ],
+   "source": "100STYLE Balance FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "beat-chest-walk",
+   "src": "BeatChest/BeatChest_FW.bvh",
+   "title": "Beat chest walk",
+   "loop": true,
+   "cut": [
+    469,
+    8211
+   ],
+   "source": "100STYLE BeatChest FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "beat-chest-run",
+   "src": "BeatChest/BeatChest_FR.bvh",
+   "title": "Beat chest run",
+   "loop": true,
+   "cut": [
+    493,
+    3839
+   ],
+   "source": "100STYLE BeatChest FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "bent-knees-walk",
+   "src": "BentKnees/BentKnees_FW.bvh",
+   "title": "Bent knees walk",
+   "loop": true,
+   "cut": [
+    456,
+    8007
+   ],
+   "source": "100STYLE BentKnees FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "bent-knees-run",
+   "src": "BentKnees/BentKnees_FR.bvh",
+   "title": "Bent knees run",
+   "loop": true,
+   "cut": [
+    403,
+    4650
+   ],
+   "source": "100STYLE BentKnees FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "big-steps-walk",
+   "src": "BigSteps/BigSteps_FW.bvh",
+   "title": "Big steps walk",
+   "loop": true,
+   "cut": [
+    311,
+    5603
+   ],
+   "source": "100STYLE BigSteps FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "big-steps-run",
+   "src": "BigSteps/BigSteps_FR.bvh",
+   "title": "Big steps run",
+   "loop": true,
+   "cut": [
+    295,
+    3108
+   ],
+   "source": "100STYLE BigSteps FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "bouncy-left-walk",
+   "src": "BouncyLeft/BouncyLeft_FW.bvh",
+   "title": "Bouncy left walk",
+   "loop": true,
+   "cut": [
+    479,
+    5864
+   ],
+   "source": "100STYLE BouncyLeft FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "bouncy-left-run",
+   "src": "BouncyLeft/BouncyLeft_FR.bvh",
+   "title": "Bouncy left run",
+   "loop": true,
+   "cut": [
+    265,
+    3928
+   ],
+   "source": "100STYLE BouncyLeft FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "bouncy-right-walk",
+   "src": "BouncyRight/BouncyRight_FW.bvh",
+   "title": "Bouncy right walk",
+   "loop": true,
+   "cut": [
+    623,
+    6719
+   ],
+   "source": "100STYLE BouncyRight FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "bouncy-right-run",
+   "src": "BouncyRight/BouncyRight_FR.bvh",
+   "title": "Bouncy right run",
+   "loop": true,
+   "cut": [
+    384,
+    4300
+   ],
+   "source": "100STYLE BouncyRight FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "cat-walk",
+   "src": "Cat/Cat_FW.bvh",
+   "title": "Cat walk",
+   "loop": true,
+   "cut": [
+    412,
+    7248
+   ],
+   "source": "100STYLE Cat FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "cat-run",
+   "src": "Cat/Cat_FR.bvh",
+   "title": "Cat run",
+   "loop": true,
+   "cut": [
+    487,
+    4603
+   ],
+   "source": "100STYLE Cat FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "chicken-walk",
+   "src": "Chicken/Chicken_FW.bvh",
+   "title": "Chicken walk",
+   "loop": true,
+   "cut": [
+    579,
+    8185
+   ],
+   "source": "100STYLE Chicken FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "chicken-run",
+   "src": "Chicken/Chicken_FR.bvh",
+   "title": "Chicken run",
+   "loop": true,
+   "cut": [
+    574,
+    5193
+   ],
+   "source": "100STYLE Chicken FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "cross-over-walk",
+   "src": "CrossOver/CrossOver_FW.bvh",
+   "title": "Cross over walk",
+   "loop": true,
+   "cut": [
+    402,
+    9772
+   ],
+   "source": "100STYLE CrossOver FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "cross-over-run",
+   "src": "CrossOver/CrossOver_FR.bvh",
+   "title": "Cross over run",
+   "loop": true,
+   "cut": [
+    330,
+    4798
+   ],
+   "source": "100STYLE CrossOver FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "crouched-walk",
+   "src": "Crouched/Crouched_FW.bvh",
+   "title": "Crouched walk",
+   "loop": true,
+   "cut": [
+    430,
+    6762
+   ],
+   "source": "100STYLE Crouched FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "crouched-run",
+   "src": "Crouched/Crouched_FR.bvh",
+   "title": "Crouched run",
+   "loop": true,
+   "cut": [
+    410,
+    4432
+   ],
+   "source": "100STYLE Crouched FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "crowd-avoidance-walk",
+   "src": "CrowdAvoidance/CrowdAvoidance_FW.bvh",
+   "title": "Crowd avoidance walk",
+   "loop": true,
+   "cut": [
+    525,
+    7720
+   ],
+   "source": "100STYLE CrowdAvoidance FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "crowd-avoidance-run",
+   "src": "CrowdAvoidance/CrowdAvoidance_FR.bvh",
+   "title": "Crowd avoidance run",
+   "loop": true,
+   "cut": [
+    333,
+    3869
+   ],
+   "source": "100STYLE CrowdAvoidance FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "depressed-style-walk",
+   "src": "Depressed/Depressed_FW.bvh",
+   "title": "Depressed walk",
+   "loop": true,
+   "cut": [
+    410,
+    9154
+   ],
+   "source": "100STYLE Depressed FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "depressed-run",
+   "src": "Depressed/Depressed_FR.bvh",
+   "title": "Depressed run",
+   "loop": true,
+   "cut": [
+    383,
+    5136
+   ],
+   "source": "100STYLE Depressed FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "dinosaur-walk",
+   "src": "Dinosaur/Dinosaur_FW.bvh",
+   "title": "Dinosaur walk",
+   "loop": true,
+   "cut": [
+    450,
+    9029
+   ],
+   "source": "100STYLE Dinosaur FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "dinosaur-run",
+   "src": "Dinosaur/Dinosaur_FR.bvh",
+   "title": "Dinosaur run",
+   "loop": true,
+   "cut": [
+    507,
+    4942
+   ],
+   "source": "100STYLE Dinosaur FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "drag-left-leg-walk",
+   "src": "DragLeftLeg/DragLeftLeg_FW.bvh",
+   "title": "Drag left leg walk",
+   "loop": true,
+   "cut": [
+    429,
+    10113
+   ],
+   "source": "100STYLE DragLeftLeg FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "drag-left-leg-run",
+   "src": "DragLeftLeg/DragLeftLeg_FR.bvh",
+   "title": "Drag left leg run",
+   "loop": true,
+   "cut": [
+    327,
+    5783
+   ],
+   "source": "100STYLE DragLeftLeg FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "drag-right-leg-walk",
+   "src": "DragRightLeg/DragRightLeg_FW.bvh",
+   "title": "Drag right leg walk",
+   "loop": true,
+   "cut": [
+    433,
+    11111
+   ],
+   "source": "100STYLE DragRightLeg FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "drag-right-leg-run",
+   "src": "DragRightLeg/DragRightLeg_FR.bvh",
+   "title": "Drag right leg run",
+   "loop": true,
+   "cut": [
+    365,
+    5140
+   ],
+   "source": "100STYLE DragRightLeg FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "drunk-style-walk",
+   "src": "Drunk/Drunk_FW.bvh",
+   "title": "Drunk walk",
+   "loop": true,
+   "cut": [
+    417,
+    7327
+   ],
+   "source": "100STYLE Drunk FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "drunk-run",
+   "src": "Drunk/Drunk_FR.bvh",
+   "title": "Drunk run",
+   "loop": true,
+   "cut": [
+    331,
+    3930
+   ],
+   "source": "100STYLE Drunk FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "duck-foot-walk",
+   "src": "DuckFoot/DuckFoot_FW.bvh",
+   "title": "Duck foot walk",
+   "loop": true,
+   "cut": [
+    635,
+    11208
+   ],
+   "source": "100STYLE DuckFoot FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "duck-foot-run",
+   "src": "DuckFoot/DuckFoot_FR.bvh",
+   "title": "Duck foot run",
+   "loop": true,
+   "cut": [
+    434,
+    5129
+   ],
+   "source": "100STYLE DuckFoot FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "elated-walk",
+   "src": "Elated/Elated_FW.bvh",
+   "title": "Elated walk",
+   "loop": true,
+   "cut": [
+    482,
+    4956
+   ],
+   "source": "100STYLE Elated FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "elated-run",
+   "src": "Elated/Elated_FR.bvh",
+   "title": "Elated run",
+   "loop": true,
+   "cut": [
+    274,
+    3938
+   ],
+   "source": "100STYLE Elated FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "fairy-steps-walk",
+   "src": "FairySteps/FairySteps_FW.bvh",
+   "title": "Fairy steps walk",
+   "loop": true,
+   "cut": [
+    421,
+    12968
+   ],
+   "source": "100STYLE FairySteps FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "fairy-steps-run",
+   "src": "FairySteps/FairySteps_FR.bvh",
+   "title": "Fairy steps run",
+   "loop": true,
+   "cut": [
+    275,
+    6756
+   ],
+   "source": "100STYLE FairySteps FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "flapping-walk",
+   "src": "Flapping/Flapping_FW.bvh",
+   "title": "Flapping walk",
+   "loop": true,
+   "cut": [
+    430,
+    5630
+   ],
+   "source": "100STYLE Flapping FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "flapping-run",
+   "src": "Flapping/Flapping_FR.bvh",
+   "title": "Flapping run",
+   "loop": true,
+   "cut": [
+    400,
+    3849
+   ],
+   "source": "100STYLE Flapping FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "flick-legs-walk",
+   "src": "FlickLegs/FlickLegs_FW.bvh",
+   "title": "Flick legs walk",
+   "loop": true,
+   "cut": [
+    570,
+    12784
+   ],
+   "source": "100STYLE FlickLegs FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "flick-legs-run",
+   "src": "FlickLegs/FlickLegs_FR.bvh",
+   "title": "Flick legs run",
+   "loop": true,
+   "cut": [
+    865,
+    5391
+   ],
+   "source": "100STYLE FlickLegs FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "followed-walk",
+   "src": "Followed/Followed_FW.bvh",
+   "title": "Followed walk",
+   "loop": true,
+   "cut": [
+    318,
+    5136
+   ],
+   "source": "100STYLE Followed FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "followed-run",
+   "src": "Followed/Followed_FR.bvh",
+   "title": "Followed run",
+   "loop": true,
+   "cut": [
+    269,
+    3498
+   ],
+   "source": "100STYLE Followed FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "graceful-arms-walk",
+   "src": "GracefulArms/GracefulArms_FW.bvh",
+   "title": "Graceful arms walk",
+   "loop": true,
+   "cut": [
+    491,
+    6364
+   ],
+   "source": "100STYLE GracefulArms FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "graceful-arms-run",
+   "src": "GracefulArms/GracefulArms_FR.bvh",
+   "title": "Graceful arms run",
+   "loop": true,
+   "cut": [
+    492,
+    3991
+   ],
+   "source": "100STYLE GracefulArms FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "hands-between-legs-walk",
+   "src": "HandsBetweenLegs/HandsBetweenLegs_FW.bvh",
+   "title": "Hands between legs walk",
+   "loop": true,
+   "cut": [
+    499,
+    6950
+   ],
+   "source": "100STYLE HandsBetweenLegs FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "hands-between-legs-run",
+   "src": "HandsBetweenLegs/HandsBetweenLegs_FR.bvh",
+   "title": "Hands between legs run",
+   "loop": true,
+   "cut": [
+    523,
+    4047
+   ],
+   "source": "100STYLE HandsBetweenLegs FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "hands-in-pockets-walk",
+   "src": "HandsInPockets/HandsInPockets_FW.bvh",
+   "title": "Hands in pockets walk",
+   "loop": true,
+   "cut": [
+    421,
+    6936
+   ],
+   "source": "100STYLE HandsInPockets FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "hands-in-pockets-run",
+   "src": "HandsInPockets/HandsInPockets_FR.bvh",
+   "title": "Hands in pockets run",
+   "loop": true,
+   "cut": [
+    380,
+    3882
+   ],
+   "source": "100STYLE HandsInPockets FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "heavyset-walk",
+   "src": "Heavyset/Heavyset_FW.bvh",
+   "title": "Heavyset walk",
+   "loop": true,
+   "cut": [
+    566,
+    7086
+   ],
+   "source": "100STYLE Heavyset FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "heavyset-run",
+   "src": "Heavyset/Heavyset_FR.bvh",
+   "title": "Heavyset run",
+   "loop": true,
+   "cut": [
+    622,
+    4524
+   ],
+   "source": "100STYLE Heavyset FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "high-knees-walk",
+   "src": "HighKnees/HighKnees_FW.bvh",
+   "title": "High knees walk",
+   "loop": true,
+   "cut": [
+    319,
+    9768
+   ],
+   "source": "100STYLE HighKnees FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "high-knees-run",
+   "src": "HighKnees/HighKnees_FR.bvh",
+   "title": "High knees run",
+   "loop": true,
+   "cut": [
+    278,
+    4865
+   ],
+   "source": "100STYLE HighKnees FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "in-the-dark-walk",
+   "src": "InTheDark/InTheDark_FW.bvh",
+   "title": "In the dark walk",
+   "loop": true,
+   "cut": [
+    461,
+    10706
+   ],
+   "source": "100STYLE InTheDark FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "in-the-dark-run",
+   "src": "InTheDark/InTheDark_FR.bvh",
+   "title": "In the dark run",
+   "loop": true,
+   "cut": [
+    307,
+    4572
+   ],
+   "source": "100STYLE InTheDark FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "karate-chop-walk",
+   "src": "KarateChop/KarateChop_FW.bvh",
+   "title": "Karate chop walk",
+   "loop": true,
+   "cut": [
+    751,
+    8949
+   ],
+   "source": "100STYLE KarateChop FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "karate-chop-run",
+   "src": "KarateChop/KarateChop_FR.bvh",
+   "title": "Karate chop run",
+   "loop": true,
+   "cut": [
+    383,
+    4070
+   ],
+   "source": "100STYLE KarateChop FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "kick-walk",
+   "src": "Kick/Kick_FW.bvh",
+   "title": "Kick walk",
+   "loop": true,
+   "cut": [
+    490,
+    9244
+   ],
+   "source": "100STYLE Kick FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "kick-run",
+   "src": "Kick/Kick_FR.bvh",
+   "title": "Kick run",
+   "loop": true,
+   "cut": [
+    463,
+    4842
+   ],
+   "source": "100STYLE Kick FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "lawn-mower-walk",
+   "src": "LawnMower/LawnMower_FW.bvh",
+   "title": "Lawn mower walk",
+   "loop": true,
+   "cut": [
+    475,
+    7093
+   ],
+   "source": "100STYLE LawnMower FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "lawn-mower-run",
+   "src": "LawnMower/LawnMower_FR.bvh",
+   "title": "Lawn mower run",
+   "loop": true,
+   "cut": [
+    616,
+    4486
+   ],
+   "source": "100STYLE LawnMower FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "lean-back-walk",
+   "src": "LeanBack/LeanBack_FW.bvh",
+   "title": "Lean back walk",
+   "loop": true,
+   "cut": [
+    450,
+    8294
+   ],
+   "source": "100STYLE LeanBack FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "lean-back-run",
+   "src": "LeanBack/LeanBack_FR.bvh",
+   "title": "Lean back run",
+   "loop": true,
+   "cut": [
+    313,
+    4501
+   ],
+   "source": "100STYLE LeanBack FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "lean-left-walk",
+   "src": "LeanLeft/LeanLeft_FW.bvh",
+   "title": "Lean left walk",
+   "loop": true,
+   "cut": [
+    414,
+    7720
+   ],
+   "source": "100STYLE LeanLeft FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "lean-left-run",
+   "src": "LeanLeft/LeanLeft_FR.bvh",
+   "title": "Lean left run",
+   "loop": true,
+   "cut": [
+    444,
+    4705
+   ],
+   "source": "100STYLE LeanLeft FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "lean-right-walk",
+   "src": "LeanRight/LeanRight_FW.bvh",
+   "title": "Lean right walk",
+   "loop": true,
+   "cut": [
+    365,
+    8877
+   ],
+   "source": "100STYLE LeanRight FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "lean-right-run",
+   "src": "LeanRight/LeanRight_FR.bvh",
+   "title": "Lean right run",
+   "loop": true,
+   "cut": [
+    427,
+    5780
+   ],
+   "source": "100STYLE LeanRight FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "left-hop-walk",
+   "src": "LeftHop/LeftHop_FW.bvh",
+   "title": "Left hop walk",
+   "loop": true,
+   "cut": [
+    420,
+    4736
+   ],
+   "source": "100STYLE LeftHop FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "left-hop-run",
+   "src": "LeftHop/LeftHop_FR.bvh",
+   "title": "Left hop run",
+   "loop": true,
+   "cut": [
+    347,
+    3297
+   ],
+   "source": "100STYLE LeftHop FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "legs-apart-walk",
+   "src": "LegsApart/LegsApart_FW.bvh",
+   "title": "Legs apart walk",
+   "loop": true,
+   "cut": [
+    490,
+    9953
+   ],
+   "source": "100STYLE LegsApart FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "legs-apart-run",
+   "src": "LegsApart/LegsApart_FR.bvh",
+   "title": "Legs apart run",
+   "loop": true,
+   "cut": [
+    516,
+    4871
+   ],
+   "source": "100STYLE LegsApart FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "limp-left-walk",
+   "src": "LimpLeft/LimpLeft_FW.bvh",
+   "title": "Limp left walk",
+   "loop": true,
+   "cut": [
+    464,
+    8966
+   ],
+   "source": "100STYLE LimpLeft FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "limp-left-run",
+   "src": "LimpLeft/LimpLeft_FR.bvh",
+   "title": "Limp left run",
+   "loop": true,
+   "cut": [
+    283,
+    4651
+   ],
+   "source": "100STYLE LimpLeft FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "limp-right-walk",
+   "src": "LimpRight/LimpRight_FW.bvh",
+   "title": "Limp right walk",
+   "loop": true,
+   "cut": [
+    317,
+    8777
+   ],
+   "source": "100STYLE LimpRight FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "limp-right-run",
+   "src": "LimpRight/LimpRight_FR.bvh",
+   "title": "Limp right run",
+   "loop": true,
+   "cut": [
+    333,
+    4894
+   ],
+   "source": "100STYLE LimpRight FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "look-up-walk",
+   "src": "LookUp/LookUp_FW.bvh",
+   "title": "Look up walk",
+   "loop": true,
+   "cut": [
+    411,
+    7991
+   ],
+   "source": "100STYLE LookUp FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "look-up-run",
+   "src": "LookUp/LookUp_FR.bvh",
+   "title": "Look up run",
+   "loop": true,
+   "cut": [
+    374,
+    4136
+   ],
+   "source": "100STYLE LookUp FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "lunge-walk",
+   "src": "Lunge/Lunge_FW.bvh",
+   "title": "Lunge walk",
+   "loop": true,
+   "cut": [
+    386,
+    7879
+   ],
+   "source": "100STYLE Lunge FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "lunge-run",
+   "src": "Lunge/Lunge_FR.bvh",
+   "title": "Lunge run",
+   "loop": true,
+   "cut": [
+    300,
+    4142
+   ],
+   "source": "100STYLE Lunge FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "march-walk",
+   "src": "March/March_FW.bvh",
+   "title": "March walk",
+   "loop": true,
+   "cut": [
+    584,
+    6848
+   ],
+   "source": "100STYLE March FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "march-run",
+   "src": "March/March_FR.bvh",
+   "title": "March run",
+   "loop": true,
+   "cut": [
+    508,
+    4737
+   ],
+   "source": "100STYLE March FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "monk-walk",
+   "src": "Monk/Monk_FW.bvh",
+   "title": "Monk walk",
+   "loop": true,
+   "cut": [
+    450,
+    9073
+   ],
+   "source": "100STYLE Monk FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "monk-run",
+   "src": "Monk/Monk_FR.bvh",
+   "title": "Monk run",
+   "loop": true,
+   "cut": [
+    612,
+    5359
+   ],
+   "source": "100STYLE Monk FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "morris-walk",
+   "src": "Morris/Morris_FW.bvh",
+   "title": "Morris walk",
+   "loop": true,
+   "cut": [
+    490,
+    5477
+   ],
+   "source": "100STYLE Morris FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "morris-run",
+   "src": "Morris/Morris_FR.bvh",
+   "title": "Morris run",
+   "loop": true,
+   "cut": [
+    348,
+    4141
+   ],
+   "source": "100STYLE Morris FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "neutral-walk",
+   "src": "Neutral/Neutral_FW.bvh",
+   "title": "Neutral walk",
+   "loop": true,
+   "cut": [
+    327,
+    7445
+   ],
+   "source": "100STYLE Neutral FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "neutral-run",
+   "src": "Neutral/Neutral_FR.bvh",
+   "title": "Neutral run",
+   "loop": true,
+   "cut": [
+    357,
+    4227
+   ],
+   "source": "100STYLE Neutral FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "old-walk",
+   "src": "Old/Old_FW.bvh",
+   "title": "Old walk",
+   "loop": true,
+   "cut": [
+    513,
+    15462
+   ],
+   "source": "100STYLE Old FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "old-run",
+   "src": "Old/Old_FR.bvh",
+   "title": "Old run",
+   "loop": true,
+   "cut": [
+    534,
+    8116
+   ],
+   "source": "100STYLE Old FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "on-heels-walk",
+   "src": "OnHeels/OnHeels_FW.bvh",
+   "title": "On heels walk",
+   "loop": true,
+   "cut": [
+    384,
+    8020
+   ],
+   "source": "100STYLE OnHeels FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "on-heels-run",
+   "src": "OnHeels/OnHeels_FR.bvh",
+   "title": "On heels run",
+   "loop": true,
+   "cut": [
+    381,
+    4669
+   ],
+   "source": "100STYLE OnHeels FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "on-phone-left-walk",
+   "src": "OnPhoneLeft/OnPhoneLeft_FW.bvh",
+   "title": "On phone left walk",
+   "loop": true,
+   "cut": [
+    411,
+    6955
+   ],
+   "source": "100STYLE OnPhoneLeft FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "on-phone-left-run",
+   "src": "OnPhoneLeft/OnPhoneLeft_FR.bvh",
+   "title": "On phone left run",
+   "loop": true,
+   "cut": [
+    353,
+    3736
+   ],
+   "source": "100STYLE OnPhoneLeft FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "on-phone-right-walk",
+   "src": "OnPhoneRight/OnPhoneRight_FW.bvh",
+   "title": "On phone right walk",
+   "loop": true,
+   "cut": [
+    400,
+    7588
+   ],
+   "source": "100STYLE OnPhoneRight FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "on-phone-right-run",
+   "src": "OnPhoneRight/OnPhoneRight_FR.bvh",
+   "title": "On phone right run",
+   "loop": true,
+   "cut": [
+    346,
+    3908
+   ],
+   "source": "100STYLE OnPhoneRight FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "on-toes-crouched-walk",
+   "src": "OnToesCrouched/OnToesCrouched_FW.bvh",
+   "title": "On toes crouched walk",
+   "loop": true,
+   "cut": [
+    409,
+    8991
+   ],
+   "source": "100STYLE OnToesCrouched FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "on-toes-crouched-run",
+   "src": "OnToesCrouched/OnToesCrouched_FR.bvh",
+   "title": "On toes crouched run",
+   "loop": true,
+   "cut": [
+    446,
+    4722
+   ],
+   "source": "100STYLE OnToesCrouched FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "pendulum-hands-walk",
+   "src": "PendulumHands/PendulumHands_FW.bvh",
+   "title": "Pendulum hands walk",
+   "loop": true,
+   "cut": [
+    499,
+    7393
+   ],
+   "source": "100STYLE PendulumHands FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "pendulum-hands-run",
+   "src": "PendulumHands/PendulumHands_FR.bvh",
+   "title": "Pendulum hands run",
+   "loop": true,
+   "cut": [
+    572,
+    5459
+   ],
+   "source": "100STYLE PendulumHands FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "penguin-walk",
+   "src": "Penguin/Penguin_FW.bvh",
+   "title": "Penguin walk",
+   "loop": true,
+   "cut": [
+    490,
+    16897
+   ],
+   "source": "100STYLE Penguin FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "penguin-run",
+   "src": "Penguin/Penguin_FR.bvh",
+   "title": "Penguin run",
+   "loop": true,
+   "cut": [
+    509,
+    8658
+   ],
+   "source": "100STYLE Penguin FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "pigeon-toed-walk",
+   "src": "PigeonToed/PigeonToed_FW.bvh",
+   "title": "Pigeon toed walk",
+   "loop": true,
+   "cut": [
+    563,
+    16018
+   ],
+   "source": "100STYLE PigeonToed FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "pigeon-toed-run",
+   "src": "PigeonToed/PigeonToed_FR.bvh",
+   "title": "Pigeon toed run",
+   "loop": true,
+   "cut": [
+    406,
+    6265
+   ],
+   "source": "100STYLE PigeonToed FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "proud-walk",
+   "src": "Proud/Proud_FW.bvh",
+   "title": "Proud walk",
+   "loop": true,
+   "cut": [
+    497,
+    6181
+   ],
+   "source": "100STYLE Proud FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "proud-run",
+   "src": "Proud/Proud_FR.bvh",
+   "title": "Proud run",
+   "loop": true,
+   "cut": [
+    485,
+    4427
+   ],
+   "source": "100STYLE Proud FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "punch-walk",
+   "src": "Punch/Punch_FW.bvh",
+   "title": "Punch walk",
+   "loop": true,
+   "cut": [
+    522,
+    7951
+   ],
+   "source": "100STYLE Punch FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "punch-run",
+   "src": "Punch/Punch_FR.bvh",
+   "title": "Punch run",
+   "loop": true,
+   "cut": [
+    464,
+    3603
+   ],
+   "source": "100STYLE Punch FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "quail-walk",
+   "src": "Quail/Quail_FW.bvh",
+   "title": "Quail walk",
+   "loop": true,
+   "cut": [
+    623,
+    8306
+   ],
+   "source": "100STYLE Quail FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "quail-run",
+   "src": "Quail/Quail_FR.bvh",
+   "title": "Quail run",
+   "loop": true,
+   "cut": [
+    599,
+    5498
+   ],
+   "source": "100STYLE Quail FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "raised-left-arm-walk",
+   "src": "RaisedLeftArm/RaisedLeftArm_FW.bvh",
+   "title": "Raised left arm walk",
+   "loop": true,
+   "cut": [
+    387,
+    5956
+   ],
+   "source": "100STYLE RaisedLeftArm FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "raised-left-arm-run",
+   "src": "RaisedLeftArm/RaisedLeftArm_FR.bvh",
+   "title": "Raised left arm run",
+   "loop": true,
+   "cut": [
+    321,
+    3456
+   ],
+   "source": "100STYLE RaisedLeftArm FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "raised-right-arm-walk",
+   "src": "RaisedRightArm/RaisedRightArm_FW.bvh",
+   "title": "Raised right arm walk",
+   "loop": true,
+   "cut": [
+    406,
+    6328
+   ],
+   "source": "100STYLE RaisedRightArm FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "raised-right-arm-run",
+   "src": "RaisedRightArm/RaisedRightArm_FR.bvh",
+   "title": "Raised right arm run",
+   "loop": true,
+   "cut": [
+    322,
+    4174
+   ],
+   "source": "100STYLE RaisedRightArm FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "right-hop-walk",
+   "src": "RightHop/RightHop_FW.bvh",
+   "title": "Right hop walk",
+   "loop": true,
+   "cut": [
+    400,
+    4051
+   ],
+   "source": "100STYLE RightHop FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "right-hop-run",
+   "src": "RightHop/RightHop_FR.bvh",
+   "title": "Right hop run",
+   "loop": true,
+   "cut": [
+    361,
+    2889
+   ],
+   "source": "100STYLE RightHop FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "roadrunner-walk",
+   "src": "Roadrunner/Roadrunner_FW.bvh",
+   "title": "Roadrunner walk",
+   "loop": true,
+   "cut": [
+    616,
+    5287
+   ],
+   "source": "100STYLE Roadrunner FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "roadrunner-run",
+   "src": "Roadrunner/Roadrunner_FR.bvh",
+   "title": "Roadrunner run",
+   "loop": true,
+   "cut": [
+    595,
+    3772
+   ],
+   "source": "100STYLE Roadrunner FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "robot-walk",
+   "src": "Robot/Robot_FW.bvh",
+   "title": "Robot walk",
+   "loop": true,
+   "cut": [
+    442,
+    15809
+   ],
+   "source": "100STYLE Robot FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "robot-run",
+   "src": "Robot/Robot_FR.bvh",
+   "title": "Robot run",
+   "loop": true,
+   "cut": [
+    367,
+    5683
+   ],
+   "source": "100STYLE Robot FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "rocket-walk",
+   "src": "Rocket/Rocket_FW.bvh",
+   "title": "Rocket walk",
+   "loop": true,
+   "cut": [
+    448,
+    6492
+   ],
+   "source": "100STYLE Rocket FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "rushed-walk",
+   "src": "Rushed/Rushed_FW.bvh",
+   "title": "Rushed walk",
+   "loop": true,
+   "cut": [
+    343,
+    3265
+   ],
+   "source": "100STYLE Rushed FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "rushed-run",
+   "src": "Rushed/Rushed_FR.bvh",
+   "title": "Rushed run",
+   "loop": true,
+   "cut": [
+    399,
+    2724
+   ],
+   "source": "100STYLE Rushed FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "shielded-left-walk",
+   "src": "ShieldedLeft/ShieldedLeft_FW.bvh",
+   "title": "Shielded left walk",
+   "loop": true,
+   "cut": [
+    469,
+    5857
+   ],
+   "source": "100STYLE ShieldedLeft FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "shielded-left-run",
+   "src": "ShieldedLeft/ShieldedLeft_FR.bvh",
+   "title": "Shielded left run",
+   "loop": true,
+   "cut": [
+    521,
+    4661
+   ],
+   "source": "100STYLE ShieldedLeft FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "shielded-right-walk",
+   "src": "ShieldedRight/ShieldedRight_FW.bvh",
+   "title": "Shielded right walk",
+   "loop": true,
+   "cut": [
+    456,
+    5923
+   ],
+   "source": "100STYLE ShieldedRight FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "shielded-right-run",
+   "src": "ShieldedRight/ShieldedRight_FR.bvh",
+   "title": "Shielded right run",
+   "loop": true,
+   "cut": [
+    457,
+    4662
+   ],
+   "source": "100STYLE ShieldedRight FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "skip-walk",
+   "src": "Skip/Skip_FW.bvh",
+   "title": "Skip walk",
+   "loop": true,
+   "cut": [
+    426,
+    5685
+   ],
+   "source": "100STYLE Skip FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "skip-run",
+   "src": "Skip/Skip_FR.bvh",
+   "title": "Skip run",
+   "loop": true,
+   "cut": [
+    365,
+    4540
+   ],
+   "source": "100STYLE Skip FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "slide-feet-walk",
+   "src": "SlideFeet/SlideFeet_FW.bvh",
+   "title": "Slide feet walk",
+   "loop": true,
+   "cut": [
+    427,
+    11325
+   ],
+   "source": "100STYLE SlideFeet FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "slide-feet-run",
+   "src": "SlideFeet/SlideFeet_FR.bvh",
+   "title": "Slide feet run",
+   "loop": true,
+   "cut": [
+    300,
+    5141
+   ],
+   "source": "100STYLE SlideFeet FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "spin-anti-clock-walk",
+   "src": "SpinAntiClock/SpinAntiClock_FW.bvh",
+   "title": "Spin anti clock walk",
+   "loop": true,
+   "cut": [
+    360,
+    5672
+   ],
+   "source": "100STYLE SpinAntiClock FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "spin-anti-clock-run",
+   "src": "SpinAntiClock/SpinAntiClock_FR.bvh",
+   "title": "Spin anti clock run",
+   "loop": true,
+   "cut": [
+    284,
+    3209
+   ],
+   "source": "100STYLE SpinAntiClock FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "spin-clock-walk",
+   "src": "SpinClock/SpinClock_FW.bvh",
+   "title": "Spin clock walk",
+   "loop": true,
+   "cut": [
+    324,
+    5968
+   ],
+   "source": "100STYLE SpinClock FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "spin-clock-run",
+   "src": "SpinClock/SpinClock_FR.bvh",
+   "title": "Spin clock run",
+   "loop": true,
+   "cut": [
+    443,
+    2927
+   ],
+   "source": "100STYLE SpinClock FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "star-walk",
+   "src": "Star/Star_FW.bvh",
+   "title": "Star walk",
+   "loop": true,
+   "cut": [
+    449,
+    7466
+   ],
+   "source": "100STYLE Star FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "star-run",
+   "src": "Star/Star_FR.bvh",
+   "title": "Star run",
+   "loop": true,
+   "cut": [
+    488,
+    4638
+   ],
+   "source": "100STYLE Star FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "start-stop-walk",
+   "src": "StartStop/StartStop_FW.bvh",
+   "title": "Start stop walk",
+   "loop": true,
+   "cut": [
+    537,
+    17738
+   ],
+   "source": "100STYLE StartStop FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "start-stop-run",
+   "src": "StartStop/StartStop_FR.bvh",
+   "title": "Start stop run",
+   "loop": true,
+   "cut": [
+    425,
+    7131
+   ],
+   "source": "100STYLE StartStop FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "stiff-walk",
+   "src": "Stiff/Stiff_FW.bvh",
+   "title": "Stiff walk",
+   "loop": true,
+   "cut": [
+    501,
+    9189
+   ],
+   "source": "100STYLE Stiff FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "stiff-run",
+   "src": "Stiff/Stiff_FR.bvh",
+   "title": "Stiff run",
+   "loop": true,
+   "cut": [
+    358,
+    4993
+   ],
+   "source": "100STYLE Stiff FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "strutting-walk",
+   "src": "Strutting/Strutting_FW.bvh",
+   "title": "Strutting walk",
+   "loop": true,
+   "cut": [
+    508,
+    8453
+   ],
+   "source": "100STYLE Strutting FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "strutting-run",
+   "src": "Strutting/Strutting_FR.bvh",
+   "title": "Strutting run",
+   "loop": true,
+   "cut": [
+    349,
+    5021
+   ],
+   "source": "100STYLE Strutting FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "superman-walk",
+   "src": "Superman/Superman_FW.bvh",
+   "title": "Superman walk",
+   "loop": true,
+   "cut": [
+    467,
+    5694
+   ],
+   "source": "100STYLE Superman FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "superman-run",
+   "src": "Superman/Superman_FR.bvh",
+   "title": "Superman run",
+   "loop": true,
+   "cut": [
+    514,
+    3394
+   ],
+   "source": "100STYLE Superman FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "swat-walk",
+   "src": "Swat/Swat_FW.bvh",
+   "title": "Swat walk",
+   "loop": true,
+   "cut": [
+    554,
+    5475
+   ],
+   "source": "100STYLE Swat FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "swat-run",
+   "src": "Swat/Swat_FR.bvh",
+   "title": "Swat run",
+   "loop": true,
+   "cut": [
+    545,
+    4262
+   ],
+   "source": "100STYLE Swat FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "swimming-walk",
+   "src": "Swimming/Swimming_FW.bvh",
+   "title": "Swimming walk",
+   "loop": true,
+   "cut": [
+    365,
+    7712
+   ],
+   "source": "100STYLE Swimming FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "swimming-run",
+   "src": "Swimming/Swimming_FR.bvh",
+   "title": "Swimming run",
+   "loop": true,
+   "cut": [
+    354,
+    4009
+   ],
+   "source": "100STYLE Swimming FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "swing-arms-round-walk",
+   "src": "SwingArmsRound/SwingArmsRound_FW.bvh",
+   "title": "Swing arms round walk",
+   "loop": true,
+   "cut": [
+    344,
+    8803
+   ],
+   "source": "100STYLE SwingArmsRound FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "swing-arms-round-run",
+   "src": "SwingArmsRound/SwingArmsRound_FR.bvh",
+   "title": "Swing arms round run",
+   "loop": true,
+   "cut": [
+    312,
+    4996
+   ],
+   "source": "100STYLE SwingArmsRound FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "swing-shoulders-walk",
+   "src": "SwingShoulders/SwingShoulders_FW.bvh",
+   "title": "Swing shoulders walk",
+   "loop": true,
+   "cut": [
+    416,
+    7683
+   ],
+   "source": "100STYLE SwingShoulders FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "swing-shoulders-run",
+   "src": "SwingShoulders/SwingShoulders_FR.bvh",
+   "title": "Swing shoulders run",
+   "loop": true,
+   "cut": [
+    438,
+    4238
+   ],
+   "source": "100STYLE SwingShoulders FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "teapot-walk",
+   "src": "Teapot/Teapot_FW.bvh",
+   "title": "Teapot walk",
+   "loop": true,
+   "cut": [
+    456,
+    6185
+   ],
+   "source": "100STYLE Teapot FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "teapot-run",
+   "src": "Teapot/Teapot_FR.bvh",
+   "title": "Teapot run",
+   "loop": true,
+   "cut": [
+    460,
+    3635
+   ],
+   "source": "100STYLE Teapot FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "tiptoe-walk",
+   "src": "Tiptoe/Tiptoe_FW.bvh",
+   "title": "Tiptoe walk",
+   "loop": true,
+   "cut": [
+    376,
+    7602
+   ],
+   "source": "100STYLE Tiptoe FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "tiptoe-run",
+   "src": "Tiptoe/Tiptoe_FR.bvh",
+   "title": "Tiptoe run",
+   "loop": true,
+   "cut": [
+    357,
+    5154
+   ],
+   "source": "100STYLE Tiptoe FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "together-step-walk",
+   "src": "TogetherStep/TogetherStep_FW.bvh",
+   "title": "Together step walk",
+   "loop": true,
+   "cut": [
+    300,
+    11516
+   ],
+   "source": "100STYLE TogetherStep FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "together-step-run",
+   "src": "TogetherStep/TogetherStep_FR.bvh",
+   "title": "Together step run",
+   "loop": true,
+   "cut": [
+    213,
+    7016
+   ],
+   "source": "100STYLE TogetherStep FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "two-foot-jump-walk",
+   "src": "TwoFootJump/TwoFootJump_FW.bvh",
+   "title": "Two foot jump walk",
+   "loop": true,
+   "cut": [
+    402,
+    6660
+   ],
+   "source": "100STYLE TwoFootJump FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "two-foot-jump-run",
+   "src": "TwoFootJump/TwoFootJump_FR.bvh",
+   "title": "Two foot jump run",
+   "loop": true,
+   "cut": [
+    470,
+    3785
+   ],
+   "source": "100STYLE TwoFootJump FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "walking-stick-left-walk",
+   "src": "WalkingStickLeft/WalkingStickLeft_FW.bvh",
+   "title": "Walking stick left walk",
+   "loop": true,
+   "cut": [
+    603,
+    8202
+   ],
+   "source": "100STYLE WalkingStickLeft FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "walking-stick-left-run",
+   "src": "WalkingStickLeft/WalkingStickLeft_FR.bvh",
+   "title": "Walking stick left run",
+   "loop": true,
+   "cut": [
+    492,
+    4688
+   ],
+   "source": "100STYLE WalkingStickLeft FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "walking-stick-right-walk",
+   "src": "WalkingStickRight/WalkingStickRight_FW.bvh",
+   "title": "Walking stick right walk",
+   "loop": true,
+   "cut": [
+    476,
+    8142
+   ],
+   "source": "100STYLE WalkingStickRight FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "walking-stick-right-run",
+   "src": "WalkingStickRight/WalkingStickRight_FR.bvh",
+   "title": "Walking stick right run",
+   "loop": true,
+   "cut": [
+    509,
+    4940
+   ],
+   "source": "100STYLE WalkingStickRight FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "waving-walk",
+   "src": "Waving/Waving_FW.bvh",
+   "title": "Waving walk",
+   "loop": true,
+   "cut": [
+    337,
+    8057
+   ],
+   "source": "100STYLE Waving FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "waving-run",
+   "src": "Waving/Waving_FR.bvh",
+   "title": "Waving run",
+   "loop": true,
+   "cut": [
+    312,
+    3984
+   ],
+   "source": "100STYLE Waving FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "whirl-arms-walk",
+   "src": "WhirlArms/WhirlArms_FW.bvh",
+   "title": "Whirl arms walk",
+   "loop": true,
+   "cut": [
+    368,
+    7744
+   ],
+   "source": "100STYLE WhirlArms FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "whirl-arms-run",
+   "src": "WhirlArms/WhirlArms_FR.bvh",
+   "title": "Whirl arms run",
+   "loop": true,
+   "cut": [
+    275,
+    3910
+   ],
+   "source": "100STYLE WhirlArms FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "wide-legs-walk",
+   "src": "WideLegs/WideLegs_FW.bvh",
+   "title": "Wide legs walk",
+   "loop": true,
+   "cut": [
+    456,
+    11142
+   ],
+   "source": "100STYLE WideLegs FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "wide-legs-run",
+   "src": "WideLegs/WideLegs_FR.bvh",
+   "title": "Wide legs run",
+   "loop": true,
+   "cut": [
+    564,
+    5706
+   ],
+   "source": "100STYLE WideLegs FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "wiggle-hips-walk",
+   "src": "WiggleHips/WiggleHips_FW.bvh",
+   "title": "Wiggle hips walk",
+   "loop": true,
+   "cut": [
+    509,
+    12074
+   ],
+   "source": "100STYLE WiggleHips FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "wiggle-hips-run",
+   "src": "WiggleHips/WiggleHips_FR.bvh",
+   "title": "Wiggle hips run",
+   "loop": true,
+   "cut": [
+    506,
+    4868
+   ],
+   "source": "100STYLE WiggleHips FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "wild-arms-walk",
+   "src": "WildArms/WildArms_FW.bvh",
+   "title": "Wild arms walk",
+   "loop": true,
+   "cut": [
+    456,
+    7368
+   ],
+   "source": "100STYLE WildArms FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "wild-arms-run",
+   "src": "WildArms/WildArms_FR.bvh",
+   "title": "Wild arms run",
+   "loop": true,
+   "cut": [
+    375,
+    4236
+   ],
+   "source": "100STYLE WildArms FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "wild-legs-walk",
+   "src": "WildLegs/WildLegs_FW.bvh",
+   "title": "Wild legs walk",
+   "loop": true,
+   "cut": [
+    444,
+    10857
+   ],
+   "source": "100STYLE WildLegs FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "wild-legs-run",
+   "src": "WildLegs/WildLegs_FR.bvh",
+   "title": "Wild legs run",
+   "loop": true,
+   "cut": [
+    406,
+    5456
+   ],
+   "source": "100STYLE WildLegs FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  },
+  {
+   "id": "zombie-style-walk",
+   "src": "Zombie/Zombie_FW.bvh",
+   "title": "Zombie walk",
+   "loop": true,
+   "cut": [
+    413,
+    10051
+   ],
+   "source": "100STYLE Zombie FW",
+   "tags": [
+    "loop",
+    "walk",
+    "style"
+   ]
+  },
+  {
+   "id": "zombie-run",
+   "src": "Zombie/Zombie_FR.bvh",
+   "title": "Zombie run",
+   "loop": true,
+   "cut": [
+    396,
+    4656
+   ],
+   "source": "100STYLE Zombie FR",
+   "tags": [
+    "loop",
+    "run",
+    "style"
+   ]
+  }
+ ],
+ "credit": "100STYLE by Ian Mason, Sebastian Starke and Taku Komura (2022), \"Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases\", licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0); trimmed to one cycle and resampled by rigkit.",
+ "skipped": [
+  "bent-forward-run",
+  "bent-forward-walk",
+  "on-toes-bent-forward-run",
+  "on-toes-bent-forward-walk",
+  "rocket-run",
+  "sweep-run",
+  "sweep-walk"
+ ]
+}

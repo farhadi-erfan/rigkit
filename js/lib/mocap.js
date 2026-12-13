@@ -112,7 +112,13 @@ function bvhRoles(bvh) {
     for (const [role, re] of ROLES) if (re.test(j.name)) { const k = role + sideOfJoint(j.name); if (out[k] === undefined) out[k] = n; }
     if (TOE.test(j.name)) out['toe' + sideOfJoint(j.name)] = n;
   });
-  // A bone's tip when the next joint isn't named: its first child (or end site).
+  // No upper arm by name: a "Shoulder" whose child is the elbow is one (100STYLE,
+  // where the collar bone is "Collar"; in Mixamo "Shoulder" is the collar bone).
+  for (const sd of ['L', 'R']) {
+    if (out['arm' + sd] !== undefined || out['forearm' + sd] === undefined) continue;
+    const up = bvh.joints[out['forearm' + sd]].parent;
+    if (up != null && /shoulder|clavicle|collar/i.test(bvh.joints[up].name) && !/collar|clavicle/i.test(bvh.joints[up].name)) out['arm' + sd] = up;
+  }
   return out;
 }
 
@@ -199,7 +205,17 @@ function findCycle(bvh, roles, { start = null, minSec = 0.4, maxSec = 2.2 } = {}
   const h = roles.hips ?? 0;
   const step = Math.max(1, Math.round(1 / bvh.frameTime / 60)); // work at about 60 fps
   const rel = [];
-  for (let f = 0; f < bvh.frames; f += step) { const p = pose(bvh, f); rel.push(keyJ.map((j) => sub3(p[j], p[h]))); }
+  // Each limb relative to the hips, in the hips' own heading (across, up,
+  // forward): a walk that curves still repeats.
+  const { up } = plane(bvh, roles);
+  const L = roles.thighL ?? roles.armL, R = roles.thighR ?? roles.armR;
+  const flat = (v) => sub3(v, up.map((u) => u * dot3(v, up)));
+  for (let f = 0; f < bvh.frames; f += step) {
+    const p = pose(bvh, f);
+    const across = L !== undefined && R !== undefined ? unit3(flat(sub3(p[R], p[L]))) : null;
+    const fwd = across && cross3(up, across);
+    rel.push(keyJ.map((j) => { const v = sub3(p[j], p[h]); return across ? [dot3(v, across), dot3(v, up), dot3(v, fwd)] : v; }));
+  }
   const dist = (a, b) => rel[a].reduce((s, v, n) => s + Math.hypot(...sub3(v, rel[b][n])), 0);
   const dt = bvh.frameTime * step, minP = Math.max(2, Math.round(minSec / dt)), maxP = Math.round(maxSec / dt);
   const n = rel.length;
