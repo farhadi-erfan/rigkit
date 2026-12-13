@@ -848,6 +848,15 @@ When an agent is connected through `rigkit mcp`, the studio sends it the AI work
 - **Fallbacks:** with no agent connected, or if it doesn't pick a task up within 30 seconds, the studio uses the project's keys as before (`chat: { agent: false }` in the config, or `RIGKIT_CHAT_AGENT=0`, turns the bridge off). Only the studio sends tasks; `rigkit ask` never does.
 - **Where tasks live:** in `.rigkit/agent/` in the project, which rigkit adds to an existing `.gitignore`. So a stdio `rigkit mcp` in another process and the studio share them.
 
+
+**Working alongside an agent.** An open studio follows an agent's MCP edits as they happen. It switches to the character, tab, state and part the agent edited, and reloads what changed.
+
+While the agent works:
+- the Assistant button shows what it's doing;
+- a lock covers the workspace, so you watch rather than edit;
+- the lock's **follow it** switch stops the jumping.
+
+To take over, press ⏸ on the Assistant button. The agent's edits are refused with "paused" until you press ▶, though it can keep reading. After you resume, its next answer lists the files you changed, so it re-reads them and keeps your work. This works through files in `.rigkit/`, whether the agent runs `rigkit mcp` itself or uses the studio's `/mcp`.
 ### The Claude Code skill
 
 ```bash

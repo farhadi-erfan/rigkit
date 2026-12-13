@@ -1,0 +1,97 @@
+// An agent and a person on one project: the MCP server records each call
+// (.rigkit/agent.json), so an open studio can show the agent working, follow
+// it to the character, tab and state it's on, and lock editing meanwhile; the
+// studio can pause it (.rigkit/agent-control.json), which makes the agent's
+// edits wait, and on resume the agent's next answer says what the person
+// changed. Plain files, so it works whichever process runs the MCP server
+// (stdio for Codex or Claude Code, or the studio's own /mcp).
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const ACTIVE_MS = 60 * 1000; // a call this recent counts as working
+const fileOf = (root) => path.join(root, '.rigkit', 'agent.json');
+const controlOf = (root) => path.join(root, '.rigkit', 'agent-control.json');
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(v, null, 2) + '\n'); fs.renameSync(t, f); };
+
+// Calls that only read (they never wait for a pause).
+const READ_TOOLS = new Set(['rigkit_characters', 'rigkit_status', 'rigkit_render_frame', 'rigkit_verify', 'rigkit_gait', 'rigkit_build', 'rigkit_agent_tasks', 'rigkit_agent_claim', 'rigkit_agent_progress', 'rigkit_agent_complete', 'rigkit_agent_fail']);
+const READ_ARGS = { rigkit_anim: ['states', 'show', 'timing'], rigkit_parts: ['list', 'show', 'tree'], rigkit_rig: ['show'], rigkit_behavior: ['show', 'graph', 'validate', 'run'] };
+function isWrite(tool, args) {
+  if (READ_TOOLS.has(tool)) return false;
+  const a = (args && args.args) || [];
+  const first = a[0] || (tool === 'rigkit_rig' || tool === 'rigkit_behavior' ? 'show' : '');
+  if (tool === 'rigkit_rig' && first === 'view') return a[1] && a[1] !== 'list';
+  if (tool === 'rigkit_anim' && first === 'inputs') return a[1] && a[1] !== 'list';
+  if (tool === 'rigkit_anim' && (first === 'from-clip' || first === 'from-mocap')) return a.includes('--apply');
+  return !(READ_ARGS[tool] || []).includes(first);
+}
+
+// The files a person or an agent edits (what the studio's live stream watches).
+function watchedFiles(config) {
+  const files = [];
+  try {
+    const cfg = require('./config').load(config);
+    const add = (f) => { try { files.push([f, fs.statSync(f).mtimeMs]); } catch (e) { /* gone */ } };
+    for (const ch of cfg.characters) {
+      const d = path.dirname(ch.rig);
+      add(ch.rig); add(path.join(d, 'parts', 'layout.json')); add(path.join(d, 'behavior.json'));
+      for (const sub of ['edits', path.join('edits', 'parts')]) { const e = path.join(d, sub); if (fs.existsSync(e)) for (const f of fs.readdirSync(e)) if (/\.(json|svg)$/.test(f)) add(path.join(e, f)); }
+    }
+    for (const e of require('./behavior').files(cfg)) if (e.project) add(e.file);
+  } catch (e) { /* no config */ }
+  return new Map(files);
+}
+
+const ago = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`);
+const control = (root) => readJson(controlOf(root)) || { paused: false };
+function setPaused(root, paused, config) {
+  const c = control(root);
+  // The files as they were at the pause, to tell the agent what changed.
+  const snap = () => Object.fromEntries([...watchedFiles(config)].map(([f, t]) => [path.relative(root, f).split(path.sep).join('/'), t]));
+  if (paused) { if (!c.paused) writeJson(controlOf(root), { paused: true, since: Date.now(), files: config ? snap() : null }); }
+  else if (c.paused) writeJson(controlOf(root), { paused: false, pausedAt: c.since, resumedAt: Date.now(), told: false, files: c.files || null });
+  return status(root);
+}
+
+function status(root) {
+  const a = readJson(fileOf(root));
+  const c = control(root);
+  return { paused: !!c.paused, since: c.since || null, last: a, working: !!(a && Date.now() - a.at < ACTIVE_MS) };
+}
+
+// Before a tool call: { blocked: text } while paused (for an edit), else
+// { note: text|null } (once after a resume: what the person changed).
+function gate(root, config, tool, args) {
+  const c = control(root);
+  const write = isWrite(tool, args);
+  if (c.paused && write) {
+    return { blocked: `rigkit: paused. The user paused you in the rigkit studio ${ago(Date.now() - c.since)} ago to edit by hand, so edits wait until they press resume there. Don't retry this edit now: tell the user you're waiting, or carry on with reading (show, list, status, render). When they resume, your next call says what they changed.` };
+  }
+  if (!c.paused && c.resumedAt && !c.told) {
+    writeJson(controlOf(root), { ...c, told: true });
+    const now = Object.fromEntries([...watchedFiles(config)].map(([f, t]) => [path.relative(root, f).split(path.sep).join('/'), t]));
+    const before = c.files;
+    const changed = before
+      ? [...Object.keys(now).filter((f) => before[f] !== now[f]), ...Object.keys(before).filter((f) => !(f in now)).map((f) => `${f} (deleted)`)]
+      : Object.entries(now).filter(([, t]) => t >= c.pausedAt - 500).map(([f]) => f);
+    return { note: `Note: the user paused you in the studio for ${ago(c.resumedAt - c.pausedAt)} and ${changed.length ? `changed ${changed.join(', ')}` : 'changed nothing on disk'}. ${changed.length ? 'Re-read what you were working on (show/list) before you edit it again, and keep their changes.' : ''}`.trim() };
+  }
+  return { note: null };
+}
+
+// After a tool call: what the agent is doing, for the studio.
+function record(root, tool, args, ok) {
+  const a = (args && args.args) || [];
+  try {
+    writeJson(fileOf(root), {
+      at: Date.now(), tool, write: isWrite(tool, args), ok,
+      character: args && typeof args.character === 'string' ? args.character : null,
+      target: args && typeof args.target === 'string' ? args.target : null,
+      args: a.slice(0, 8).map((x) => String(x).slice(0, 80)),
+    });
+  } catch (e) { /* a read-only project: no live view */ }
+}
+
+module.exports = { isWrite, watchedFiles, control, setPaused, status, gate, record, ACTIVE_MS, fileOf, controlOf };

@@ -106,12 +106,13 @@ function client() {
   const ac = new AbortController();
   const ev = await fetch(`${base}/studio/events`, { signal: ac.signal });
   const reader = ev.body.getReader();
-  const got = (async () => { let t = ''; for (;;) { const { value, done } = await reader.read(); if (done) return t; t += Buffer.from(value).toString(); if (t.includes('data:')) return t; } })();
+  const got = (async () => { let t = ''; for (;;) { const { value, done } = await reader.read(); if (done) return t; t += Buffer.from(value).toString(); if (t.includes('"files"')) return t; } })();
   await new Promise((ok) => setTimeout(ok, 1200));
   hr = await fetch(`${base}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'rigkit_parts', arguments: { character: 'cat', args: ['move', 'tail', '--dx', '5'] } } }) });
   assert.ok(!(await hr.json()).result.isError);
   const text = await Promise.race([got, new Promise((_, no) => setTimeout(() => no(new Error('no live event within 4s')), 4000))]);
   assert.ok(/examples\/cat\/edits\/parts\.json/.test(text), text);
+  assert.ok(/"agent":\{"paused":false/.test(text), 'the stream starts with the agent\'s state');
   ac.abort();
   assert.strictEqual((await fetch(`${base}/mcp`, { method: 'POST', body: '{}' })).status, 401);
   ss.close();

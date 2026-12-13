@@ -167,7 +167,7 @@ function core({ root, config }) {
   // Every MCP call is a heartbeat: the studio sees an agent connected.
   const state = { client: 'an agent' };
   const beat = () => { try { require('./agent').beat(root, state.client); } catch (e) { /* read-only project */ } };
-  return { tools: TOOLS, call, state, beat };
+  return { tools: TOOLS, call, state, beat, root, config };
 }
 
 // One JSON-RPC message -> its response (or null for a notification).
@@ -181,7 +181,7 @@ async function handle(c, msg) {
     switch (msg.method) {
       case 'initialize': {
         const want = msg.params && msg.params.protocolVersion;
-        return reply({ protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rigkit', version: VERSION }, instructions: 'rigkit: vector characters, their parts, animation and behavior. Edits write the same files the studio and CLI write; run rigkit_status, then rigkit_build, and check again before calling art done. Walks and runs: rigkit_gait says what makes them look wrong (skating feet, a front view looking sideways, hidden feet) and how to fix it; run it after changing motion or feet, and after updating rigkit.' });
+        return reply({ protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rigkit', version: VERSION }, instructions: 'rigkit: vector characters, their parts, animation and behavior. Edits write the same files the studio and CLI write; run rigkit_status, then rigkit_build, and check again before calling art done. Walks and runs: rigkit_gait says what makes them look wrong (skating feet, a front view looking sideways, hidden feet) and how to fix it; run it after changing motion or feet, and after updating rigkit. A person may be watching in the rigkit studio, which follows your edits; if they pause you there, edits answer "paused" until they resume: wait (or keep reading), and on resume your next answer says what they changed.' });
       }
       case 'notifications/initialized': case 'notifications/cancelled': return null;
       case 'ping': return reply({});
@@ -190,8 +190,17 @@ async function handle(c, msg) {
         const p = msg.params || {};
         // A known tool that fails answers with isError (the agent reads why);
         // an unknown tool is a protocol error.
+        if (!c.tools.some((t) => t.name === p.name)) await c.call(p.name, p.arguments || {}); // throws: no such tool
+        // A pause from the studio holds edits; after one, the first answer says what the user changed.
+        const L = require('./agentlive');
+        const g = c.root ? L.gate(c.root, c.config, p.name, p.arguments || {}) : { note: null };
         let r;
-        try { r = await c.call(p.name, p.arguments || {}); } catch (e) { if (!c.tools.some((t) => t.name === p.name)) throw e; r = { text: `rigkit: ${e.message}`, isError: true }; }
+        if (g.blocked) r = { text: g.blocked, isError: true };
+        else {
+          try { r = await c.call(p.name, p.arguments || {}); } catch (e) { r = { text: `rigkit: ${e.message}`, isError: true }; }
+          if (g.note) r = { ...r, text: `${g.note}\n\n${r.text || ''}` };
+        }
+        if (c.root) L.record(c.root, p.name, p.arguments || {}, !r.isError && !g.blocked);
         return reply({ content: [{ type: 'text', text: r.text || '(no output)' }, ...(r.images || []).map((png) => ({ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }))], isError: !!r.isError });
       }
       default: return fail(-32601, `no method "${msg.method}"`);
