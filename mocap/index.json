@@ -1,0 +1,507 @@
+{
+ "clips": [
+  {
+   "id": "basketball-shot",
+   "title": "Basketball shot",
+   "file": "cmu/basketball-shot.bvh",
+   "loop": false,
+   "seconds": 8.03,
+   "tags": [
+    "sport"
+   ],
+   "source": "CMU 124_03",
+   "set": "cmu"
+  },
+  {
+   "id": "bow",
+   "title": "Bow",
+   "file": "cmu/bow.bvh",
+   "loop": false,
+   "seconds": 4.43,
+   "tags": [
+    "gesture"
+   ],
+   "source": "CMU 113_02",
+   "set": "cmu"
+  },
+  {
+   "id": "careful-walk",
+   "title": "Careful walk",
+   "file": "cmu/careful-walk.bvh",
+   "loop": true,
+   "seconds": 1.22,
+   "tags": [
+    "loop",
+    "walk"
+   ],
+   "source": "CMU 77_28",
+   "set": "cmu"
+  },
+  {
+   "id": "cartwheel",
+   "title": "Cartwheel",
+   "file": "cmu/cartwheel.bvh",
+   "loop": false,
+   "seconds": 6.53,
+   "tags": [
+    "acrobatics"
+   ],
+   "source": "CMU 90_02",
+   "set": "cmu"
+  },
+  {
+   "id": "climb-steps",
+   "title": "Climb 3 steps",
+   "file": "cmu/climb-steps.bvh",
+   "loop": false,
+   "seconds": 8.03,
+   "tags": [
+    "climb"
+   ],
+   "source": "CMU 14_21",
+   "set": "cmu"
+  },
+  {
+   "id": "confident-walk",
+   "title": "Confident walk",
+   "file": "cmu/confident-walk.bvh",
+   "loop": true,
+   "seconds": 1.35,
+   "tags": [
+    "loop",
+    "walk",
+    "emotion"
+   ],
+   "source": "CMU 82_09",
+   "set": "cmu"
+  },
+  {
+   "id": "cool-walk",
+   "title": "Too-cool walk",
+   "file": "cmu/cool-walk.bvh",
+   "loop": true,
+   "seconds": 1.12,
+   "tags": [
+    "loop",
+    "walk",
+    "character"
+   ],
+   "source": "CMU 91_12",
+   "set": "cmu"
+  },
+  {
+   "id": "dance",
+   "title": "Dance",
+   "file": "cmu/dance.bvh",
+   "loop": false,
+   "seconds": 8.03,
+   "tags": [
+    "dance"
+   ],
+   "source": "CMU 113_04",
+   "set": "cmu"
+  },
+  {
+   "id": "depressed-walk",
+   "title": "Depressed walk",
+   "file": "cmu/depressed-walk.bvh",
+   "loop": true,
+   "seconds": 1.4,
+   "tags": [
+    "loop",
+    "walk",
+    "emotion"
+   ],
+   "source": "CMU 91_14",
+   "set": "cmu"
+  },
+  {
+   "id": "drink",
+   "title": "Drink a soda",
+   "file": "cmu/drink.bvh",
+   "loop": false,
+   "seconds": 4.3,
+   "tags": [
+    "action"
+   ],
+   "source": "CMU 14_37",
+   "set": "cmu"
+  },
+  {
+   "id": "drunk-walk",
+   "title": "Drunk walk",
+   "file": "cmu/drunk-walk.bvh",
+   "loop": true,
+   "seconds": 2,
+   "tags": [
+    "loop",
+    "walk",
+    "character"
+   ],
+   "source": "CMU 91_09",
+   "set": "cmu"
+  },
+  {
+   "id": "fall",
+   "title": "Fall on face",
+   "file": "cmu/fall.bvh",
+   "loop": false,
+   "seconds": 6.07,
+   "tags": [
+    "floor",
+    "hurt"
+   ],
+   "source": "CMU 90_16",
+   "set": "cmu"
+  },
+  {
+   "id": "get-up",
+   "title": "Get up, face down",
+   "file": "cmu/get-up.bvh",
+   "loop": false,
+   "seconds": 6.93,
+   "tags": [
+    "floor"
+   ],
+   "source": "CMU 140_01",
+   "set": "cmu"
+  },
+  {
+   "id": "happy-walk",
+   "title": "Happy walk",
+   "file": "cmu/happy-walk.bvh",
+   "loop": true,
+   "seconds": 1.02,
+   "tags": [
+    "loop",
+    "walk",
+    "emotion"
+   ],
+   "source": "CMU 82_12",
+   "set": "cmu"
+  },
+  {
+   "id": "heavy-walk",
+   "title": "Heavyset walk",
+   "file": "cmu/heavy-walk.bvh",
+   "loop": true,
+   "seconds": 1.28,
+   "tags": [
+    "loop",
+    "walk",
+    "character"
+   ],
+   "source": "CMU 17_08",
+   "set": "cmu"
+  },
+  {
+   "id": "hop",
+   "title": "Hop forward",
+   "file": "cmu/hop.bvh",
+   "loop": false,
+   "seconds": 4.43,
+   "tags": [
+    "jump"
+   ],
+   "source": "CMU 83_40",
+   "set": "cmu"
+  },
+  {
+   "id": "hurt-leg-walk",
+   "title": "Hurt-leg walk",
+   "file": "cmu/hurt-leg-walk.bvh",
+   "loop": true,
+   "seconds": 1.5,
+   "tags": [
+    "loop",
+    "walk",
+    "hurt"
+   ],
+   "source": "CMU 91_24",
+   "set": "cmu"
+  },
+  {
+   "id": "jump-forward",
+   "title": "Forward jump",
+   "file": "cmu/jump-forward.bvh",
+   "loop": false,
+   "seconds": 2.47,
+   "tags": [
+    "jump"
+   ],
+   "source": "CMU 16_05",
+   "set": "cmu"
+  },
+  {
+   "id": "jump-sideways",
+   "title": "Jump sideways",
+   "file": "cmu/jump-sideways.bvh",
+   "loop": false,
+   "seconds": 1.93,
+   "tags": [
+    "jump"
+   ],
+   "source": "CMU 141_05",
+   "set": "cmu"
+  },
+  {
+   "id": "kick",
+   "title": "Kick",
+   "file": "cmu/kick.bvh",
+   "loop": false,
+   "seconds": 3.33,
+   "tags": [
+    "fight"
+   ],
+   "source": "CMU 74_03",
+   "set": "cmu"
+  },
+  {
+   "id": "laugh",
+   "title": "Laugh",
+   "file": "cmu/laugh.bvh",
+   "loop": false,
+   "seconds": 8.03,
+   "tags": [
+    "emotion"
+   ],
+   "source": "CMU 14_17",
+   "set": "cmu"
+  },
+  {
+   "id": "limp",
+   "title": "Limp",
+   "file": "cmu/limp.bvh",
+   "loop": true,
+   "seconds": 0.92,
+   "tags": [
+    "loop",
+    "walk",
+    "hurt"
+   ],
+   "source": "CMU 105_16",
+   "set": "cmu"
+  },
+  {
+   "id": "march",
+   "title": "March",
+   "file": "cmu/march.bvh",
+   "loop": true,
+   "seconds": 1.08,
+   "tags": [
+    "loop",
+    "walk"
+   ],
+   "source": "CMU 113_09",
+   "set": "cmu"
+  },
+  {
+   "id": "pick-up",
+   "title": "Pick up",
+   "file": "cmu/pick-up.bvh",
+   "loop": false,
+   "seconds": 4.73,
+   "tags": [
+    "action"
+   ],
+   "source": "CMU 111_17",
+   "set": "cmu"
+  },
+  {
+   "id": "punch-kick",
+   "title": "Punch and kick",
+   "file": "cmu/punch-kick.bvh",
+   "loop": false,
+   "seconds": 4.83,
+   "tags": [
+    "fight"
+   ],
+   "source": "CMU 141_14",
+   "set": "cmu"
+  },
+  {
+   "id": "run",
+   "title": "Run / jog",
+   "file": "cmu/run.bvh",
+   "loop": true,
+   "seconds": 0.73,
+   "tags": [
+    "loop",
+    "run"
+   ],
+   "source": "CMU 35_17",
+   "set": "cmu"
+  },
+  {
+   "id": "sad-walk",
+   "title": "Sad walk",
+   "file": "cmu/sad-walk.bvh",
+   "loop": true,
+   "seconds": 1.8,
+   "tags": [
+    "loop",
+    "walk",
+    "emotion"
+   ],
+   "source": "CMU 91_13",
+   "set": "cmu"
+  },
+  {
+   "id": "salsa",
+   "title": "Salsa",
+   "file": "cmu/salsa.bvh",
+   "loop": false,
+   "seconds": 8.03,
+   "tags": [
+    "dance"
+   ],
+   "source": "CMU 60_01",
+   "set": "cmu"
+  },
+  {
+   "id": "scared-walk",
+   "title": "Scared walk",
+   "file": "cmu/scared-walk.bvh",
+   "loop": true,
+   "seconds": 2.2,
+   "tags": [
+    "loop",
+    "walk",
+    "emotion"
+   ],
+   "source": "CMU 91_32",
+   "set": "cmu"
+  },
+  {
+   "id": "shy-walk",
+   "title": "Shy walk",
+   "file": "cmu/shy-walk.bvh",
+   "loop": true,
+   "seconds": 1.45,
+   "tags": [
+    "loop",
+    "walk",
+    "emotion"
+   ],
+   "source": "CMU 91_20",
+   "set": "cmu"
+  },
+  {
+   "id": "sit-down",
+   "title": "Sit down and get up",
+   "file": "cmu/sit-down.bvh",
+   "loop": false,
+   "seconds": 6.3,
+   "tags": [
+    "sit"
+   ],
+   "source": "CMU 143_18",
+   "set": "cmu"
+  },
+  {
+   "id": "sit-stool",
+   "title": "Sit on a stool",
+   "file": "cmu/sit-stool.bvh",
+   "loop": false,
+   "seconds": 4.7,
+   "tags": [
+    "sit"
+   ],
+   "source": "CMU 141_17",
+   "set": "cmu"
+  },
+  {
+   "id": "sneak",
+   "title": "Walk stealthily",
+   "file": "cmu/sneak.bvh",
+   "loop": true,
+   "seconds": 1.95,
+   "tags": [
+    "loop",
+    "walk",
+    "sneak"
+   ],
+   "source": "CMU 17_03",
+   "set": "cmu"
+  },
+  {
+   "id": "stretch-yawn",
+   "title": "Stretch and yawn",
+   "file": "cmu/stretch-yawn.bvh",
+   "loop": false,
+   "seconds": 3.1,
+   "tags": [
+    "idle"
+   ],
+   "source": "CMU 143_30",
+   "set": "cmu"
+  },
+  {
+   "id": "throw",
+   "title": "Throw",
+   "file": "cmu/throw.bvh",
+   "loop": false,
+   "seconds": 8.03,
+   "tags": [
+    "action"
+   ],
+   "source": "CMU 113_24",
+   "set": "cmu"
+  },
+  {
+   "id": "walk",
+   "title": "Walk",
+   "file": "cmu/walk.bvh",
+   "loop": true,
+   "seconds": 1.12,
+   "tags": [
+    "loop",
+    "walk"
+   ],
+   "source": "CMU 35_01",
+   "set": "cmu"
+  },
+  {
+   "id": "walk-backward",
+   "title": "Walk backwards",
+   "file": "cmu/walk-backward.bvh",
+   "loop": true,
+   "seconds": 0.63,
+   "tags": [
+    "loop",
+    "walk"
+   ],
+   "source": "CMU 143_39",
+   "set": "cmu"
+  },
+  {
+   "id": "wave",
+   "title": "Wave hello",
+   "file": "cmu/wave.bvh",
+   "loop": false,
+   "seconds": 2.5,
+   "tags": [
+    "gesture"
+   ],
+   "source": "CMU 141_16",
+   "set": "cmu"
+  },
+  {
+   "id": "zombie-walk",
+   "title": "Zombie walk",
+   "file": "cmu/zombie-walk.bvh",
+   "loop": true,
+   "seconds": 1.08,
+   "tags": [
+    "loop",
+    "walk",
+    "character"
+   ],
+   "source": "CMU 120_22",
+   "set": "cmu"
+  }
+ ],
+ "credits": {
+  "cmu": "Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), created with funding from NSF EIA-0196217; BVH conversion by Bruce Hahne (cgspeed). Free for any use; the raw data may not be resold."
+ }
+}

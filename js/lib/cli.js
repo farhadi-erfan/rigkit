@@ -672,8 +672,8 @@ function animCmd(argv) {
   // Motion capture (BVH; FBX, glTF or DAE through the user's Blender) onto a side view.
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    const file = pos[2];
-    if (!file || file === true || !fs.existsSync(file)) throw new Error('from-mocap <clip.bvh|.fbx> [--state S] [--view side] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
     const e = st ? table[st] : null;
@@ -690,11 +690,11 @@ function animCmd(argv) {
     try { bvh = M.load(file, tmp); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     const r = M.retarget(bvh, list, {
       facing: opt.facing === 'left' ? 'left' : 'right', map,
-      from: opt.from !== undefined ? num(opt.from, 'from') : 0, to: opt.to !== undefined ? num(opt.to, 'to') : null,
+      from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null,
       cycle: !!opt.cycle, frames: opt.frames !== undefined ? Math.round(num(opt.frames, 'frames')) : null,
       loop: opt['no-loop'] ? false : e ? !!e.loop : true,
     });
-    const res = { clip: { file: path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
+    const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
     if (opt.apply) {
       if (!st) throw new Error('--apply needs --state <state>');
       const poses = JSON.parse(JSON.stringify(edits));
@@ -1109,4 +1109,32 @@ function drawCmd(argv, which) {
   if (bad) process.exitCode = 1;
 }
 
-module.exports = { parseArgs, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
+// The motion library: clips that ship with rigkit, CMU's catalog (fetched on
+// first use) and folders of BVH files.
+function mocapCmd(argv, root = process.cwd()) {
+  const { pos, opt } = parseArgs(argv);
+  const L = require('./mocaplib');
+  const sub = pos[0] || 'list';
+  const dirs = opt.folder && opt.folder !== true ? [path.resolve(opt.folder)] : [];
+  const use = 'rigkit anim <character> from-mocap <clip> --state <state> --apply';
+  const line = (c) => `  ${String(c.id).padEnd(20)} ${c.title}${c.loop ? ' (loop' + (c.seconds ? `, ${c.seconds}s` : '') + ')' : c.seconds ? ` (${c.seconds}s)` : ''}  ${c.source}${c.where && c.where !== 'embedded' ? `  [${c.where}]` : ''}`;
+  if (sub === 'list' || sub === 'search') {
+    const q = sub === 'search' ? pos.slice(1).join(' ') : '';
+    if (sub === 'search' && !q) throw new Error('mocap search <words> (e.g. "drunk walk", "jump", "dance")');
+    const r = L.search(q, { dirs, limit: opt.all ? 1e9 : opt.limit ? +opt.limit : sub === 'list' ? 1e9 : 40 });
+    return out(r, opt.json, () => [
+      ...r.clips.map(line),
+      r.total > r.clips.length ? `  ... ${r.total - r.clips.length} more (--all)` : '',
+      `${r.total} clip${r.total === 1 ? '' : 's'}${sub === 'list' ? ' ship with rigkit (search also looks through CMU’s 2,435 clips)' : ''}. Use one: ${use}`,
+      'Credits: rigkit mocap credits',
+    ].filter(Boolean).join('\n'));
+  }
+  if (sub === 'get') {
+    const r = L.resolve(pos[1], root, { say: (m) => console.error(m) });
+    return out({ file: r.file, clip: r.clip }, opt.json, () => r.file);
+  }
+  if (sub === 'credits') return out(L.credits(), opt.json, () => Object.entries(L.credits()).map(([k, v]) => `${k}: ${v}`).join('\n'));
+  throw new Error(`mocap: unknown command "${sub}" (list, search <words>, get <clip>, credits)`);
+}
+
+module.exports = { mocapCmd, parseArgs, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };

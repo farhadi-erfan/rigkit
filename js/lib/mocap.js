@@ -136,27 +136,31 @@ function mapParts(parts, { facing = 'right', map = {} } = {}) {
 // ---- angles ------------------------------------------------------------------
 // Side plane: up from the skeleton (hips to head, else feet to hips), snapped
 // to an axis since exporters differ (Y up in most BVH, Z up from Blender);
-// forward from the hips' travel over the clip, else across the hips turned a
-// quarter. Screen x is forward (mirrored when facing left), screen y down.
+// forward from where the hips face. Screen x is forward (mirrored when facing left), screen y down.
 const sub3 = (a, b) => a.map((v, d) => v - b[d]);
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit3 = (v) => { const n = Math.hypot(...v); return n < 1e-9 ? null : v.map((x) => x / n); };
-function plane(bvh, roles) {
+function plane(bvh, roles, f0 = 0, f1 = bvh.frames - 1) {
   const h = roles.hips ?? 0;
-  const p = pose(bvh, 0);
+  const p = pose(bvh, f0);
   const top = roles.head ?? roles.spine;
   const feet = ['footL', 'footR', 'shinL', 'shinR'].map((k) => roles[k]).filter((v) => v !== undefined);
-  let up = top !== undefined ? sub3(p[top], p[h]) : feet.length ? sub3(p[h], p[feet[0]]) : [0, 1, 0];
-  const ax = up.map(Math.abs).indexOf(Math.max(...up.map(Math.abs)));
-  up = [0, 0, 0]; up[ax] = Math.sign((top !== undefined ? sub3(p[top], p[h]) : feet.length ? sub3(p[h], p[feet[0]]) : [0, 1, 0])[ax]) || 1;
+  const raw = top !== undefined ? sub3(p[top], p[h]) : feet.length ? sub3(p[h], p[feet[0]]) : [0, 1, 0];
+  const ax = raw.map(Math.abs).indexOf(Math.max(...raw.map(Math.abs)));
+  const up = [0, 0, 0]; up[ax] = Math.sign(raw[ax]) || 1;
   const flat = (v) => sub3(v, up.map((u) => u * dot3(v, up)));
-  let fwd = unit3(flat(sub3(pose(bvh, bvh.frames - 1)[h], p[h])));
-  if (!fwd || Math.hypot(...flat(sub3(pose(bvh, bvh.frames - 1)[h], p[h]))) < 1e-3 * Math.max(1, Math.hypot(...sub3(p[top ?? h], p[h])))) {
-    const L = roles.thighL ?? roles.armL, R = roles.thighR ?? roles.armR;
-    fwd = L !== undefined && R !== undefined ? unit3(flat(cross3(up, sub3(p[R], p[L])))) : null;
-    if (!fwd) { fwd = [0, 0, 0]; fwd[(ax + 2) % 3] = 1; }
+  // Forward is where the body faces (across the hips, turned a quarter),
+  // averaged over the span: right for a walk that wanders or goes backwards.
+  const L = roles.thighL ?? roles.armL, R = roles.thighR ?? roles.armR;
+  let fwd = null;
+  if (L !== undefined && R !== undefined) {
+    const acc = [0, 0, 0];
+    for (let k = 0; k <= 8; k++) { const q = pose(bvh, Math.round(f0 + ((f1 - f0) * k) / 8)); const c = cross3(up, sub3(q[R], q[L])); for (let d = 0; d < 3; d++) acc[d] += c[d]; }
+    fwd = unit3(flat(acc));
   }
+  if (!fwd) fwd = unit3(flat(sub3(pose(bvh, f1)[h], p[h])));
+  if (!fwd) { fwd = [0, 0, 0]; fwd[(ax + 2) % 3] = 1; }
   return { up, fwd };
 }
 const screen = (v, { up, fwd }, mirror) => [dot3(v, fwd) * (mirror ? -1 : 1), -dot3(v, up)];
@@ -184,32 +188,55 @@ function restDir(p, parts, mapped) {
   return ['spine', 'head', 'hips'].includes(mapped[p.name].role) ? [0, -1] : [0, 1];
 }
 
-// Find the frame after `start` (at least minSec later) whose pose is closest
-// to start's: one cycle of a walk or run.
-function findCycle(bvh, roles, start = 0, minSec = 0.4) {
-  const keyJ = ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'armL', 'armR'].map((k) => roles[k]).filter((v) => v !== undefined);
+// One loop of a walk or run: [f0, f1]. The pose (limbs relative to the hips)
+// compared with itself a period later, from starts across the clip (or from
+// `start`), each period scored by its best start; the
+// shortest period that matches about as well as the best one (a double
+// cycle matches too), at starts where the limbs really move.
+function findCycle(bvh, roles, { start = null, minSec = 0.4, maxSec = 2.2 } = {}) {
+  const keyJ = ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'armL', 'armR', 'forearmL', 'forearmR'].map((k) => roles[k]).filter((v) => v !== undefined);
   if (!keyJ.length) throw new Error('--cycle needs leg joints (LeftUpLeg, LeftLeg, ...)');
   const h = roles.hips ?? 0;
-  const rel = (f) => { const p = pose(bvh, f); return keyJ.map((j) => p[j].map((v, d) => v - p[h][d])); };
-  const a = rel(start);
-  const from = start + Math.max(2, Math.round(minSec / bvh.frameTime));
+  const step = Math.max(1, Math.round(1 / bvh.frameTime / 60)); // work at about 60 fps
+  const rel = [];
+  for (let f = 0; f < bvh.frames; f += step) { const p = pose(bvh, f); rel.push(keyJ.map((j) => sub3(p[j], p[h]))); }
+  const dist = (a, b) => rel[a].reduce((s, v, n) => s + Math.hypot(...sub3(v, rel[b][n])), 0);
+  const dt = bvh.frameTime * step, minP = Math.max(2, Math.round(minSec / dt)), maxP = Math.round(maxSec / dt);
+  const n = rel.length;
+  if (n < minP + 2) throw new Error('--cycle: the clip is too short for a cycle');
+  let starts;
+  if (start != null) starts = [Math.min(n - minP - 1, Math.round(start / step))];
+  else {
+    // A start about every 0.1 s.
+    const every = Math.max(1, Math.round(0.1 / dt));
+    starts = [];
+    for (let a = 0; a + minP < n; a += every) starts.push(a);
+  }
+  // d[a][k]: the pose k steps after start a against a's; reach[a][k]: the most
+  // the limbs move within those k steps (standing still: little).
+  const D = starts.map((a) => { const d = [0], r = [0]; for (let k = 1; k <= maxP && a + k < n; k++) { d.push(dist(a, a + k)); r.push(Math.max(r[k - 1], d[k])); } return { a, d, r }; });
+  const big = Math.max(...D.map((x) => x.r[x.r.length - 1]));
   const errs = [];
-  for (let f = from; f < Math.min(bvh.frames, start + Math.round(3 / bvh.frameTime)); f++) {
-    const b = rel(f);
-    errs.push({ f, e: a.reduce((s, v, n) => s + Math.hypot(...v.map((x, d) => x - b[n][d])), 0) });
+  for (let P = minP; P <= maxP; P++) {
+    const use = D.filter((x) => x.d.length > P && x.r[P] > big * 0.4);
+    if (!use.length) continue;
+    // The best start for this period: a steady stretch decides, and a stop
+    // or a turn elsewhere in the clip doesn't spoil it.
+    const best = use.reduce((b, x) => (x.d[P] / x.r[P] < b.d[P] / b.r[P] ? x : b));
+    errs.push({ P, e: best.d[P] / best.r[P], best });
   }
   if (!errs.length) throw new Error('--cycle: the clip is too short for a cycle');
-  // The first cycle, not a later one that matches a hair better: the earliest
-  // local minimum within a few percent of the best.
-  const min = Math.min(...errs.map((x) => x.e)), mean = errs.reduce((s, x) => s + x.e, 0) / errs.length;
-  const ok = (i) => errs[i].e <= min + 0.05 * mean && (i === 0 || errs[i].e <= errs[i - 1].e) && (i === errs.length - 1 || errs[i].e <= errs[i + 1].e);
-  for (let i = 0; i < errs.length; i++) if (ok(i)) return errs[i].f;
-  return errs.find((x) => x.e === min).f;
+  const min = Math.min(...errs.map((x) => x.e));
+  const ok = (i) => errs[i].e <= min * 1.5 + 0.03 && (i === 0 || errs[i].e <= errs[i - 1].e) && (i === errs.length - 1 || errs[i].e <= errs[i + 1].e);
+  const P = (errs.find((_, i) => ok(i)) || errs.find((x) => x.e === min)).P;
+  // The start (of those tried) whose loop closes best.
+  const s0 = errs.find((x) => x.P === P).best.a;
+  return [s0 * step, Math.min(bvh.frames - 1, (s0 + P) * step)];
 }
 
 // The keys. parts: the view's parts [{name, parent, pivot}]. Returns
 // {map, keys: {part: {rot?, y?}}, frames, travel, scale, notes}.
-function retarget(bvh, parts, { facing = 'right', map = {}, from = 0, to = null, cycle = false, frames = null, loop = true, every = 2 } = {}) {
+function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = null, cycle = false, frames = null, loop = true, every = 2 } = {}) {
   const roles = bvhRoles(bvh);
   const named = Object.fromEntries(bvh.joints.map((j, n) => [j.name, n]));
   const mapped = mapParts(parts, { facing, map });
@@ -223,10 +250,11 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = 0, to = null,
   }
   if (!Object.keys(use).length) throw new Error('no part matched a joint: name the side view\'s parts like sLegN/sShinN/sArmF, or pass --map \'{"part":"Joint"}\'');
   const mirror = facing === 'left';
-  const fwd = plane(bvh, roles);
-  // Frame span.
-  const f0 = Math.max(0, Math.round(from / bvh.frameTime));
-  const f1 = cycle ? findCycle(bvh, roles, f0) : to != null ? Math.min(bvh.frames - 1, Math.round(to / bvh.frameTime)) : bvh.frames - 1;
+  // Frame span: one loop found (from --from if given), or --from/--to.
+  let f0 = Math.max(0, Math.round((from || 0) / bvh.frameTime));
+  let f1 = to != null ? Math.min(bvh.frames - 1, Math.round(to / bvh.frameTime)) : bvh.frames - 1;
+  if (cycle) [f0, f1] = findCycle(bvh, roles, { start: from != null ? f0 : null });
+  const fwd = plane(bvh, roles, f0, f1);
   if (f1 <= f0) throw new Error('--from/--to: an empty span');
   const seconds = (f1 - f0) * bvh.frameTime;
   const N = frames || Math.max(2, Math.round(seconds * 60));

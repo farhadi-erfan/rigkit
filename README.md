@@ -756,8 +756,11 @@ The topdown walk and run keep the feet planted. `rigkit/motion` exports the same
 ### Motion capture onto a character
 
 ```bash
-rigkit anim cat from-mocap walk.bvh --state walk --cycle            # see the mapping
-rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # key it
+rigkit mocap list                                                   # the clips that ship with rigkit
+rigkit mocap search drunk walk                                      # those, plus CMU's 2,435 clips
+rigkit anim cat from-mocap sad-walk --state walk --apply            # a library clip, by name
+rigkit anim cat from-mocap 91_13 --state walk --cycle --apply       # a CMU clip (downloads once)
+rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # your own file
 ```
 
 `from-mocap` puts a 3D clip onto a character's side view, as keys you can then edit. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
@@ -766,7 +769,16 @@ rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # key it
 - **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range.
 - **What gets keyed:** each limb's angle, measured against the part's own rest direction, and the hips' bob. Travel is taken out, and the distance the actor covered becomes the state's `ground`, so `rigkit gait` can check the feet. Parts with no joint, like a tail or ears, keep their own motion.
 
-Motion capture suits characters with real limbs seen from the side. Free BVH sources include the CMU motion capture database and 100STYLE (CC BY). Check a clip's licence before shipping it: Mixamo's terms allow its clips inside your project, but not passing the files on.
+**The library.** rigkit ships with a set of clips, each trimmed to a single loop or action. You can apply one by name, and an agent can find one with the `rigkit_mocap` MCP tool. They include:
+- plain walks and runs;
+- character walks: drunk, too cool, sad, depressed, shy, scared, happy, confident, heavy, careful, zombie, limp, march, sneak and backwards;
+- actions: jumps, hop, sit, wave, bow, kick, punch, dance, salsa, throw, pick up, drink, stretch, cartwheel, fall and get up.
+
+`rigkit mocap search` also covers CMU's whole catalog. A CMU id downloads into `.rigkit/mocap/` the first time you use it; those clips are untrimmed, so add `--cycle` or `--from`/`--to`. `--folder <dir>` searches a folder of your own BVH files, such as an unzipped 100STYLE.
+
+The clips come from the CMU Graphics Lab Motion Capture Database (free for any use; the raw data may not be resold). `rigkit mocap credits` lists the credits. `node tools/mocap-pack.js` rebuilds the library from downloaded clips.
+
+Motion capture suits characters with real limbs seen from the side. Check a clip's licence before shipping it: Mixamo's terms allow its clips inside your project, but not passing the files on.
 
 ### Rendering frames and verifying the art
 
