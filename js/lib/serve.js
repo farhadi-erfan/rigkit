@@ -35,6 +35,7 @@ const path = require('path');
 const source = require('./source');
 const PE = require('./partedits');
 const OPS = require('./ops');
+const ACT = require('./actions');
 
 
 const KIT = path.join(__dirname, '..', '..');
@@ -127,7 +128,13 @@ function liveEvents(root, config, onChange, agentRoot = root) {
   // The agent's activity and pause (agentlive.js), sent when they change.
   let agentKey = null;
   const agentNow = () => { const a = L.status(agentRoot); return { a, key: JSON.stringify([a.paused, a.since, a.working, a.last && a.last.at]) }; };
+  // The project's change log (actions.js): what any process did, by type.
+  const A = require('./actions');
+  let logAt = A.end(agentRoot);
   const tick = () => {
+    const ch = A.since(agentRoot, logAt);
+    logAt = ch.offset;
+    for (const c of ch.changes) { const msg = `data: ${JSON.stringify({ change: c })}\n\n`; for (const res of clients) res.write(msg); }
     const now = watched();
     if (last) {
       const changed = [];
@@ -148,7 +155,7 @@ function liveEvents(root, config, onChange, agentRoot = root) {
     res.write(': rigkit live updates\n\n');
     res.write(`data: ${JSON.stringify({ agent: agentNow().a })}\n\n`);
     clients.add(res);
-    if (!timer) { last = watched(); timer = setInterval(tick, 1000); }
+    if (!timer) { last = watched(); logAt = A.end(agentRoot); timer = setInterval(tick, 1000); }
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
     req.on('close', () => { clients.delete(res); clearInterval(ping); if (!clients.size) { clearInterval(timer); timer = null; } });
   };
@@ -374,6 +381,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       m = p.match(/^\/source\/([^/]+)\/(import|import-url|frame|generate|choose|use|mark)$/);
       if (m) {
         const d = sourceDir(m[1]);
+        const act = { config, root: projectRootOf(), by: 'studio' };
         if (!d) return send(res, 404, 'no such folder');
         try {
           if (m[2] === 'import-url') {
@@ -394,11 +402,11 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
               const provider = a.provider && a.provider !== 'command' && a.provider !== 'agent' ? String(a.provider) : undefined;
               const agent = a.provider === 'agent' ? (require('./agent').connected(projectRootOf()) ? projectRootOf() : null) : null;
               if (a.provider === 'agent' && !agent) throw new Error('no agent is connected (rigkit mcp); pick a provider');
-              await source.generate(d, { agent, prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
+              await ACT.generate(act, { character: d, agent, prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
             }
-            if (m[2] === 'choose') source.choose(d, a.pick);
-            if (m[2] === 'mark') source.mark(d, String(a.id || ''), { notes: a.notes, picked: a.picked });
-            if (m[2] === 'use') source.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });
+            if (m[2] === 'choose') ACT.choose(act, { character: d, pick: a.pick });
+            if (m[2] === 'mark') ACT.mark(act, { character: d, id: String(a.id || ''), notes: a.notes, picked: a.picked });
+            if (m[2] === 'use') ACT.reference(act, { character: d, view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });
           }
           return send(res, 200, JSON.stringify(state(d)), 'application/json');
         } catch (e) {
@@ -504,7 +512,7 @@ async function studio(req, res, p, configFile, root) {
   if (p === '/studio/coordinate' || p === '/studio/new-character') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(JSON.parse(Buffer.concat(c).toString('utf8') || '{}'))); });
-    if (p === '/studio/new-character') return json(require('./newchar').create(configFile, { name: a.name, topdown: a.kind === 'topdown' }));
+    if (p === '/studio/new-character') return json(require('./actions').newCharacter({ config: configFile, root: path.dirname(configFile), by: 'studio' }, { name: a.name, kind: a.kind }));
     return json(await OPS.coordinate(cfg, { message: a.message, character: a.character, tab: a.tab, state: a.state, history: Array.isArray(a.history) ? a.history : [], expect: a.expect }));
   }
   let jm = p.match(/^\/studio\/job\/(\d+)$/);
