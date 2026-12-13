@@ -34,6 +34,11 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              front view that looks to one side, front/back feet
                              that point sideways, feet hidden behind the body.
                              Each finding says what to change. --strict: exit 1
+  rigkit mocap [list | search <words> | get <clip> | credits] [--folder dir]
+                             the motion library for anim from-mocap: clips that
+                             ship with rigkit (walks in many styles, runs, jumps,
+                             dances...; 232), CMU's 2,435 clips (an id like 91_09
+                             downloads once into .rigkit/mocap/), BVH folders
   rigkit check [--config f] [--rive]
                              exit 1 if any character's art (<name>.rigkit.js) is
                              missing or older than its rig.json / config, and, where
@@ -558,6 +563,10 @@ try {
     const r = G.check(process.cwd(), { config: o.config && path.resolve(o.config), only: pos.length ? pos : null, states: o.states ? String(o.states).split(',') : null });
     console.log(o.json ? JSON.stringify(r, null, 2) : G.report(r) + (o.info ? '\n\n' + r.map((x) => x.info.map((i) => `${x.character}: ${i}`).join('\n')).join('\n') : ''));
     if (o.strict && r.some((x) => x.error || x.findings.some((f) => f.kind !== 'ground'))) process.exit(1);
+  }
+  else if (cmd === 'mocap') {
+    // The motion library (clips that ship with rigkit, CMU's catalog, BVH folders).
+    try { require('../js/lib/cli').mocapCmd(args.slice(1)); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();

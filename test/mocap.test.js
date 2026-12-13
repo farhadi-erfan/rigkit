@@ -59,7 +59,7 @@ const parts = [];
 const walk = (n, parent) => { if (n.kind === 'part') { parts.push({ name: n.name, parent, pivot: n.pivot }); n.children.forEach((c) => walk(c, n.name)); } };
 walk(rig.views.side, null);
 
-const r = M.retarget(bvh, parts, { cycle: true });
+const r = M.retarget(bvh, parts, { cycle: true, from: 0 });
 assert.deepStrictEqual(r.span, [0, 1], 'one cycle found: ' + r.span);
 assert.strictEqual(r.frames, 60);
 for (const [p, j] of Object.entries({ sLegN: 'LeftUpLeg', sShinN: 'LeftLeg', sLegF: 'RightUpLeg', sShinF: 'RightLeg', sArmN: 'LeftArm', sForeN: 'LeftForeArm', sTorso: 'Spine', sHead: 'Head', sRig: 'Hips' })) assert.strictEqual(r.map[p], j, `${p} <- ${r.map[p]}`);
@@ -80,7 +80,7 @@ assert.ok(Math.max(...ys) - Math.min(...ys) > 1 && Math.max(...ys) - Math.min(..
 // Loops: the last key repeats the first.
 for (const [p, ch] of Object.entries(r.keys)) for (const keys of Object.values(ch)) assert.ok(Math.abs(keys[0].v - keys[keys.length - 1].v) < 0.11, `${p} loops`);
 // --map: leave a part alone, or name its joint.
-const r2 = M.retarget(bvh, parts, { cycle: true, map: { sArmN: '', sForeN: 'RightForeArm' } });
+const r2 = M.retarget(bvh, parts, { cycle: true, from: 0, map: { sArmN: '', sForeN: 'RightForeArm' } });
 assert.ok(!r2.keys.sArmN && r2.map.sForeN === 'RightForeArm');
 
 // The command, without --apply (nothing written).
@@ -103,7 +103,7 @@ if (blender) {
   const fbx = path.join(dir, 'walk.fbx');
   const py = `import bpy\nbpy.ops.wm.read_factory_settings(use_empty=True)\nbpy.ops.import_anim.bvh(filepath=${JSON.stringify(file)}, update_scene_fps=True, update_scene_duration=True)\nbpy.ops.export_scene.fbx(filepath=${JSON.stringify(fbx)}, bake_anim=True, add_leaf_bones=False)`;
   require('child_process').spawnSync(blender, ['-b', '--factory-startup', '--python-expr', py], { encoding: 'utf8' });
-  const rf = M.retarget(M.load(fbx, dir), parts, { cycle: true });
+  const rf = M.retarget(M.load(fbx, dir), parts, { cycle: true, from: 0 });
   const atF = (part, t) => rf.keys[part].rot.reduce((a, k) => (Math.abs(k.t - t) < Math.abs(a.t - t) ? k : a)).v;
   assert.ok(Math.abs(rf.span[1] - 1) < 0.05, 'fbx cycle ' + rf.span);
   for (const p of ['sLegN', 'sLegF', 'sShinN', 'sArmN']) for (const t of [0, 0.25, 0.5]) assert.ok(Math.abs(atF(p, t) - at(p, 'rot', t)) < 2, `fbx ${p} at ${t}: ${atF(p, t)} vs ${at(p, 'rot', t)}`);

@@ -17,6 +17,7 @@ assert.strictEqual(L.isWrite('rigkit_rig', { args: ['view', 'list'] }), false);
 assert.strictEqual(L.isWrite('rigkit_rig', { args: ['view', 'add', 'dr'] }), true);
 assert.strictEqual(L.isWrite('rigkit_rig', {}), false);
 assert.strictEqual(L.isWrite('rigkit_status', {}), false);
+assert.strictEqual(L.isWrite('rigkit_mocap', { query: 'walk' }), false);
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-live-'));
 fs.cpSync(ROOT, tmp, { recursive: true, filter: (f) => !/[/\\](\.git|node_modules|\.rigkit|rigkit-verify|rigkit-render)([/\\]|$)/.test(f) });
