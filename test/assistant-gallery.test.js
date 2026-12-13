@@ -91,9 +91,12 @@ const OPS = require(path.join(ROOT, 'js/lib/ops'));
   assert.throws(() => require(path.join(ROOT, 'js/lib/newchar')).create(path.join(proj, 'rigkit.config.js'), { name: 'shir' }), /already/);
   // Making a reference shows it in Parts at once (parts/reference.json points at it).
   const shirDir = path.join(proj, 'characters/shir');
-  const rg = S.record(shirDir, [png], { prompt: 'a sheet' }); S.choose(shirDir, `${rg.id}:1`);
-  S.use(shirDir, { view: 'front' });
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(shirDir, 'parts/reference.json'), 'utf8')).image, '../reference-front.png');
+  // (fitting the image needs Pillow; CI may not have it)
+  if (require('child_process').spawnSync('python3', ['-c', 'import PIL']).status === 0) {
+    const rg = S.record(shirDir, [png], { prompt: 'a sheet' }); S.choose(shirDir, `${rg.id}:1`);
+    S.use(shirDir, { view: 'front' });
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(shirDir, 'parts/reference.json'), 'utf8')).image, '../reference-front.png');
+  }
   fs.rmSync(proj, { recursive: true, force: true });
 
   // 5. The pages: the gallery on Generate, the drawer on the studio.
