@@ -95,16 +95,17 @@ function apiError(name, status, body, key) {
 const SIZES = { openai: { portrait: '1024x1536', landscape: '1536x1024', square: '1024x1024' }, gemini: { portrait: '2:3', landscape: '3:2', square: '1:1' } };
 const mimeOf = (f) => ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[path.extname(f).toLowerCase()] || 'image/png');
 
-async function openai({ prompt, count, reference, out, shape, model, quality }) {
+async function openai({ prompt, count, reference, references, out, shape, model, quality }) {
+  const refs = references && references.length ? references : reference ? [reference] : [];
   const key = keyFor('openai');
   const base = (process.env.RIGKIT_OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
   model = model || process.env.RIGKIT_OPENAI_MODEL || PROVIDERS.openai.defaultModel;
   const body = { model, prompt, n: Math.min(count, PROVIDERS.openai.max), size: SIZES.openai[shape] || 'auto', output_format: 'png' };
   if (quality) body.quality = quality; // low is the cheapest
   let url = `${base}/images/generations`;
-  if (reference) { // the edit endpoint, with the reference as a data URL
+  if (refs.length) { // the edit endpoint, with the references (in order) as data URLs
     url = `${base}/images/edits`;
-    body.images = [{ image_url: `data:${mimeOf(reference)};base64,${fs.readFileSync(reference).toString('base64')}` }];
+    body.images = refs.map((f) => ({ image_url: `data:${mimeOf(f)};base64,${fs.readFileSync(f).toString('base64')}` }));
   }
   const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const text = await r.text();
@@ -120,12 +121,13 @@ async function openai({ prompt, count, reference, out, shape, model, quality }) 
   return { files, model };
 }
 
-async function gemini({ prompt, count, reference, out, shape, model }) {
+async function gemini({ prompt, count, reference, references, out, shape, model }) {
+  const refs = references && references.length ? references : reference ? [reference] : [];
   const key = keyFor('gemini');
   const base = (process.env.RIGKIT_GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/$/, '');
   model = model || process.env.RIGKIT_GEMINI_MODEL || PROVIDERS.gemini.defaultModel;
   const parts = [{ text: prompt }];
-  if (reference) parts.push({ inline_data: { mime_type: mimeOf(reference), data: fs.readFileSync(reference).toString('base64') } });
+  for (const f of refs) parts.push({ inline_data: { mime_type: mimeOf(f), data: fs.readFileSync(f).toString('base64') } });
   const body = { contents: [{ parts }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: SIZES.gemini[shape] || '1:1' } } };
   const files = [];
   // One image per call: the docs don't promise several per response.
@@ -150,10 +152,10 @@ async function gemini({ prompt, count, reference, out, shape, model }) {
   return { files, model };
 }
 
-async function placeholder({ prompt, count, reference, out }) {
+async function placeholder({ prompt, count, reference, references, out }) {
   const { spawnSync } = require('child_process');
   const r = spawnSync('python3', [path.join(__dirname, '..', '..', 'templates', 'generate-placeholder.py')], {
-    encoding: 'utf8', env: { ...process.env, RIGKIT_PROMPT: prompt, RIGKIT_COUNT: String(count), RIGKIT_OUT: out, RIGKIT_REFERENCE: reference || '' },
+    encoding: 'utf8', env: { ...process.env, RIGKIT_PROMPT: prompt, RIGKIT_COUNT: String(count), RIGKIT_OUT: out, RIGKIT_REFERENCE: reference || '', RIGKIT_REFERENCES: (references || []).join('\n') },
   });
   if (r.status !== 0) throw new Error('the placeholder generator failed (needs python3 with pillow): ' + (r.stderr || '').trim().slice(-300));
   return { files: fs.readdirSync(out).sort().map((f) => path.join(out, f)), model: 'cards' };
@@ -163,14 +165,17 @@ const RUN = { openai, gemini, placeholder };
 
 // The request rigkit's drawing step works best from. kind: 'biped' (front +
 // side) or 'topdown' (down, up, side). description: the user's own words.
-function turnaround(description, kind = 'biped') {
+// styled: the user gave the style (style references, or their own words
+// about it), so the sheet keeps only what makes it easy to draw from.
+function turnaround(description, kind = 'biped', { styled = false } = {}) {
   const views = kind === 'topdown'
     ? 'three views side by side, left to right: facing the camera (seen from above at a slight slant, as in a top-down 2D game), its back (the same slant), and its side facing right'
     : 'two views side by side: a front view on the left and a side view facing right on the right';
   return [
     `A character turnaround sheet of ${description.trim().replace(/\.$/, '')}.`,
     `Show ${views}, with exactly the same proportions, colours and details in every view, all standing on the same baseline at the same height.`,
-    'Flat colours with no shading, gradients or texture; a bold, even dark outline round every shape; a plain white background; no ground line, floor, cast shadows, text, labels or props.',
+    styled ? 'Keep the style the description and any reference images give; a plain white background; no ground line, floor, cast shadows, text, labels or props.'
+      : 'Flat colours with no shading, gradients or texture; a bold, even dark outline round every shape; a plain white background; no ground line, floor, cast shadows, text, labels or props.',
     kind === 'topdown' ? 'Arms hang slightly away from the body; feet slightly apart.' : 'Arms held a little away from the body and legs slightly apart, so every limb is clearly separate.',
     'An original character, not based on or resembling any existing character, brand or franchise.',
   ].join(' ');

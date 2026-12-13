@@ -371,7 +371,7 @@ async function askBehavior(cfg, entry, doc, message, { history = [], expect } = 
 // image provider, a message for an area's assistant), and a connected agent
 // may also do the work itself with rigkit's MCP tools. Works with the agent
 // or with the project's chat provider. -> {reply, changed, actions, by}
-const COORD_ACTIONS = ['new_character', 'generate', 'use', 'ask'];
+const COORD_ACTIONS = ['new_character', 'import', 'generate', 'use', 'ask'];
 function coordinatorSchema() {
   const S = (d) => ({ type: ['string', 'null'], description: d });
   return {
@@ -393,13 +393,16 @@ function coordinatorSchema() {
             prompt: S('generate: a complete image prompt for one image style: who the character is, the style, the look'),
             count: { type: ['integer', 'null'], description: 'generate: how many images, 1 to 4' },
             reference: { type: ['boolean', 'null'], description: 'generate: true to start from the character\'s chosen image (an imported photo or a picked generation)' },
+            references: { type: ['array', 'null'], items: { type: 'string' }, description: 'generate: several references in order instead: "chosen", "g7:1", or an imported reference\'s file name; say in the prompt what each is for' },
+            url: S('import: the image to download as a style reference (a direct image link)'),
+            licence: S('import: its licence or terms as the source states them, e.g. "fair use (Wikipedia)", "CC BY 4.0"'),
             pick: S('use: the image to draw from, e.g. "g5:1" (generation g5, image 1); null keeps the chosen one'),
             view: S('use: "front" or "side" (top-down: "down", "up", "side")'),
             column: S('use: which view of a sheet with several side by side, "i/n" (e.g. "1/4" the first of four); null for the whole image'),
             area: S('ask: "parts", "animate" or "behavior"'),
-            message: S('ask: the instruction for that area\'s assistant'),
+            message: S('ask: the instruction for that area\'s assistant; import: what the reference shows and why'),
           },
-          required: ['do', 'name', 'kind', 'character', 'prompt', 'count', 'reference', 'pick', 'view', 'column', 'area', 'message'],
+          required: ['do', 'name', 'kind', 'character', 'prompt', 'count', 'reference', 'references', 'url', 'licence', 'pick', 'view', 'column', 'area', 'message'],
           additionalProperties: false,
         },
       },
@@ -419,7 +422,8 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   if (ch) {
     try {
       const s = require('./source').read(require('path').dirname(ch.rig));
-      gallery = [s.media ? `imported ${s.media.kind}: ${s.media.file}` : '', s.base ? `chosen image: ${s.base.from === 'image' ? 'the imported image' : s.base.file}` : 'nothing chosen yet',
+      gallery = [s.media ? `imported ${s.media.kind}: ${s.media.file}` : '',
+        ...(s.refs || []).map((r) => `reference ${r.file.split('/').pop()}${r.url ? ` (from ${r.url})` : ''}${r.note ? `: ${r.note}` : ''}`), s.base ? `chosen image: ${s.base.from === 'image' ? 'the imported image' : s.base.file}` : 'nothing chosen yet',
         ...(s.generations || []).slice(-8).map((g) => `${g.id} (${g.files.length} image${g.files.length > 1 ? 's' : ''}${g.picked && g.picked.length ? ', picked ' + g.picked.join(',') : ''}): ${String(g.description || g.prompt).slice(0, 140)}`),
         `views ready to draw over: ${Object.keys(s.uses || {}).join(', ') || 'none'}`].filter(Boolean).join('\n');
     } catch (e) { /* no record yet */ }
@@ -432,6 +436,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
     'The studio\'s areas: generate (reference images and style ideas for one character, made by the project\'s image provider), parts (the drawing: move, recolour, redraw, split parts, expressions), animate (states, keys, inputs), behavior (the behavior graph).',
     'Break the request into actions the studio runs in order: new_character (name, kind), generate (character, prompt, count, reference: one action per style or idea; reference true starts from the chosen image; a new character can be generated for in the same answer), use (character, pick, view, column: set up one view of an image as what Parts draws over, then open Parts; one action per view), ask (area, character, message: an instruction for that area\'s own assistant).',
     gallery ? `What ${character} has to draw from:\n${gallery}` : '',
+    'References: when the user names a style, a show, an artist or a real thing to match (\u201cin the style of Shekarestan\u201d, \u201clike this costume\u201d), look it up first: find what it really looks like (its technique, palette, shapes) and good reference images, rather than guessing from the name. Propose the best one to three as choices that say where each is from, its size if known and its licence; import (import action: url, licence, message = what it shows) only after the user picks. Then generate with references (the imported ones by file name, plus "chosen" when a photo or a picked image should be followed), saying in the prompt what each reference is for. Use references to learn a style; never copy existing characters.',
     'After images are made, or when a step needs the user\'s say (paid images, which image or view to use), ask in the reply and give the answers as choices; act on the next message.',
     'A choice that costs or downloads says so in its words ("Make 2 more (2 paid images)", "Import the poster (48 KB, from Wikipedia)"). Before moving to the next stage (Generate to Parts, Parts to Animate), ask first and offer a way to look and change ("Change something"); the studio also adds one. Mention which images to check by id (g7:1) so the user can open them big.',
     agent ? 'You can also do work yourself with rigkit\'s MCP tools on this project (rigkit_new_character, rigkit_generate: images from the project\'s image provider, which is paid; rigkit_parts, rigkit_rig, rigkit_anim, rigkit_behavior, rigkit_source, rigkit_build, rigkit_render_frame). List what you did in "changed", and return actions only for what you leave to the studio. Never draw images yourself: use rigkit_generate or a generate action.' : '',
@@ -445,7 +450,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
     const AG = require('./agent');
     const id = AG.submit(set.root, 'chat', { prompt, schema, name: 'rigkit_coordinator', character: character || null, tab: tab || null }, `coordinator: ${text.slice(0, 60)}`);
     j = ((await AG.wait(set.root, id, { timeoutMs: 30 * 60000 })) || {}).json || {};
-  } else j = await require('./assistant').ask(set, prompt, schema, 'rigkit_coordinator');
+  } else j = await require('./assistant').ask(set, prompt, schema, 'rigkit_coordinator', null, { search: set.provider === 'openai' });
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const actions = [].concat(j.actions || []).filter((a) => a && COORD_ACTIONS.includes(a.do)).slice(0, 12).map((a) => ({
     do: a.do, name: str(a.name), kind: a.kind === 'topdown' ? 'topdown' : 'side', character: str(a.character), prompt: str(a.prompt),

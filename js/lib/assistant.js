@@ -57,7 +57,7 @@ async function post(url, headers, body) {
 }
 
 // -> the JSON answer (an object matching `schema`).
-async function ask(set, prompt, schema, name = 'rigkit_change', image = null) {
+async function ask(set, prompt, schema, name = 'rigkit_change', image = null, { search = false } = {}) {
   if (set.kind === 'agent') return require('./agent').chat(set.root, prompt, schema, name, image);
   if (set.kind === 'command') {
     const { spawnSync } = require('child_process');
@@ -76,6 +76,7 @@ async function ask(set, prompt, schema, name = 'rigkit_change', image = null) {
     const r = await post(`${base}/responses`, { Authorization: `Bearer ${key}` }, {
       model: set.model, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, ...(image ? [{ type: 'input_image', image_url: `data:${image.mime};base64,${image.data}` }] : [])] }],
       text: { format: { type: 'json_schema', name, schema, strict: true } },
+      ...(search ? { tools: [{ type: 'web_search' }] } : {}), // the coordinator can look things up (a paid tool call)
     });
     if (r.status === 'incomplete') throw new Error(`OpenAI stopped early (${(r.incomplete_details && r.incomplete_details.reason) || 'incomplete'})`);
     for (const item of r.output || []) {

@@ -104,10 +104,24 @@ function providerFor(dir, asked) {
   return p;
 }
 
+// A style reference from a link (or a file on this machine), kept in the
+// character's references with where it came from; the chosen image stays.
+async function importRef(ctx, { character, url, file, note, licence } = {}) {
+  const c = sourceDir(ctx, character);
+  const S = require('./source');
+  let r;
+  if (url) r = await S.importUrl(c.dir, url, { note, licence, asReference: true, maxMB: 30 });
+  else if (file) { const abs = require('path').resolve(ctx.root, file); if (!require('fs').existsSync(abs)) throw new Error(`no file ${file}`); r = { record: S.importMedia(c.dir, abs, require('path').basename(abs), { note, licence, asReference: true }), note: '' }; }
+  else throw new Error('give a url or a file');
+  const ref = r.record.refs[r.record.refs.length - 1];
+  record(ctx.root, { type: 'imported', character: c.name, dir: c.rel, file: ref.file, by: ctx.by });
+  return { ref, note: r.note };
+}
 async function generate(ctx, { character, prompt, count = 1, provider, model, reference = null, turnaround, agent = null } = {}) {
   const c = sourceDir(ctx, character);
   const S = require('./source');
   if (reference === true) reference = 'base';
+  if (Array.isArray(reference)) reference = reference.map((r) => (r === true ? 'base' : r)).filter(Boolean);
   // A command set as `generate` in the config runs as configured; else a provider.
   const own = !provider && S.generator(c.dir).command;
   const g = await S.generate(c.dir, { prompt, count, reference, turnaround, model, agent, provider: agent || own ? provider : providerFor(c.dir, provider) });
@@ -137,4 +151,4 @@ function mark(ctx, { character, id, notes, picked }) {
   record(ctx.root, { type: 'marked', character: c.name, dir: c.rel, id, by: ctx.by });
 }
 
-module.exports = { record, since, end, logFile, charOf, sourceDir, providerFor, newCharacter, exportChar, importChar, generate, choose, reference, mark };
+module.exports = { importRef, record, since, end, logFile, charOf, sourceDir, providerFor, newCharacter, exportChar, importChar, generate, choose, reference, mark };

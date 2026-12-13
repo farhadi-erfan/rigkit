@@ -338,6 +338,14 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     // Pause and resume the agent's edits (agentlive.js); the studio locks editing while it works.
     if (p === '/studio/agent/pause' && req.method === 'POST') return send(res, 200, JSON.stringify(require('./agentlive').setPaused(projectRoot, true, config)), 'application/json');
     if (p === '/studio/agent/resume' && req.method === 'POST') return send(res, 200, JSON.stringify(require('./agentlive').setPaused(projectRoot, false, config)), 'application/json');
+    // The coordinator's import step: a style reference from a link.
+    if (p === '/studio/import-ref' && req.method === 'POST') {
+      try {
+        const a = JSON.parse((await body(req)) || '{}');
+        const r = await require('./actions').importRef({ config, root: projectRoot, by: 'studio' }, { character: a.character, url: a.url, note: a.note, licence: a.licence });
+        return send(res, 200, JSON.stringify(r), 'application/json');
+      } catch (e) { return send(res, 400, e.message); }
+    }
     // A message to the coordinator's running task (the chat stays open while it works).
     if (p === '/studio/agent/tell' && req.method === 'POST') {
       const a = JSON.parse((await body(req)) || '{}');
