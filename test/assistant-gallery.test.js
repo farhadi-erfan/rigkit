@@ -89,6 +89,11 @@ const OPS = require(path.join(ROOT, 'js/lib/ops'));
   assert.deepStrictEqual(cfg2.characters.map((c) => c.name), ['shir'], 'the config lists it');
   assert.ok(fs.existsSync(path.join(proj, 'characters/shir/shir.rig.json')), 'its rig is drawn');
   assert.throws(() => require(path.join(ROOT, 'js/lib/newchar')).create(path.join(proj, 'rigkit.config.js'), { name: 'shir' }), /already/);
+  // Making a reference shows it in Parts at once (parts/reference.json points at it).
+  const shirDir = path.join(proj, 'characters/shir');
+  const rg = S.record(shirDir, [png], { prompt: 'a sheet' }); S.choose(shirDir, `${rg.id}:1`);
+  S.use(shirDir, { view: 'front' });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(shirDir, 'parts/reference.json'), 'utf8')).image, '../reference-front.png');
   fs.rmSync(proj, { recursive: true, force: true });
 
   // 5. The pages: the gallery on Generate, the drawer on the studio.

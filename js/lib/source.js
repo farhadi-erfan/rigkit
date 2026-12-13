@@ -426,6 +426,17 @@ bg.convert('RGB').save(out)
   s.uses = s.uses || {};
   s.uses[view] = { file: rel(dir, out), stage, trim, ...(column ? { column: column.join('/') } : {}), base: s.base, at: new Date().toISOString() };
   write(dir, s);
+  // The Parts tab shows parts/reference.json's image under the drawing (draw.py
+  // --parts writes it): point it at this one now, for the front view or when
+  // it has none yet, so it shows without running draw.py again.
+  const refJson = path.join(dir, 'parts', 'reference.json');
+  if (fs.existsSync(refJson)) {
+    let r = {};
+    try { r = JSON.parse(fs.readFileSync(refJson, 'utf8')); } catch (e) { /* rewrite it */ }
+    if (!r.image || view === 'front' || view === 'down') {
+      fs.writeFileSync(refJson, JSON.stringify({ ...r, stage: r.stage || stage, image: path.relative(path.dirname(refJson), out).split(path.sep).join('/'), crop: null, scale: 1, offset: [0, 0] }));
+    }
+  }
   return s.uses[view];
 }
 
