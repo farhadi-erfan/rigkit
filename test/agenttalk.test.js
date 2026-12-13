@@ -63,6 +63,17 @@ const G = require(path.join(tmp, 'js/lib/golzar'));
       assert.deepStrictEqual(coord().map((m) => m.text), ['an older page', 'g5 is ready in the gallery'], 'the post survives a page save');
       assert.ok((await call('rigkit_agent_say', { message: ' ' })).isError);
 
+      // Images with a post: gallery refs become pictures the studio can open big.
+      const catDir = path.join(tmp, 'examples/cat');
+      fs.mkdirSync(path.join(catDir, 'source'), { recursive: true });
+      fs.writeFileSync(path.join(catDir, 'source', 'g1-1.png'), 'x'); fs.writeFileSync(path.join(catDir, 'source', 'g1-2.png'), 'x');
+      fs.writeFileSync(path.join(catDir, 'source', 'source.json'), JSON.stringify({ 'rigkit-source': 1, generations: [{ id: 'g1', prompt: 'a cat', files: ['source/g1-1.png', 'source/g1-2.png'] }] }));
+      const withImgs = await call('rigkit_agent_say', { message: 'check these', character: 'cat', images: ['g1'] });
+      assert.ok(!withImgs.isError, withImgs.content[0].text);
+      assert.deepStrictEqual(coord().slice(-1)[0].images.map((i) => `${i.dir}/${i.file} ${i.label}`), ['examples/cat/source/g1-1.png g1:1', 'examples/cat/source/g1-2.png g1:2']);
+      assert.ok((await call('rigkit_agent_say', { message: 'x', character: 'cat', images: ['g9'] })).isError, 'an unknown run is refused');
+      assert.ok((await call('rigkit_agent_say', { message: 'x', images: ['g1'] })).isError, 'images need the character');
+
       // rigkit_source: the other tools' args shape.
       const st = await call('rigkit_source', { character: 'cat', args: ['status'] });
       assert.ok(!st.isError, st.content[0].text);

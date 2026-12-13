@@ -80,9 +80,16 @@
   .gimg .zoom2 { right: 4px; cursor: zoom-in; }
   .gimg .gn { position: absolute; bottom: 4px; left: 6px; font-size: 10.5px; color: var(--muted); background: var(--field); border-radius: 4px; padding: 0 4px; }
   .gcard .gacts { display: flex; gap: 6px; flex-wrap: wrap; }
-  #lightbox { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }
+  #lightbox { position: fixed; inset: 0; background: var(--scrim); z-index: 10; display: flex; flex-direction: column; }
   #lightbox[hidden] { display: none; }
-  #lightbox img { max-width: 94vw; max-height: 90vh; background: var(--field); border-radius: 8px; }
+  #lightbox .lbstage { flex: 1; overflow: hidden; position: relative; cursor: grab; touch-action: none; }
+  #lightbox .lbstage.drag { cursor: grabbing; }
+  #lightbox .lbstage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--field); border-radius: 6px; user-select: none; -webkit-user-drag: none; max-width: none; }
+  #lightbox .lbbar { display: flex; gap: 6px; align-items: center; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--line); font-size: 12px; }
+  #lightbox .lbbar .cap { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lightbox .lbbar .cap b { color: var(--ink); }
+  .gcard .gimgs { grid-template-columns: repeat(auto-fill, minmax(var(--gsize, 150px), 1fr)); }
+  .gcard.fresh { outline: 3px solid var(--accent); outline-offset: 2px; transition: outline-color 2s; }
 </style>
 </head>
 <body>
@@ -93,7 +100,7 @@
   <span class="theme-pick"><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
   <a href="/">Parts editor</a>
 </header>
-<div id="lightbox" hidden role="dialog" aria-label="Large preview"><img alt=""></div>
+<div id="lightbox" hidden role="dialog" aria-label="Large preview"><div class="lbstage" id="lbStage"><img alt="" id="lbImg"></div><div class="lbbar"><button class="b" id="lbPrev" title="The previous image (←)" aria-label="Previous">‹</button><button class="b" id="lbNext" title="The next image (→)" aria-label="Next">›</button><span class="cap" id="lbCap"></span><button class="b" id="lbOut" title="Smaller (−, or the wheel)" aria-label="Zoom out">−</button><button class="b" id="lbFit" title="Fit it to the window (0)">Fit</button><button class="b" id="lbOne" title="Actual size (1)">100%</button><button class="b" id="lbIn" title="Bigger (+, or the wheel)" aria-label="Zoom in">+</button><button class="b" id="lbChoose" title="Choose this image to draw from">Choose</button><button class="b" id="lbClose" title="Close (Esc)">Close</button></div></div>
 <main class="work">
   <aside id="sLeft" class="panel" aria-label="Images">
     <h2>Import <button class="b help" id="sHelp" title="How Generate works (?)" aria-label="How Generate works">?</button></h2>
@@ -109,7 +116,7 @@
   <div class="acol">
     <div class="tbar" role="toolbar" aria-label="The chosen image"><button class="b" id="vChosen" aria-pressed="true" title="The image chosen to draw from">Chosen image</button><button class="b" id="vGallery" aria-pressed="false" title="Every generation, with its prompt and notes (G)">Gallery</button><span class="sep"></span><span class="st" id="status" role="status"></span><span class="grow"></span><button class="b" id="zoomBase" title="Look closer at the chosen image" disabled>Look closer</button></div>
     <div id="gallery" hidden aria-label="Gallery of generations">
-      <div class="gbar"><input type="search" id="gSearch" placeholder="Search prompts and notes" aria-label="Search the gallery"><label class="tick"><input type="checkbox" id="gPicked"> picked only</label><span class="hint" id="gCount"></span></div>
+      <div class="gbar"><input type="search" id="gSearch" placeholder="Search prompts and notes" aria-label="Search the gallery"><label class="tick"><input type="checkbox" id="gPicked"> picked only</label><label class="tick" title="How big the images are in the gallery">Size <input type="range" id="gSize" min="110" max="520" step="10" aria-label="Image size"></label><span class="hint" id="gCount"></span></div>
       <div id="gList"></div>
     </div>
     <div id="videoBox" hidden>
@@ -176,6 +183,7 @@ async function load(d) {
   dir = d; history.replaceState(null, '', '#' + d);
   const r = await fetch(U(`/source/${encodeURIComponent(d)}`));
   S = await r.json(); say(''); render(true);
+  if (window.SHOW_RUN) { showRun(window.SHOW_RUN); window.SHOW_RUN = null; }
   window.genDir = d; // the studio waits for this before it sends work here
 }
 
@@ -234,18 +242,70 @@ function thumb(file, label, on, onclick) {
   const b = document.createElement('button'); b.title = 'Choose ' + label; b.style.cssText = 'all:unset;cursor:pointer;display:block';
   b.innerHTML = `<img src="${url(file)}" alt="">${esc(label)}`; b.onclick = (e) => { e.stopPropagation(); onclick(); }; d.onclick = onclick;
   const z = document.createElement('button'); z.className = 'zoom'; z.textContent = '⤢'; z.title = 'Look closer'; z.setAttribute('aria-label', 'Look closer at ' + label);
-  z.onclick = (e) => { e.stopPropagation(); $('lightbox').querySelector('img').src = url(file); $('lightbox').hidden = false; };
+  z.onclick = (e) => { e.stopPropagation(); look([{ file, label }], 0); };
   d.append(b, z); return d;
 }
-$('lightbox').onclick = () => ($('lightbox').hidden = true);
-$('zoomBase').onclick = () => { if (!S.base) return; $('lightbox').querySelector('img').src = url(S.base.file); $('lightbox').hidden = false; };
+// ---- the viewer: big, with zoom (wheel, buttons, keys), drag to pan, and ‹ › through the list ----
+const LB = { list: [], i: 0, k: 1, x: 0, y: 0 };
+function look(list, i = 0) { LB.list = list; LB.i = Math.max(0, Math.min(i, list.length - 1)); $('lightbox').hidden = false; lbShow(); }
+function lbShow() {
+  const it = LB.list[LB.i]; if (!it) return;
+  const img = $('lbImg');
+  img.onload = () => lbFit();
+  img.src = url(it.file);
+  $('lbCap').innerHTML = `<b>${esc(it.label || '')}</b>${it.caption ? ' · ' + esc(it.caption) : ''}${LB.list.length > 1 ? ` · ${LB.i + 1} of ${LB.list.length}` : ''}`;
+  $('lbCap').title = it.caption || '';
+  $('lbPrev').disabled = $('lbNext').disabled = LB.list.length < 2;
+  $('lbChoose').hidden = !it.pick;
+}
+function lbApply() { $('lbImg').style.transform = `translate(${LB.x}px, ${LB.y}px) scale(${LB.k})`; }
+function lbFit() {
+  const st = $('lbStage').getBoundingClientRect(), img = $('lbImg');
+  const w = img.naturalWidth || 1, h = img.naturalHeight || 1;
+  LB.k = Math.min((st.width - 24) / w, (st.height - 24) / h); LB.x = (st.width - w * LB.k) / 2; LB.y = (st.height - h * LB.k) / 2; lbApply();
+}
+function lbZoom(f, cx, cy) {
+  const st = $('lbStage').getBoundingClientRect();
+  if (cx == null) { cx = st.width / 2; cy = st.height / 2; }
+  const k = Math.max(0.05, Math.min(16, LB.k * f)); f = k / LB.k;
+  LB.x = cx - (cx - LB.x) * f; LB.y = cy - (cy - LB.y) * f; LB.k = k; lbApply();
+}
+function lbOne() { const st = $('lbStage').getBoundingClientRect(), img = $('lbImg'); LB.k = 1; LB.x = (st.width - img.naturalWidth) / 2; LB.y = (st.height - img.naturalHeight) / 2; lbApply(); }
+const lbStep = (d) => { if (LB.list.length < 2) return; LB.i = (LB.i + d + LB.list.length) % LB.list.length; lbShow(); };
+const lbClose = () => { $('lightbox').hidden = true; };
+$('lbStage').addEventListener('wheel', (e) => { e.preventDefault(); const r = $('lbStage').getBoundingClientRect(); lbZoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+$('lbStage').addEventListener('pointerdown', (e) => {
+  const sx = e.clientX - LB.x, sy = e.clientY - LB.y; $('lbStage').classList.add('drag'); $('lbStage').setPointerCapture(e.pointerId);
+  const mv = (ev) => { LB.x = ev.clientX - sx; LB.y = ev.clientY - sy; lbApply(); };
+  const up = () => { $('lbStage').classList.remove('drag'); $('lbStage').removeEventListener('pointermove', mv); $('lbStage').removeEventListener('pointerup', up); };
+  $('lbStage').addEventListener('pointermove', mv); $('lbStage').addEventListener('pointerup', up);
+});
+$('lbStage').addEventListener('dblclick', (e) => { const r = $('lbStage').getBoundingClientRect(); LB.k < 1.5 ? lbZoom(2.5, e.clientX - r.left, e.clientY - r.top) : lbFit(); });
+$('lbPrev').onclick = () => lbStep(-1); $('lbNext').onclick = () => lbStep(1);
+$('lbIn').onclick = () => lbZoom(1.4); $('lbOut').onclick = () => lbZoom(1 / 1.4); $('lbFit').onclick = lbFit; $('lbOne').onclick = lbOne; $('lbClose').onclick = lbClose;
+$('lbChoose').onclick = async () => { const it = LB.list[LB.i]; if (it && it.pick && (await call('choose', { pick: it.pick }))) say(`Chose ${it.label}.`); };
+addEventListener('resize', () => { if (!$('lightbox').hidden) lbFit(); });
+addEventListener('keydown', (e) => {
+  if ($('lightbox').hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  const k = { ArrowLeft: () => lbStep(-1), ArrowRight: () => lbStep(1), '+': () => lbZoom(1.4), '=': () => lbZoom(1.4), '-': () => lbZoom(1 / 1.4), 0: lbFit, 1: lbOne }[e.key];
+  if (k) { e.preventDefault(); k(); }
+});
+// Every image in the gallery, newest first, for ‹ ›.
+function galleryList() {
+  const all = [...((S && S.generations) || [])].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')) || (+b.id.slice(1) - +a.id.slice(1)));
+  return all.flatMap((g) => g.files.map((f, i) => ({ file: f, label: `${g.id}:${i + 1}`, caption: g.description || g.prompt, pick: `${g.id}:${i + 1}` })));
+}
+$('zoomBase').onclick = () => { if (!S.base) return; look([{ file: S.base.file, label: 'The chosen image' }], 0); };
+$('gSize').value = localStorage.getItem('rigkit.gsize') || 150;
+const gSize = () => { document.documentElement.style.setProperty('--gsize', $('gSize').value + 'px'); localStorage.setItem('rigkit.gsize', $('gSize').value); };
+$('gSize').oninput = gSize; gSize();
 // The "?" window: how the page works (it was standing text).
 $('sHelp').onclick = () => {
   const b = document.createElement('div'); b.style.cssText = 'font-size:13px;max-width:540px';
   b.innerHTML = '<p><b>1 · Import</b> an image or a video: drop it, paste it, choose a file, or give a link. From a video, scrub to a frame and <b>Use this frame</b>.</p><p><b>2 · Generate</b> (optional): alternatives from a prompt, with the provider you pick; a turnaround asks for the views draw.py needs, side by side. Paid providers bill each alternative to your own account; Placeholder cards cost nothing.</p><p><b>3 · Choose</b> an image on the left, then <b>Make reference-&lt;view&gt;.png</b>: it fits the image onto the stage, standing on the bottom margin, beside <code>draw.py</code>. Draw over it (<code>draw.py --preview</code>) and open its parts in the Parts tab.</p><p class="hint">Everything here is kept in <code>source/source.json</code>, so you can come back and choose again; the <code>rigkit source</code> commands read and write the same record.</p>';
   UI.win({ title: 'Generate: how it works', body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
 };
-addEventListener('keydown', (e) => { if (e.key === 'Escape') $('lightbox').hidden = true; if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) $('sHelp').click(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') lbClose(); if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) $('sHelp').click(); });
 if (window.top !== window) document.body.classList.add('embedded');
 
 // Video: scrub by frame; the server extracts the exact frame with ffmpeg.
@@ -338,12 +398,21 @@ $('gen').onclick = async () => {
   const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name), n = +$('count').value;
   if (p && p.paid && n > 2 && !(await UI.confirm(`Make ${n} images with ${p.label}?`, 'Each one is billed to your account.', { ok: `Make ${n}` }))) return;
   $('gen').disabled = true;
-  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) say('Generated: choose one on the left, under Generated.');
+  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) showRun((S.generations[S.generations.length - 1] || {}).id);
   providerHint();
 };
 
 // ---- the gallery: every generation, newest first, with its prompt, notes and picks ----
 let VIEW = 'chosen';
+// A new run: open the gallery on it, big enough to check, and mark it.
+function showRun(id) {
+  if (!id) return;
+  setView('gallery');
+  const c = [...document.querySelectorAll('.gcard')].find((x) => x.dataset.id === id);
+  if (!c) return;
+  c.scrollIntoView({ block: 'start', behavior: 'smooth' }); c.classList.add('fresh'); setTimeout(() => c.classList.remove('fresh'), 4000);
+  say(`${id} is in: click an image to choose it, double-click (or ⤢) to look closer.`);
+}
 function setView(v) {
   VIEW = v;
   $('vChosen').setAttribute('aria-pressed', String(v === 'chosen')); $('vGallery').setAttribute('aria-pressed', String(v === 'gallery'));
@@ -368,7 +437,7 @@ function gallery() {
   const box = $('gList'); box.innerHTML = '';
   if (!all.length) { box.innerHTML = '<div class="empty hint">No generations yet. Generate some (Properties › Generate), or keep images made elsewhere with <code>rigkit source record</code>.</div>'; return; }
   for (const g of list) {
-    const c = document.createElement('div'); c.className = 'gcard';
+    const c = document.createElement('div'); c.className = 'gcard'; c.dataset.id = g.id;
     const prov = PROVIDER_NAMES[g.provider] || g.provider || '';
     c.innerHTML = `<div class="ghead"><b>${esc(g.id)}</b><span>${esc(when(g.at))}</span>${prov ? `<span class="chip" title="${esc(g.model || '')}">${esc(prov)}${g.model ? ` · ${esc(g.model)}` : ''}</span>` : ''}${g.turnaround ? `<span class="chip">${esc(g.turnaround)} turnaround</span>` : ''}${g.reference ? `<span class="chip" title="${esc(g.reference)}">from ${esc(g.reference.split('/').pop())}</span>` : ''}${g.recorded ? '<span class="chip" title="Made outside the studio and recorded with its prompt (rigkit source record)">recorded</span>' : ''}</div>`;
     const pr = document.createElement('div'); pr.className = 'gprompt'; pr.textContent = g.description || g.prompt; pr.title = 'Click to show it all'; pr.onclick = () => pr.classList.toggle('open'); c.append(pr);
@@ -376,11 +445,12 @@ function gallery() {
     const imgs = document.createElement('div'); imgs.className = 'gimgs';
     g.files.forEach((f, i) => {
       const n = i + 1, on = S.base && S.base.generation === g.id && S.base.n === n, picked = (g.picked || []).includes(n);
-      const d = document.createElement('div'); d.className = 'gimg' + (on ? ' on' : ''); d.title = `Choose ${g.id}:${n} to draw from`;
+      const d = document.createElement('div'); d.className = 'gimg' + (on ? ' on' : ''); d.title = `Click: choose ${g.id}:${n} to draw from. Double-click or ⤢: look closer`;
       d.innerHTML = `<img src="${url(f)}" alt="${esc(g.id)}:${n}" loading="lazy"><button class="star${picked ? ' on' : ''}" title="${picked ? 'Picked: click to unpick' : 'Pick it (a favourite to build on)'}" aria-label="Pick ${esc(g.id)}:${n}">${picked ? '★' : '☆'}</button><button class="zoom2" title="Look closer" aria-label="Look closer at ${esc(g.id)}:${n}">⤢</button><span class="gn">${esc(g.id)}:${n}${on ? ' · chosen' : ''}</span>`;
       d.onclick = () => call('choose', { pick: `${g.id}:${n}` });
       d.querySelector('.star').onclick = (e) => { e.stopPropagation(); const p = new Set(g.picked || []); p.has(n) ? p.delete(n) : p.add(n); call('mark', { id: g.id, picked: [...p] }); };
-      d.querySelector('.zoom2').onclick = (e) => { e.stopPropagation(); $('lightbox').querySelector('img').src = url(f); $('lightbox').hidden = false; };
+      const open = (e) => { e.stopPropagation(); const L = galleryList(); look(L, L.findIndex((x) => x.pick === `${g.id}:${n}`)); };
+      d.querySelector('.zoom2').onclick = open; d.ondblclick = open;
       imgs.append(d);
     });
     c.append(imgs);
@@ -402,7 +472,7 @@ function gallery() {
 // The studio's assistant (Generate): fill the prompt and generate, as the Generate button would.
 // The studio passes on a change made elsewhere (an agent, another studio): show it.
 addEventListener('message', (ev) => {
-  if (ev.source === window.parent && ev.data && ev.data.rigkit === 'refresh' && dir) load(dir);
+  if (ev.source === window.parent && ev.data && ev.data.rigkit === 'refresh' && dir) load(dir).then(() => { if (ev.data.show) showRun(ev.data.show); });
 });
 addEventListener('message', async (ev) => {
   if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'gen-run') return;
@@ -415,7 +485,7 @@ addEventListener('message', async (ev) => {
   const before = (S.generations || []).length;
   await $('gen').onclick();
   const g = (S.generations || []).length > before ? S.generations[S.generations.length - 1] : null;
-  if (g) setView('gallery');
+  if (g) showRun(g.id);
   window.parent.postMessage({ rigkit: 'gen-done', ok: !!g, id: g && g.id, count: g ? g.files.length : 0, error: g ? '' : $('status').textContent }, location.origin);
 });
 

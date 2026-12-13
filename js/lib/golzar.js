@@ -217,11 +217,11 @@ function saveChats(root, charDir, { areas, coordinator } = {}) {
   }
 }
 // A message from the agent into the coordinator chat (rigkit_agent_say).
-function say(root, { text, character, choices } = {}) {
+function say(root, { text, character, choices, images } = {}) {
   if (typeof text !== 'string' || !text.trim()) throw new Error('say needs a message');
   const f = path.join(root, '.rigkit', 'coordinator.json');
   let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { /* none yet */ }
-  const m = { role: 'ai', text: text.slice(0, 4000), character: character || null, choices: (Array.isArray(choices) ? choices : []).slice(0, 4).map(String), id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), said: true, at: Date.now() };
+  const m = { role: 'ai', text: text.slice(0, 4000), character: character || null, choices: (Array.isArray(choices) ? choices : []).slice(0, 4).map(String), images: (Array.isArray(images) ? images : []).slice(0, 12), id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), said: true, at: Date.now() };
   list.push(m);
   fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(list, null, 2));
   return m;

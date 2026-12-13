@@ -47,7 +47,7 @@ const TOOLS = [
   { name: 'rigkit_agent_tasks', description: 'Tasks the rigkit studio sent you (its assistants and Generate, instead of a paid call on the project\'s keys). Call it every few seconds while you are connected (any rigkit call keeps you connected; the studio falls back to keys 30 s after your last). Each task has id, kind ("chat": answer input.prompt with a JSON object matching input.schema; "images": make input.count images for input.prompt with your own image model; if you have none, never draw them yourself: rigkit_agent_fail with error "use-provider" and the project\u2019s image provider makes them), title, state and input. Claim one, report progress, then complete or fail it.', inputSchema: { type: 'object', properties: { all: { type: 'boolean', description: 'include finished tasks' } }, additionalProperties: false } },
   { name: 'rigkit_agent_claim', description: 'Claim an open task, so the studio shows you are working on it.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false } },
   { name: 'rigkit_agent_progress', description: 'A short progress note for a claimed task; the studio shows it as a step (\u201csearching for Shekarestan references\u201d, \u201cmaking 1 image\u201d), so send one for each step. The user can keep typing while you work: their new messages come back here as "userSays" (each once). Act on them: a correction changes what you do now.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, message: { type: 'string' } }, required: ['id', 'message'], additionalProperties: false } },
-  { name: 'rigkit_agent_say', description: 'Post a message to the studio\u2019s coordinator chat at any time, outside a task\u2019s answer: when work you started from a studio request finishes after you answered, to report what you did, or to ask something. choices: up to 4 short answers shown as buttons (the user\u2019s click comes back as a new coordinator task). Work started from the studio always ends with a message there.', inputSchema: { type: 'object', properties: { message: { type: 'string' }, character: { type: 'string', description: 'the character it is about' }, choices: { type: 'array', items: { type: 'string' } } }, required: ['message'], additionalProperties: false } },
+  { name: 'rigkit_agent_say', description: 'Post a message to the studio\u2019s coordinator chat at any time, outside a task\u2019s answer: when work you started from a studio request finishes after you answered, to report what you did, or to ask something. choices: up to 4 short answers shown as buttons (the user\u2019s click comes back as a new coordinator task). Work started from the studio always ends with a message there.', inputSchema: { type: 'object', properties: { message: { type: 'string' }, character: { type: 'string', description: 'the character it is about' }, choices: { type: 'array', items: { type: 'string' } }, images: { type: 'array', items: { type: 'string' }, description: 'gallery images to show with it, to look at closely: "g7" (the whole run) or "g7:1" (needs character)' } }, required: ['message'], additionalProperties: false } },
   { name: 'rigkit_agent_complete', description: 'Finish a task: {"id": ..., "result": ...}. chat: result {"json": <the answer object, matching input.schema>}. images: result {"images": [{"data": "<base64 PNG>", "mime": "image/png"}]} (or write the PNGs into input.out yourself, on the same machine, and pass {}). An answer the studio can\'t use is refused with the reason, and the task stays yours to send again.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, result: { type: 'object' }, json: { description: 'shorthand for result {"json": ...}' }, images: { type: 'array', description: 'shorthand for result {"images": ...}' } }, required: ['id'], additionalProperties: false } },
   { name: 'rigkit_agent_fail', description: 'Give a task up, with the reason; the studio tells the user.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, error: { type: 'string' } }, required: ['id', 'error'], additionalProperties: false } },
 ];
@@ -141,7 +141,23 @@ function core({ root, config }) {
       const AG = require('./agent');
       if (!['rigkit_agent_tasks', 'rigkit_agent_claim', 'rigkit_agent_progress', 'rigkit_agent_complete', 'rigkit_agent_fail', 'rigkit_agent_say'].includes(name)) throw Object.assign(new Error(`no tool "${name}"`), { code: -32602 });
       if (name === 'rigkit_agent_say') {
-        try { const m = require('./golzar').say(root, { text: a.message, character: a.character, choices: a.choices }); ACT.record(root, { type: 'say', id: m.id, text: m.text, character: m.character || null, choices: m.choices || [], by: 'mcp' }); } catch (e) { return { text: `rigkit: ${e.message}`, isError: true }; }
+        try {
+          let images = [];
+          if (Array.isArray(a.images) && a.images.length) {
+            const ch = loadCfg().characters.find((c) => c.name === a.character);
+            if (!ch) throw new Error('images need the character they belong to');
+            const d = path.dirname(ch.rig), gens = (require('./source').read(d).generations || []), rel = path.relative(path.dirname(config), d).split(path.sep).join('/');
+            for (const ref of a.images.map(String)) {
+              const [id, n] = ref.split(':'); const g = gens.find((x) => x.id === id);
+              if (!g) throw new Error(`no ${id} in ${ch.name}'s gallery`);
+              const files = n ? [g.files[+n - 1]].filter(Boolean) : g.files;
+              if (!files.length) throw new Error(`no image ${ref}`);
+              images.push(...files.map((f) => ({ dir: rel, file: f, label: `${id}:${g.files.indexOf(f) + 1}`, character: ch.name })));
+            }
+          }
+          const m = require('./golzar').say(root, { text: a.message, character: a.character, choices: a.choices, images });
+          ACT.record(root, { type: 'say', id: m.id, text: m.text, character: m.character || null, choices: m.choices || [], images: m.images || [], by: 'mcp' });
+        } catch (e) { return { text: `rigkit: ${e.message}`, isError: true }; }
         return { text: 'posted to the studio\u2019s coordinator chat', isError: false };
       }
       let r;
