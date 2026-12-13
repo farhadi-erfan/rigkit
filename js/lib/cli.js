@@ -669,6 +669,51 @@ function animCmd(argv) {
       ...(res.note ? [`note: ${res.note}`] : []),
     ].join('\n'));
   }
+  // Motion capture (BVH; FBX, glTF or DAE through the user's Blender) onto a side view.
+  if (sub === 'from-mocap') {
+    const M = require('./mocap');
+    const file = pos[2];
+    if (!file || file === true || !fs.existsSync(file)) throw new Error('from-mocap <clip.bvh|.fbx> [--state S] [--view side] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]');
+    const rig = readRig(ch);
+    const st = opt.state && opt.state !== true ? opt.state : null;
+    const e = st ? table[st] : null;
+    if (st && !e) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states; new-state makes one)`);
+    const view = opt.view && opt.view !== true ? opt.view : (st && (setup.states[st] || {}).view) || (rig.views.side ? 'side' : Object.keys(rig.views)[0]);
+    if (!rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${Object.keys(rig.views).join(', ')})`);
+    const list = [];
+    const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
+    walk(rig.views[view], null);
+    let map = {};
+    if (opt.map && opt.map !== true) { const src = fs.existsSync(opt.map) ? fs.readFileSync(opt.map, 'utf8') : opt.map; try { map = JSON.parse(src); } catch (err) { throw new Error('--map: JSON like {"sLegN":"LeftUpLeg"} (or a file with it); "" leaves a part alone'); } }
+    const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigkit-mocap-'));
+    let bvh;
+    try { bvh = M.load(file, tmp); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    const r = M.retarget(bvh, list, {
+      facing: opt.facing === 'left' ? 'left' : 'right', map,
+      from: opt.from !== undefined ? num(opt.from, 'from') : 0, to: opt.to !== undefined ? num(opt.to, 'to') : null,
+      cycle: !!opt.cycle, frames: opt.frames !== undefined ? Math.round(num(opt.frames, 'frames')) : null,
+      loop: opt['no-loop'] ? false : e ? !!e.loop : true,
+    });
+    const res = { clip: { file: path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
+    if (opt.apply) {
+      if (!st) throw new Error('--apply needs --state <state>');
+      const poses = JSON.parse(JSON.stringify(edits));
+      const pe = (poses[st] = poses[st] || {});
+      pe.frames = r.frames;
+      pe.parts = pe.parts || {};
+      for (const [part, chans] of Object.entries(r.keys)) pe.parts[part] = { ...(pe.parts[part] || {}), ...chans };
+      if (r.travel != null) pe.ground = r.travel;
+      E.write(ch, 'poses', poses);
+      res.applied = { state: st, parts: Object.keys(r.keys) };
+    }
+    return out(res, opt.json, () => [
+      `${res.clip.file}: ${res.clip.joints} joints, ${res.clip.frames} frames at ${res.clip.fps} fps (${res.clip.seconds}s); using ${r.span[0]}s-${r.span[1]}s as ${r.frames} frames at 60 fps, seen from the ${view} view`,
+      ...Object.entries(r.map).map(([p, j]) => `  ${p.padEnd(12)} <- ${j}`),
+      ...(r.travel != null ? [`the actor travels ${r.travel} rig units over the span (in place here): move the character that far per loop so the feet don't skate${res.applied ? '; saved as the state\'s ground for rigkit gait' : ''}`] : []),
+      ...r.notes.map((n) => `note: ${n}`),
+      res.applied ? `keyed ${res.applied.parts.length} parts in ${st}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))} (rigkit gait ${ch.name} checks the feet; undo with rigkit anim ${ch.name} reset ${st} <part>)` : '(--apply --state S writes these as keys)',
+    ].join('\n'));
+  }
   if (sub === 'new-state') {
     const name = pos[2];
     if (!/^[\w-]+$/.test(name || '')) throw new Error('new-state <name> (letters, digits, - and _)');
@@ -708,7 +753,7 @@ function animCmd(argv) {
     }
     throw new Error('inputs: list, add or remove');
   }
-  throw new Error(`anim: unknown command "${sub}" (states, show, set, stopwatch, reset, ease, timing, timing-set, from-clip, key, unkey, new-state, inputs)`);
+  throw new Error(`anim: unknown command "${sub}" (states, show, set, stopwatch, reset, ease, timing, timing-set, from-clip, from-mocap, key, unkey, new-state, inputs)`);
 }
 
 // ---- rig (the Rig tab: joints) ---------------------------------------------------------------
