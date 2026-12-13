@@ -104,6 +104,19 @@ function progress(root, id, message) {
   if (typeof message !== 'string' || !message.trim()) throw new Error('progress needs a message (a short note for the studio)');
   return update(root, id, (t) => { if (t.state !== 'claimed') throw new Error(`task ${id} is ${t.state}`); t.progress.push({ at: Date.now(), message: String(message).slice(0, 300) }); });
 }
+// The user's messages to a task while it runs (the studio's chat stays open).
+// The agent gets them with its next progress note (and from the task); each is
+// marked read once it has.
+function tell(root, id, text) {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('an empty message');
+  return update(root, id, (t) => { if (t.state !== 'open' && t.state !== 'claimed') throw new Error(`task ${id} is ${t.state}`); (t.inbox = t.inbox || []).push({ at: Date.now(), text: text.slice(0, 4000), read: false }); });
+}
+function takeInbox(root, id) {
+  let got = [];
+  update(root, id, (t) => { got = (t.inbox || []).filter((m) => !m.read).map((m) => m.text); for (const m of t.inbox || []) m.read = true; });
+  return got;
+}
+const unread = (t) => (t.inbox || []).filter((m) => !m.read).map((m) => m.text);
 const MAX_RESULT = 40e6, MAX_IMAGES = 8;
 function complete(root, id, result) {
   const size = JSON.stringify(result == null ? null : result).length;
@@ -181,4 +194,4 @@ async function images(root, { prompt, count, reference, out }) {
   return { model: (r && r.model) || 'your agent' };
 }
 
-module.exports = { checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, complete, fail, wait, chat, images, FRESH_MS };
+module.exports = { checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };

@@ -338,7 +338,15 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     // Pause and resume the agent's edits (agentlive.js); the studio locks editing while it works.
     if (p === '/studio/agent/pause' && req.method === 'POST') return send(res, 200, JSON.stringify(require('./agentlive').setPaused(projectRoot, true, config)), 'application/json');
     if (p === '/studio/agent/resume' && req.method === 'POST') return send(res, 200, JSON.stringify(require('./agentlive').setPaused(projectRoot, false, config)), 'application/json');
-    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created })) }), 'application/json');
+    // A message to the coordinator's running task (the chat stays open while it works).
+    if (p === '/studio/agent/tell' && req.method === 'POST') {
+      const a = JSON.parse((await body(req)) || '{}');
+      const t = AG.list(projectRoot).filter((x) => x.kind === 'chat' && /^coordinator/.test(x.title || '')).pop();
+      if (!t) return send(res, 200, JSON.stringify({ delivered: null }), 'application/json');
+      AG.tell(projectRoot, t.id, String(a.text || ''));
+      return send(res, 200, JSON.stringify({ delivered: t.id }), 'application/json');
+    }
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {
