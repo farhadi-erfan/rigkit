@@ -434,6 +434,13 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         return res.end(JSON.stringify(layout));
       }
       if (d && name === 'drawing.json') return send(res, 200, JSON.stringify(PE.drawing(d)), 'application/json');
+      // The reference under the parts: reference.json's image, which usually sits
+      // outside parts/ (../reference-front.png), where a URL with ../ can't reach.
+      if (d && name === 'reference-image') {
+        let img = null;
+        try { img = JSON.parse(fs.readFileSync(path.join(partsD, 'reference.json'), 'utf8')).image; } catch (e) { /* none */ }
+        return file(res, img ? publicFile(root, path.relative(root, path.resolve(partsD, img))) : null);
+      }
       const svgM = name.match(/^([a-zA-Z0-9_-]+)\.svg$/);
       if (d && svgM && fs.existsSync(PE.svgOf(d, svgM[1]))) return file(res, PE.svgOf(d, svgM[1]));
       return file(res, d && publicFile(partsD, name));

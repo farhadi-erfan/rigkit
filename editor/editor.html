@@ -165,7 +165,7 @@ async function open(name) {
   layout = await lr.json();
   const warn = decodeURIComponent(lr.headers.get('X-Rigkit-Warnings') || '');
   layout.forEach((e) => { while (e.length < 6) e.push(e.length === 3 ? 1 : e.length === 4 ? 0 : ''); });
-  try { ref = await (await fetch(`${base()}/reference.json`)).json(); if (ref.stage) [STAGE.w, STAGE.h] = ref.stage; if (!ref.image) throw new Error('no reference image'); refImg = await load(`${base()}/${ref.image}`); if (!ref.crop) ref.crop = [0, 0, refImg.naturalWidth, refImg.naturalHeight]; }
+  try { ref = await (await fetch(`${base()}/reference.json`)).json(); if (ref.stage) [STAGE.w, STAGE.h] = ref.stage; if (!ref.image) throw new Error('no reference image'); refImg = await load(`${base()}/reference-image?t=${Date.now()}`); if (!ref.crop) ref.crop = [0, 0, refImg.naturalWidth, refImg.naturalHeight]; }
   catch (e) { ref = null; refImg = null; }
   imgs = {}; alpha = {};
   await Promise.all([...new Set(layout.map(file))].map(async (f) => {
