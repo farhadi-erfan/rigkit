@@ -142,6 +142,9 @@ Everything is in the config, usually by spreading `require('rigkit/presets/biped
 - **A character can bring its own setup.** `states`, `poses`, `switches`, `inputs`, `margin` and `anchor` on its `characters[]` entry replace the project's, so a prop and characters can share one project.
 - **A `views` input** (`{type: 'number', views: [{view, mirror?}, ...]}`) picks the view by number in every state. That's how top-down facing works.
 
+### Walks and runs
+Run `rigkit gait` (MCP: `rigkit_gait`) after changing a walk, the feet or a face, and after updating rigkit. It reports feet that skate, a front view that looks sideways, front/back feet that point sideways, feet hidden behind the body, and arms swinging with the wrong foot, each with its fix. Feet skate unless the game moves the character exactly as far per cycle as the planted feet do: the report gives that distance; topdown characters can set `step` instead. Build gaits with `require('rigkit/motion')`: `foot`, `cycle`, `bob`, `armSwing`, and `lag` for follow-through.
+
 ## 5. Use it in an app
 
 ```html

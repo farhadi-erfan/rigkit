@@ -26,6 +26,14 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
       --no-publish             with the Rive export: check the Rive markup, don't publish
       --only <name>            one character
       --config <file>          another config file
+  rigkit gait [char...] [--states walk,run] [--json] [--info] [--strict]
+                             what makes a walk or run look wrong, from the pose
+                             table and the drawing: feet that skate (eased while
+                             planted, or not matching the ground), both feet up
+                             in a walk, arms swinging with the same-side foot, a
+                             front view that looks to one side, front/back feet
+                             that point sideways, feet hidden behind the body.
+                             Each finding says what to change. --strict: exit 1
   rigkit check [--config f] [--rive]
                              exit 1 if any character's art (<name>.rigkit.js) is
                              missing or older than its rig.json / config, and, where
@@ -540,6 +548,15 @@ function skill() {
 try {
   if (cmd === 'build') build();
   else if (cmd === 'check') check();
+  else if (cmd === 'gait') {
+    // What makes a walk or run look wrong (feet skating, facing, hidden feet, arm phase), with fixes.
+    const C = require('../js/lib/cli');
+    const { pos, opt: o } = C.parseArgs(args.slice(1));
+    const G = require('../js/lib/gaitcheck');
+    const r = G.check(process.cwd(), { config: o.config && path.resolve(o.config), only: pos.length ? pos : null, states: o.states ? String(o.states).split(',') : null });
+    console.log(o.json ? JSON.stringify(r, null, 2) : G.report(r) + (o.info ? '\n\n' + r.map((x) => x.info.map((i) => `${x.character}: ${i}`).join('\n')).join('\n') : ''));
+    if (o.strict && r.some((x) => x.error || x.findings.some((f) => f.kind !== 'ground'))) process.exit(1);
+  }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
   else if (cmd === 'source') source().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
