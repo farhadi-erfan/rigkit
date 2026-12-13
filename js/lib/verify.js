@@ -43,7 +43,11 @@ async function render(opt, names, { log = console.log } = {}) {
   const jobs = plan(cfg, names, opt);
   const out = opt.out ? path.resolve(opt.out) : path.join(cfg.root, 'rigkit-render');
   const size = +opt.size || 240;
-  const s = await R.open({ root: cfg.root, size, engine: opt.engine, browser: opt.browser });
+  // Input overrides (--input facing=2): checked for every character first.
+  const inputs = Object.fromEntries(jobs.map((j) => [j.ch.name, R.inputsFor(cfg, j.ch, opt.input || opt.inputs)]));
+  const any = Object.values(inputs).some((v) => Object.keys(v).length);
+  const s = await R.open({ root: cfg.root, size, engine: opt.engine && opt.engine !== 'auto' ? opt.engine : any ? 'chromium' : opt.engine, browser: opt.browser });
+  if (any && s.engine !== 'chromium') { await s.close(); throw new Error(R.RESVG_INPUTS); }
   log(`renderer: ${s.label}`);
   const written = [];
   try {
@@ -55,8 +59,10 @@ async function render(opt, names, { log = console.log } = {}) {
       for (const st of j.states) {
         for (const f of R.framesOf(st.frames, opt)) {
           for (const kind of useRive ? ['svg', 'rive'] : ['svg']) {
-            const png = await s.frame(j.ch.name, st.name, f, { kind });
-            const file = path.join(out, j.ch.name, st.name, `f${pad(f)}${kind === 'rive' ? '-rive' : ''}.png`);
+            const ins = inputs[j.ch.name];
+            const png = await s.frame(j.ch.name, st.name, f, { kind, inputs: ins });
+            const tag = Object.entries(ins).map(([k, v]) => `-${k}${v}`).join('');
+            const file = path.join(out, j.ch.name, st.name, `f${pad(f)}${tag}${kind === 'rive' ? '-rive' : ''}.png`);
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file, png);
             written.push(file);

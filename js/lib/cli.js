@@ -480,7 +480,13 @@ function animCmd(argv) {
         const ks = keysOf(c).filter((k) => !near(k));
         ks.push({ t, v, ...(opt.ease && opt.ease !== 'inout' ? { ease: opt.ease } : {}) });
         ks.sort((a, b) => a.t - b.t);
-        if (ks.length === 1) ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 }); // a channel needs two keys to move
+        // A channel needs two keys to move: a lone key later than 0 moves from the
+        // rest value at 0; a lone key at 0 holds to the end (later keys then
+        // animate away from it), never a second key at 0.
+        if (ks.length === 1) {
+          if (ks[0].t < 0.5 / e.frames) ks.push({ t: 1, v });
+          else ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 });
+        }
         pp[c] = ks.length === 1 ? ks[0].v : ks;
       }
     } else {
@@ -765,6 +771,60 @@ function rigCmd(argv) {
   const { partsOf } = require('./states');
   const now = partsOf(readRig(ch)), drawn = partsOf(readRig(ch, { edits: false }));
   const piv = E.read(ch, 'pivots');
+  // Views cloned for more facing directions (views.js).
+  if (sub === 'view') {
+    const V = require('./views');
+    const op = pos[2] || 'list';
+    const entries = V.read(E, ch);
+    const rig = readRig(ch);
+    const setup = setupFor(cfg, ch);
+    const where = rel(path.join(E.dirOf(ch), 'views.json'));
+    if (op === 'list') {
+      const defs = (typeof setup.inputs === 'function' ? setup.inputs(ch.options) : setup.inputs) || {};
+      const picks = Object.entries(defs).filter(([, d]) => d.views).map(([k, d]) => ({ input: k, views: d.views.map((v, i) => ({ value: i, view: v.view, mirror: !!v.mirror })) }));
+      const res = { views: Object.keys(rig.views).map((v) => ({ name: v, ...(entries[v] ? { cloned: entries[v] } : {}) })), inputs: picks };
+      return out(res, opt.json, () => [...res.views.map((v) => `${v.name}${v.cloned ? `  (clone of ${v.cloned.from}, parts ${v.cloned.prefix}*, tracks ${v.cloned.tracks}${v.cloned.input ? `, ${v.cloned.input} ${v.cloned.at}${v.cloned.mirrorAt != null ? ` / mirrored ${v.cloned.mirrorAt}` : ''}` : ''})` : ''}`), ...picks.map((p) => `${p.input}: ${p.views.map((v) => `${v.value} ${v.view}${v.mirror ? ' mirrored' : ''}`).join(', ')}`)].join('\n'));
+    }
+    if (op === 'add') {
+      const name = pos[3];
+      const n = (k) => (opt[k] !== undefined && opt[k] !== true ? Math.round(num(opt[k], k)) : undefined);
+      const e = V.plan(rig, setup, entries, name, { from: opt.from, prefix: opt.prefix && opt.prefix !== true ? opt.prefix : undefined, input: opt.input && opt.input !== true ? opt.input : undefined, at: n('at'), mirror: !!opt.mirror, mirrorAt: n('mirror-at'), tracks: opt.tracks && opt.tracks !== true ? opt.tracks : 'reuse', options: ch.options });
+      E.write(ch, 'views', { ...entries, [name]: e });
+      let copied = 0;
+      if (e.tracks === 'copy') {
+        // The states' keys for the source view's parts, onto the clone's parts.
+        const inView = new Set();
+        const walk = (x) => { if (x.kind === 'part') { inView.add(x.name); (x.children || []).forEach(walk); } };
+        walk(rig.views[e.from]);
+        const table = call(setup.poses, ch.options);
+        const poses = JSON.parse(JSON.stringify(E.read(ch, 'poses')));
+        for (const [st, entry] of Object.entries(table)) {
+          for (const [part, chans] of Object.entries((entry && entry.parts) || {})) {
+            if (!inView.has(part)) continue;
+            const pe = (poses[st] = poses[st] || {});
+            pe.parts = pe.parts || {};
+            pe.parts[e.prefix + part] = JSON.parse(JSON.stringify(chans));
+            copied++;
+          }
+        }
+        if (copied) E.write(ch, 'poses', poses);
+      }
+      return console.log(`view ${name}: a clone of ${e.from} (parts ${e.prefix}*)${e.input ? `, ${e.input} ${e.at}${e.mirrorAt != null ? ` (mirrored ${e.mirrorAt})` : ''}` : ''}; ${e.tracks === 'reuse' ? `it moves with ${e.from} (edit ${e.from}'s keys; --tracks copy keys it on its own)` : `${copied} tracks copied to edit on their own`}; saved to ${where}. Rebuild (rigkit build ${ch.name}) to use it; then re-pose the clone for its direction (rigkit parts / rigkit anim)`);
+    }
+    if (op === 'rm') {
+      const name = pos[3];
+      const e = entries[name];
+      if (!e) throw new Error(`"${name}" isn't a cloned view (${Object.keys(entries).join(', ') || 'none'}); views from the drawing are the draw script's`);
+      delete entries[name];
+      E.write(ch, 'views', entries);
+      const poses = E.read(ch, 'poses');
+      let gone = 0;
+      for (const pe of Object.values(poses)) for (const k of Object.keys((pe && pe.parts) || {})) if (k.startsWith(e.prefix)) { delete pe.parts[k]; gone++; }
+      if (gone) E.write(ch, 'poses', poses);
+      return console.log(`view ${name} removed${gone ? ` with ${gone} copied tracks` : ''}${e.input ? `; ${e.input} ${e.at}${e.mirrorAt != null ? ` and ${e.mirrorAt}` : ''} no longer pick a view` : ''}`);
+    }
+    throw new Error('view list | add <name> --from <view> [--prefix p] [--input facing [--at N] [--mirror [--mirror-at M]]] [--tracks reuse|copy] | rm <name>');
+  }
   if (sub === 'show') {
     const rig = readRig(ch);
     const views = {};

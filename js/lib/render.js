@@ -342,4 +342,30 @@ function framesOf(total, { every, frames, skip = 0 } = {}) {
   return out;
 }
 
-module.exports = { open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, SETUP_HINT, PINS };
+// Input overrides for a frame (facing=2, holding=true), checked against the
+// character's inputs. raw: "k=v,k=v" or an object. Returns {name: value}.
+function inputsFor(cfg, ch, raw) {
+  if (raw == null || raw === '' || raw === true) return {};
+  const pairs = typeof raw === 'object' ? Object.entries(raw) : String(raw).split(',').filter(Boolean).map((p) => {
+    const i = p.indexOf('=');
+    if (i < 1) throw new Error(`--input ${p}: name=value (e.g. facing=2)`);
+    return [p.slice(0, i).trim(), p.slice(i + 1).trim()];
+  });
+  const { setupFor } = require('./config');
+  const setup = setupFor(cfg, ch);
+  const defs = (typeof setup.inputs === 'function' ? setup.inputs(ch.options) : setup.inputs) || {};
+  const out = {};
+  for (const [k, v0] of pairs) {
+    const d = defs[k];
+    if (!d) throw new Error(`${ch.name} has no input "${k}"${Object.keys(defs).length ? ` (${Object.keys(defs).join(', ')})` : ' (it has no inputs)'}`);
+    let v = v0;
+    if (d.type === 'boolean') { if (v === 'true' || v === true) v = true; else if (v === 'false' || v === false) v = false; else throw new Error(`input ${k} is true or false, not "${v0}"`); }
+    else { v = Number(v); if (!Number.isFinite(v)) throw new Error(`input ${k} is a number, not "${v0}"`); }
+    if (d.views && !(Number.isInteger(v) && v >= 0 && v < d.views.length)) throw new Error(`input ${k} picks a view: 0-${d.views.length - 1} (${d.views.map((x, i) => `${i} ${x.view}${x.mirror ? ' mirrored' : ''}`).join(', ')})`);
+    out[k] = v;
+  }
+  return out;
+}
+const RESVG_INPUTS = 'the resvg renderer draws inputs at their defaults; for an input override use the chromium engine (rigkit render --engine chromium, or engine "chromium")';
+
+module.exports = { open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };
