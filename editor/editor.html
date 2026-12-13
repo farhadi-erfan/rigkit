@@ -939,6 +939,14 @@ addEventListener('beforeunload', (ev) => { if (dirty) ev.preventDefault(); });
   open($('char').value);
 })();
 $('char').addEventListener('change', () => history.replaceState(null, '', '#' + $('char').value));
+// The studio switches character by changing the address (a new one may not be listed yet).
+addEventListener('hashchange', async () => {
+  const d = decodeURIComponent(location.hash.slice(1));
+  if (!d || d === ch || !/^[\w./-]+$/.test(d)) return;
+  if (dirty && !(await UI.confirm('Discard the unsaved changes?', 'The changes to these parts aren\'t saved.', { ok: 'Discard', danger: true }))) return;
+  if (![...$('char').options].some((o) => o.value === d)) $('char').add(new Option(d, d));
+  $('char').value = d; open(d);
+});
 $('sourceLink').onclick = (ev) => { if (ch) $('sourceLink').href = U('/source#') + ch; };
 if (window.top !== window) document.body.classList.add('embedded');
 </script>

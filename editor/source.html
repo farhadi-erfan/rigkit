@@ -147,6 +147,7 @@
       <label class="prow" title="Which part of the chosen image (a turnaround has several views side by side)">From <select id="col" aria-label="Part of the image">
         <option value="">the whole image</option><option value="1/2">left half (front)</option><option value="2/2">right half (side)</option>
         <option value="1/3">left third (down)</option><option value="2/3">middle third (up)</option><option value="3/3">right third (side)</option>
+        <option value="1/4">1st of 4 views</option><option value="2/4">2nd of 4 views</option><option value="3/4">3rd of 4 views</option><option value="4/4">4th of 4 views</option>
       </select></label>
       <div class="acts"><button class="b primary" id="use" disabled title="Fit the chosen image onto the stage, standing on the bottom margin, beside draw.py">Make reference-front.png</button></div>
       <div id="uses"></div>
@@ -219,7 +220,10 @@ function render(fresh) {
   $('zoomBase').disabled = !S.base;
   $('use').disabled = !S.base; viewLabel();
   if (VIEW === 'gallery') $('videoBox').hidden = true;
-  $('uses').innerHTML = Object.entries(S.uses || {}).map(([v, u]) => `<p class="hint" title="${esc(u.stage.join(' × '))}, from ${esc(u.base.file)}">Made <code>${esc(u.file)}</code></p>`).join('');
+  // What's ready to draw over, and the way on to Parts.
+  const ready = Object.keys(S.uses || {});
+  $('uses').innerHTML = ready.length ? `<p class="hint">Ready to draw over in Parts: the ${ready.map(esc).join(' and ')} view${ready.length > 1 ? 's' : ''}.</p><button class="b" id="toParts">Open in Parts →</button>` : '';
+  if (ready.length) $('toParts').onclick = () => window.parent.postMessage({ rigkit: 'open-tab', tab: 'parts' }, location.origin);
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -414,7 +418,7 @@ $('view').oninput = viewLabel;
 $('use').onclick = async () => {
   const view = $('view').value.trim() || 'front';
   const column = $('col').value ? $('col').value.split('/').map(Number) : null;
-  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value], column })) say(`Wrote reference-${view}.png`);
+  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value], column })) say(`The ${view} view is ready to draw over: Open in Parts.`);
 };
 $('pick').onclick = async () => {
   if (await call('frame', { index: frameAt() })) say(`Picked frame ${frameAt()}; it's the chosen image now.`);

@@ -204,7 +204,7 @@
   #asst .pane[hidden] { display: none; }
   .asst-btn { display: inline-flex; gap: 6px; align-items: center; }
   /* An agent editing over MCP: the Assistant button says so, with a pause attached to it, and a lock over the workspace. */
-  .asst-group { display: inline-flex; }
+  .asst-group { display: inline-flex; margin-left: auto; }
   .asst-group:has(#agentPause:not([hidden])) .asst-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   #agentPause { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 9px; }
   #agentPause[hidden] { display: none; }
@@ -217,7 +217,7 @@
   .asst-btn .spark { color: var(--accent); }
   .asst-btn[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .asst-btn[aria-expanded="true"] .spark { color: inherit; }
-  .asst-btn .who { font-size: 11px; color: var(--muted); }
+  .asst-btn .who { font-size: 11px; color: var(--muted); display: inline-block; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .asst-btn[aria-expanded="true"] .who { color: inherit; opacity: .85; }
   .asst-btn .who.busy::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 5px; animation: rkpulse 1s ease-in-out infinite; vertical-align: 1px; }
   @keyframes rkpulse { 50% { opacity: .25; } }
@@ -340,9 +340,9 @@
   <nav>
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
-  <span class="asst-group"><button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button><button class="b" id="agentPause" hidden aria-label="Pause the agent">⏸</button></span>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
   <span id="status" role="status"></span>
+  <span class="asst-group"><button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button><button class="b" id="agentPause" hidden aria-label="Pause the agent">⏸</button></span>
   <span class="theme-pick" title="The studio's colours (System follows your computer's light or dark setting), and the background the artwork is shown on. Saved in this browser."><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
 </header>
 <main>
@@ -1999,6 +1999,12 @@ function xHeader() {
     const d = document.createElement('div'); d.className = 'msg ' + m.role; d.textContent = m.text;
     const lines = [...(m.changed || []), ...(m.steps || [])];
     if (lines.length) { const p = document.createElement('div'); p.className = 'prop'; p.style.whiteSpace = 'pre-wrap'; p.textContent = lines.join('\n'); d.append(p); }
+    // The coordinator's question, answered with a click (the last message only).
+    if (m === XCHAT[XCHAT.length - 1] && (m.choices || []).length) {
+      const row = document.createElement('div'); row.className = 'row'; row.style.flexWrap = 'wrap';
+      for (const ch of m.choices) { const b = document.createElement('button'); b.className = 'b'; b.textContent = ch; b.onclick = () => { $('xChatIn').value = ch; $('xChatSend').click(); }; row.append(b); }
+      d.append(row);
+    }
     log.append(d);
   }
   log.scrollTop = log.scrollHeight;
@@ -2013,7 +2019,7 @@ $('xChatSend').onclick = async () => {
   busyStart('any', c && c.kind === 'agent' ? 'Your agent is thinking…' : `Asking ${c ? c.label : ''}…`); xHeader();
   try {
     const a = await askServer(U('/studio/coordinate'), { message: text, character: cur ? cur.name : null, tab, state: (typeof A !== 'undefined' && A.state) || null, history });
-    const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: [] };
+    const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: [], choices: a.choices || [] };
     XCHAT.push(msg); xHeader();
     if (a.changed && a.changed.length) { D = null; $('partsFrame').contentWindow.location.reload(); $('genFrame').contentWindow.location.reload(); if (typeof BV !== 'undefined') BV.char = null; await loadChars(); }
     await runActions(a.actions || [], msg);
@@ -2042,10 +2048,21 @@ async function runActions(actions, msg) {
         if (!gc) throw new Error(`no character called ${who}`);
         await frameReady($('genFrame'), gc.dir);
         const done = new Promise((ok) => { const on = (ev) => { if (ev.source === $('genFrame').contentWindow && ev.data && ev.data.rigkit === 'gen-done') { removeEventListener('message', on); ok(ev.data); } }; addEventListener('message', on); });
-        $('genFrame').contentWindow.postMessage({ rigkit: 'gen-run', dir: gc.dir, prompt: a.prompt, count: a.count, turnaround: '' }, location.origin);
+        $('genFrame').contentWindow.postMessage({ rigkit: 'gen-run', dir: gc.dir, prompt: a.prompt, count: a.count, turnaround: '', useRef: !!a.reference }, location.origin);
         const r = await done;
         (GCHATS[cur.dir] = GCHATS[cur.dir] || []).push({ role: 'you', text: `(from the coordinator) ${a.prompt}` }, r.ok ? { role: 'ai', text: `Made ${r.count} image${r.count === 1 ? '' : 's'} (${r.id}).` } : { role: 'err', text: r.error || 'Nothing was made.' });
         note(r.ok ? `✓ ${r.count} image${r.count === 1 ? '' : 's'} for ${who} (${r.id})` : `✗ images for ${who}: ${r.error || 'nothing was made'}`);
+      } else if (a.do === 'use') {
+        const who = a.character || (cur && cur.name);
+        const c = await pickByName(who, 'generate');
+        if (!c) throw new Error(`no character called ${who}`);
+        busyText(`Setting up the ${a.view} view of ${who} to draw over…`);
+        const post = async (step, body) => { const r = await fetch(U(`/source/${encodeURIComponent(c.dir)}/${step}`), { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); };
+        if (a.pick) await post('choose', { pick: a.pick });
+        await post('use', { view: a.view, column: a.column });
+        $('genFrame').contentWindow.location.reload();
+        await partsTo(c.dir);
+        note(`✓ ${who}'s ${a.view} view is ready to draw over (Parts)`);
       } else if (a.do === 'ask') {
         const who = a.character || (cur && cur.name);
         busyText(`${AREA_NAME[a.area]}: ${a.message.slice(0, 60)}…`);
@@ -2174,6 +2191,18 @@ async function pDraw(prop) {
   $('pPrevTitle').textContent = `The assistant's proposal (${prop.view} view; changed parts are outlined)`;
   $('pPreview').hidden = false;
 }
+// Open the Parts tab on a character, redrawn once it's visible (a hidden frame has no size).
+async function partsTo(dir) {
+  D = null;
+  $('partsFrame').src = U(`/parts#${dir}`);
+  await show('parts');
+  for (const ms of [300, 1000, 2500]) setTimeout(() => { try { $('partsFrame').contentWindow.dispatchEvent(new Event('resize')); } catch (e) { /* not loaded */ } }, ms);
+}
+// Generate's "Open in Parts".
+addEventListener('message', (ev) => {
+  if (ev.source !== $('genFrame').contentWindow || !ev.data || ev.data.rigkit !== 'open-tab') return;
+  if (ev.data.tab === 'parts') partsTo(cur.dir);
+});
 // A part renamed in the Parts tab's Layers: the other tabs reload the character.
 addEventListener('message', (ev) => {
   if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'parts-renamed') return;
@@ -2439,10 +2468,12 @@ function assistantWho(task) {
   const who = $('asstWho'), l = AGL && AGL.last;
   who.classList.toggle('paused', !!(AGL && AGL.paused));
   who.classList.toggle('busy', !!((AGL && AGL.working && !AGL.paused) || BRIDGE_TASK || BUSY));
-  if (AGL && AGL.paused) who.textContent = 'agent paused';
-  else if (BUSY && !BRIDGE_TASK) who.textContent = BUSY.text;
-  else if (AGL && AGL.working) who.textContent = `agent: ${agentWhat(l)}`;
-  else if (BRIDGE_TASK) who.textContent = BRIDGE_TASK.state === 'open' ? 'waiting for your agent' : (BRIDGE_TASK.progress && BRIDGE_TASK.progress !== 'claimed' ? BRIDGE_TASK.progress : 'your agent is thinking');
+  const detail = BUSY ? BUSY.text : AGL && AGL.working ? agentWhat(l) : BRIDGE_TASK && BRIDGE_TASK.progress !== 'claimed' ? BRIDGE_TASK.progress || '' : '';
+  who.title = detail || '';
+  if (AGL && AGL.paused) who.textContent = 'paused';
+  else if (AGL && AGL.working) who.textContent = 'editing…';
+  else if (BRIDGE_TASK && BRIDGE_TASK.state === 'open') who.textContent = 'waiting…';
+  else if (BUSY || BRIDGE_TASK) who.textContent = 'thinking…';
   else { who.classList.remove('busy'); aiLabel(); }
 }
 let AGL = null, AGL_AT = null; // AGL_AT: the last call already seen (null before the first message)
@@ -2573,7 +2604,7 @@ async function agentWatch() {
   if (was !== !!a.connected) aiStatus(); // the assistants switch between the agent and the keys
   // One place for the AI in the header: the Assistant button says who answers and, while your agent works, what on.
   const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
-  const t = live[live.length - 1];
+  const t = live[live.length - 1] || null; // null: nothing open, so the label clears
   assistantWho(t);
   const note = t && t.progress && t.progress !== 'claimed' ? t.progress : null;
   if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); if (note) busyStep(note); }
