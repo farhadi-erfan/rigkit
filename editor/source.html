@@ -173,6 +173,7 @@ async function load(d) {
   dir = d; history.replaceState(null, '', '#' + d);
   const r = await fetch(U(`/source/${encodeURIComponent(d)}`));
   S = await r.json(); say(''); render(true);
+  window.genDir = d; // the studio waits for this before it sends work here
 }
 
 function render(fresh) {
@@ -396,6 +397,7 @@ function gallery() {
 addEventListener('message', async (ev) => {
   if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'gen-run') return;
   const a = ev.data;
+  if (a.dir && a.dir !== dir) return window.parent.postMessage({ rigkit: 'gen-done', ok: false, error: `this page is on ${dir}, not ${a.dir}` }, location.origin);
   $('prompt').value = String(a.prompt || '');
   if (a.count) $('count').value = Math.max(1, Math.min(8, +a.count));
   $('useRef').checked = !!a.useRef;
@@ -419,7 +421,13 @@ $('pick').onclick = async () => {
 };
 
 $('dir').onchange = () => load($('dir').value);
-addEventListener('hashchange', () => { const d = decodeURIComponent(location.hash.slice(1)); if (d && d !== dir && [...$('dir').options].some((o) => o.value === d)) { $('dir').value = d; load(d); } });
+// A character made since the page opened isn't in the list yet: add it.
+addEventListener('hashchange', () => {
+  const d = decodeURIComponent(location.hash.slice(1));
+  if (!d || d === dir || !/^[\w./-]+$/.test(d)) return;
+  if (![...$('dir').options].some((o) => o.value === d)) $('dir').add(new Option(d, d));
+  $('dir').value = d; load(d);
+});
 (async () => {
   const list = await (await fetch(U('/source-dirs'))).json();
   for (const d of list) $('dir').add(new Option(d, d));

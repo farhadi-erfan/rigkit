@@ -2038,10 +2038,11 @@ async function runActions(actions, msg) {
       } else if (a.do === 'generate') {
         const who = a.character || (cur && cur.name);
         busyText(`Generating ${a.count} image${a.count > 1 ? 's' : ''} for ${who}…`);
-        await pickByName(who, 'generate'); touch('generate');
-        await frameReady($('genFrame'));
+        const gc = await pickByName(who, 'generate'); touch('generate');
+        if (!gc) throw new Error(`no character called ${who}`);
+        await frameReady($('genFrame'), gc.dir);
         const done = new Promise((ok) => { const on = (ev) => { if (ev.source === $('genFrame').contentWindow && ev.data && ev.data.rigkit === 'gen-done') { removeEventListener('message', on); ok(ev.data); } }; addEventListener('message', on); });
-        $('genFrame').contentWindow.postMessage({ rigkit: 'gen-run', prompt: a.prompt, count: a.count, turnaround: '' }, location.origin);
+        $('genFrame').contentWindow.postMessage({ rigkit: 'gen-run', dir: gc.dir, prompt: a.prompt, count: a.count, turnaround: '' }, location.origin);
         const r = await done;
         (GCHATS[cur.dir] = GCHATS[cur.dir] || []).push({ role: 'you', text: `(from the coordinator) ${a.prompt}` }, r.ok ? { role: 'ai', text: `Made ${r.count} image${r.count === 1 ? '' : 's'} (${r.id}).` } : { role: 'err', text: r.error || 'Nothing was made.' });
         note(r.ok ? `✓ ${r.count} image${r.count === 1 ? '' : 's'} for ${who} (${r.id})` : `✗ images for ${who}: ${r.error || 'nothing was made'}`);
@@ -2059,9 +2060,18 @@ async function runActions(actions, msg) {
   }
 }
 // An iframe that has loaded its page (after a src change).
-function frameReady(f) {
-  return new Promise((ok) => {
-    const done = () => { try { if (f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentWindow.location.href !== 'about:blank') return ok(); } catch (e) { /* not yet */ } setTimeout(done, 150); };
+// want: the end of the page's address (its character), so the old page doesn't count.
+function frameReady(f, want) {
+  return new Promise((ok, no) => {
+    const t0 = Date.now();
+    const done = () => {
+      try {
+        const w = f.contentWindow, href = w.location.href;
+        if (f.contentDocument.readyState === 'complete' && href !== 'about:blank' && (!want || w.genDir === want)) return ok();
+      } catch (e) { /* not yet */ }
+      if (Date.now() - t0 > 20000) return no(new Error('the Generate page didn\'t open'));
+      setTimeout(done, 150);
+    };
     setTimeout(done, 300);
   });
 }
@@ -2432,7 +2442,7 @@ function assistantWho(task) {
   if (AGL && AGL.paused) who.textContent = 'agent paused';
   else if (BUSY && !BRIDGE_TASK) who.textContent = BUSY.text;
   else if (AGL && AGL.working) who.textContent = `agent: ${agentWhat(l)}`;
-  else if (BRIDGE_TASK) who.textContent = BRIDGE_TASK.state === 'open' ? 'waiting for your agent' : (BRIDGE_TASK.progress || 'your agent is thinking');
+  else if (BRIDGE_TASK) who.textContent = BRIDGE_TASK.state === 'open' ? 'waiting for your agent' : (BRIDGE_TASK.progress && BRIDGE_TASK.progress !== 'claimed' ? BRIDGE_TASK.progress : 'your agent is thinking');
   else { who.classList.remove('busy'); aiLabel(); }
 }
 let AGL = null, AGL_AT = null; // AGL_AT: the last call already seen (null before the first message)
@@ -2565,9 +2575,10 @@ async function agentWatch() {
   const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
   const t = live[live.length - 1];
   assistantWho(t);
-  if (BUSY && t) { if (t.state === 'claimed') busyText(t.progress || 'Your agent is thinking…'); if (t.progress) busyStep(t.progress); }
+  const note = t && t.progress && t.progress !== 'claimed' ? t.progress : null;
+  if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); if (note) busyStep(note); }
   if (BUSY && a.live && a.live.last && a.live.last.write && a.live.last.at > (BUSY.since || 0)) { BUSY.since = a.live.last.at; busyStep(`${a.live.last.ok ? '✓' : '✗'} ${agentWhat(a.live.last)}`); }
-  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant and Generate send it the work, with no paid request.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant sends it the work; images come from your image provider.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);
