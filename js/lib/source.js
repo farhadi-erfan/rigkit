@@ -43,9 +43,36 @@ function file(dir) {
 
 function read(dir) {
   const f = file(dir);
-  if (!fs.existsSync(f)) return { 'rigkit-source': 1, media: null, frames: [], generations: [], base: null, uses: {} };
-  return JSON.parse(fs.readFileSync(f, 'utf8'));
+  const s = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { 'rigkit-source': 1, media: null, frames: [], generations: [], base: null, uses: {} };
+  // References: every image imported into source/media (style references,
+  // photos), each with where it came from when known. Older records list
+  // only the latest import; the rest are found on disk.
+  s.refs = Array.isArray(s.refs) ? s.refs : [];
+  const md = path.join(dir, 'source', 'media');
+  if (fs.existsSync(md)) for (const n of fs.readdirSync(md).sort()) {
+    const fr = `source/media/${n}`;
+    if (!IMAGE.includes(path.extname(n).toLowerCase()) || s.refs.some((r) => r.file === fr)) continue;
+    const m = s.media && s.media.file === fr ? s.media : {};
+    s.refs.push({ file: fr, ...(m.url ? { url: m.url } : {}), bytes: fs.statSync(path.join(md, n)).size, at: m.imported || fs.statSync(path.join(md, n)).mtime.toISOString() });
+  }
+  return s;
 }
+// A reference by name: "base" / "frame" (the chosen image), "g7:1" (a
+// generation's image), "ref:poster.jpg" or "poster.jpg" (an imported
+// reference), or a path inside the character's folder. -> a path relative to dir
+function refFile(dir, s, r) {
+  r = String(r);
+  if (r === 'base' || r === 'frame' || r === 'chosen') { if (!s.base) throw new Error('nothing chosen to use as the reference yet'); return s.base.file; }
+  const g = r.match(/^(g\d+):(\d+)$/);
+  if (g) { const run = (s.generations || []).find((x) => x.id === g[1]); const f = run && run.files[+g[2] - 1]; if (!f) throw new Error(`no image ${r} in the gallery`); return f; }
+  const n = r.replace(/^ref:/, '');
+  const hit = (s.refs || []).find((x) => x.file === n || path.basename(x.file) === n);
+  if (hit) return hit.file;
+  const abs = path.resolve(dir, n);
+  if (!abs.startsWith(path.resolve(dir) + path.sep) || !fs.existsSync(abs)) throw new Error(`no reference "${r}" (use "chosen", "g7:1" or an imported reference's name)`);
+  return rel(dir, abs);
+}
+const refFiles = (dir, s, reference) => (reference == null || reference === false ? [] : [].concat(reference)).map((r) => refFile(dir, s, r)).filter((f, i, a) => a.indexOf(f) === i).slice(0, 8);
 
 function write(dir, s) {
   fs.mkdirSync(path.join(dir, 'source'), { recursive: true });
@@ -71,7 +98,7 @@ function probe(video) {
 }
 
 // Copy a still image or a video into source/media/. Returns the record.
-function importMedia(dir, src, name) {
+function importMedia(dir, src, name, meta = {}) {
   const ext = path.extname(name || src).toLowerCase();
   const kind = VIDEO.includes(ext) && ext !== '.gif' ? 'video' : IMAGE.includes(ext) ? 'image' : null;
   if (!kind) throw new Error(`can't import ${ext || 'a file without an extension'}: use an image (${IMAGE.join(' ')}) or a video (${VIDEO.join(' ')})`);
@@ -81,7 +108,14 @@ function importMedia(dir, src, name) {
   const base = path.basename(name || src).replace(/[^\w.-]/g, '_');
   const dest = path.join(media, base);
   if (path.resolve(src) !== path.resolve(dest)) fs.copyFileSync(src, dest);
-  s.media = { kind, file: rel(dir, dest), imported: new Date().toISOString() };
+  const fr = rel(dir, dest), at = new Date().toISOString();
+  if (kind === 'image') {
+    s.refs = (s.refs || []).filter((r) => r.file !== fr);
+    s.refs.push({ file: fr, ...(meta.url ? { url: meta.url } : {}), ...(meta.note ? { note: String(meta.note).slice(0, 500) } : {}), ...(meta.licence ? { licence: String(meta.licence).slice(0, 200) } : {}), bytes: fs.statSync(dest).size, at });
+  }
+  // A style reference stays a reference: the imported image and the chosen one don't change.
+  if (meta.asReference && kind === 'image') return write(dir, s);
+  s.media = { kind, file: fr, imported: at };
   if (kind === 'video') Object.assign(s.media, probe(dest));
   if (kind === 'image') s.base = { from: 'image', file: s.media.file }; // a new image is the one to draw from
   return write(dir, s);
@@ -92,7 +126,7 @@ function importMedia(dir, src, name) {
 // most maxMB, and only if its type is an image or a video) and imported like
 // a dropped file; nothing on the page is run. Records the link (media.url)
 // and what was downloaded (media.downloaded). -> {record, note}
-async function importUrl(dir, url, { maxMB = 200 } = {}) {
+async function importUrl(dir, url, { maxMB = 200, note: why, licence, asReference = false } = {}) {
   let u;
   try { u = new URL(url); } catch (e) { throw new Error('not a link: ' + String(url).slice(0, 80)); }
   if (!/^https?:$/.test(u.protocol)) throw new Error('only http and https links can be imported');
@@ -136,10 +170,8 @@ async function importUrl(dir, url, { maxMB = 200 } = {}) {
   const tmp = path.join(require('os').tmpdir(), `rigkit-url-${process.pid}-${Date.now()}${ext}`);
   fs.writeFileSync(tmp, Buffer.concat(chunks));
   try {
-    const s = importMedia(dir, tmp, base + ext);
-    s.media.url = u.href;
-    s.media.downloaded = { from: final, type, bytes: total, ...(note ? { via: note } : {}) };
-    write(dir, s);
+    const s = importMedia(dir, tmp, base + ext, { url: u.href, note: why, licence, asReference });
+    if (!(asReference && /image/.test(type))) { s.media.url = u.href; s.media.downloaded = { from: final, type, bytes: total, ...(note ? { via: note } : {}) }; write(dir, s); }
     return { record: s, note: `Downloaded ${(total / 1024).toFixed(0)} KB ${type} from ${new URL(final).host}${note ? ` (${note})` : ''}` };
   } finally {
     fs.rmSync(tmp, { force: true });
@@ -183,6 +215,7 @@ function parseTime(t) {
 // turnaround: 'biped' | 'topdown' wraps the prompt (a description) into the
 // turnaround request rigkit draws from best. model: the provider's model, if
 // not its default. Returns the generation record; keys are never part of it.
+const styledOf = (prompt, refs) => refs.length > 1 || /\b(styles?|shad(ed|ing)|realistic|3d|painterly|watercolou?r|texture[ds]?|cut-?out|halftone)\b|سبک/i.test(prompt);
 async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, quality, shape, command, cwd, agent = null } = {}) {
   const G = require('./generate');
   if (!prompt) throw new Error('give a prompt');
@@ -208,25 +241,21 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
   }
   if (turnaround && !['biped', 'topdown'].includes(turnaround)) throw new Error('turnaround is biped or topdown');
   if (use.builtin && G.PROVIDERS[use.builtin].key) G.keyFor(use.builtin); // a missing key fails before anything is made
-  const full = turnaround ? G.turnaround(prompt, turnaround) : prompt;
   const s = read(dir);
-  let ref = null;
-  if (reference === 'base' || reference === 'frame') {
-    if (!s.base) throw new Error('nothing chosen to use as the reference yet');
-    ref = s.base.file;
-  } else if (reference) ref = rel(dir, path.resolve(dir, reference));
+  const refs = refFiles(dir, s, reference), ref = refs[0] || null;
+  const full = turnaround ? G.turnaround(prompt, turnaround, { styled: styledOf(prompt, refs) }) : prompt;
   const id = 'g' + ((s.generations || []).reduce((m, g) => Math.max(m, +g.id.slice(1) || 0), 0) + 1);
   const out = path.join(dir, 'source', 'gen', id);
   fs.mkdirSync(out, { recursive: true });
   let used;
   try {
     if (use.builtin) {
-      const r = await G.RUN[use.builtin]({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, out, shape: shape || (turnaround ? 'landscape' : 'square'), model, quality });
+      const r = await G.RUN[use.builtin]({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, references: refs.map((f) => path.resolve(dir, f)), out, shape: shape || (turnaround ? 'landscape' : 'square'), model, quality });
       used = { provider: use.builtin, model: r.model };
     } else {
       const r = spawnSync(use.command, {
         shell: true, cwd: use.cwd || dir, encoding: 'utf8', timeout: 10 * 60 * 1000,
-        env: { ...process.env, RIGKIT_PROMPT: full, RIGKIT_COUNT: String(count), RIGKIT_OUT: out, RIGKIT_REFERENCE: ref ? path.resolve(dir, ref) : '' },
+        env: { ...process.env, RIGKIT_PROMPT: full, RIGKIT_COUNT: String(count), RIGKIT_OUT: out, RIGKIT_REFERENCE: ref ? path.resolve(dir, ref) : '', RIGKIT_REFERENCES: refs.map((f) => path.resolve(dir, f)).join('\n') },
       });
       if (r.status !== 0) throw new Error(`the generator failed (${r.status ?? r.signal}): ${(r.stderr || r.stdout || '').trim().slice(-400)}`);
       used = { provider: 'command' };
@@ -240,7 +269,7 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
     fs.rmSync(out, { recursive: true, force: true });
     throw new Error('the generator returned no images');
   }
-  const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, files, at: new Date().toISOString() };
+  const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, ...(refs.length > 1 ? { references: refs } : {}), files, at: new Date().toISOString() };
   s.generations = (s.generations || []).concat(g);
   write(dir, s);
   return g;
@@ -298,19 +327,17 @@ function mark(dir, id, { notes, picked } = {}) {
 // Generate through the connected agent (agent.js): the same record as a provider's.
 async function generateWith(dir, { prompt, count, reference, turnaround }, run) {
   const G = require('./generate');
-  const full = turnaround ? G.turnaround(prompt, turnaround) : prompt;
   const s = read(dir);
-  let ref = null;
-  if (reference === 'base' || reference === 'frame') { if (!s.base) throw new Error('nothing chosen to use as the reference yet'); ref = s.base.file; }
-  else if (reference) ref = rel(dir, path.resolve(dir, reference));
+  const refs = refFiles(dir, s, reference), ref = refs[0] || null;
+  const full = turnaround ? G.turnaround(prompt, turnaround, { styled: styledOf(prompt, refs) }) : prompt;
   const id = 'g' + ((s.generations || []).reduce((m, g) => Math.max(m, +g.id.slice(1) || 0), 0) + 1);
   const out = path.join(dir, 'source', 'gen', id);
   fs.mkdirSync(out, { recursive: true });
   let used;
-  try { used = await run({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, out }); } catch (e) { fs.rmSync(out, { recursive: true, force: true }); throw e; }
+  try { used = await run({ prompt: full, count, reference: ref ? path.resolve(dir, ref) : null, references: refs.map((f) => path.resolve(dir, f)), out }); } catch (e) { fs.rmSync(out, { recursive: true, force: true }); throw e; }
   const files = fs.readdirSync(out).filter((f) => /\.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => rel(dir, path.join(out, f)));
   if (!files.length) { fs.rmSync(out, { recursive: true, force: true }); throw new Error('your agent returned no images'); }
-  const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, files, at: new Date().toISOString() };
+  const g = { id, prompt: full, ...(turnaround ? { description: prompt, turnaround } : {}), ...used, count, reference: ref, ...(refs.length > 1 ? { references: refs } : {}), files, at: new Date().toISOString() };
   s.generations = (s.generations || []).concat(g);
   write(dir, s);
   return g;
@@ -440,4 +467,4 @@ bg.convert('RGB').save(out)
   return s.uses[view];
 }
 
-module.exports = { read, write, importMedia, importUrl, pickFrame, generate, record, mark, generator, choose, use, probe, parseTime, IMAGE, VIDEO };
+module.exports = { read, write, refFile, importMedia, importUrl, pickFrame, generate, record, mark, generator, choose, use, probe, parseTime, IMAGE, VIDEO };

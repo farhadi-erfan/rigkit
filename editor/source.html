@@ -52,6 +52,8 @@
   .thumb { position: relative; border: 2px solid transparent; border-radius: 8px; padding: 2px; background: var(--field); cursor: pointer; text-align: center; font-size: 10.5px; color: var(--muted); }
   .thumb img { width: 100%; aspect-ratio: 7 / 10; object-fit: contain; background: var(--thumb); border-radius: 5px; display: block; }
   .thumb.on { border-color: var(--accent); color: var(--ink); font-weight: 700; }
+  .thumb .use { position: absolute; top: 4px; left: 4px; margin: 0; }
+  .thumb.sel { border-color: var(--accent); border-style: dashed; }
   .zoom { position: absolute; top: 4px; right: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); color: var(--ink); padding: 0 4px; font-size: 11px; cursor: zoom-in; }
   .gen { margin-top: 8px; }
   .gen .gh { font-size: 11.5px; color: var(--muted); margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -110,6 +112,7 @@
       <div class="linkrow"><input id="link" type="url" placeholder="or a link: an image, a video, a page" aria-label="Link to import"><button class="b" id="linkGo">Import</button></div>
     </div>
     <div id="framesWrap" hidden><h2>Picked frames</h2><div class="thumbs" id="frames"></div></div>
+    <div id="refsWrap" hidden><h2 title="Images you imported (style references, photos). Tick them to send them along with the next generation, in order.">References</h2><div class="thumbs" id="refs"></div><div class="hint" id="refsHint"></div></div>
     <h2>Generated <button class="b" id="openGallery" title="Every generation, with its prompt and notes (G)">Gallery</button></h2>
     <div id="gens"></div>
   </aside>
@@ -165,7 +168,7 @@
 const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
 
 const $ = (id) => document.getElementById(id);
-let dir = '', S = null;
+let dir = '', S = null, REFSEL = []; // REFSEL: references ticked for the next generation
 const url = (f) => U(`/${dir}/${f}`.replace(/\/+/g, '/')) + `?t=${Date.now()}`;
 function say(t, err) { $('status').textContent = t; $('status').classList.toggle('err', !!err); }
 
@@ -225,6 +228,18 @@ function render(fresh) {
     const t = thumb(m.file, 'the image', S.base && S.base.from === 'image', () => call('choose', { pick: 'image' }));
     $('frames').append(t); $('framesWrap').hidden = false; $('framesWrap').querySelector('h2').textContent = 'Imported image';
   } else $('framesWrap').querySelector('h2').textContent = 'Picked frames';
+  // References: tick to send along with the next generation (in the order ticked).
+  REFSEL = REFSEL.filter((f) => (S.refs || []).some((r) => r.file === f));
+  $('refs').innerHTML = '';
+  for (const r of S.refs || []) {
+    const name = r.file.split('/').pop(), host = (() => { try { return new URL(r.url).host; } catch (e) { return ''; } })();
+    const t = thumb(r.file, name, false, () => { const i = REFSEL.indexOf(r.file); i >= 0 ? REFSEL.splice(i, 1) : REFSEL.push(r.file); render(); });
+    t.title = [`${name}: click to ${REFSEL.includes(r.file) ? 'leave it out of' : 'send it with'} the next generation`, host && `from ${host}`, r.licence, r.note, `${(r.bytes / 1024).toFixed(0)} KB`].filter(Boolean).join('\n');
+    if (REFSEL.includes(r.file)) { t.classList.add('sel'); const b = document.createElement('span'); b.className = 'use chip'; b.textContent = String(REFSEL.indexOf(r.file) + 1); t.append(b); }
+    $('refs').append(t);
+  }
+  $('refsWrap').hidden = !(S.refs || []).length;
+  $('refsHint').textContent = REFSEL.length ? `${REFSEL.length} will go with the next generation${$('useRef').checked ? ', after the chosen image' : ''}. Say in the prompt what each is for.` : 'Click one to send it with the next generation.';
   $('base').innerHTML = S.base ? `<img src="${url(S.base.file)}" alt="Chosen image">` : '<div class="empty">Import an image or a video, or generate one, then choose it on the left.</div>';
   $('baseCap').innerHTML = S.base ? `Chosen: ${S.base.from === 'frame' ? `frame ${S.base.index} (${S.base.time}s)` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'} · <code>${esc(S.base.file)}</code>` : '';
   $('zoomBase').disabled = !S.base;
@@ -398,7 +413,8 @@ $('gen').onclick = async () => {
   const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name), n = +$('count').value;
   if (p && p.paid && n > 2 && !(await UI.confirm(`Make ${n} images with ${p.label}?`, 'Each one is billed to your account.', { ok: `Make ${n}` }))) return;
   $('gen').disabled = true;
-  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: $('useRef').checked ? 'base' : null })) showRun((S.generations[S.generations.length - 1] || {}).id);
+  const refs = [...($('useRef').checked ? ['chosen'] : []), ...REFSEL];
+  if (await call('generate', { prompt: $('prompt').value.trim(), count: n, provider: name, turnaround: $('turn').value || null, reference: refs.length > 1 ? refs : refs.length ? refs[0] : null })) showRun((S.generations[S.generations.length - 1] || {}).id);
   providerHint();
 };
 
@@ -481,6 +497,10 @@ addEventListener('message', async (ev) => {
   $('prompt').value = String(a.prompt || '');
   if (a.count) $('count').value = Math.max(1, Math.min(8, +a.count));
   $('useRef').checked = !!a.useRef;
+  if (Array.isArray(a.references)) { // the coordinator's: "chosen" ticks Start from; the rest are references
+    $('useRef').checked = a.references.includes('chosen') || a.references.includes('base') || !!a.useRef;
+    REFSEL = a.references.filter((r) => r !== 'chosen' && r !== 'base').map((r) => { const hit = (S.refs || []).find((x) => x.file === r || x.file.split('/').pop() === r.replace(/^ref:/, '')); return hit ? hit.file : r; });
+  }
   if (typeof a.turnaround === 'string') $('turn').value = a.turnaround; // the coordinator writes the whole prompt
   const before = (S.generations || []).length;
   await $('gen').onclick();

@@ -181,8 +181,8 @@ async function chat(root, prompt, schema, name, image, title) {
   return j;
 }
 // Generate, through the agent: PNGs into `out`.
-async function images(root, { prompt, count, reference, out }) {
-  const id = submit(root, 'images', { prompt, count, reference: reference || null, out }, `generate ${count} image${count > 1 ? 's' : ''}`);
+async function images(root, { prompt, count, reference, references, out }) {
+  const id = submit(root, 'images', { prompt, count, reference: reference || null, references: references && references.length > 1 ? references : undefined, out }, `generate ${count} image${count > 1 ? 's' : ''}`);
   const r = await wait(root, id);
   let n = 0;
   for (const im of (r && r.images) || []) {

@@ -73,6 +73,20 @@ node bin/rigkit.js build && node bin/rigkit.js check && node bin/rigkit.js demo
 ```
 
 
+## References: style images, photos, several at once
+
+Every image you import into a character's Generate page is kept as a **reference**, with its link, licence and a note when known. Tick references in Generate's **References** list to send them with the next generation, in order, after the chosen image if **Start from** is ticked. Say in the prompt what each is for ("image 1 is the costume, image 2 the style"). OpenAI and Gemini get all of them.
+
+An agent or the coordinator can import a style reference from a link without changing the chosen image:
+
+```bash
+# MCP: rigkit_source {character, step: "import", url, licence, notes}
+#      or args ["import", "<url or file>", "--licence", "CC BY 4.0", "--note", "…"]
+# MCP: rigkit_generate {character, prompt, references: ["chosen", "poster.jpg", "g7:1"]}
+```
+
+When you name a style, a show or an artist, the coordinator looks it up first. A connected agent uses its own search. With only an OpenAI key, it uses OpenAI's web search, which is part of the paid request. It proposes references with where each is from, its size and its licence, and imports only the ones you pick. References are for learning a style, not for copying existing characters.
+
 ## Moving a character between projects: `.golzar`
 
 One character is one `.golzar` file, a plain zip that any unzip tool opens. It holds:
