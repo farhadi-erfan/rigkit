@@ -72,6 +72,35 @@ To see the examples, run this in the rigkit folder:
 node bin/rigkit.js build && node bin/rigkit.js check && node bin/rigkit.js demo
 ```
 
+
+## Moving a character between projects: `.golzar`
+
+One character is one `.golzar` file, a plain zip that any unzip tool opens. It holds:
+- **The character:** its `draw.py`, rig, parts, studio edits, poses and behavior.
+- **Its config entry:** artboard and options. Code in the entry, such as functions, stays out, and the import says so.
+- **A manifest:** its setup (side or top-down), views, states, and the rigkit version.
+- **Its history (unless left out):** the Generate gallery (prompts, test generations, imported references) and the assistant chats about it.
+
+```bash
+rigkit export shir                    # shir.golzar, with its history
+rigkit export shir --no-history       # just the character, to share
+rigkit import shir.golzar [--name n]  # into characters/<name>/
+```
+
+When you import, rigkit:
+- points `draw.py` at the importing project's rigkit (installed, `vendor/rigkit`, or rigkit's own repo);
+- adds the config entry;
+- draws the parts;
+- adds the coordinator messages about the character to this project's chat.
+
+It also says when the character's setup doesn't match the project's. For example, a side-view character in a top-down project needs down and up views.
+
+Build outputs stay out of the package: the importing project builds its own animated SVG, and its `.riv` if it uses Rive.
+
+In the studio, use **Export** (with or without history) and **Import** next to Build. Agents have the same as `rigkit_export` and `rigkit_import`.
+
+The studio also keeps the assistant chats in the project: `source/chats.json` per character and `.rigkit/coordinator.json`. They survive a reload and travel with the character.
+
 ## How it fits together
 
 ```

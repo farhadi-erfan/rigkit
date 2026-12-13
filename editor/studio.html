@@ -336,6 +336,9 @@
   <h1>rigkit studio</h1>
   <select id="char" aria-label="Character"></select>
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
+  <button class="b" id="hExport" title="Export this character as a .golzar file: its drawing, rig, parts, poses and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
+  <button class="b" id="hImport" title="Import a character from a .golzar (or .zip) file">Import</button>
+  <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
   <span id="jobs" role="status"></span>
   <nav>
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
@@ -567,6 +570,7 @@ async function boot() {
 }
 async function pick(c) {
   cur = c; D = null;
+  loadChats(); // its saved assistant chats, whichever tab is open
   refreshStatus();
   history.replaceState(null, '', `#${c.dir}@${tab}`);
   $('genFrame').src = U(`/source#${c.dir}`);
@@ -610,6 +614,7 @@ async function loadChar() {
   if (!r.ok) { D = null; return say(await r.text(), true); }
   D = await r.json(); version++;
   say('');
+  loadChats();
 }
 
 // A puppet of the art the server built (with the edits). Each rebuild gets its
@@ -1824,6 +1829,7 @@ function aiLabel() {
   if (!AGENT) $('asstBtn').title = c ? `The assistant, for every step (generate, parts, animation, behavior). It uses ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${c.needs})` : ''}${AI.env.length ? `; keys from ${AI.env.join(', ')}` : ''}.` : 'The assistant needs a rigkit.config.js.';
 }
 function chatHeader() {
+  saveChats();
   const c = AI && AI.chat;
   $('chatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
     : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
@@ -1920,6 +1926,7 @@ document.querySelectorAll('#asst .asst-areas button').forEach((b) => (b.onclick 
 // the provider picked there (and asks first for a paid run); they land in its gallery.
 const GCHATS = {};
 function gHeader() {
+  saveChats();
   const c = AI && AI.chat;
   $('gChatWho').innerHTML = `Images and style ideas for <b>${esc(cur ? cur.name : '')}</b>, made by the image provider picked in the Generate tab (OpenAI or Gemini bill each image). Only images: for a new character or anything else, ask the coordinator.`;
   const log = $('gChatLog'); log.innerHTML = '';
@@ -1990,7 +1997,64 @@ async function inScope(area, text) {
 // and in its area's tab; a connected agent may also do work itself with
 // rigkit's tools, which the studio follows as it happens.
 const XCHAT = [];
+// The chats are kept in the project (source/chats.json per character, the
+// coordinator's in .rigkit/), so a reload keeps them and Export carries them.
+let chatsLoaded = {}, chatsTimer = null, xLoaded = false;
+function saveChats() {
+  if (!cur || !chatsLoaded[cur.name]) return;
+  clearTimeout(chatsTimer);
+  const name = cur.name, dir = cur.dir;
+  chatsTimer = setTimeout(() => fetch(U('/studio/chats'), { method: 'POST', body: JSON.stringify({ character: name,
+    areas: { animate: CHATS[name] || [], generate: GCHATS[dir] || [], parts: PCHATS[name] || [] }, coordinator: xLoaded ? XCHAT : undefined }) }).catch(() => {}), 400);
+}
+async function loadChats() {
+  if (!cur || chatsLoaded[cur.name]) return;
+  const name = cur.name, dir = cur.dir;
+  try {
+    const r = await (await fetch(U(`/studio/chats?character=${encodeURIComponent(name)}`))).json();
+    const a = r.areas || {};
+    if (!(CHATS[name] || []).length && a.animate) CHATS[name] = a.animate;
+    if (!(GCHATS[dir] || []).length && a.generate) GCHATS[dir] = a.generate;
+    if (!(PCHATS[name] || []).length && a.parts) PCHATS[name] = a.parts;
+    if (!xLoaded) { if (!XCHAT.length && Array.isArray(r.coordinator)) XCHAT.push(...r.coordinator); xLoaded = true; }
+  } catch (e) { /* an older server: chats stay in this page */ }
+  chatsLoaded[name] = true;
+  try { xHeader(); chatHeader(); gHeader(); pLog(); } catch (e) { /* a drawer not set up yet */ }
+}
+$('hExport').onclick = (e) => {
+  if (!cur) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const go = (history) => { const a = document.createElement('a'); a.href = U(`/studio/export?character=${encodeURIComponent(cur.name)}&history=${history ? 1 : 0}`); a.download = `${cur.name}.golzar`; document.body.append(a); a.click(); a.remove(); say(`Exported ${cur.name}.golzar`); };
+  UI.menu(r.left, r.bottom + 4, [
+    { note: `${cur.name} as a .golzar file` },
+    { label: 'With its history', title: 'Also its Generate gallery (prompts, test generations, imported references) and the assistant chats', run: () => go(true) },
+    { label: 'Character only', title: 'Its drawing, rig, parts, poses and behavior: to share it', run: () => go(false) },
+  ]);
+};
+$('hImport').onclick = () => $('hImportFile').click();
+$('hImportFile').onchange = async () => {
+  const f = $('hImportFile').files[0]; $('hImportFile').value = '';
+  if (!f) return;
+  const fromName = f.name.replace(/\.(golzar|zip)$/i, '').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^[^a-z]+/, '');
+  const taken = chars.some((c) => c.name === fromName);
+  let name = '';
+  if (taken) {
+    const v = await UI.form({ title: `Import ${f.name}`, intro: `There's a ${fromName} already.`, fields: [{ k: 'name', label: 'Name this one', value: `${fromName}-2` }], ok: 'Import',
+      check: (x) => (/^[a-z][a-z0-9-]{0,40}$/.test(x.name) ? (chars.some((c) => c.name === x.name) ? `There's a ${x.name} too` : null) : 'Lowercase letters, digits and -, starting with a letter') });
+    if (!v) return; name = v.name;
+  }
+  say(`Importing ${f.name}…`);
+  try {
+    const res = await fetch(U(`/studio/import${name ? `?name=${encodeURIComponent(name)}` : ''}`), { method: 'POST', body: f });
+    const r = await res.json();
+    if (!res.ok || r.error) throw new Error(r.error || res.statusText);
+    await loadChars(); await pickByName(r.name, 'parts');
+    say(`Imported ${r.name}${r.history ? ' with its history' : ''}.`);
+    if ((r.notes || []).length) UI.confirm(`${r.name} is in`, r.notes.join('\n\n'), { ok: 'OK', cancel: 'Close' });
+  } catch (e) { say(`Couldn't import ${f.name}: ${e.message || e}`, true); }
+};
 function xHeader() {
+  saveChats();
   const c = AI && AI.chat;
   const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: ${esc(c.needs)} isn't set`) : `<b>${esc(c.label)}</b>`;
   $('xChatWho').innerHTML = `Across the whole project: it creates characters, asks Generate for images (your image provider, paid per image), and hands work to Parts, Animate and Behavior, which you can follow in their tabs. Answered by ${who}.`;
@@ -2016,17 +2080,17 @@ $('xChatSend').onclick = async () => {
   const c = AI && AI.chat;
   if (c && c.kind === 'provider' && $('xChatAsk').checked && !(await UI.confirm(`Send this to ${c.label}?`, `It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`, { ok: 'Send' }))) return;
   const history = XCHAT.filter((m) => m.role !== 'err').map((m) => ({ role: m.role === 'you' ? 'user' : 'assistant', text: m.text })).slice(-8);
-  XCHAT.push({ role: 'you', text }); $('xChatIn').value = '';
+  XCHAT.push({ role: 'you', text, character: cur ? cur.name : null }); $('xChatIn').value = '';
   busyStart('any', c && c.kind === 'agent' ? 'Your agent is thinking…' : `Asking ${c ? c.label : ''}…`); xHeader();
   try {
     const a = await askServer(U('/studio/coordinate'), { message: text, character: cur ? cur.name : null, tab, state: (typeof A !== 'undefined' && A.state) || null, history });
-    const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: [], choices: a.choices || [] };
+    const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: [], choices: a.choices || [], character: cur ? cur.name : null };
     XCHAT.push(msg); xHeader();
     if (a.changed && a.changed.length) { D = null; $('partsFrame').contentWindow.location.reload(); $('genFrame').contentWindow.location.reload(); if (typeof BV !== 'undefined') BV.char = null; await loadChars(); }
     await runActions(a.actions || [], msg);
     refreshStatus(); if (!(a.actions || []).length) await show(tab);
     say(a.actions && a.actions.length ? 'The coordinator\'s steps are done.' : '');
-  } catch (e) { XCHAT.push({ role: 'err', text: String(e.message || e) }); say('The coordinator couldn\'t do it: see the assistant.', true); }
+  } catch (e) { XCHAT.push({ role: 'err', text: String(e.message || e), character: cur ? cur.name : null }); say('The coordinator couldn\'t do it: see the assistant.', true); }
   busyEnd(); xHeader();
 };
 function touch(area) { const b = document.querySelector(`#asst .asst-areas button[data-area="${area}"]`); if (b && AREA !== area) b.classList.add('touched'); }
@@ -2159,6 +2223,7 @@ async function pOpen() {
   pLog();
 }
 function pLog() {
+  saveChats();
   const log = $('pChatLog'); log.innerHTML = '';
   for (const m of PCHATS[cur.name] || []) {
     const d = document.createElement('div'); d.className = 'msg ' + m.role; d.textContent = m.text;
