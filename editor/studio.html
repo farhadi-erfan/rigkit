@@ -2179,7 +2179,7 @@ async function runActions(actions, msg) {
         busyText(`Setting up the ${a.view} view of ${who} to draw over…`);
         const post = async (step, body) => { const r = await fetch(U(`/source/${encodeURIComponent(c.dir)}/${step}`), { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); };
         if (a.pick) await post('choose', { pick: a.pick });
-        await post('use', { view: a.view, column: a.column });
+        await post('use', { view: a.view, column: a.column ? String(a.column).split('/').map(Number) : null, row: a.row ? String(a.row).split('/').map(Number) : null });
         $('genFrame').contentWindow.location.reload();
         await partsTo(c.dir);
         note(`✓ ${who}'s ${a.view} view is ready to draw over (Parts)`);
@@ -2579,9 +2579,11 @@ async function onLive(ev) {
       D = null;
       if (tab === 'rig' && !$('jSave').disabled) notes.push('the joints have unsaved changes here, so the Rig tab wasn\'t reloaded');
       else if (tab === 'rig' || tab === 'animate') await show(tab);
-      let dirty = false; try { dirty = frame && frame.eval('dirty'); } catch (e) { /* not loaded */ }
-      if (tab === 'parts' && frame && !dirty && !frame.document.querySelector('#vedit:not([hidden])')) frame.location.reload();
-      else if (tab === 'parts') notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
+      let dirty = false, editing = false; try { dirty = frame && frame.eval('dirty'); editing = !!frame.document.querySelector('#vedit:not([hidden])'); } catch (e) { /* not loaded */ }
+      // Parts follows its files on any tab (redrawn parts, a new layout), unless you have unsaved changes there.
+      if (frame && frame.location.href !== 'about:blank' && !dirty && !editing) frame.location.reload();
+      else if (dirty || editing) notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
+      if (files.some((f) => /\/draw\.py$/.test(f)) && !files.some((f) => /\/parts\/.*\.svg$/.test(f))) notes.push('draw.py changed: its parts show the new drawing once they are redrawn (python3 draw.py --parts, or Build)');
     }
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
     if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);

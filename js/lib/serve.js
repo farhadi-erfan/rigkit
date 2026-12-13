@@ -422,7 +422,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
             }
             if (m[2] === 'choose') ACT.choose(act, { character: d, pick: a.pick });
             if (m[2] === 'mark') ACT.mark(act, { character: d, id: String(a.id || ''), notes: a.notes, picked: a.picked });
-            if (m[2] === 'use') ACT.reference(act, { character: d, view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null });
+            if (m[2] === 'use') ACT.reference(act, { character: d, view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null, row: Array.isArray(a.row) ? a.row.map(Number) : null, crop: Array.isArray(a.crop) ? a.crop.map(Number) : null });
           }
           return send(res, 200, JSON.stringify(state(d)), 'application/json');
         } catch (e) {
