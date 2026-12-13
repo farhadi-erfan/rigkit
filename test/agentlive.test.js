@@ -28,6 +28,10 @@ const core = M.core({ root: tmp, config: path.join(tmp, 'rigkit.config.js') });
 let id = 0;
 const call = async (name, args) => (await M.handle(core, { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } })).result;
 (async () => {
+  // Reads (and the bridge's task polling) don't count as working on the project.
+  await call('rigkit_agent_tasks', {});
+  await call('rigkit_anim', { character: 'scout', args: ['show', 'walk'] });
+  assert.ok(!LL.status(tmp).working, 'reads don\'t lock the studio');
   let r = await call('rigkit_anim', { character: 'scout', args: ['key', 'walk', 'sEyes', '--at', '5', '--x', '1'] });
   assert.ok(!r.isError, r.content[0].text);
   let st = LL.status(tmp);
