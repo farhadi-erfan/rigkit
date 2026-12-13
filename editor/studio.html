@@ -2577,16 +2577,18 @@ async function onLive(ev) {
     const notes = [];
     if (mine) {
       D = null;
-      if (tab === 'rig' && !$('jSave').disabled) notes.push('the joints have unsaved changes here, so the Rig tab wasn\'t reloaded');
+      if (tab === 'rig' && !$('jSave').disabled) notes.push('the joints have unsaved changes here, so the Rig tab wasn\'t reloaded: saving keeps yours over the new ones; reload the page to take the new ones');
       else if (tab === 'rig' || tab === 'animate') await show(tab);
       let dirty = false, editing = false; try { dirty = frame && frame.eval('dirty'); editing = !!frame.document.querySelector('#vedit:not([hidden])'); } catch (e) { /* not loaded */ }
       // Parts follows its files on any tab (redrawn parts, a new layout), unless you have unsaved changes there.
       if (frame && frame.location.href !== 'about:blank' && !dirty && !editing) frame.location.reload();
-      else if (dirty || editing) notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
+      else if (dirty || editing) notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded: saving keeps your layout over the new change; reload Parts to take the new one instead');
       if (files.some((f) => /\/draw\.py$/.test(f)) && !files.some((f) => /\/parts\/.*\.svg$/.test(f))) notes.push('draw.py changed: its parts show the new drawing once they are redrawn (python3 draw.py --parts, or Build)');
     }
-    if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
-    if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
+    if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded: saving keeps yours over the new one'); }
+    // A change that met your unsaved work: always say so, even while the agent works.
+    if (notes.length && AGL && AGL.working) toast(`Your agent changed ${cur ? cur.name : 'this character'} while you have unsaved work: ${notes.join('; ')}`);
+    else if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
 }
 // A change from the project's change log (actions.js), made here, in another
 // studio, or by an agent over MCP: every page shows it, and the studio follows
