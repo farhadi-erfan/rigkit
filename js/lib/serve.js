@@ -117,25 +117,16 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 // Live updates for an open studio: GET /studio/events is a server-sent stream
 // of {files: [...]} whenever a character's edit files, rig, parts layout or a
 // behavior file change on disk (a CLI, MCP or other edit; the studio's own
-// writes come through too and the page ignores those). Polled once a second
-// while someone listens.
-function liveEvents(root, config, onChange) {
+// writes come through too and the page ignores those), and {agent} when the
+// agent's activity or pause changes. Polled once a second while someone listens.
+function liveEvents(root, config, onChange, agentRoot = root) {
   const clients = new Set();
   let timer = null, last = null;
-  const watched = () => {
-    const files = [];
-    try {
-      const cfg = require('./config').load(config);
-      const add = (f) => { try { files.push([f, fs.statSync(f).mtimeMs]); } catch (e) { /* gone */ } };
-      for (const ch of cfg.characters) {
-        const d = path.dirname(ch.rig);
-        add(ch.rig); add(path.join(d, 'parts', 'layout.json')); add(path.join(d, 'behavior.json'));
-        for (const sub of ['edits', path.join('edits', 'parts')]) { const e = path.join(d, sub); if (fs.existsSync(e)) for (const f of fs.readdirSync(e)) if (/\.(json|svg)$/.test(f)) add(path.join(e, f)); }
-      }
-      for (const e of require('./behavior').files(cfg)) if (e.project) add(e.file);
-    } catch (e) { /* no config */ }
-    return new Map(files);
-  };
+  const L = require('./agentlive');
+  const watched = () => L.watchedFiles(config);
+  // The agent's activity and pause (agentlive.js), sent when they change.
+  let agentKey = null;
+  const agentNow = () => { const a = L.status(agentRoot); return { a, key: JSON.stringify([a.paused, a.since, a.working, a.last && a.last.at]) }; };
   const tick = () => {
     const now = watched();
     if (last) {
@@ -149,10 +140,13 @@ function liveEvents(root, config, onChange) {
       }
     }
     last = now;
+    const { a, key } = agentNow();
+    if (key !== agentKey) { agentKey = key; const msg = `data: ${JSON.stringify({ agent: a })}\n\n`; for (const res of clients) res.write(msg); }
   };
   return (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write(': rigkit live updates\n\n');
+    res.write(`data: ${JSON.stringify({ agent: agentNow().a })}\n\n`);
     clients.add(res);
     if (!timer) { last = watched(); timer = setInterval(tick, 1000); }
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
@@ -181,7 +175,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
   const BASE = normBase(base);
   const projectRootOf = () => (config ? path.dirname(config) : root);
   const mcpHandler = mcp ? require('./mcp').httpHandler({ root, config, token: mcp.token, allowOrigins: mcp.allowOrigins }) : null;
-  const events = liveEvents(root, config, git ? () => git.mark() : null);
+  const events = liveEvents(root, config, git ? () => git.mark() : null, projectRootOf());
   // The studio sends its AI work to a connected agent (rigkit mcp), keys otherwise.
   const AG = require('./agent');
   const projectRoot = config ? path.dirname(config) : root;
@@ -334,7 +328,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (p === '/mcp' && mcpHandler) return mcpHandler(req, res).catch((e) => send(res, 500, e.message)); // checks its token before reading the body
     if (p === '/studio/events') return events(req, res);
     // The connected agent and its tasks (the studio shows them).
-    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created })) }), 'application/json');
+    // Pause and resume the agent's edits (agentlive.js); the studio locks editing while it works.
+    if (p === '/studio/agent/pause' && req.method === 'POST') return send(res, 200, JSON.stringify(require('./agentlive').setPaused(projectRoot, true, config)), 'application/json');
+    if (p === '/studio/agent/resume' && req.method === 'POST') return send(res, 200, JSON.stringify(require('./agentlive').setPaused(projectRoot, false, config)), 'application/json');
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {

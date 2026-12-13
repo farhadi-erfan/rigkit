@@ -9,8 +9,12 @@
 //   feet-turn  front or back feet drawn pointing to one side
 //   hidden     a foot mostly covered by parts drawn in front of it
 //
-// Travel direction per view: side +x, down +y (towards the camera), up -y.
-// Override with the character option gait: { axes: { front: '+y' }, ground: { walk: 92 } }
+// Travel direction per view, in the view's own drawing (screen x right, y
+// down): from its name (side/right +x, left -x, down/front +y, up/back -y,
+// and diagonals like downRight (1,1)), or the character option
+// gait: { axes: { dr: [1, 1], front: '+y', idle: null }, ground: { walk: 92 } }
+// (a vector, '+x'/'-y', or null for a view nobody walks in). Only the views a
+// walk shows are checked; one whose direction is unknown is reported.
 // (ground: rig units the character travels per cycle). The topdown preset
 // sets ground on walk and run when it's given `step`.
 'use strict';
@@ -18,7 +22,19 @@ const { load, setupFor, readRig } = require('./config');
 const { resolve } = require('./states');
 const { valueAt } = require('./svg');
 
-const AXES = { side: '+x', down: '+y', up: '-y', front: null, back: null };
+// A view's travel direction as a unit vector [dx, dy], or null.
+function dirOf(view, given) {
+  if (given === null) return null;
+  if (Array.isArray(given)) { const n = Math.hypot(given[0], given[1]); return n > 1e-9 ? [given[0] / n, given[1] / n] : null; }
+  if (typeof given === 'string') { const m = /^([+-])([xy])$/.exec(given); if (!m) throw new Error(`gait.axes: "${given}" is '+x', '-x', '+y', '-y' or [dx, dy]`); const v = m[1] === '-' ? -1 : 1; return m[2] === 'x' ? [v, 0] : [0, v]; }
+  const n = view.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const x = /right|side|east/.test(n) ? 1 : /left|west/.test(n) ? -1 : 0;
+  const y = /down|front|south/.test(n) ? 1 : /up\b|^up|back|north/.test(n) ? -1 : 0;
+  if (!x && !y) return undefined;
+  const l = Math.hypot(x, y);
+  return [x / l, y / l];
+}
+const isSide = (d) => d && Math.abs(d[1]) < 1e-6;
 const FEET = /foot|shoe|boot|paw/i;
 const ARMS = /arm|hand/i;
 const FACE = /eye|pupil|face|nose|mouth|brow|moust/i;
@@ -74,16 +90,31 @@ function analyse(cfg, ch, { states: only } = {}) {
   const rig = readRig(ch);
   const Rz = resolve(rig, setupFor(cfg, ch), ch.options);
   const opt = (ch.options && ch.options.gait) || {};
-  const axes = { ...AXES, ...(opt.axes || {}) };
+  const axes = {};
+  for (const v of Object.keys(rig.views || { main: 1 })) axes[v] = dirOf(v, opt.axes && Object.prototype.hasOwnProperty.call(opt.axes, v) ? opt.axes[v] : undefined);
   const findings = [];
   const add = (kind, where, text, fix) => findings.push({ kind, where, text, fix });
   const views = rig.views || { main: rig };
   const states = Rz.states.filter((s) => (only ? only.includes(s.name) : /walk|run|jog|trot|sprint/i.test(s.name)));
+  for (const n of only || []) if (!Rz.states.some((s) => s.name === n)) throw new Error(`${ch.name} has no state "${n}"`);
   const info = [];
+  // The views each state shows: every view an input picks, else the state's own.
+  const setup = setupFor(cfg, ch);
+  const ins = (typeof setup.inputs === 'function' ? setup.inputs(ch.options) : setup.inputs) || {};
+  const picked = [...new Set(Object.values(ins).filter((d) => d && d.views).flatMap((d) => d.views.map((x) => x.view)))];
+  const viewsOf = (s) => (picked.length ? picked : [((setup.states || {})[s.name] || {}).view || Object.keys(views)[0]]);
+  const coverage = {};
+  for (const s of states) {
+    const vs = viewsOf(s);
+    coverage[s.name] = { checked: vs.filter((v) => axes[v]), unknown: vs.filter((v) => axes[v] === undefined) };
+    if (coverage[s.name].unknown.length) add('coverage', `${s.name}, ${coverage[s.name].unknown.join(', ')} view${coverage[s.name].unknown.length > 1 ? 's' : ''}`, `not checked: rigkit can't tell which way the character travels in ${coverage[s.name].unknown.length > 1 ? 'these views' : 'this view'}, so their feet weren't measured`, `name the view by its direction (downRight, upLeft, side...) or set the character option gait.axes.<view> to the travel direction in that view's drawing: [dx, dy] (screen y down), e.g. [1, 1] for down-right`);
+  }
   const carried = {}; // state -> {view: rig units per cycle}
 
   for (const [view, root] of Object.entries(views)) {
     if (!root || root.kind !== 'part') continue;
+    const vStates = states.filter((s) => viewsOf(s).includes(view));
+    if (!vStates.length) continue;
     const { parts, shapes } = flatten(root);
     const byName = Object.fromEntries(parts.map((p) => [p.name, p]));
     const chain = (name) => { const out = []; for (let p = byName[name]; p; p = byName[p.parent]) out.unshift(p); return out; };
@@ -111,7 +142,7 @@ function analyse(cfg, ch, { states: only } = {}) {
     if (/down|front|up|back/i.test(view)) {
       const head = parts.find((p) => /head/i.test(p.name) && !/^s/.test(p.name.replace(/^u/, '')));
       // Only a view the character walks towards the camera in (a walk's view with axis +y).
-      if (head && axes[view] === '+y' && states.length) {
+      if (head && axes[view] && axes[view][1] > 0.7) {
         const own = polysOf(head.name).filter((s) => filled(s.node) && !/ear|hat|hair/i.test(s.owner));
         const polys = own.map((s) => ({ s, poly: polygon(s.node.paths[0]) }));
         const skull = polys.filter((p) => lum(p.s.node.paint.fill) > 0.5).sort((a, b) => area(b.poly) - area(a.poly))[0];
@@ -129,7 +160,7 @@ function analyse(cfg, ch, { states: only } = {}) {
           }
         }
       }
-      for (const f of (/^[+-]y$/.test(axes[view] || '') && states.length ? feet.filter((p) => FEET.test(p.name)) : [])) {
+      for (const f of (axes[view] && Math.abs(axes[view][1]) > 0.9 ? feet.filter((p) => FEET.test(p.name)) : [])) {
         const pts = polysOf(f.name).filter((s) => filled(s.node)).flatMap((s) => polygon(s.node.paths[0]));
         if (!pts.length) continue;
         // The sole (lowest third) shows which way a foot points.
@@ -139,8 +170,8 @@ function analyse(cfg, ch, { states: only } = {}) {
       }
     }
 
-    const axis = axes[view];
-    for (const s of states) {
+    const dir = axes[view];
+    for (const s of vStates) {
       const N = s.entry.frames;
       if (!(N > 1)) continue;
       const run = /run|sprint|jog/i.test(s.name);
@@ -175,8 +206,10 @@ function analyse(cfg, ch, { states: only } = {}) {
           if (hiddenFrames / total > 0.3) add('hidden', `${where}, ${f.name}`, `${f.name} is mostly hidden (under 25% visible) in ${Math.round((100 * hiddenFrames) / total)}% of the cycle, so the walk reads as hopping on one foot`, `keep the feet visible through the step: draw them in front of the hem (Parts order), shorten or open the hem, or step less far up the screen (a smaller \`step\`/stride)`);
         }
       }
-      if (!axis) continue;
-      const k = axis[1] === 'x' ? 0 : 1, sign = axis[0] === '-' ? -1 : 1;
+      if (!dir) continue;
+      // k 0: travel is level (a side view; lifting is up the screen, apart from
+      // travel); else lifting and travel share the screen's y.
+      const k = isSide(dir) ? 0 : 1, sign = Math.sign(dir[0]) || 1;
       // Feet along the travel axis, per frame (the ankle, in the view's space).
       const tracks = feet.map((f) => {
         // The contact point: the bottom of its drawing (the sole), else its pivot.
@@ -185,7 +218,7 @@ function analyse(cfg, ch, { states: only } = {}) {
         const contact = b ? [(b[0] + b[2]) / 2, b[3]] : f.pivot;
         const pos = [];
         for (let fr = 0; fr <= N; fr++) pos.push(ap(matrixAt(f.name, s, fr / N), contact));
-        return { f, along: pos.map((p) => sign * p[k]), up: pos.map((p) => p[1 - k] * (k === 0 ? 1 : 0)), pos };
+        return { f, along: pos.map((p) => p[0] * dir[0] + p[1] * dir[1]), across: pos.map((p) => -p[0] * dir[1] + p[1] * dir[0]), pos };
       });
       // On the ground: the longest run of frames moving backwards (against travel),
       // its ends trimmed (a foot leaves and lands moving with the ground).
@@ -227,6 +260,13 @@ function analyse(cfg, ch, { states: only } = {}) {
           steady = bestRun >= Math.max(3, stanceShareOf(tr) * N * 0.5);
         }
         if (k !== 0 ? !steady : Math.abs(mean) > 1e-6 && sd / Math.abs(mean) > 0.15) add('skate', `${where}, ${tr.f.name}`, `the foot changes speed while it's on the ground (it eases in and out), so it slides instead of standing still`, `move a planted foot in a straight line at one speed (linear keys), and do all easing while it's in the air; require('rigkit/motion').foot gives that path, and the topdown preset uses it`);
+        // Sideways drift while planted (front, back and diagonal views; a side
+        // view's 'across' is its height, checked below).
+        if (k !== 0) {
+          const xs = st.map((on, i) => (on ? tr.across[i] : null)).filter((v) => v != null);
+          const drift = Math.max(...xs) - Math.min(...xs), along = Math.abs(med) * xs.length;
+          if (xs.length > 2 && drift > Math.max(0.6, along * 0.15)) add('skate', `${where}, ${tr.f.name}`, `the planted foot slides ${drift.toFixed(1)} units sideways (across the direction of travel)`, `keep a planted foot on the line of travel: in this view it moves only along [${dir.map((v) => +v.toFixed(2)).join(', ')}] while it's down`);
+        }
         if (k === 0) {
           // Moving back while lifted and forward while low: walking backwards.
           const all = stanceOf(tr, true), meanY = (f) => { const v = tr.pos.slice(0, N).filter((_, i) => f(all[i])).map((p) => p[1]); return v.reduce((a, b) => a + b, 0) / (v.length || 1); };
@@ -284,11 +324,13 @@ function analyse(cfg, ch, { states: only } = {}) {
       }
     } else add('ground', st, `the feet are planted for ${list} rig units of travel per ${st} cycle, but nothing tells rigkit how far the character really moves per cycle, so skating can't be checked`, `advance the ${st} one cycle per (that distance × the art's scale) pixels moved; or tell rigkit the real distance (topdown preset: \`step\`; any character: option gait.ground.${st}) and run rigkit gait again`);
   }
-  return { character: ch.name, findings, info };
+  for (const [st, c] of Object.entries(coverage)) info.push(`${st}: checked the ${c.checked.join(', ') || 'no'} view${c.checked.length === 1 ? '' : 's'}${c.unknown.length ? `; not ${c.unknown.join(', ')} (no travel direction)` : ''}`);
+  return { character: ch.name, findings, info, coverage };
 }
 
 function check(root, { config, only, states } = {}) {
   const cfg = load(config || require('path').join(root, 'rigkit.config.js'));
+  for (const n of only || []) if (!cfg.characters.some((c) => c.name === n)) throw new Error(`no character "${n}" (${cfg.characters.map((c) => c.name).join(', ')})`);
   const chars = cfg.characters.filter((c) => !only || only.includes(c.name));
   return chars.map((c) => { try { return analyse(cfg, c, { states }); } catch (e) { return { character: c.name, error: e.message, findings: [], info: [] }; } });
 }

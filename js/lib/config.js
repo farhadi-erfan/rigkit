@@ -107,7 +107,8 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   const vsw = require('./partedits').variantSwitches(require('./partedits').read(path.dirname(ch.rig)));
   const ex = E.read(ch, 'expressions');
   for (const [g, d] of Object.entries(vsw)) ex[g] = ex[g] ? { ...d, ...ex[g], options: { ...d.options, ...(ex[g].options || {}) } } : d;
-  const out = E.applyExpressions(E.applyInputs(E.applyPoses(named, E.read(ch, 'poses')), E.read(ch, 'inputs')), ex);
+  const V = require('./views');
+  const out = V.applySetup(E.applyExpressions(E.applyInputs(E.applyPoses(named, E.read(ch, 'poses')), E.read(ch, 'inputs')), ex), V.read(E, ch));
   // A state may still pick an expression option whose edit was undone: drop that choice.
   const states = {};
   for (const [name, st] of Object.entries(out.states || {})) {
@@ -136,7 +137,10 @@ function readRig(ch, { edits = true, paint = true } = {}) {
   const withParts = require('./partedits').apply(rig, path.dirname(ch.rig), warn);
   // Renames (edits/names.json), then pivots (by the new names).
   const N = require('./names');
-  const named = N.applyRig(withParts, N.read(path.dirname(ch.rig)));
+  const renamed = N.applyRig(withParts, N.read(path.dirname(ch.rig)));
+  // Views cloned for more facing directions (edits/views.json).
+  const V = require('./views');
+  const named = V.applyRig(renamed, V.read(E, ch), warn);
   // Colours and outline widths (edits/paint.json), by the final names.
   const painted = paint ? require('./paint').apply(named, E.read(ch, 'paint'), warn) : named;
   return { ...E.applyPivots(painted, E.read(ch, 'pivots')), name: ch.name };

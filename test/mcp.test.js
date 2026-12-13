@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+require('../js/lib/mcp'); // fails here, not as a hung server, if the module doesn't load
 const ROOT = path.join(__dirname, '..');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-mcp-'));
@@ -53,6 +54,18 @@ function client() {
   assert.strictEqual(JSON.parse(r.content[0].text).ok, false); // the edits make the art stale
   r = await c.call('rigkit_build', { character: 'cat' });
   assert.ok(!r.isError, r.content[0].text);
+  // rigkit_gait: the default, a character filter, and a state filter (issue #58).
+  r = await c.call('rigkit_gait', {});
+  assert.ok(!r.isError, r.content[0].text);
+  const all = JSON.parse(r.content[0].text.slice(r.content[0].text.indexOf('\n\n[') + 2));
+  assert.ok(all.length > 1);
+  r = await c.call('rigkit_gait', { characters: ['scout'], states: ['walk'] });
+  assert.ok(!r.isError, r.content[0].text);
+  const one = JSON.parse(r.content[0].text.slice(r.content[0].text.indexOf('\n\n[') + 2));
+  assert.deepStrictEqual(one.map((x) => x.character), ['scout']);
+  r = await c.call('rigkit_gait', { characters: ['nobody'] });
+  assert.ok(r.isError && /no character "nobody"/.test(r.content[0].text), r.content[0].text);
+  assert.ok(one[0].info.every((i) => !/\brun\b/.test(i)), 'only walk measured');
   const bad = await c.req('tools/call', { name: 'nope', arguments: {} });
   assert.ok(bad.error);
   c.close();
@@ -79,7 +92,7 @@ function client() {
   assert.strictEqual(big, 413);
   // rigkit_build only takes a character the config names (not a flag).
   hr = await post({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'rigkit_build', arguments: { character: '--rive' } } }, { Authorization: `Bearer ${TOKEN}` });
-  assert.match((await hr.json()).error.message, /no character "--rive"/);
+  { const j = await hr.json(); assert.ok(j.result.isError && /no character "--rive"/.test(j.result.content[0].text), JSON.stringify(j)); }
   hs.close();
 
   // 3. The studio's server with --mcp, and its live events.
@@ -93,12 +106,13 @@ function client() {
   const ac = new AbortController();
   const ev = await fetch(`${base}/studio/events`, { signal: ac.signal });
   const reader = ev.body.getReader();
-  const got = (async () => { let t = ''; for (;;) { const { value, done } = await reader.read(); if (done) return t; t += Buffer.from(value).toString(); if (t.includes('data:')) return t; } })();
+  const got = (async () => { let t = ''; for (;;) { const { value, done } = await reader.read(); if (done) return t; t += Buffer.from(value).toString(); if (t.includes('"files"')) return t; } })();
   await new Promise((ok) => setTimeout(ok, 1200));
   hr = await fetch(`${base}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'rigkit_parts', arguments: { character: 'cat', args: ['move', 'tail', '--dx', '5'] } } }) });
   assert.ok(!(await hr.json()).result.isError);
   const text = await Promise.race([got, new Promise((_, no) => setTimeout(() => no(new Error('no live event within 4s')), 4000))]);
   assert.ok(/examples\/cat\/edits\/parts\.json/.test(text), text);
+  assert.ok(/"agent":\{"paused":false/.test(text), 'the stream starts with the agent\'s state');
   ac.abort();
   assert.strictEqual((await fetch(`${base}/mcp`, { method: 'POST', body: '{}' })).status, 401);
   ss.close();

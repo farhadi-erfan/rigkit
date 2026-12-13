@@ -193,6 +193,17 @@
   #asst .pane { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
   #asst .pane[hidden] { display: none; }
   .asst-btn { display: inline-flex; gap: 6px; align-items: center; }
+  /* An agent editing over MCP: the Assistant button says so, with a pause attached to it, and a lock over the workspace. */
+  .asst-group { display: inline-flex; }
+  .asst-group:has(#agentPause:not([hidden])) .asst-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  #agentPause { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 9px; }
+  #agentPause[hidden] { display: none; }
+  .asst-btn .who.paused::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 5px; vertical-align: 1px; }
+  main { position: relative; }
+  #agentLock { position: absolute; inset: 0; z-index: 30; cursor: not-allowed; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 18px; }
+  #agentLock[hidden] { display: none; }
+  #agentLock .card label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); white-space: nowrap; }
+  #agentLock .card { cursor: default; display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; padding: 8px 12px; box-shadow: 0 4px 18px var(--shadow); font-size: 13px; }
   .asst-btn .spark { color: var(--accent); }
   .asst-btn[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .asst-btn[aria-expanded="true"] .spark { color: inherit; }
@@ -319,12 +330,13 @@
   <nav>
     <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
-  <button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button>
+  <span class="asst-group"><button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button><button class="b" id="agentPause" hidden aria-label="Pause the agent">⏸</button></span>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
   <span id="status" role="status"></span>
   <span class="theme-pick" title="The studio's colours (System follows your computer's light or dark setting), and the background the artwork is shown on. Saved in this browser."><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
 </header>
 <main>
+  <div id="agentLock" hidden><div class="card"><span id="agentLockText">Your agent is editing.</span><label title="Switch to the character, tab and state the agent is editing"><input type="checkbox" id="agentFollow" checked> follow it</label><button class="b primary" id="agentLockPause">⏸ Pause it to edit</button></div></div>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
   <section class="tab" id="tab-parts"><div class="work">
@@ -2258,8 +2270,13 @@ let OWN = 0;
 function liveUpdates() {
   if (!window.EventSource) return;
   const es = new EventSource(U('/studio/events'));
-  es.onmessage = async (ev) => {
+  // One message at a time: a reload and following the agent mustn't overlap.
+  let q = Promise.resolve();
+  es.onmessage = (ev) => { q = q.then(() => onLive(ev)).catch(() => {}); };
+}
+async function onLive(ev) {
     let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (msg.agent) return agentLive(msg.agent);
     const frame = $('partsFrame').contentWindow;
     const own = Math.max(OWN, (frame && frame.RIGKIT_OWN) || 0);
     if (Date.now() - own < 2500) return;
@@ -2277,9 +2294,63 @@ function liveUpdates() {
       else if (tab === 'parts') notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded');
     }
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
-    if (mine || (behaviorFile && files.includes(behaviorFile))) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
-  };
+    if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
 }
+// ---- an agent editing the project over MCP (agentlive.js): show it, follow it, pause it ----
+// The Assistant button's label: the agent editing (or paused), else a studio task it's on, else who answers.
+let BRIDGE_TASK = null;
+function assistantWho(task) {
+  if (task !== undefined) BRIDGE_TASK = task;
+  const who = $('asstWho'), l = AGL && AGL.last;
+  who.classList.toggle('paused', !!(AGL && AGL.paused));
+  who.classList.toggle('busy', !!((AGL && AGL.working && !AGL.paused) || BRIDGE_TASK));
+  if (AGL && AGL.paused) who.textContent = 'agent paused';
+  else if (AGL && AGL.working) who.textContent = `agent: ${agentWhat(l)}`;
+  else if (BRIDGE_TASK) who.textContent = BRIDGE_TASK.state === 'open' ? 'waiting for your agent' : (BRIDGE_TASK.progress || 'your agent is working');
+  else { who.classList.remove('busy'); aiLabel(); }
+}
+let AGL = null, AGL_AT = null; // AGL_AT: the last call already seen (null before the first message)
+const TOOL_TAB = { rigkit_anim: 'animate', rigkit_parts: 'parts', rigkit_rig: 'rig', rigkit_behavior: 'behavior', rigkit_build: 'build' };
+function agentWhat(l) {
+  if (!l) return '';
+  const who = l.character || l.target || '';
+  return `${l.tool.replace(/^rigkit_/, '')}${who ? ' ' + who : ''}${l.args && l.args.length ? ' ' + l.args.slice(0, 3).join(' ') : ''}`;
+}
+async function agentLive(a) {
+  const was = AGL;
+  AGL = a;
+  const l = a.last;
+  assistantWho();
+  $('agentPause').hidden = !(a.working || a.paused);
+  $('agentPause').textContent = a.paused ? '▶' : '⏸';
+  $('agentPause').setAttribute('aria-label', a.paused ? 'Resume the agent' : 'Pause the agent');
+  $('agentPause').title = a.paused ? 'Let the agent carry on; it\'s told what you changed' : 'Pause the agent\'s edits to change things yourself';
+  $('agentLock').hidden = !(a.working && !a.paused);
+  $('agentLockText').textContent = `Your agent is editing${l ? ` (${agentWhat(l)})` : ''}. Watch, or pause it to edit.`;
+  if (was && was.paused && !a.paused) toast('Resumed: the agent carries on, and its next answer says what you changed.');
+  // Follow a new edit to its character, tab, state and part.
+  const first = AGL_AT === null;
+  if (first) { AGL_AT = l ? l.at : 0; return; } // what was there when the page opened isn't news
+  if (!l || l.at === AGL_AT) return;
+  AGL_AT = l.at;
+  if (!l.write || !l.ok || a.paused || !$('agentFollow').checked) return;
+  const c = chars.find((x) => x.name === (l.character || l.target) || x.dir === l.character);
+  let t = TOOL_TAB[l.tool];
+  if (l.tool === 'rigkit_rig' && l.args[0] === 'view') t = 'parts';
+  if (t === 'animate' && l.args[1]) { A.state = l.args[1]; if (l.args[2] && !l.args[2].startsWith('-')) A.sel = new Set([l.args[2]]); }
+  if (c && c !== cur) { $('char').value = c.dir; if (t) tab = t; await pick(c); return; }
+  if (t && t !== tab) await show(t);
+  else if (t === 'animate' && D) animate();
+}
+async function agentToggle() {
+  const r = await fetch(AGL && AGL.paused ? U('/studio/agent/resume') : U('/studio/agent/pause'), { method: 'POST' });
+  if (!r.ok) return say(await r.text(), true);
+  const st = await r.json();
+  if (st.paused) toast('Paused: the agent\'s edits wait until you press Resume. Edit away.');
+  agentLive(st);
+}
+$('agentPause').onclick = agentToggle;
+$('agentLockPause').onclick = agentToggle;
 // ---- the Git working copy (rigkit editor --repo), verify on GitHub, publish ----
 let GIT = null, PUB = null, VER = null;
 async function gitWatch() {
@@ -2366,10 +2437,7 @@ async function agentWatch() {
   if (was !== !!a.connected) aiStatus(); // the assistants switch between the agent and the keys
   // One place for the AI in the header: the Assistant button says who answers and, while your agent works, what on.
   const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
-  const t = live[live.length - 1], who = $('asstWho');
-  who.classList.toggle('busy', !!t);
-  if (t) who.textContent = t.state === 'open' ? 'waiting for your agent' : (t.progress || 'your agent is working');
-  else aiLabel();
+  assistantWho(live[live.length - 1]);
   $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant and Generate send it the work, with no paid request.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });

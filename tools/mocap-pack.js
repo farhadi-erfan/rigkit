@@ -32,7 +32,7 @@ for (const c of pack.clips) {
   const rows = [];
   for (let f = f0; f <= f1; f += step) rows.push(bvh.data[f].map(r2).join(' '));
   const head = text.slice(0, text.search(/^\s*MOTION\b/m));
-  const out = `${head.trimEnd()}\nMOTION\nFrames: ${rows.length}\nFrame Time: ${(bvh.frameTime * step).toFixed(7)}\n${rows.join('\n')}\n`;
+  const out = `${head.replace(/\r/g, '').trimEnd()}\nMOTION\nFrames: ${rows.length}\nFrame Time: ${(bvh.frameTime * step).toFixed(7)}\n${rows.join('\n')}\n`;
   const file = `${pack.set}/${c.id}.bvh`;
   fs.writeFileSync(path.join(LIB, file), out);
   const secs = +((rows.length - (c.loop ? 1 : 0)) * bvh.frameTime * step).toFixed(2);

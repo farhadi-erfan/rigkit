@@ -75,4 +75,39 @@ const scout = cfg.characters.find((c) => c.name === 'scout');
   assert.ok(r.findings.some((f) => /travels 60/.test(f.text)), 'feet against the ground: ' + JSON.stringify(r.findings.map((f) => f.text)));
   assert.ok(C.report([r]).includes('fix:'));
 }
+// Eight directions (issue #55): diagonal views measured along their direction,
+// and a view with no known direction reported, not skipped.
+{
+  const fs = require('fs'), os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-gait8-'));
+  const rig = JSON.parse(fs.readFileSync(scout.rig, 'utf8'));
+  // downRight: the down view moved diagonally (its feet keyed along x and y); dr: no direction.
+  const clone = (n, pre) => { const c = JSON.parse(JSON.stringify(n)); const ren = (x) => { if (x.kind === 'part') { x.name = pre + x.name; (x.children || []).forEach(ren); } }; ren(c); return c; };
+  rig.views.downRight = clone(rig.views.down, 'dr_');
+  rig.views.dr = clone(rig.views.down, 'q_');
+  const file = path.join(dir, 'scout.rig.json');
+  fs.writeFileSync(file, JSON.stringify(rig));
+  const diag = (keys) => keys.map((k) => ({ ...k, v: k.v / Math.SQRT2 }));
+  const poses = () => {
+    const P = topdown.poses({ step: 10 });
+    for (const st of ['walk', 'run']) for (const f of ['footL', 'footR']) {
+      const y = P[st].parts[f].y;
+      P[st].parts['dr_' + f] = { x: diag(y), y: diag(y) };
+      P[st].parts['q_' + f] = { y };
+    }
+    return P;
+  };
+  const inputs = { facing: { type: 'number', default: 0, views: [{ view: 'down' }, { view: 'up' }, { view: 'side' }, { view: 'side', mirror: true }, { view: 'downRight' }, { view: 'downRight', mirror: true }, { view: 'dr' }] } };
+  const ch = { ...scout, rig: file, poses, inputs };
+  const r = C.analyse(cfg, ch, { states: ['walk'] });
+  assert.deepStrictEqual(r.coverage.walk, { checked: ['down', 'up', 'side', 'downRight'], unknown: ['dr'] }, JSON.stringify(r.coverage));
+  assert.ok(r.findings.some((f) => f.kind === 'coverage' && /dr view/.test(f.where)), 'the unknown view is reported');
+  assert.ok(r.info.some((i) => /walk, downRight view: planted feet carry the character 20\.0/.test(i)), r.info.join('\n'));
+  assert.ok(!r.findings.some((f) => /downRight/.test(f.where) && f.kind === 'skate'), JSON.stringify(r.findings.filter((f) => /downRight/.test(f.where))));
+  // Told its direction, dr is checked; told the wrong one, its feet drift sideways.
+  const r2 = C.analyse(cfg, { ...ch, options: { ...(ch.options || {}), gait: { axes: { dr: [1, 1] } } } }, { states: ['walk'] });
+  assert.ok(r2.coverage.walk.checked.includes('dr') && !r2.findings.some((f) => f.kind === 'coverage'));
+  assert.ok(r2.findings.some((f) => /dr view/.test(f.where) && /sideways/.test(f.text)), 'feet moving down the screen, checked along a diagonal, drift: ' + JSON.stringify(r2.findings.map((f) => f.where + ' ' + f.text)));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 console.log('gait: ok');
