@@ -63,10 +63,11 @@ const OPS = require(path.join(ROOT, 'js/lib/ops'));
 
   // 3. The coordinator: its answer becomes steps the studio runs, cleaned up
   //    (a stand-in chat command answers, so nothing is paid).
-  const said = { reply: 'Creating Shir, then three looks.', changed: [], actions: [
+  const said = { reply: 'Creating Shir, then three looks.', changed: [], choices: ['Yes, set it up', 'Not yet'], actions: [
     { do: 'new_character', name: 'shir', kind: 'side', character: null, prompt: null, count: null, area: null, message: null },
     { do: 'generate', name: null, kind: null, character: 'shir', prompt: 'a sorrowful lion, Ta’zieh', count: 9, area: null, message: null },
     { do: 'ask', name: null, kind: null, character: 'shir', prompt: null, count: null, area: 'nowhere', message: 'x' },
+    { do: 'use', character: 'shir', pick: 'g1:1', view: 'front', column: '1/4' },
     { do: 'draw it yourself', name: null, kind: null, character: null, prompt: null, count: null, area: null, message: null },
   ] };
   const fake = path.join(os.tmpdir(), `rigkit-coord-${process.pid}.js`);
@@ -74,7 +75,8 @@ const OPS = require(path.join(ROOT, 'js/lib/ops'));
   const co = await OPS.coordinate({ ...cfg, chat: { command: `"${process.execPath}" "${fake}"`, agent: false } }, { message: 'make a lion called Shir and give me three looks', character: 'cat', tab: 'generate' });
   fs.rmSync(fake, { force: true });
   assert.strictEqual(co.reply, said.reply);
-  assert.deepStrictEqual(co.actions.map((x) => x.do), ['new_character', 'generate'], 'unknown steps and areas are dropped');
+  assert.deepStrictEqual(co.actions.map((x) => x.do), ['new_character', 'generate', 'use'], 'unknown steps and areas are dropped');
+  assert.deepStrictEqual(co.actions[2].column, [1, 4]); assert.deepStrictEqual(co.choices, ['Yes, set it up', 'Not yet']);
   assert.strictEqual(co.actions[1].count, 4, 'at most 4 images a step');
 
   // 4. A new character is fully set up: draw.py, its rig and parts, and the config entry.

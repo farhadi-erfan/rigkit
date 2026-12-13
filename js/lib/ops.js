@@ -371,7 +371,7 @@ async function askBehavior(cfg, entry, doc, message, { history = [], expect } = 
 // image provider, a message for an area's assistant), and a connected agent
 // may also do the work itself with rigkit's MCP tools. Works with the agent
 // or with the project's chat provider. -> {reply, changed, actions, by}
-const COORD_ACTIONS = ['new_character', 'generate', 'ask'];
+const COORD_ACTIONS = ['new_character', 'generate', 'use', 'ask'];
 function coordinatorSchema() {
   const S = (d) => ({ type: ['string', 'null'], description: d });
   return {
@@ -379,6 +379,7 @@ function coordinatorSchema() {
     properties: {
       reply: { type: 'string', description: 'One to three sentences to the user, in their language: the plan, or what you did, or a question when the request is unclear (then no actions).' },
       changed: { type: 'array', items: { type: 'string' }, description: 'What you changed yourself with rigkit tools, one short line each; [] if nothing.' },
+      choices: { type: 'array', items: { type: 'string' }, description: 'When the reply asks the user something: up to 4 short answers, shown as buttons (e.g. "Yes, set it up", "Not yet"); [] otherwise.' },
       actions: {
         type: 'array',
         description: 'Steps for the studio to run, in order; [] if none.',
@@ -388,18 +389,22 @@ function coordinatorSchema() {
             do: { type: 'string', enum: COORD_ACTIONS },
             name: S('new_character: the name, lowercase letters, digits and -'),
             kind: S('new_character: "side" (front and side views) or "topdown" (top-down games)'),
-            character: S('generate / ask: the character it is for (a new one by its name)'),
+            character: S('generate / use / ask: the character it is for (a new one by its name)'),
             prompt: S('generate: a complete image prompt for one image style: who the character is, the style, the look'),
             count: { type: ['integer', 'null'], description: 'generate: how many images, 1 to 4' },
+            reference: { type: ['boolean', 'null'], description: 'generate: true to start from the character\'s chosen image (an imported photo or a picked generation)' },
+            pick: S('use: the image to draw from, e.g. "g5:1" (generation g5, image 1); null keeps the chosen one'),
+            view: S('use: "front" or "side" (top-down: "down", "up", "side")'),
+            column: S('use: which view of a sheet with several side by side, "i/n" (e.g. "1/4" the first of four); null for the whole image'),
             area: S('ask: "parts", "animate" or "behavior"'),
             message: S('ask: the instruction for that area\'s assistant'),
           },
-          required: ['do', 'name', 'kind', 'character', 'prompt', 'count', 'area', 'message'],
+          required: ['do', 'name', 'kind', 'character', 'prompt', 'count', 'reference', 'pick', 'view', 'column', 'area', 'message'],
           additionalProperties: false,
         },
       },
     },
-    required: ['reply', 'changed', 'actions'],
+    required: ['reply', 'changed', 'choices', 'actions'],
     additionalProperties: false,
   };
 }
@@ -408,13 +413,26 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   const text = String(message || '').trim().slice(0, 4000);
   if (!text) throw new Error('say what to do');
   const names = cfg.characters.map((c) => c.name);
+  // The character's Generate record, so "use the imported photo" or "g5" mean something.
+  let gallery = '';
+  const ch = character && cfg.characters.find((c) => c.name === character);
+  if (ch) {
+    try {
+      const s = require('./source').read(require('path').dirname(ch.rig));
+      gallery = [s.media ? `imported ${s.media.kind}: ${s.media.file}` : '', s.base ? `chosen image: ${s.base.from === 'image' ? 'the imported image' : s.base.file}` : 'nothing chosen yet',
+        ...(s.generations || []).slice(-8).map((g) => `${g.id} (${g.files.length} image${g.files.length > 1 ? 's' : ''}${g.picked && g.picked.length ? ', picked ' + g.picked.join(',') : ''}): ${String(g.description || g.prompt).slice(0, 140)}`),
+        `views ready to draw over: ${Object.keys(s.uses || {}).join(', ') || 'none'}`].filter(Boolean).join('\n');
+    } catch (e) { /* no record yet */ }
+  }
   const past = history.slice(-8).map((m) => `${m.role === 'user' ? 'User' : 'You'}: ${String(m.text || '').slice(0, 1000)}`).join('\n');
   const agent = set.kind === 'agent';
   const prompt = [
     'You are the coordinator in the rigkit studio, an app for making animated vector characters (drawn as SVG parts, rigged and animated).',
     `The project's characters: ${names.join(', ') || 'none yet'}. The user is on ${character ? `"${character}"` : 'no character'}, ${tab || 'generate'} tab${state ? `, state "${state}"` : ''}.`,
     'The studio\'s areas: generate (reference images and style ideas for one character, made by the project\'s image provider), parts (the drawing: move, recolour, redraw, split parts, expressions), animate (states, keys, inputs), behavior (the behavior graph).',
-    'Break the request into actions the studio runs in order: new_character (name, kind), generate (character, prompt, count: one action per style or idea; a new character can be generated for in the same answer), ask (area, character, message: an instruction for that area\'s own assistant).',
+    'Break the request into actions the studio runs in order: new_character (name, kind), generate (character, prompt, count, reference: one action per style or idea; reference true starts from the chosen image; a new character can be generated for in the same answer), use (character, pick, view, column: set up one view of an image as what Parts draws over, then open Parts; one action per view), ask (area, character, message: an instruction for that area\'s own assistant).',
+    gallery ? `What ${character} has to draw from:\n${gallery}` : '',
+    'After images are made, or when a step needs the user\'s say (paid images, which image or view to use), ask in the reply and give the answers as choices; act on the next message.',
     agent ? 'You can also do work yourself with rigkit\'s MCP tools on this project (rigkit_new_character, rigkit_generate: images from the project\'s image provider, which is paid; rigkit_parts, rigkit_rig, rigkit_anim, rigkit_behavior, rigkit_source, rigkit_build, rigkit_render_frame). List what you did in "changed", and return actions only for what you leave to the studio. Never draw images yourself: use rigkit_generate or a generate action.' : '',
     past ? `The conversation so far:\n${past}` : '',
     `The user asks: ${text}`,
@@ -430,9 +448,10 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const actions = [].concat(j.actions || []).filter((a) => a && COORD_ACTIONS.includes(a.do)).slice(0, 12).map((a) => ({
     do: a.do, name: str(a.name), kind: a.kind === 'topdown' ? 'topdown' : 'side', character: str(a.character), prompt: str(a.prompt),
-    count: Math.max(1, Math.min(4, Math.round(+a.count || 1))), area: ['parts', 'animate', 'behavior'].includes(a.area) ? a.area : null, message: str(a.message),
-  })).filter((a) => (a.do === 'new_character' ? a.name : a.do === 'generate' ? a.prompt : a.area && a.message));
-  return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), actions, by: set.label };
+    count: Math.max(1, Math.min(4, Math.round(+a.count || 1))), reference: a.reference === true, pick: str(a.pick),
+    view: str(a.view) || 'front', column: /^\d+\/\d+$/.test(a.column || '') ? a.column.split('/').map(Number) : null, area: ['parts', 'animate', 'behavior'].includes(a.area) ? a.area : null, message: str(a.message),
+  })).filter((a) => (a.do === 'new_character' ? a.name : a.do === 'generate' ? a.prompt : a.do === 'use' ? a.view : a.area && a.message));
+  return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), choices: [].concat(j.choices || []).map(String).filter(Boolean).slice(0, 4), actions, by: set.label };
 }
 
 // The Behavior tab's Save.
