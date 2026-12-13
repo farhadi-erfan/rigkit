@@ -83,6 +83,8 @@ function gate(root, config, tool, args) {
 
 // After a tool call: what the agent is doing, for the studio.
 function record(root, tool, args, ok) {
+  // Only edits: reads and the bridge's task polling don't lock the studio.
+  if (!isWrite(tool, args)) return;
   const a = (args && args.args) || [];
   try {
     writeJson(fileOf(root), {
