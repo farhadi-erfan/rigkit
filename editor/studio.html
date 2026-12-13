@@ -2194,7 +2194,11 @@ async function pDraw(prop) {
 // Open the Parts tab on a character, redrawn once it's visible (a hidden frame has no size).
 async function partsTo(dir) {
   D = null;
-  $('partsFrame').src = U(`/parts#${dir}`);
+  const want = U(`/parts#${dir}`), f = $('partsFrame');
+  let same = false, dirty = false;
+  try { same = f.contentWindow.location.href === new URL(want, location.href).href; dirty = f.contentWindow.eval('dirty'); } catch (e) { /* not loaded */ }
+  if (!same) f.src = want;
+  else if (!dirty) f.contentWindow.location.reload(); // already on it: reload, for a new reference
   await show('parts');
   for (const ms of [300, 1000, 2500]) setTimeout(() => { try { $('partsFrame').contentWindow.dispatchEvent(new Event('resize')); } catch (e) { /* not loaded */ } }, ms);
 }
@@ -2430,7 +2434,7 @@ setInterval(refreshStatus, 15000);
 // ---- live updates: edits made outside the studio (CLI, MCP, another tab) show here ----
 // The page's own writes (and the parts editor's) are ignored for a moment.
 let OWN = 0;
-{ const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') OWN = Date.now(); return f0(u, o); }; }
+{ const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { OWN = Date.now(); return f0(u, o).finally(() => { OWN = Date.now(); }); } return f0(u, o); }; }
 function liveUpdates() {
   if (!window.EventSource) return;
   const es = new EventSource(U('/studio/events'));
@@ -2441,6 +2445,7 @@ function liveUpdates() {
 async function onLive(ev) {
     let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
     if (msg.agent) return agentLive(msg.agent);
+    if (msg.change) return onChange(msg.change);
     const frame = $('partsFrame').contentWindow;
     const own = Math.max(OWN, (frame && frame.RIGKIT_OWN) || 0);
     if (Date.now() - own < 2500) return;
@@ -2460,6 +2465,32 @@ async function onLive(ev) {
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded'); }
     if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
 }
+// A change from the project's change log (actions.js), made here, in another
+// studio, or by an agent over MCP: every page shows it, and the studio follows
+// an agent's (unless "follow it" is off or it's paused).
+async function onChange(c) {
+  let genOwn = 0; try { genOwn = $('genFrame').contentWindow.RIGKIT_OWN || 0; } catch (e) { /* not loaded */ }
+  const ownHere = Date.now() - Math.max(OWN, genOwn) < 4000 && c.by === 'studio'; // this page did it, and shows it already
+  const follow = c.by === 'mcp' && $('agentFollow').checked && !(AGL && AGL.paused);
+  const here = cur && cur.dir === c.dir;
+  if (c.type === 'character') {
+    await loadChars();
+    if (follow) await pickByName(c.character, 'generate');
+    if (!ownHere) toast(`New character: ${c.character}`);
+    return;
+  }
+  if (ownHere) return;
+  if (['generated', 'chosen', 'marked', 'reference'].includes(c.type)) {
+    if (follow && !here) { await pickByName(c.character, c.type === 'reference' ? 'parts' : 'generate'); if (c.type === 'reference') await partsTo(cur.dir); return; }
+    if (!here) return;
+    try { $('genFrame').contentWindow.postMessage({ rigkit: 'refresh' }, location.origin); } catch (e) { /* not loaded */ }
+    if (c.type === 'reference') {
+      let dirty = false; try { dirty = $('partsFrame').contentWindow.eval('dirty'); } catch (e) { /* not loaded */ }
+      if (follow && tab !== 'parts') await partsTo(cur.dir);
+      else if (!dirty) { try { $('partsFrame').contentWindow.location.reload(); } catch (e) { /* not loaded */ } }
+    } else if (follow && tab !== 'generate') await show('generate');
+  }
+}
 // ---- an agent editing the project over MCP (agentlive.js): show it, follow it, pause it ----
 // The Assistant button's label: the agent editing (or paused), else a studio task it's on, else who answers.
 let BRIDGE_TASK = null;
@@ -2477,7 +2508,7 @@ function assistantWho(task) {
   else { who.classList.remove('busy'); aiLabel(); }
 }
 let AGL = null, AGL_AT = null; // AGL_AT: the last call already seen (null before the first message)
-const TOOL_TAB = { rigkit_anim: 'animate', rigkit_parts: 'parts', rigkit_rig: 'rig', rigkit_behavior: 'behavior', rigkit_build: 'build' };
+const TOOL_TAB = { rigkit_anim: 'animate', rigkit_parts: 'parts', rigkit_rig: 'rig', rigkit_behavior: 'behavior', rigkit_build: 'build' }; // the rest follow their change (onChange)
 function agentWhat(l) {
   if (!l) return '';
   const who = l.character || l.target || '';

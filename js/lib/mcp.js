@@ -14,6 +14,7 @@
 // Paid assistant calls (rigkit ask) are not exposed: the connected agent is
 // the assistant.
 'use strict';
+const ACT = require('./actions');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -33,7 +34,8 @@ const TOOLS = [
   { name: 'rigkit_behavior', description: 'The Behavior tab: target is a character (its own behavior.json) or a project behavior by name or path; args like `rigkit behavior <target> ...`: ["show"] | ["graph"] (Mermaid) | ["validate"] | ["run", "--events", "shake@3000", "--vars", "k=v", "--seed", "1", "--json"] (simulated time, stubbed actions) | ["node", "add"|"rm"|"rename"|"set"|"start", ...] | ["edge", "add", from, to, "--on", "event", "--event", e] | ["edge", "rm", n] | ["step", "add", node, "state", actor, state] | ["step", "rm"|"move", ...]. Steps and edges count from 1. "to": "<back>" returns to what an interruption interrupted.', inputSchema: { type: 'object', properties: { target: { type: 'string' }, args: argsProp('the `rigkit behavior <target>` arguments; default ["show"]') }, required: ['target'], additionalProperties: false } },
   { name: 'rigkit_source', description: 'The Generate tab\'s record for a character (source/source.json): its gallery of generations (prompts, providers, dates, notes, picks; images made elsewhere too), the chosen image and the reference images made from it. step "status" (the record as JSON) | "choose" (pick: "g3:1", "image" or "frame:<n>") | "use" (fit the chosen image onto the stage as reference-<view>.png: view, stage [w, h], column [i, n]) | "mark" (id, notes, picked [n...]). No paid step: generating images is the studio\'s Generate (the user picks the provider).', inputSchema: { type: 'object', properties: { character: { type: 'string' }, step: { type: 'string', enum: ['status', 'choose', 'use', 'mark'] }, pick: { type: 'string' }, view: { type: 'string' }, stage: { type: 'array', items: { type: 'number' } }, column: { type: 'array', items: { type: 'number' } }, id: { type: 'string' }, notes: { type: 'string' }, picked: { type: 'array', items: { type: 'integer' } } }, required: ['character', 'step'], additionalProperties: false } },
   { name: 'rigkit_new_character', description: 'Start a new character in this project: rigkit\u2019s starter figure in characters/<name>/ (draw.py, its rig and parts), added to rigkit.config.js, so the studio can open it at once. kind "side" (front and side views, the default) or "topdown" (down, up and side views, for top-down games). Then reshape it with rigkit_parts, or generate reference images for it in the studio\u2019s Generate (rigkit_source keeps its gallery).', inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'lowercase letters, digits and -' }, kind: { type: 'string', enum: ['side', 'topdown'] } }, required: ['name'], additionalProperties: false } },
-  { name: 'rigkit_generate', description: 'Make reference images for a character with the project\u2019s image provider (OpenAI or Gemini, with the project\u2019s key; paid per image), into its Generate gallery. Use it when the user wants images or style ideas; never draw them yourself. prompt: a complete prompt (who, style, look; for a sheet to rig from, a front view on the left and a side view facing right on the right on one baseline). count 1-4. provider: "openai", "gemini" or "placeholder" (free cards, for trying the flow); default the project\u2019s. turnaround "biped"/"topdown" adds rigkit\u2019s flat turnaround wording to the prompt.', inputSchema: { type: 'object', properties: { character: { type: 'string' }, prompt: { type: 'string' }, count: { type: 'integer', minimum: 1, maximum: 4 }, provider: { type: 'string' }, turnaround: { type: 'string', enum: ['biped', 'topdown'] } }, required: ['character', 'prompt'], additionalProperties: false } },
+  { name: 'rigkit_generate', description: 'Make reference images for a character with the project\u2019s image provider (OpenAI or Gemini, with the project\u2019s key; paid per image), into its Generate gallery. Use it when the user wants images or style ideas; never draw them yourself. prompt: a complete prompt (who, style, look; for a sheet to rig from, a front view on the left and a side view facing right on the right on one baseline). count 1-4. provider: "openai", "gemini" or "placeholder" (free cards, for trying the flow); default the project\u2019s. turnaround "biped"/"topdown" adds rigkit\u2019s flat turnaround wording to the prompt.', inputSchema: { type: 'object', properties: { character: { type: 'string' }, prompt: { type: 'string' }, count: { type: 'integer', minimum: 1, maximum: 4 }, provider: { type: 'string' }, reference: { type: 'boolean', description: 'start from the character\u2019s chosen image (an imported photo or a picked generation)' }, turnaround: { type: 'string', enum: ['biped', 'topdown'] } }, required: ['character', 'prompt'], additionalProperties: false } },
+  { name: 'rigkit_reference', description: 'Set up one view of an image as what the character is drawn over in Parts (reference-<view>.png beside draw.py; Parts shows it under the drawing). pick: the image, e.g. "g5:1" (else the chosen one). column "i/n" takes one view of a sheet with several side by side, e.g. "1/4". Open studios switch to it live.', inputSchema: { type: 'object', properties: { character: { type: 'string' }, view: { type: 'string', description: 'front or side (top-down: down, up, side)' }, pick: { type: 'string' }, column: { type: 'string' } }, required: ['character'], additionalProperties: false } },
   { name: 'rigkit_mocap', description: 'The motion library for rigkit_anim from-mocap: 232 clips that ship with rigkit (193 styled walks and runs from 100STYLE: chicken, old, robot, penguin, akimbo, neutral...; CMU walks: drunk, sad, happy, shy, scared, zombie, march, limp...; jumps, dances, kicks, waves, falls, sitting...), CMU\u2019s full catalog of 2,435 clips (an id like "91_09" downloads on first use) and BVH files in a folder. query: words to search (none lists what ships with rigkit). Then: rigkit_anim ["from-mocap", "<id>", "--state", "walk", "--apply"]; library loops are one cycle already, CMU clips want "--cycle" or "--from"/"--to".', inputSchema: { type: 'object', properties: { query: { type: 'string' }, folder: { type: 'string', description: 'a folder of BVH files to search too' } }, additionalProperties: false } },
   { name: 'rigkit_gait', description: 'Check walks and runs (any state named walk/run/jog): planted feet that slide (eased, lifted or not matching the ground speed), views that step different distances, both feet up in a walk, arms swinging with the same-side foot, a front view whose face looks to one side, front/back feet drawn pointing sideways, feet hidden behind the body. No browser. Each finding has where and a fix; info has the measurements (stance share, travel per cycle) and which views were checked; coverage lists each state\u2019s checked views and those with no known travel direction (diagonals are read from names like downRight, or set options gait.axes.<view> = [dx, dy]). Run it after changing a walk, the feet or the face, and after updating rigkit.', inputSchema: { type: 'object', properties: { characters: { type: 'array', items: { type: 'string' } }, states: { type: 'array', items: { type: 'string' } } }, additionalProperties: false } },
   // Frames and verification (render.js / verify.js: headless Chromium, set up once with `rigkit render --setup`).
@@ -87,23 +89,16 @@ function core({ root, config }) {
       }), null, 2));
     });
     if (name === 'rigkit_generate') {
-      const cfg = loadCfg();
-      const ch = cfg.characters.find((c) => c.name === a.character);
-      if (!ch) throw new Error(`no character "${a.character}" (${cfg.characters.map((c) => c.name).join(', ')})`);
-      const S = require('./source'), G = require('./generate');
-      const dir = require('path').dirname(ch.rig);
-      const conf = S.generator(dir); G.loadEnv(conf.root);
-      const ready = G.available().filter((p) => p.ready);
-      const provider = a.provider || (conf.command && G.PROVIDERS[conf.command] ? conf.command : null) || ((ready.find((p) => p.paid) || ready[0]) || {}).name;
-      if (!provider) throw new Error('no image provider is ready: set OPENAI_API_KEY or GEMINI_API_KEY in the project\u2019s .env');
-      const before = (S.read(dir).generations || []).length;
-      await S.generate(dir, { prompt: String(a.prompt), count: Math.max(1, Math.min(4, a.count || 1)), provider, turnaround: a.turnaround || undefined });
-      const gens = S.read(dir).generations || [];
-      const g = gens.length > before ? gens[gens.length - 1] : null;
-      return { text: g ? `made ${g.files.length} image(s) with ${provider} for ${ch.name} (${g.id}); they\u2019re in its Generate gallery` : 'nothing was made', isError: !g };
+      const g = await ACT.generate({ config, root, by: 'mcp' }, { character: a.character, prompt: String(a.prompt), count: Math.max(1, Math.min(4, a.count || 1)), provider: a.provider, reference: a.reference ? 'base' : null, turnaround: a.turnaround || undefined });
+      return { text: `made ${g.files.length} image(s) with ${g.provider} for ${a.character} (${g.id}); they\u2019re in its Generate gallery. To draw from one: rigkit_reference` };
     }
+    if (name === 'rigkit_reference') return capture(() => {
+      const col = typeof a.column === 'string' && /^\d+\/\d+$/.test(a.column) ? a.column.split('/').map(Number) : null;
+      const u = ACT.reference({ config, root, by: 'mcp' }, { character: a.character, view: a.view || 'front', column: col, pick: a.pick || null });
+      console.log(`${a.character}: the ${a.view || 'front'} view is set up to draw over (${u.file}); Parts shows it under the drawing`);
+    });
     if (name === 'rigkit_new_character') return capture(() => {
-      const r = require('./newchar').create(config, { name: a.name, topdown: a.kind === 'topdown' });
+      const r = ACT.newCharacter({ config, root, by: 'mcp' }, { name: a.name, kind: a.kind });
       console.log(`made ${r.name} in ${r.dir}${r.added ? ', added to rigkit.config.js' : ' (rigkit.config.js has no characters list to add it to: add it by hand)'}; open it in the studio, or reshape it with rigkit_parts`);
     });
     if (name === 'rigkit_mocap') return capture(() => C.mocapCmd([...(a.query ? ['search', ...String(a.query).split(/\s+/)] : ['list']), ...(a.folder ? ['--folder', a.folder] : [])], root));
@@ -177,9 +172,10 @@ function core({ root, config }) {
       const ch = cfg.characters.find((c) => c.name === a.character);
       if (!ch) throw new Error(`no character "${a.character}"`);
       const d = path.dirname(ch.rig);
-      if (a.step === 'choose') S.choose(d, String(a.pick || ''));
-      else if (a.step === 'use') S.use(d, { view: a.view || 'front', stage: a.stage || [700, 1000], column: a.column || null });
-      else if (a.step === 'mark') S.mark(d, String(a.id || ''), { notes: a.notes, picked: a.picked });
+      const act = { config, root, by: 'mcp' };
+      if (a.step === 'choose') ACT.choose(act, { character: ch.name, pick: String(a.pick || '') });
+      else if (a.step === 'use') ACT.reference(act, { character: ch.name, view: a.view || 'front', stage: a.stage || [700, 1000], column: a.column || null });
+      else if (a.step === 'mark') ACT.mark(act, { character: ch.name, id: String(a.id || ''), notes: a.notes, picked: a.picked });
       else if (a.step !== 'status') throw new Error('step is status, choose, use or mark');
       console.log(JSON.stringify(S.read(d), null, 1));
     });
