@@ -35,7 +35,8 @@ function presetRef(root, preset) {
 // The config line for it, at the end of `characters: [...]`. A config that
 // lists names ('a', 'b') gets the name; one that lists objects gets
 // { rig: ... }. Returns false when there's no such list to add to.
-function addToConfig(cfgFile, name, { topdown = false } = {}) {
+// extra: data fields to add to the entry (artboard, options), from a package.
+function addToConfig(cfgFile, name, { topdown = false, extra = null } = {}) {
   const src = fs.readFileSync(cfgFile, 'utf8');
   const m = src.match(/characters\s*:\s*\[(\s*)/);
   if (!m) return false;
@@ -56,7 +57,8 @@ function addToConfig(cfgFile, name, { topdown = false } = {}) {
   const names = /^\s*['"]/.test(body) || (!last.trim() && false);
   const multi = m[1].includes('\n');
   const indent = multi ? m[1].slice(m[1].lastIndexOf('\n') + 1) : '';
-  const item = names ? `'${name}'` : `{ rig: 'characters/${name}/${name}.rig.json'${topdown ? `, ...require(${JSON.stringify(presetRef(path.dirname(cfgFile), 'topdown'))})` : ''} }`;
+  const more = Object.entries(extra || {}).filter(([, v]) => v !== undefined && v !== null && !(typeof v === 'object' && !Object.keys(v).length)).map(([k, v]) => `, ${k}: ${JSON.stringify(v)}`).join('');
+  const item = names ? `'${name}'` : `{ rig: 'characters/${name}/${name}.rig.json'${topdown ? `, ...require(${JSON.stringify(presetRef(path.dirname(cfgFile), 'topdown'))})` : ''}${more} }`;
   const sep = !last.trim() ? (multi ? '\n' + indent + '  ' : '') : last.endsWith(',') ? (multi ? '\n' + indent : ' ') : (multi ? ',\n' + indent : ', ');
   const tail = src.slice(open + 1 + last.length, end);
   const out = src.slice(0, open + 1) + last + sep + item + (multi && (!last.trim() || last.endsWith(',')) ? ',' : '') + tail + src.slice(end);

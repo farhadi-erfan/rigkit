@@ -509,6 +509,22 @@ async function studio(req, res, p, configFile, root) {
   }
   if (p === '/studio/rive-status') return json(rive.status());
   // The coordinator (ops.js coordinate) and the characters it, or the user, makes.
+  // .golzar packages and the assistant chats.
+  if (p === '/studio/export' || p === '/studio/import' || p === '/studio/chats') {
+    const ctx = { config: configFile, root: path.dirname(configFile), by: 'studio' }, url = new URL(req.url, 'http://x');
+    const raw = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); });
+    if (p === '/studio/export') {
+      const e = require('./actions').exportChar(ctx, { character: url.searchParams.get('character'), history: url.searchParams.get('history') !== '0' });
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${e.file}"`, 'Cache-Control': 'no-store' });
+      return res.end(e.data);
+    }
+    if (req.method !== 'POST' && p === '/studio/import') throw new Error('POST it');
+    if (p === '/studio/import') return json(require('./actions').importChar(ctx, await raw(), { name: url.searchParams.get('name') || undefined }));
+    const G = require('./golzar');
+    const dirFor = (name) => { if (!name) return null; try { return require('./actions').charOf(ctx, name).dir; } catch (e) { return null; } };
+    if (req.method === 'POST') { const a = JSON.parse((await raw()).toString('utf8') || '{}'); G.saveChats(ctx.root, dirFor(a.character), { areas: a.areas, coordinator: a.coordinator }); return json({ ok: true }); }
+    return json(G.loadChats(ctx.root, dirFor(url.searchParams.get('character'))));
+  }
   if (p === '/studio/coordinate' || p === '/studio/new-character') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(JSON.parse(Buffer.concat(c).toString('utf8') || '{}'))); });

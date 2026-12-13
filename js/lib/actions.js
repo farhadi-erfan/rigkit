@@ -79,6 +79,17 @@ function newCharacter(ctx, { name, kind = 'side' } = {}) {
   return r;
 }
 
+// A character as a .golzar package, and one brought in from a package.
+function exportChar(ctx, { character, history = true } = {}) {
+  const c = charOf(ctx, character), cfg = require('./config').load(ctx.config);
+  return require('./golzar').exportChar(cfg, c.ch, { history });
+}
+function importChar(ctx, data, { name } = {}) {
+  const r = require('./golzar').importPackage(ctx.config, data, { name });
+  record(ctx.root, { type: 'character', character: r.name, dir: r.dir, kind: r.setup, imported: true, by: ctx.by });
+  return r;
+}
+
 // The image provider: the one asked for, the project's configured one, else a
 // ready paid one (OpenAI, Gemini), else whatever is ready.
 function providerFor(dir, asked) {
@@ -126,4 +137,4 @@ function mark(ctx, { character, id, notes, picked }) {
   record(ctx.root, { type: 'marked', character: c.name, dir: c.rel, id, by: ctx.by });
 }
 
-module.exports = { record, since, end, logFile, charOf, sourceDir, providerFor, newCharacter, generate, choose, reference, mark };
+module.exports = { record, since, end, logFile, charOf, sourceDir, providerFor, newCharacter, exportChar, importChar, generate, choose, reference, mark };

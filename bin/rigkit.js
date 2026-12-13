@@ -12,6 +12,15 @@ const stamp = require('../js/lib/stamp');
 const KIT = path.join(__dirname, '..');
 const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: an opt-in fallback export)
 
+  rigkit export <char> [--out f.golzar] [--no-history]
+                             one character as a .golzar file (a zip): draw.py, rig,
+                             parts, edits, poses, behavior, config entry; with its
+                             history (gallery, references, assistant chats) unless
+                             --no-history
+  rigkit import <f.golzar> [--name n]
+                             bring one in: characters/<name>/, rigkit path fixed,
+                             added to the config, parts drawn; says when its setup
+                             (side / top-down) doesn't match the project's
   rigkit init [name] [--topdown]
                              start a project here: rigkit.config.js and a
                              starter character in characters/<name>/draw.py
@@ -568,6 +577,24 @@ try {
   else if (cmd === 'mocap') {
     // The motion library (clips that ship with rigkit, CMU's catalog, BVH folders).
     try { require('../js/lib/cli').mocapCmd(args.slice(1)); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+  }
+  else if (cmd === 'export' || cmd === 'import') {
+    // .golzar packages: one character, with or without its history.
+    try {
+      const cfgFile = path.resolve(opt('--config') || 'rigkit.config.js'), ctx = { config: cfgFile, root: path.dirname(cfgFile), by: 'cli' };
+      const A = require('../js/lib/actions'), pos = args.slice(1).filter((x, i, l) => !x.startsWith('--') && !(l[i - 1] || '').match(/^--(out|name|config)$/));
+      if (cmd === 'export') {
+        if (!pos[0]) throw new Error('rigkit export <character> [--out file.golzar] [--no-history]');
+        const e = A.exportChar(ctx, { character: pos[0], history: !flag('--no-history') });
+        const out = path.resolve(opt('--out') || e.file);
+        fs.writeFileSync(out, e.data);
+        console.log(`${path.relative(process.cwd(), out)}: ${Math.round(e.data.length / 1024)} KB, ${e.manifest.files} files, ${e.manifest.setup} (${e.manifest.views.join(', ')})${e.manifest.history ? ', with its history' : ''}`);
+      } else {
+        if (!pos[0]) throw new Error('rigkit import <file.golzar> [--name n]');
+        const r = A.importChar(ctx, fs.readFileSync(path.resolve(pos[0])), { name: opt('--name') });
+        console.log([`imported ${r.name} into ${r.dir}${r.added ? ', added to rigkit.config.js' : ''}`, ...r.notes].join('\n'));
+      }
+    } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
