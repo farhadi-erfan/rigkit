@@ -136,11 +136,12 @@ function choose(ctx, { character, pick }) {
 }
 
 // Set up one view of the chosen image (or `pick`) as what Parts draws over.
-function reference(ctx, { character, view = 'front', column = null, pick = null, stage } = {}) {
+function reference(ctx, { character, view = 'front', column = null, row = null, crop = null, pick = null, stage } = {}) {
   const c = sourceDir(ctx, character);
   const S = require('./source');
   if (pick) S.choose(c.dir, pick);
-  const u = S.use(c.dir, { view, column, ...(stage ? { stage } : {}) });
+  const frac = (v) => (typeof v === 'string' && /^\d+\/\d+$/.test(v) ? v.split('/').map(Number) : Array.isArray(v) ? v.map(Number) : null);
+  const u = S.use(c.dir, { view, column: frac(column), row: frac(row), crop: Array.isArray(crop) ? crop.map(Number) : null, ...(stage ? { stage } : {}) });
   record(ctx.root, { type: 'reference', character: c.name, dir: c.rel, view, by: ctx.by });
   return u;
 }

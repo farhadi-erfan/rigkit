@@ -24,6 +24,9 @@
   .stage { flex: 1; min-height: 160px; background: var(--stage-bg); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow: hidden; padding: 10px; }
   #base { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
   #base img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  #base { position: relative; }
+  #base.boxing { cursor: crosshair; }
+  #cropBox { position: absolute; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
   #baseCap { font-size: 12px; color: var(--muted); margin-top: 6px; text-align: center; }
   #baseCap code { font-size: 11px; }
   .stage .empty { color: var(--muted); text-align: center; max-width: 340px; }
@@ -159,6 +162,10 @@
         <option value="1/3">left third (down)</option><option value="2/3">middle third (up)</option><option value="3/3">right third (side)</option>
         <option value="1/4">1st of 4 views</option><option value="2/4">2nd of 4 views</option><option value="3/4">3rd of 4 views</option><option value="4/4">4th of 4 views</option>
       </select></label>
+      <label class="prow" title="A sheet with rows (views on top, parts below): which band, cut at the blank space between them">Rows <select id="row" aria-label="Which row of the image">
+        <option value="">all of it</option><option value="1/2">top row</option><option value="2/2">bottom row</option><option value="1/3">top of 3</option><option value="2/3">middle of 3</option><option value="3/3">bottom of 3</option>
+      </select></label>
+      <div class="prow" title="Drag a box on the chosen image to use only what's inside (before Rows and From)">Box <span><button class="b" id="boxGo">Drag a box…</button> <button class="b" id="boxClear" hidden>Clear</button></span></div>
       <div class="acts"><button class="b primary" id="use" disabled title="Fit the chosen image onto the stage, standing on the bottom margin, beside draw.py">Make reference-front.png</button></div>
       <div id="uses"></div>
     </div>
@@ -168,7 +175,7 @@
 const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
 
 const $ = (id) => document.getElementById(id);
-let dir = '', S = null, REFSEL = []; // REFSEL: references ticked for the next generation
+let dir = '', S = null, REFSEL = [], LASTBASE = null; // REFSEL: references ticked for the next generation
 const url = (f) => U(`/${dir}/${f}`.replace(/\/+/g, '/')) + `?t=${Date.now()}`;
 function say(t, err) { $('status').textContent = t; $('status').classList.toggle('err', !!err); }
 
@@ -240,7 +247,8 @@ function render(fresh) {
   }
   $('refsWrap').hidden = !(S.refs || []).length;
   $('refsHint').textContent = REFSEL.length ? `${REFSEL.length} will go with the next generation${$('useRef').checked ? ', after the chosen image' : ''}. Say in the prompt what each is for.` : 'Click one to send it with the next generation.';
-  $('base').innerHTML = S.base ? `<img src="${url(S.base.file)}" alt="Chosen image">` : '<div class="empty">Import an image or a video, or generate one, then choose it on the left.</div>';
+  if ((S.base && S.base.file) !== LASTBASE) { CROP = null; LASTBASE = S.base && S.base.file; }
+  $('base').innerHTML = S.base ? `<img src="${url(S.base.file)}" alt="Chosen image" onload="cropShow()">` : '<div class="empty">Import an image or a video, or generate one, then choose it on the left.</div>';
   $('baseCap').innerHTML = S.base ? `Chosen: ${S.base.from === 'frame' ? `frame ${S.base.index} (${S.base.time}s)` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'} · <code>${esc(S.base.file)}</code>` : '';
   $('zoomBase').disabled = !S.base;
   $('use').disabled = !S.base; viewLabel();
@@ -514,8 +522,35 @@ $('view').oninput = viewLabel;
 $('use').onclick = async () => {
   const view = $('view').value.trim() || 'front';
   const column = $('col').value ? $('col').value.split('/').map(Number) : null;
-  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value], column })) say(`The ${view} view is ready to draw over: Open in Parts.`);
+  const row = $('row').value ? $('row').value.split('/').map(Number) : null;
+  if (await call('use', { view, stage: [+$('sw').value, +$('sh').value], column, row, crop: CROP })) say(`The ${view} view is ready to draw over: Open in Parts.`);
 };
+// A box on the chosen image (fractions of it), drawn by dragging.
+let CROP = null;
+function cropShow() {
+  const img = $('base').querySelector('img'); let b = $('cropBox');
+  $('boxClear').hidden = !CROP; $('boxGo').textContent = CROP ? 'Drag again…' : 'Drag a box…';
+  if (!CROP || !img) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'cropBox'; $('base').append(b); }
+  const r = img.getBoundingClientRect(), o = $('base').getBoundingClientRect();
+  Object.assign(b.style, { left: `${r.left - o.left + CROP[0] * r.width}px`, top: `${r.top - o.top + CROP[1] * r.height}px`, width: `${(CROP[2] - CROP[0]) * r.width}px`, height: `${(CROP[3] - CROP[1]) * r.height}px` });
+}
+$('boxGo').onclick = () => {
+  if (VIEW !== 'chosen') setView('chosen');
+  const img = $('base').querySelector('img'); if (!img) return say('Choose an image first.', true);
+  $('base').classList.add('boxing'); say('Drag over the part of the image to use.');
+  const at = (e) => { const r = img.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+  const down = (e) => {
+    e.preventDefault(); const a = at(e);
+    const mv = (ev) => { const b = at(ev); CROP = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; cropShow(); };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); $('base').classList.remove('boxing'); $('base').removeEventListener('pointerdown', down);
+      if (CROP && (CROP[2] - CROP[0] < 0.02 || CROP[3] - CROP[1] < 0.02)) CROP = null; cropShow(); say(CROP ? 'Box set: Make reference uses only what is inside it.' : ''); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  };
+  $('base').addEventListener('pointerdown', down);
+};
+$('boxClear').onclick = () => { CROP = null; cropShow(); };
+addEventListener('resize', cropShow);
 $('pick').onclick = async () => {
   if (await call('frame', { index: frameAt() })) say(`Picked frame ${frameAt()}; it's the chosen image now.`);
 };

@@ -400,58 +400,83 @@ function choose(dir, pick) {
 // background round the subject is trimmed first (trim: false keeps the whole
 // image); then it's scaled to fit inside the stage with a margin, centred,
 // standing on the bottom margin.
-// column: [i, n] takes the i-th of n equal columns first (one view of a
-// turnaround sheet: [1, 2] the front, [2, 2] the side).
-function use(dir, { view = 'front', stage = [700, 1000], margin = 0.05, trim = true, column = null } = {}) {
-  if (column && !(column[1] >= 1 && column[0] >= 1 && column[0] <= column[1])) throw new Error('column is i/n, e.g. 1/2');
+// column: [i, n] takes the i-th of n views side by side first (one view of a
+// turnaround sheet: [1, 2] the front, [2, 2] the side); row: [i, n] the i-th
+// of n bands from the top (a sheet with views on top and parts below);
+// crop: [x0, y0, x1, y1] a box as fractions of the image, before both.
+// The sheet's plain background (whatever touches the edges) becomes the
+// stage's white, and thin lines (a ground line, a rule) don't stretch the trim.
+function use(dir, { view = 'front', stage = [700, 1000], margin = 0.05, trim = true, column = null, row = null, crop = null } = {}) {
+  for (const [k, v] of [['column', column], ['row', row]]) if (v && !(v[1] >= 1 && v[0] >= 1 && v[0] <= v[1])) throw new Error(`${k} is i/n, e.g. 1/2`);
+  if (crop && !(crop.length === 4 && crop.every((v) => v >= 0 && v <= 1) && crop[2] > crop[0] && crop[3] > crop[1])) throw new Error('crop is [x0, y0, x1, y1], fractions of the image');
   const s = read(dir);
   if (!s.base) throw new Error('choose a base image first');
   if (!/^[\w-]+$/.test(view)) throw new Error('view names use letters, digits, - and _');
   const out = path.join(dir, `reference-${view}.png`);
   const py = `
-import sys
-from PIL import Image
-from PIL import ImageChops
+import sys, json
+from PIL import Image, ImageChops, ImageDraw
 src, out, w, h, m, trim = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), float(sys.argv[5]), sys.argv[6] == '1'
+ci, cn, ri, rn = int(sys.argv[7]), int(sys.argv[8]), int(sys.argv[9]), int(sys.argv[10])
+crop = json.loads(sys.argv[11])
 im = Image.open(src).convert('RGBA')
-ci, cn = int(sys.argv[7]), int(sys.argv[8])
-if cn > 1:  # one view of a sheet: cut at the widest blank gaps between the views
+if crop:
+    im = im.crop((round(crop[0] * im.width), round(crop[1] * im.height), round(crop[2] * im.width), round(crop[3] * im.height)))
+def inkof(im):
     corner = im.getpixel((0, 0))
-    ink = ImageChops.difference(im, Image.new('RGBA', im.size, corner)).convert('L').point(lambda v: 255 if v > 24 else 0)
-    cols = [sum(1 for y in range(0, im.height, 2) if ink.getpixel((x, y))) for x in range(im.width)]
-    thin = max(3, im.height // 2 // 50)  # a ground line or a thin rule doesn't count as a view
-    blank = [c <= thin for c in cols]
-    gaps, x = [], 0
-    while x < im.width:
-        if blank[x]:
-            s = x
-            while x < im.width and blank[x]:
-                x += 1
-            if s > 0 and x < im.width:
-                gaps.append((x - s, (s + x) // 2))
+    return ImageChops.difference(im, Image.new('RGBA', im.size, corner)).convert('L').point(lambda v: 255 if v > 24 else 0)
+def cut(im, i, n, across):
+    # the i-th of n views, cut at the widest blank gaps between them (across: rows)
+    ink = inkof(im)
+    W, H = (im.height, im.width) if across else (im.width, im.height)
+    px = (lambda a, b: ink.getpixel((b, a))) if across else (lambda a, b: ink.getpixel((a, b)))
+    counts = [sum(1 for b in range(0, H, 2) if px(a, b)) for a in range(W)]
+    thin = max(3, H // 2 // 50)  # a ground line or a thin rule doesn't count as a view
+    blank = [c <= thin for c in counts]
+    gaps, a = [], 0
+    while a < W:
+        if blank[a]:
+            s0 = a
+            while a < W and blank[a]:
+                a += 1
+            if s0 > 0 and a < W:
+                gaps.append((a - s0, (s0 + a) // 2))
         else:
-            x += 1
-    if len(gaps) >= cn - 1:
-        cuts = sorted(c for _, c in sorted(gaps, reverse=True)[:cn - 1])
-    else:  # no clear gaps: equal columns
-        cuts = [round(im.width * k / cn) for k in range(1, cn)]
-    edges = [0] + cuts + [im.width]
-    im = im.crop((edges[ci - 1], 0, edges[ci], im.height))
-if trim:  # crop to what differs from the corner colour (a plain background)
-    bg = Image.new('RGBA', im.size, im.getpixel((0, 0)))
-    box = ImageChops.difference(im, bg).convert('L').point(lambda v: 255 if v > 24 else 0).getbbox()
-    if box:
-        im = im.crop(box)
+            a += 1
+    cuts = sorted(c for _, c in sorted(gaps, reverse=True)[:n - 1]) if len(gaps) >= n - 1 else [round(W * k / n) for k in range(1, n)]
+    e = [0] + cuts + [W]
+    return im.crop((0, e[i - 1], im.width, e[i]) if across else (e[i - 1], 0, e[i], im.height))
+if rn > 1:
+    im = cut(im, ri, rn, True)
+if cn > 1:
+    im = cut(im, ci, cn, False)
+if trim:
+    # The background: the plain colour connected to the edges goes transparent
+    # (a cream sheet doesn't leave a cream box on the white stage).
+    ink = inkof(im)
+    for xy in ((0, 0), (im.width - 1, 0), (0, im.height - 1), (im.width - 1, im.height - 1)):
+        if ink.getpixel(xy) == 0:
+            ImageDraw.floodfill(ink, xy, 128)
+    a = im.getchannel('A').point(lambda v: v)
+    a.paste(0, mask=ink.point(lambda v: 255 if v == 128 else 0))
+    im.putalpha(a)
+    # Trim to the figure: columns and rows with more than a thin line of ink.
+    fg = ink.point(lambda v: 255 if v == 255 else 0)
+    tw, th = max(2, im.height // 120), max(2, im.width // 120)
+    cols = [x for x in range(im.width) if sum(1 for y in range(0, im.height, 2) if fg.getpixel((x, y))) > tw]
+    rows = [y for y in range(im.height) if sum(1 for x in range(0, im.width, 2) if fg.getpixel((x, y))) > th]
+    if cols and rows:
+        im = im.crop((cols[0], rows[0], cols[-1] + 1, rows[-1] + 1))
 k = min(w * (1 - 2 * m) / im.width, h * (1 - 2 * m) / im.height)
 im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
 bg = Image.new('RGBA', (w, h), 'white')
 bg.alpha_composite(im, ((w - im.width) // 2, round(h * (1 - m)) - im.height))
 bg.convert('RGB').save(out)
 `;
-  const r = spawnSync('python3', ['-c', py, path.join(dir, s.base.file), out, String(stage[0]), String(stage[1]), String(margin), trim ? '1' : '0', String(column ? column[0] : 1), String(column ? column[1] : 1)], { encoding: 'utf8' });
+  const r = spawnSync('python3', ['-c', py, path.join(dir, s.base.file), out, String(stage[0]), String(stage[1]), String(margin), trim ? '1' : '0', String(column ? column[0] : 1), String(column ? column[1] : 1), String(row ? row[0] : 1), String(row ? row[1] : 1), JSON.stringify(crop || null)], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error('fitting the image failed (needs python3 with pillow): ' + (r.stderr || '').trim().slice(-300));
   s.uses = s.uses || {};
-  s.uses[view] = { file: rel(dir, out), stage, trim, ...(column ? { column: column.join('/') } : {}), base: s.base, at: new Date().toISOString() };
+  s.uses[view] = { file: rel(dir, out), stage, trim, ...(column ? { column: column.join('/') } : {}), ...(row ? { row: row.join('/') } : {}), ...(crop ? { crop } : {}), base: s.base, at: new Date().toISOString() };
   write(dir, s);
   // The Parts tab shows parts/reference.json's image under the drawing (draw.py
   // --parts writes it): point it at this one now, for the front view or when

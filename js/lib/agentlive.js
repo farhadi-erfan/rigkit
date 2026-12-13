@@ -36,7 +36,9 @@ function watchedFiles(config) {
     const add = (f) => { try { files.push([f, fs.statSync(f).mtimeMs]); } catch (e) { /* gone */ } };
     for (const ch of cfg.characters) {
       const d = path.dirname(ch.rig);
-      add(ch.rig); add(path.join(d, 'parts', 'layout.json')); add(path.join(d, 'behavior.json'));
+      add(ch.rig); add(path.join(d, 'parts', 'layout.json')); add(path.join(d, 'behavior.json')); add(path.join(d, 'draw.py'));
+      // The parts' drawings: draw.py --parts rewrites them without changing the layout.
+      const pd = path.join(d, 'parts'); if (fs.existsSync(pd)) for (const f of fs.readdirSync(pd)) if (/\.svg$/.test(f)) add(path.join(pd, f));
       for (const sub of ['edits', path.join('edits', 'parts')]) { const e = path.join(d, sub); if (fs.existsSync(e)) for (const f of fs.readdirSync(e)) if (/\.(json|svg)$/.test(f)) add(path.join(e, f)); }
     }
     for (const e of require('./behavior').files(cfg)) if (e.project) add(e.file);
