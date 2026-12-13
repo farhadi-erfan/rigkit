@@ -846,7 +846,7 @@ function applyAll() {
   $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
   exprPickers();
   timeline();
-  requestAnimationFrame(() => { seek(A.t); if (A.playing) play(); else pause(); });
+  requestAnimationFrame(() => { if (!D) return; seek(A.t); if (A.playing) play(); else pause(); }); // D: gone if the character reloaded meanwhile
 }
 const stateOf = () => D.states.find((s) => s.name === A.state);
 const durMs = () => (stateOf().frames / 60) * 1000;
@@ -855,6 +855,7 @@ function seek(t) { A.t = Math.max(0, Math.min(1, t)); for (const a of anims()) a
 function play() { A.playing = true; for (const a of anims()) a.play(); $('aPlay').textContent = '⏸'; loop(); }
 function pause() { A.playing = false; for (const a of anims()) a.pause(); $('aPlay').textContent = '▶'; tick(); }
 function tick() {
+  if (!D || !stateOf()) return;
   const a = anims()[0], st = stateOf();
   if (a && A.playing) {
     const ms = a.currentTime || 0;
