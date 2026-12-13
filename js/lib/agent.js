@@ -101,6 +101,7 @@ function claim(root, id, client) {
   });
 }
 function progress(root, id, message) {
+  if (typeof message !== 'string' || !message.trim()) throw new Error('progress needs a message (a short note for the studio)');
   return update(root, id, (t) => { if (t.state !== 'claimed') throw new Error(`task ${id} is ${t.state}`); t.progress.push({ at: Date.now(), message: String(message).slice(0, 300) }); });
 }
 const MAX_RESULT = 40e6, MAX_IMAGES = 8;
@@ -140,6 +141,7 @@ function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 }
       let t;
       try { t = get(root, id); } catch (e) { return no(e); }
       if (t.state === 'done') return ok(t.result);
+      if (t.state === 'failed' && /^use-provider\b/.test(t.error || '')) return no(Object.assign(new Error('your agent handed it to the project\u2019s image provider'), { useProvider: true }));
       if (t.state === 'failed') return no(new Error(`your agent couldn't do it: ${t.error || 'no reason given'}`));
       if (t.state === 'open' && Date.now() - t0 > claimMs) {
         // Cancel only if it's still open under the lock (it may have just been claimed).

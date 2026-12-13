@@ -773,8 +773,9 @@ function bChatHeader() {
 }
 // The chat lives in the studio's assistant drawer (Behavior area); its proposals show in the graph here.
 $('bChatIn').onkeydown = (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('bChatSend').click(); };
-$('bChatSend').onclick = async () => {
+$('bChatSend').onclick = async (o) => {
   const text = $('bChatIn').value.trim(); if (!text) return;
+  if (!(o && o.fromCoordinator) && window.inScope && !(await window.inScope('behavior', text))) return;
   const c = AI.chat;
   if ($('bChatAsk').checked && c.kind === 'provider' && !(await UI.confirm(`Send this to ${c.label}?`, `It's one paid request on your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account.`, { ok: 'Send' }))) return;
   const log = (BV.chats[BV.id] = BV.chats[BV.id] || []);

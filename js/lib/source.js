@@ -186,8 +186,19 @@ function parseTime(t) {
 async function generate(dir, { prompt, count = 2, reference = null, provider, model, turnaround, quality, shape, command, cwd, agent = null } = {}) {
   const G = require('./generate');
   if (!prompt) throw new Error('give a prompt');
-  if (agent) return generateWith(dir, { prompt, count, reference, turnaround }, async (o) => ({ provider: 'agent', ...(await require('./agent').images(agent, o)) }));
   const conf = generator(cwd || dir);
+  if (agent) {
+    // An agent without an image model of its own hands the task back
+    // (rigkit_agent_fail "use-provider"): the project's image provider makes them.
+    try { return await generateWith(dir, { prompt, count, reference, turnaround }, async (o) => ({ provider: 'agent', ...(await require('./agent').images(agent, o)) })); }
+    catch (e) {
+      if (!e.useProvider) throw e;
+      G.loadEnv(conf.root);
+      const ready = G.available().filter((p) => p.ready);
+      provider = provider || (conf.command && G.PROVIDERS[conf.command] ? conf.command : null) || ((ready.find((p) => p.paid) || ready[0]) || {}).name;
+      if (!provider) throw new Error('your agent has no image model, and no image provider is ready: set OPENAI_API_KEY or GEMINI_API_KEY in the project\u2019s .env');
+    }
+  }
   if (G.loadEnv(conf.root) && !G.envIgnored(conf.root)) console.warn('rigkit: WARNING: .env is not git-ignored; add .env to .gitignore so a key is never committed.');
   let use = provider ? { builtin: provider } : command ? { command, cwd } : conf;
   if (use.command && G.PROVIDERS[use.command]) use = { builtin: use.command };

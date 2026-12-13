@@ -89,7 +89,7 @@ function record(root, tool, args, ok) {
   try {
     writeJson(fileOf(root), {
       at: Date.now(), tool, write: isWrite(tool, args), ok,
-      character: args && typeof args.character === 'string' ? args.character : null,
+      character: args && typeof args.character === 'string' ? args.character : tool === 'rigkit_new_character' && args && typeof args.name === 'string' ? args.name.toLowerCase() : null,
       target: args && typeof args.target === 'string' ? args.target : null,
       args: a.slice(0, 8).map((x) => String(x).slice(0, 80)),
     });

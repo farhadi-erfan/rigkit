@@ -231,7 +231,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     G.loadEnv(conf.root);
     const configured = conf.command ? (G.PROVIDERS[conf.command] ? conf.command : 'command') : null;
     const agent = require('./agent').connected(projectRootOf());
-    return { ...source.read(d), generator: !!conf.command || !!agent, configured: agent ? 'agent' : configured, agent, providers: G.available() };
+    return { ...source.read(d), generator: !!conf.command || !!agent, configured, agent, providers: G.available() };
   };
   const partsDir = (id) => {
     const d = inside(root, decodeURIComponent(id));
@@ -493,6 +493,13 @@ async function studio(req, res, p, configFile, root) {
     return json({ characters: per, project, projectOk: project.every((r) => !r.problem), running: [...JOBS.values()].filter((j) => !j.done).map((j) => j.label) });
   }
   if (p === '/studio/rive-status') return json(rive.status());
+  // The coordinator (ops.js coordinate) and the characters it, or the user, makes.
+  if (p === '/studio/coordinate' || p === '/studio/new-character') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(JSON.parse(Buffer.concat(c).toString('utf8') || '{}'))); });
+    if (p === '/studio/new-character') return json(require('./newchar').create(configFile, { name: a.name, topdown: a.kind === 'topdown' }));
+    return json(await OPS.coordinate(cfg, { message: a.message, character: a.character, tab: a.tab, state: a.state, history: Array.isArray(a.history) ? a.history : [], expect: a.expect }));
+  }
   let jm = p.match(/^\/studio\/job\/(\d+)$/);
   if (jm) {
     const j = JOBS.get(+jm[1]);
@@ -592,7 +599,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|agent-do))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -628,11 +635,6 @@ async function studio(req, res, p, configFile, root) {
     const a = JSON.parse((await readBody()) || '{}');
     PA.writeSet(charDir, a.set || {}, { replaceSvgs: !!a.replace });
     return json({ saved: true });
-  }
-  if (m[2] === 'agent-do') {
-    if (req.method !== 'POST') throw new Error('POST it');
-    const a = JSON.parse((await readBody()) || '{}');
-    return json(await OPS.agentDo(cfg, ch, { message: a.message, tab: a.tab, state: a.state, history: Array.isArray(a.history) ? a.history : [] }));
   }
   if (m[2] === 'parts-assist') {
     if (req.method !== 'POST') throw new Error('POST it');

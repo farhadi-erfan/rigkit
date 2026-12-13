@@ -2,7 +2,7 @@
 //  - a parts proposal that adds an option to a new group (eyes: open / sleep)
 //    previews without what hangs on the hidden default (the pupils go with the eyes);
 //  - images made elsewhere are recorded with their prompts, and notes and picks kept;
-//  - "Anything" only runs with a connected agent (never a paid call);
+//  - the coordinator's answer becomes steps; a new character is fully set up;
 //  - the gallery and the drawer are on their pages.
 //   node test/assistant-gallery.test.js
 'use strict';
@@ -61,13 +61,38 @@ const OPS = require(path.join(ROOT, 'js/lib/ops'));
   S.choose(c, 'g1:2');
   assert.strictEqual(S.read(c).base.file, g.files[1]);
 
-  // 3. "Anything" needs the agent: no agent, no task, and never a paid call.
-  await assert.rejects(OPS.agentDo(cfg, ch, { message: 'add sleepy eyes' }), /agent isn't connected/);
+  // 3. The coordinator: its answer becomes steps the studio runs, cleaned up
+  //    (a stand-in chat command answers, so nothing is paid).
+  const said = { reply: 'Creating Shir, then three looks.', changed: [], actions: [
+    { do: 'new_character', name: 'shir', kind: 'side', character: null, prompt: null, count: null, area: null, message: null },
+    { do: 'generate', name: null, kind: null, character: 'shir', prompt: 'a sorrowful lion, Ta’zieh', count: 9, area: null, message: null },
+    { do: 'ask', name: null, kind: null, character: 'shir', prompt: null, count: null, area: 'nowhere', message: 'x' },
+    { do: 'draw it yourself', name: null, kind: null, character: null, prompt: null, count: null, area: null, message: null },
+  ] };
+  const fake = path.join(os.tmpdir(), `rigkit-coord-${process.pid}.js`);
+  fs.writeFileSync(fake, `const r = JSON.parse(require('fs').readFileSync(process.env.RIGKIT_CHAT_REQUEST, 'utf8')); if (!/new_character/.test(r.prompt) || !r.schema.properties.actions) process.exit(3); process.stdout.write(${JSON.stringify(JSON.stringify(said))});`);
+  const co = await OPS.coordinate({ ...cfg, chat: { command: `"${process.execPath}" "${fake}"`, agent: false } }, { message: 'make a lion called Shir and give me three looks', character: 'cat', tab: 'generate' });
+  fs.rmSync(fake, { force: true });
+  assert.strictEqual(co.reply, said.reply);
+  assert.deepStrictEqual(co.actions.map((x) => x.do), ['new_character', 'generate'], 'unknown steps and areas are dropped');
+  assert.strictEqual(co.actions[1].count, 4, 'at most 4 images a step');
 
-  // 4. The pages: the gallery on Generate, the drawer on the studio.
+  // 4. A new character is fully set up: draw.py, its rig and parts, and the config entry.
+  const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-newchar-'));
+  fs.writeFileSync(path.join(proj, 'rigkit.config.js'), `module.exports = {\n  ...require(${JSON.stringify(path.join(ROOT, 'js/presets/biped'))}),\n  characters: [\n  ],\n  out: 'rigkit-build',\n};\n`);
+  const made = require(path.join(ROOT, 'js/lib/newchar')).create(path.join(proj, 'rigkit.config.js'), { name: 'Shir' });
+  assert.strictEqual(made.name, 'shir'); assert.ok(made.added);
+  delete require.cache[require.resolve(path.join(proj, 'rigkit.config.js'))];
+  const cfg2 = C.load(path.join(proj, 'rigkit.config.js'));
+  assert.deepStrictEqual(cfg2.characters.map((c) => c.name), ['shir'], 'the config lists it');
+  assert.ok(fs.existsSync(path.join(proj, 'characters/shir/shir.rig.json')), 'its rig is drawn');
+  assert.throws(() => require(path.join(ROOT, 'js/lib/newchar')).create(path.join(proj, 'rigkit.config.js'), { name: 'shir' }), /already/);
+  fs.rmSync(proj, { recursive: true, force: true });
+
+  // 5. The pages: the gallery on Generate, the drawer on the studio.
   const src = fs.readFileSync(path.join(ROOT, 'editor/source.html'), 'utf8');
   assert.ok(src.includes('id="gallery"') && src.includes('id="vGallery"') && /rigkit !== 'gen-run'/.test(src), 'the gallery, and Generate driven by the assistant');
   const studio = fs.readFileSync(path.join(ROOT, 'editor/studio.html'), 'utf8');
-  assert.ok(/agent-do/.test(studio) && /gen-run/.test(studio), 'the drawer talks to Anything and Generate');
+  assert.ok(/\/studio\/coordinate/.test(studio) && /gen-run/.test(studio) && /inScope\('parts'/.test(studio), 'the drawer: the coordinator, Generate, and areas that keep to their work');
   console.log('assistant and gallery: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
