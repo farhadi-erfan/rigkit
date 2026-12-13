@@ -21,4 +21,10 @@ function merge(...poses) {
   return out;
 }
 
-module.exports = { swing, keys, repeat, pair, stride, merge };
+// Gaits with planted feet (gait.js): cycle(n, u => value) turns a function of the
+// cycle's progress into keys; foot(u, {sweep, stance, lift}) is one foot's
+// path; bob and armSwing the body's dip and an arm's swing; lag(keys, delay)
+// the same motion a beat later, for follow-through (tails, ears, hair).
+const { cycle, foot, bob, armSwing, lag } = require('./gait');
+
+module.exports = { swing, keys, repeat, pair, stride, merge, cycle, foot, bob, armSwing, lag };

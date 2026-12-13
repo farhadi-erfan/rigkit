@@ -736,6 +736,23 @@ rigkit previews cat                          # draw.py --preview --turn, then th
   - `--apply --state S --part P` writes the moves as keys (through the overshoot peak and a spring's swings), starting from the channel's current value unless `--base` says otherwise. It refuses when the tracking looks lost, unless `--force`.
 - **`parts hide` / `show`** don't exist. They're the studio's look-behind toggle and aren't saved. To hide a part in the app, animate its opacity (`anim key ... --opacity 0`).
 
+### Checking walks and runs
+
+`rigkit gait [char...]` (MCP: `rigkit_gait`) measures walks and runs from the pose table and the drawing, with no browser. It reports these problems, each with a fix:
+- planted feet that ease, lift or don't match the ground speed;
+- views that step different distances;
+- both feet in the air during a walk;
+- arms swinging with the same-side foot;
+- a front view that looks to one side;
+- front or back feet drawn pointing sideways;
+- feet hidden behind the body.
+
+Pass `--info` for the measurements, or `--strict` to exit 1 on a finding.
+
+To check skating, rigkit needs to know how far the character really moves per cycle. The topdown preset's `step` option sets that: the game then advances a walk cycle per `2 × step × scale` px and a run cycle per `2.5 × step × scale` px. Any other character can set the option `gait: { ground: { walk: N } }`.
+
+The topdown walk and run keep the feet planted. `rigkit/motion` exports the same building blocks (`foot`, `cycle`, `bob`, `armSwing`) and `lag` for follow-through, which replays a loop a beat later for tails, ears or hair.
+
 ### Rendering frames and verifying the art
 
 `rigkit render` and `rigkit verify` draw the built art's frames in headless Chromium on a virtual clock, so a state's frame comes out pixel-identical every time.
