@@ -753,6 +753,21 @@ To check skating, rigkit needs to know how far the character really moves per cy
 
 The topdown walk and run keep the feet planted. `rigkit/motion` exports the same building blocks (`foot`, `cycle`, `bob`, `armSwing`) and `lag` for follow-through, which replays a loop a beat later for tails, ears or hair.
 
+### Motion capture onto a character
+
+```bash
+rigkit anim cat from-mocap walk.bvh --state walk --cycle            # see the mapping
+rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # key it
+```
+
+`from-mocap` puts a 3D clip onto a character's side view, as keys you can then edit. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
+
+- **Mapping:** joints map to parts by name (`LeftUpLeg` → `sLegN`, `RightForeArm` → `sForeF`, `Spine` → `sTorso`, `Hips` → `sRig`). Facing right, the actor's left side is the near side; `--facing left` mirrors that. Use `--map '{"sTail":"","sLegN":"LeftUpLeg"}'` to change a part's joint or leave a part alone.
+- **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range.
+- **What gets keyed:** each limb's angle, measured against the part's own rest direction, and the hips' bob. Travel is taken out, and the distance the actor covered becomes the state's `ground`, so `rigkit gait` can check the feet. Parts with no joint, like a tail or ears, keep their own motion.
+
+Motion capture suits characters with real limbs seen from the side. Free BVH sources include the CMU motion capture database and 100STYLE (CC BY). Check a clip's licence before shipping it: Mixamo's terms allow its clips inside your project, but not passing the files on.
+
 ### Rendering frames and verifying the art
 
 `rigkit render` and `rigkit verify` draw the built art's frames in headless Chromium on a virtual clock, so a state's frame comes out pixel-identical every time.
