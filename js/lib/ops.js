@@ -435,6 +435,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
     'You are the coordinator in the rigkit studio, an app for making animated vector characters (drawn as SVG parts, rigged and animated).',
     `The project's characters: ${names.join(', ') || 'none yet'}. The user is on ${character ? `"${character}"` : 'no character'}, ${tab || 'generate'} tab${state ? `, state "${state}"` : ''}.`,
     'The studio\'s areas: generate (reference images and style ideas for one character, made by the project\'s image provider), parts (the drawing: move, recolour, redraw, split parts, expressions), animate (states, keys, inputs), behavior (the behavior graph).',
+    'Work that belongs to one area (redrawing or adding parts, a new expression, keying or retiming an animation, a behavior change) goes to that area as an ask action (area, character, message), so it shows in that area\'s chat, the user can follow and steer it there, and it runs at the effort the user set for that area (drawing usually high). Keep for yourself only planning, creating characters, imports and generate. When it isn\'t clear which area, or whether to hand it off, ask the user with choices.',
     'Break the request into actions the studio runs in order: new_character (name, kind), generate (character, prompt, count, reference: one action per style or idea; reference true starts from the chosen image; a new character can be generated for in the same answer), use (character, pick, view, column: set up one view of an image as what Parts draws over, then open Parts; one action per view), ask (area, character, message: an instruction for that area\'s own assistant).',
     gallery ? `What ${character} has to draw from:\n${gallery}` : '',
     'References: when the user names a style, a show, an artist or a real thing to match (\u201cin the style of Shekarestan\u201d, \u201clike this costume\u201d), look it up first: find what it really looks like (its technique, palette, shapes) and good reference images, rather than guessing from the name. Propose the best one to three as choices that say where each is from, its size if known and its licence; import (import action: url, licence, message = what it shows) only after the user picks. Then generate with references (the imported ones by file name, plus "chosen" when a photo or a picked image should be followed), saying in the prompt what each reference is for. Use references to learn a style; never copy existing characters.',
@@ -449,7 +450,8 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   let j;
   if (agent) {
     const AG = require('./agent');
-    const id = AG.submit(set.root, 'chat', { prompt, schema, name: 'rigkit_coordinator', character: character || null, tab: tab || null }, `coordinator: ${text.slice(0, 60)}`);
+    const effort = require('./assistant').effortNow();
+    const id = AG.submit(set.root, 'chat', { prompt: effort ? `Effort: ${effort} (the user's setting for the coordinator).\n\n${prompt}` : prompt, schema, name: 'rigkit_coordinator', character: character || null, tab: tab || null, ...(effort ? { effort } : {}) }, `coordinator: ${text.slice(0, 60)}`);
     j = ((await AG.wait(set.root, id, { timeoutMs: 30 * 60000 })) || {}).json || {};
   } else j = await require('./assistant').ask(set, prompt, schema, 'rigkit_coordinator', null, { search: set.provider === 'openai' });
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);

@@ -111,6 +111,7 @@
   .k { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--field); cursor: pointer; }
   .k:hover { border-color: var(--accent); }
   label.inp { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 3px 0; }
+  #aInputs label.inp > select, #aInputs label.inp > input[type=range] { flex: 1; min-width: 0; max-width: 140px; }
   .pair { display: flex; gap: 16px; align-items: flex-end; justify-content: center; width: 100%; }
   .pair > div { text-align: center; color: var(--muted); font-size: 12px; }
   .empty { color: var(--muted); padding: 20px; text-align: center; }
@@ -191,7 +192,7 @@
   #asst .asst-areas button { flex: 1 1 auto; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
   #asst .asst-areas button[hidden] { display: none; }
   #asst .asst-coord { display: flex; }
-  #asst .asst-coord button { flex: 1; padding: 6px 8px; font-weight: 600; text-align: left; }
+  #asst .asst-coord button { flex: 0 0 auto; padding: 4px 10px; font-weight: 600; }
   #asst .asst-areas button.touched::after { content: ' •'; color: var(--accent); }
   #asst .asst-sub { font-size: 11px; color: var(--muted); margin: 2px 0 -2px; }
   #asstBusy { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; }
@@ -216,7 +217,8 @@
   .pj label { display: flex; gap: 8px; align-items: center; }
   .pj label input:not([type=radio]), .pj label select { flex: 1; min-width: 0; }
   .pj .row { display: flex; gap: 6px; align-items: center; }
-  .pj code { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--ink); overflow-x: auto; white-space: nowrap; }
+  .pj code { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
+  .pj { overflow-x: hidden; }
   .pj .hint { margin: 0; }
   .pj .warn { color: var(--warn-ink); }
   .pjChars { width: 100%; border-collapse: collapse; } .pjChars td { padding: 4px 6px; border-top: 1px solid var(--line); font-size: 13px; }
@@ -395,12 +397,12 @@
 
   <section class="tab" id="tab-animate"><div class="work" id="aWork" style="gap:10px;position:relative">
     <aside id="aStates" aria-label="States">
+      <h2 style="margin-top:0">Preview inputs</h2>
+      <div id="aInputs"></div>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
       <div id="aExpr" aria-label="Expressions in this state"></div>
-      <h2>Preview inputs</h2>
-      <div id="aInputs"></div>
     </aside>
     <div class="acol">
       <div class="stage" id="aStage"><div id="aHold"></div><div id="aBanner" hidden></div></div>
@@ -490,7 +492,7 @@
     </section>
   </div></section>
   <aside id="asst" class="dock" hidden aria-label="Assistant">
-    <div class="wbar"><span class="wtitle">✦ Assistant</span><button class="wx" type="button" id="asstClose" aria-label="Close the assistant" title="Close (Esc)">×</button></div>
+    <div class="wbar"><span class="wtitle">✦ Assistant</span><button class="b" type="button" id="asstEffort" style="margin-left:auto;font-size:11.5px;padding:1px 7px"></button><button class="wx" type="button" id="asstClose" aria-label="Close the assistant" title="Close (Esc)">×</button></div>
     <div class="sub asst-coord asst-areas" role="tablist" aria-label="Who you talk to">
       <button data-area="any" role="tab" id="areaAny" title="The coordinator: your agent, across the whole project. It creates characters, asks for images, changes parts, animation and behavior, and builds">✦ Coordinator</button>
     </div>
@@ -1910,11 +1912,21 @@ function describe(p) {
 // One assistant message. The page says which AI it told the user about
 // (expect); if that was the agent and it went away, the server refuses (409)
 // rather than make a paid call, and the user is asked before it's re-sent as one.
+// Effort per area, kept in this browser: drawing and animating want care,
+// planning and ideas less. The ⚡ button in the drawer changes the open area's.
+const EFFORT_DEFAULT = { any: 'medium', generate: 'medium', parts: 'high', animate: 'high', behavior: 'medium' };
+function effortOf(area) { try { return localStorage.getItem('rk-effort-' + area) || EFFORT_DEFAULT[area] || 'medium'; } catch (e) { return EFFORT_DEFAULT[area] || 'medium'; } }
+function effortShow() {
+  const b = $('asstEffort'); if (!b) return;
+  const e = effortOf(AREA);
+  b.textContent = `⚡ ${e}`;
+  b.title = `How hard the assistant works in ${AREA_NAME[AREA] || 'this area'}: ${e}. Click to change (low, medium, high). High takes longer (and with an API key costs more), and draws better.`;
+}
 async function askServer(url, body) {
   const c = AI && AI.chat;
   let expect = c ? c.kind : undefined;
   for (;;) {
-    const r = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, expect }) });
+    const r = await fetch(url, { method: 'POST', headers: { 'X-Rigkit-Effort': effortOf(AREA) }, body: JSON.stringify({ ...body, expect }) });
     if (r.status === 409) {
       const j = await r.json();
       if (j.fallbackKind === 'provider' && !(await UI.confirm(`Send it to ${j.fallback} instead?`, `${j.error}\n\nThat is a paid request.`, { ok: 'Send' }))) throw new Error('Not sent: your agent went away, and you chose not to make a paid request.');
@@ -1949,6 +1961,7 @@ async function setArea(area, { focus = true, follow = true } = {}) {
   const tb = document.querySelector(`#asst .asst-areas button[data-area="${area}"]`); if (tb) tb.classList.remove('touched');
   busyRender();
   document.querySelectorAll('#asst .asst-areas button').forEach((b) => { b.classList.toggle('on', b.dataset.area === area); b.setAttribute('aria-selected', String(b.dataset.area === area)); });
+  effortShow();
   document.querySelectorAll('#asst .pane').forEach((p) => (p.hidden = p.dataset.pane !== area));
   if (follow && TAB_OF[area] && tab !== TAB_OF[area] && !(area === 'parts' && tab === 'rig')) await show(TAB_OF[area]);
   if (area === 'parts') await pOpen();
@@ -2001,6 +2014,19 @@ function busyRender() {
   const b = $('asstBusy'); if (!b) return;
   b.hidden = !BUSY;
   if (!BUSY) return;
+  // As the reply to your message: right under the chat it belongs to.
+  const log = document.querySelector(`#asst .pane[data-pane="${BUSY.area}"] .chatlog`);
+  if (log && b.previousElementSibling !== log) { log.after(b); }
+  if (log) log.scrollTop = 1e6;
+  // An agent that's gone quiet: say how long, and let you stop waiting.
+  const t = BUSY.task, quiet = t && t.lastAt ? Math.floor((Date.now() - Math.max(t.lastAt, BUSY.lastWrite || 0)) / 60000) : 0;
+  let q = b.querySelector('.quiet');
+  if (!q) { q = document.createElement('div'); q.className = 'quiet hint'; b.append(q); }
+  q.hidden = !(t && quiet >= 3);
+  if (!q.hidden) {
+    q.innerHTML = `No word from your agent for ${quiet} min. It may still be working in its own window, or it may have stopped without answering. <button class="b" type="button">Stop waiting</button>`;
+    q.querySelector('button').onclick = async () => { await fetch(U('/studio/agent/stop'), { method: 'POST', body: JSON.stringify({ id: t.id }) }); };
+  }
   $('asstBusyText').textContent = `${BUSY.area !== AREA ? AREA_NAME[BUSY.area] + ': ' : ''}${BUSY.text}`;
   $('asstBusySteps').innerHTML = BUSY.steps.map((x) => `<li>${esc(x)}</li>`).join('');
   $('asstBusySteps').scrollTop = 1e6;
@@ -2368,6 +2394,13 @@ addEventListener('message', (ev) => {
   if (ev.source !== $('genFrame').contentWindow || !ev.data || ev.data.rigkit !== 'open-tab') return;
   if (ev.data.tab === 'parts') partsTo(cur.dir);
 });
+// Save layout in the Parts tab: build the character so the saved layout is
+// in it right away (no separate Build), then tell the Parts tab.
+addEventListener('message', (ev) => {
+  if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'parts-saved' || !cur || cur.noConfig) return;
+  const tell = (ok, error) => $('partsFrame').contentWindow.postMessage({ rigkit: 'parts-applied', ok, error }, '*');
+  run('build', { character: cur.name }, async () => { D = null; }).then((ok) => tell(!!ok, ok ? null : 'see the Build tab'));
+});
 // A part renamed in the Parts tab's Layers: the other tabs reload the character.
 addEventListener('message', (ev) => {
   if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'parts-renamed') return;
@@ -2635,7 +2668,7 @@ async function projectDialog({ first = false, focus = null } = {}) {
     const m = mode(), h = hs.list.find((x) => x.id === $$('#pjH').value) || hs.list[0];
     $$('#pjHarness').hidden = m !== 'harness';
     $$('#pjCmd').textContent = h.connect; $$('#pjHNote').textContent = h.note;
-    $$('#pjAsk').textContent = `Be the assistant for my rigkit studio${j.folder ? ` (project ${j.folder})` : ''}. If you don't have the rigkit MCP tools yet, add them with: ${h.connect} and reload your tools. Then keep checking rigkit_agent_tasks: claim each task, post short progress notes while you work, and complete it with your answer (or fail it with the reason), until I tell you to stop. Answer in the studio, not here.`;
+    $$('#pjAsk').textContent = `Be the assistant for my rigkit studio${j.folder ? ` (project ${j.folder})` : ''}. If you don't have the rigkit MCP tools yet, add them with: ${h.connect} and reload your tools. Once connected, tell me so here in one line. Then keep checking rigkit_agent_tasks: claim each task, post a short progress note (rigkit_agent_progress) at least every couple of minutes and whenever you start a new step, and always finish it with rigkit_agent_complete (your answer) or rigkit_agent_fail (the reason) as your last step: the studio waits on that. Answer in the studio, not here, until I tell you to stop.`;
     $$('#pjImg').hidden = m === 'none';
     $$('#pjKey').hidden = $$('#pjImages').value === 'none' && m !== 'keys';
     if (!$$('#pjReq').value) $$('#pjReq').placeholder = PJ_DIRS[$$('#pjPersp').value] || 'e.g. front, right';
@@ -2907,6 +2940,7 @@ async function agentWatch() {
   const t = live[live.length - 1] || null; // null: nothing open, so the label clears
   assistantWho(t);
   const note = t && t.progress && t.progress !== 'claimed' ? t.progress : null;
+  if (BUSY) { BUSY.task = t; if (a.live && a.live.last && a.live.last.write) BUSY.lastWrite = a.live.last.at; busyRender(); }
   if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); for (const x of t.steps && t.steps.length ? t.steps : note ? [note] : []) if (!BUSY.steps.includes(x)) busyStep(x); }
   if (BUSY && a.live && a.live.last && a.live.last.write && a.live.last.at > (BUSY.since || 0)) { BUSY.since = a.live.last.at; busyStep(`${a.live.last.ok ? '✓' : '✗'} ${agentWhat(a.live.last)}`); }
   $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant sends it the work; images come from your image provider.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
@@ -2914,6 +2948,11 @@ async function agentWatch() {
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);
 addEventListener('DOMContentLoaded', boot);
+addEventListener('DOMContentLoaded', () => {
+  const b = $('asstEffort'); if (!b) return;
+  effortShow();
+  b.onclick = () => { const all = ['low', 'medium', 'high'], n = all[(all.indexOf(effortOf(AREA)) + 1) % 3]; try { localStorage.setItem('rk-effort-' + AREA, n); } catch (e) { /* private mode */ } effortShow(); };
+});
 </script>
 <div id="toasts" aria-live="polite"></div>
 <script src="/rigkit/editor/behavior-tab.js"></script>
