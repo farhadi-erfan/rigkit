@@ -66,6 +66,10 @@ function validate(p) {
   }
   if (p.make != null && !(typeof p.make === 'string' && p.make.length <= 500)) throw new Error('make: the command that makes the rigs from the drawings (at most 500 characters)');
   viewsSpec(p.views, 'views');
+  if (p.accepted != null) {
+    if (!Array.isArray(p.accepted)) throw new Error('accepted: a list of findings marked as intended');
+    for (const [i, x] of p.accepted.entries()) if (!x || typeof x.character !== 'string' || !['eyes', 'gait', 'views'].includes(x.check)) throw new Error(`accepted[${i}]: {check: eyes|gait|views, character, view?, kind?, note?}`);
+  }
   for (const [name, c] of Object.entries(p.characters || {})) {
     viewsSpec(c.views, `characters.${name}.views`);
     if (c.eyes != null) {
@@ -242,7 +246,8 @@ async function eyes(cfgFile, { characters = null, states = null, frames = [0, 15
               else if (expect === 'partial' && visible >= total * 0.98) problem = `the far eye is fully exposed: ${e.occluder || 'the occluder'} doesn't cover it`;
               else if (expect === 'visible' && visible < total * 0.5) problem = 'the far eye is mostly hidden';
               else if (expect === 'hidden' && visible > 0) problem = 'the far eye shows';
-              out.push({ character: ch.name, view: dir || '(as set)', state, frame: f, far: e.far, occluder: e.occluder || null, visible, total, share: total ? +(visible / total).toFixed(2) : 0, ok: !problem, problem });
+              const mark = problem && isAccepted(p, { check: 'eyes', character: ch.name, view: dir || '(as set)' });
+              out.push({ character: ch.name, view: dir || '(as set)', state, frame: f, far: e.far, occluder: e.occluder || null, visible, total, share: total ? +(visible / total).toFixed(2) : 0, ok: !problem || !!mark, problem, ...(mark ? { asIntended: mark.note || true } : {}) });
             }
           }
         }
@@ -250,6 +255,22 @@ async function eyes(cfgFile, { characters = null, states = null, frames = [0, 15
     }
   } finally { if (!open && page.close) await page.close(); }
   return out;
+}
+
+// Findings marked "as intended": later checks list them as such, and agents
+// leave that art alone. A mark matches by check and character, and by view and
+// kind when it names them.
+const REPORT_ONLY = 'Report only: checks don\'t decide art. Before changing art that may be deliberate (or across many characters), ask the user and save a version (rigkit versions <char> save). Mark a finding as intended: rigkit project accept <char> --check <eyes|gait> [--view v] [--kind k].';
+function isAccepted(p, { check, character, view, kind }) {
+  return ((p && p.accepted) || []).find((x) => x.check === check && x.character === character && (!x.view || x.view === view || (view && String(view).includes(x.view))) && (!x.kind || x.kind === kind)) || null;
+}
+function accept(cfgFile, mark, { remove = false } = {}) {
+  const p = read(cfgFile) || {};
+  const same = (x) => x.check === mark.check && x.character === mark.character && (x.view || null) === (mark.view || null) && (x.kind || null) === (mark.kind || null);
+  const list = (p.accepted || []).filter((x) => !same(x));
+  if (!remove) list.push({ check: mark.check, character: mark.character, ...(mark.view ? { view: mark.view } : {}), ...(mark.kind ? { kind: mark.kind } : {}), ...(mark.note ? { note: String(mark.note).slice(0, 300) } : {}), at: new Date().toISOString() });
+  write(cfgFile, validate({ ...p, accepted: list }));
+  return list;
 }
 
 // A character out of the project: its folder to .rigkit/trash (kept, to
@@ -373,4 +394,4 @@ function harnesses(root) {
   };
 }
 
-module.exports = { setupOfProject, runMake, rigNote, KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };
+module.exports = { REPORT_ONLY, isAccepted, accept, setupOfProject, runMake, rigNote, KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };

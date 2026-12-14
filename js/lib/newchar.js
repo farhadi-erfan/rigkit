@@ -109,6 +109,8 @@ function start(cfgFile, name, { topdown } = {}) {
   const w = where(cfgFile, name);
   if (!w) throw new Error(`there's no character called ${name}`);
   if (topdown == null) topdown = require('./project').setupOfProject(cfgFile) === 'topdown';
+  // What's there now is kept as a version first, so the starter can be undone.
+  try { require('./versions').save(root, w.ch, { note: 'before Start a drawing', by: 'rigkit', auto: true }); } catch (e) { /* nothing drawn yet */ }
   writeStarter(root, name, { topdown, dir: w.dir });
   const log = draw(root, w.py), f = finish(cfgFile, name);
   return { name, dir: path.relative(root, w.dir).split(path.sep).join('/'), log: [log, f.log].filter(Boolean).join('\n'), notes: f.notes };

@@ -87,6 +87,21 @@ An agent or the coordinator can import a style reference from a link without cha
 
 When you name a style, a show or an artist, the coordinator looks it up first. A connected agent uses its own search. With only an OpenAI key, it uses OpenAI's web search, which is part of the paid request. It proposes references with where each is from, its size and its licence, and imports only the ones you pick. References are for learning a style, not for copying existing characters.
 
+## Versions
+
+Every character keeps versions in `.rigkit/versions/<name>/`: its drawing, rig, parts, studio edits, poses and behavior (not its gallery). In a git project, the commits that touched it are listed too.
+
+```
+rigkit versions cat                  # list (newest first)
+rigkit versions cat save "before the new ears"
+rigkit versions cat compare <id> now --state walk --frame 10   # two PNGs side by side + what differs
+rigkit versions cat restore <id>     # saves what it replaces first, so a restore can be undone
+```
+
+One is saved automatically before an agent's first edit to a character in a working stretch (MCP), before "Start a drawing" and before a restore. The studio's **Versions** button (and each character in ⓘ) lists them: click one to see it beside now, shift-click a second to compare those two, restore, or save one with a note.
+
+Checks report and never decide art. A finding the user says is deliberate can be marked as intended (`rigkit project accept cat --check eyes --view se --note "the mask hides it"`); later checks list it apart.
+
 ## Moving a character between projects: `.golzar`
 
 One character is one `.golzar` file, a plain zip that any unzip tool opens. It holds:

@@ -17,6 +17,11 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              parts, edits, poses, behavior, config entry; with its
                              history (gallery, references, assistant chats) unless
                              --no-history
+  rigkit versions <char> [list] | save [note] | compare <a> [b] [--state s] [--frame n] [--view v]
+                 | restore <id> | note <id> <text> | rm <id>
+                             snapshots of a character (saved automatically before an
+                             agent's edits, an import and a restore); compare renders
+                             two side by side; restore saves what it replaces first
   rigkit import <f.golzar> [--name n]
                              bring one in: characters/<name>/, rigkit path fixed,
                              added to the config, parts drawn; says when its setup
@@ -279,7 +284,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
+const VALUED = ['--check', '--kind', '--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -594,9 +599,17 @@ try {
         const only = args.slice(2).filter((x) => !x.startsWith('--'));
         const r = await P.eyes(cfgFile, { characters: only.length ? only : null });
         if (!r.length) return console.log('no eye rules: add characters.<name>.eyes to rigkit.project.json');
-        for (const x of r) console.log(`${x.ok ? 'ok  ' : 'FAIL'} ${x.character} ${x.view} ${x.state}@${x.frame}: far eye ${x.far} ${Math.round(x.share * 100)}% visible${x.problem ? ` — ${x.problem}` : ''}`);
+        for (const x of r) console.log(`${x.asIntended ? 'ok* ' : x.ok ? 'ok  ' : 'FAIL'} ${x.character} ${x.view} ${x.state}@${x.frame}: far eye ${x.far} ${Math.round(x.share * 100)}% visible${x.problem ? ` — ${x.problem}` : ''}`);
+        if (r.some((x) => x.asIntended)) console.log('ok* = marked as intended (rigkit project accept)');
+        if (r.some((x) => !x.ok)) console.log(P.REPORT_ONLY);
         if (flag('--strict') && r.some((x) => !x.ok)) process.exit(1);
         return;
+      }
+      if (sub === 'accept' || sub === 'unaccept') {
+        const who = args[2];
+        if (!who || !opt('--check')) throw new Error(`rigkit project ${sub} <char> --check eyes|gait [--view v] [--kind k] [--note "why"]`);
+        const l = P.accept(cfgFile, { check: opt('--check'), character: who, view: opt('--view'), kind: opt('--kind'), note: opt('--note') }, { remove: sub === 'unaccept' });
+        return console.log(`${sub === 'accept' ? 'marked as intended' : 'unmarked'}; ${l.length} marked in ${path.basename(P.fileOf(cfgFile))}`);
       }
       if (sub === 'set') {
         const next = P.validate({ ...(P.read(cfgFile) || {}), ...JSON.parse(args[2] || '{}') });
@@ -627,6 +640,17 @@ try {
         console.log([`imported ${r.name} into ${r.dir}${r.added ? ', added to rigkit.config.js' : ''}`, ...r.notes].join('\n'));
       }
     } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+  }
+  else if (cmd === 'versions') {
+    const cfgFile = path.resolve(opt('--config') || 'rigkit.config.js');
+    require('../js/lib/versions').run(cfgFile, args.slice(1).filter((x, i, l) => x !== '--config' && l[i - 1] !== '--config'), { by: 'cli' }).then((r) => {
+      console.log(r.text);
+      if (r.images && r.images.length) {
+        const out = path.resolve(opt('--out') || 'rigkit-versions');
+        fs.mkdirSync(out, { recursive: true });
+        r.images.forEach((png, i) => { const f = path.join(out, `${i ? 'b' : 'a'}-${String(r.data.diff[i ? 'b' : 'a']).replace(/[^\w.-]/g, '_')}.png`); fs.writeFileSync(f, png); console.log(path.relative(process.cwd(), f)); });
+      }
+    }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();

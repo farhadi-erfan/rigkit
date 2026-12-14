@@ -17,7 +17,7 @@ const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 
 // Calls that only read (they never wait for a pause).
 const READ_TOOLS = new Set(['rigkit_export', 'rigkit_characters', 'rigkit_status', 'rigkit_render_frame', 'rigkit_verify', 'rigkit_gait', 'rigkit_mocap', 'rigkit_build', 'rigkit_agent_tasks', 'rigkit_agent_claim', 'rigkit_agent_progress', 'rigkit_agent_complete', 'rigkit_agent_fail', 'rigkit_agent_say']);
-const READ_ARGS = { rigkit_anim: ['states', 'show', 'timing'], rigkit_parts: ['list', 'show', 'tree'], rigkit_rig: ['show'], rigkit_behavior: ['show', 'graph', 'validate', 'run'] };
+const READ_ARGS = { rigkit_versions: ['', 'list', 'compare'], rigkit_anim: ['states', 'show', 'timing'], rigkit_parts: ['list', 'show', 'tree'], rigkit_rig: ['show'], rigkit_behavior: ['show', 'graph', 'validate', 'run'] };
 function isWrite(tool, args) {
   if (READ_TOOLS.has(tool)) return false;
   if (tool === 'rigkit_project') return ['set', 'remove', 'start'].includes(args && args.action);
