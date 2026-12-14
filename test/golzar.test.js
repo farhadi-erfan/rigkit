@@ -60,11 +60,25 @@ const ctxB = { config: path.join(B, 'rigkit.config.js'), root: B, by: 'test' };
     assert.strictEqual(built.status, 0, built.stderr);
     assert.ok(r.added && r.history);
 
-    // A side character into a top-down project: the note says what to do.
+    // A side character into a top-down project: added with this project's
+    // views left to draw; its side drawing kept in imported/ and a picture of
+    // it in its references; check says "not drawn"; Start a drawing makes a
+    // top-down starter where the config says.
     const T = copy(path.join(tmp, 't'));
-    fs.writeFileSync(path.join(T, 'rigkit.config.js'), "module.exports = { characters: [ { rig: 'examples/scout/scout.rig.json', ...require('./js/presets/topdown') } ], out: 'examples/build' };\n");
-    const rt = ACT.importChar({ config: path.join(T, 'rigkit.config.js'), root: T, by: 'test' }, bare.data);
-    assert.ok(rt.notes.some((n) => /side-view character.*top-down.*down and up views/.test(n)), rt.notes.join(' | '));
+    const cfgT = path.join(T, 'rigkit.config.js');
+    fs.writeFileSync(cfgT, "module.exports = { characters: [ { rig: 'examples/scout/scout.rig.json', ...require('./js/presets/topdown') } ], out: 'examples/build' };\n");
+    const rt = ACT.importChar({ config: cfgT, root: T, by: 'test' }, bare.data);
+    const mt = path.join(T, 'characters/mouse');
+    assert.ok(!rt.fits && rt.notes.some((n) => /drawn for side.*this project is topdown.*left to draw/.test(n)), rt.notes.join(' | '));
+    assert.ok(fs.existsSync(path.join(mt, 'imported', 'draw.py')) && !fs.existsSync(path.join(mt, 'draw.py')), 'its side drawing is kept apart');
+    const refs = JSON.parse(fs.readFileSync(path.join(mt, 'source', 'source.json'), 'utf8')).refs || [];
+    assert.ok(refs.some((x) => /imported-side/.test(x.file) && /another setup/.test(x.note)), JSON.stringify(refs));
+    const P = require(path.join(T, 'js/lib/project'));
+    const ck = P.check(cfgT).find((c) => c.character === 'mouse');
+    assert.ok(ck.state === 'not-drawn' && /start a drawing/.test(ck.note), JSON.stringify(ck));
+    const st = require(path.join(T, 'js/lib/newchar')).start(cfgT, 'mouse');
+    assert.ok(fs.existsSync(path.join(mt, 'mouse.rig.json')) && fs.existsSync(path.join(mt, 'draw.py')), JSON.stringify(st));
+    assert.ok('down' in JSON.parse(fs.readFileSync(path.join(mt, 'mouse.rig.json'), 'utf8')).views, 'a top-down starter');
 
     // Through a running studio: export download, import upload, and /mcp.
     const { serve } = require(path.join(B, 'js/lib/serve'));

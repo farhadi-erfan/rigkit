@@ -137,12 +137,18 @@ const saved = { ...process.env };
       const cfgB = path.join(B, 'rigkit.config.js');
       fs.writeFileSync(cfgB, "module.exports = { ...require(" + JSON.stringify(path.join(A, "js/presets/biped")) + "), characters: ['hen'].map((n) => ({ name: n, rig: `characters/${n}/${n}.game.rig.json` })) };\n");
       const before = P.check(cfgB);
-      assert.ok(before.length === 1 && before[0].error && /hen\.game\.rig\.json/.test(before[0].error), JSON.stringify(before));
-      const note = require(path.join(A, 'js/lib/newchar')).placeRig(cfgB, 'hen', hen);
-      assert.ok(note && /hen\.game\.rig\.json/.test(note) && fs.existsSync(path.join(hen, 'hen.game.rig.json')), note);
-      try { delete require.cache[require.resolve(cfgB)]; } catch (e) { /* not loaded */ }
+      assert.ok(before.length === 1 && before[0].state === 'not-drawn', JSON.stringify(before));
+      // No guessing: the note names both files and asks for the project's build step.
+      assert.ok(before[0].state === 'needs-rig' || before[0].state === 'not-drawn', JSON.stringify(before));
+      fs.writeFileSync(path.join(hen, 'draw.py'), '# drawn elsewhere\n');
+      const n2 = P.check(cfgB)[0];
+      assert.ok(n2.state === 'needs-rig' && /hen\.game\.rig\.json/.test(n2.note) && /build step/.test(n2.note), JSON.stringify(n2));
+      // The project's build step makes it (here: a copy, as a stand-in for a real script).
+      P.write(cfgB, { make: 'node -e "const f=require(\'fs\'),n=process.env.RIGKIT_CHARACTER;f.copyFileSync(\'characters/\'+n+\'/\'+n+\'.rig.json\',\'characters/\'+n+\'/\'+n+\'.game.rig.json\')"' });
+      const m = P.runMake(cfgB, 'hen');
+      assert.ok(m.ran && m.ok && fs.existsSync(path.join(hen, 'hen.game.rig.json')), m.log);
       const after = P.check(cfgB);
-      assert.ok(!after[0].error, JSON.stringify(after));
+      assert.ok(!after[0].error && !after[0].state, JSON.stringify(after));
     }
     console.log('project: ok');
   } finally {

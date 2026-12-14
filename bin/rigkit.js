@@ -605,8 +605,9 @@ try {
         P.write(cfgFile, next);
         return console.log(`saved ${path.basename(P.fileOf(cfgFile))}${warn.length ? '\n' + warn.join('\n') : ''}`);
       }
+      if (sub === 'start') { const r = require('../js/lib/newchar').start(cfgFile, args[2]); console.log(`drew a starter for ${r.name} in ${r.dir}`); for (const n of r.notes) console.log('note: ' + n); return; }
       if (sub === 'remove') { const r = P.removeCharacter(cfgFile, args[2]); return console.log(`removed ${args[2]} from ${r.config}${r.moved ? `; its folder is in ${r.moved}` : ''}`); }
-      throw new Error('rigkit project show | check [--strict] | eyes [characters] [--strict] | set \'{json}\' [--yes] | remove <character>');
+      throw new Error('rigkit project show | check [--strict] | eyes [characters] [--strict] | set \'{json}\' [--yes] | remove <character> | start <character>');
     })().catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'export' || cmd === 'import') {

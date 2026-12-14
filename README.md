@@ -98,16 +98,17 @@ One character is one `.golzar` file, a plain zip that any unzip tool opens. It h
 ```bash
 rigkit export shir                    # shir.golzar, with its history
 rigkit export shir --no-history       # just the character, to share
-rigkit import shir.golzar [--name n]  # into characters/<name>/
+rigkit import shir.golzar [--name n]  # where this project's config puts it
 ```
 
-When you import, rigkit:
-- points `draw.py` at the importing project's rigkit (installed, `vendor/rigkit`, or rigkit's own repo);
-- adds the config entry;
-- draws the parts;
-- adds the coordinator messages about the character to this project's chat.
+When you import, rigkit adds the config entry first, so the project's own naming decides where the files go (rigkit never makes up a file name). Then:
+- **Same setup as the project:** the character comes in whole. `draw.py` is pointed at this project's rigkit (installed, `vendor/rigkit`, or rigkit's own repo), drawn, and the project's build step runs (below).
+- **Another setup** (a side character in a top-down project), **or no drawing at all** (only inspirations): it comes in with this project's views left to draw. Its drawing is kept whole in `imported/` and a picture of every view joins its references, to look at, copy from, or hand to the assistant. **Start a drawing** (Parts tab; `rigkit project start <name>`) writes rigkit's starter for this project's setup.
+- The coordinator messages about it join this project's chat.
 
-It also says when the character's setup doesn't match the project's. For example, a side-view character in a top-down project needs down and up views.
+Changing the project's perspective later is the same case: characters keep their drawings, and the views the new perspective needs show as missing in ⓘ until drawn.
+
+**A project that makes its rigs with its own script** (its config points at, say, `characters/<n>/<n>.game.rig.json`, made from the drawn `<n>.rig.json`): set its build step in ⓘ (`make` in `rigkit.project.json`). rigkit runs it after drawing or importing, with `RIGKIT_CHARACTER` set; without it, `rigkit project check` says which file is missing and why.
 
 Build outputs stay out of the package: the importing project builds its own animated SVG, and its `.riv` if it uses Rive.
 
