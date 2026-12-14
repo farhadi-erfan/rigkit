@@ -71,8 +71,11 @@ const ctxB = { config: path.join(B, 'rigkit.config.js'), root: B, by: 'test' };
     const mt = path.join(T, 'characters/mouse');
     assert.ok(!rt.fits && rt.notes.some((n) => /drawn for side.*this project is topdown.*left to draw/.test(n)), rt.notes.join(' | '));
     assert.ok(fs.existsSync(path.join(mt, 'imported', 'draw.py')) && !fs.existsSync(path.join(mt, 'draw.py')), 'its side drawing is kept apart');
-    const refs = JSON.parse(fs.readFileSync(path.join(mt, 'source', 'source.json'), 'utf8')).refs || [];
-    assert.ok(refs.some((x) => /imported-side/.test(x.file) && /another setup/.test(x.note)), JSON.stringify(refs));
+    // A picture of its views in its references, where previews can render (not on bare CI).
+    if (!rt.notes.some((n) => /Couldn't render/.test(n))) {
+      const refs = JSON.parse(fs.readFileSync(path.join(mt, 'source', 'source.json'), 'utf8')).refs || [];
+      assert.ok(refs.some((x) => /imported-side/.test(x.file) && /another setup/.test(x.note)), JSON.stringify(refs));
+    }
     const P = require(path.join(T, 'js/lib/project'));
     const ck = P.check(cfgT).find((c) => c.character === 'mouse');
     assert.ok(ck.state === 'not-drawn' && /start a drawing/.test(ck.note), JSON.stringify(ck));
