@@ -2582,7 +2582,9 @@ async function projectDialog({ first = false, focus = null } = {}) {
       <label><input type="radio" name="pjMode" value="none"${ai.mode === 'none' ? ' checked' : ''}> No AI: I draw, rig and animate by hand</label>
       <div id="pjHarness"><label>Which agent <select id="pjH">${hs.list.map((h) => opt(h.id, ai.harness || (hs.connected ? '' : 'claude'), `${h.label}${h.installed === true ? ' (installed)' : h.installed === false ? ' (not found)' : ''}`)).join('')}</select></label>
         <p class="hint" id="pjHState">${hs.connected ? `● Connected: ${esc(hs.connected.client)}` : '○ Not connected yet.'}</p>
-        <p class="hint">To connect it, run this once in a terminal, then ask it to watch the studio's tasks:</p>
+        <p class="hint">Easiest: paste this into your agent's chat. It connects itself and starts taking the studio's work:</p>
+        <div class="row"><code id="pjAsk"></code><button class="b" type="button" id="pjCopyAsk">Copy</button></div>
+        <p class="hint">Or run this once in a terminal, then ask it to watch the studio's tasks:</p>
         <div class="row"><code id="pjCmd"></code><button class="b" type="button" id="pjCopy">Copy</button></div>
         <p class="hint" id="pjHNote"></p></div>
     </fieldset>
@@ -2595,7 +2597,7 @@ async function projectDialog({ first = false, focus = null } = {}) {
       <label>How the game shows its characters <select id="pjPersp">${opt('side', persp, 'From the side (front and side views)')}${opt('topdown', persp, 'From above, top-down (down, up, sideways)')}${opt('mixed', persp, 'Both kinds')}</select></label>
       <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="${esc(PJ_DIRS[persp])}" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… rigkit project check reports who lacks one"></label>
     </fieldset>
-    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td><td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td><td><button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
+    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td><button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
   const $$ = (q) => el.querySelector(q);
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
@@ -2619,12 +2621,14 @@ async function projectDialog({ first = false, focus = null } = {}) {
     const m = mode(), h = hs.list.find((x) => x.id === $$('#pjH').value) || hs.list[0];
     $$('#pjHarness').hidden = m !== 'harness';
     $$('#pjCmd').textContent = h.connect; $$('#pjHNote').textContent = h.note;
+    $$('#pjAsk').textContent = `Be the assistant for my rigkit studio${j.folder ? ` (project ${j.folder})` : ''}. If you don't have the rigkit MCP tools yet, add them with: ${h.connect} and reload your tools. Then keep checking rigkit_agent_tasks: claim each task, post short progress notes while you work, and complete it with your answer (or fail it with the reason), until I tell you to stop. Answer in the studio, not here.`;
     $$('#pjImg').hidden = m === 'none';
     $$('#pjKey').hidden = $$('#pjImages').value === 'none' && m !== 'keys';
     if (!$$('#pjReq').value) $$('#pjReq').placeholder = PJ_DIRS[$$('#pjPersp').value] || 'e.g. front, right';
   };
   el.addEventListener('change', sync);
   $$('#pjProv').addEventListener('change', keyRow);
+  $$('#pjCopyAsk').onclick = () => navigator.clipboard.writeText($$('#pjAsk').textContent).then(() => toast('Copied: paste it into your agent.'));
   $$('#pjCopy').onclick = () => navigator.clipboard.writeText($$('#pjCmd').textContent).then(() => toast('Copied.'));
   el.addEventListener('click', async (e) => {
     const n = e.target.dataset && e.target.dataset.del; if (!n) return;

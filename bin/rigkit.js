@@ -586,8 +586,8 @@ try {
       if (sub === 'show') return console.log(JSON.stringify({ settings: P.read(cfgFile) || {}, keys: Object.fromEntries(Object.entries(P.keys()).map(([k, v]) => [k, v.set ? 'set' : 'not set'])) }, null, 2));
       if (sub === 'check') {
         const r = P.check(cfgFile);
-        for (const c of r) console.log(`${c.character.padEnd(12)} ${c.setup.padEnd(8)} ${c.missing.length ? 'missing ' + c.missing.join(', ') : 'all required directions'}${c.directions.filter((d) => d.fallback).map((d) => `; ${d.direction} uses ${d.view} (fallback)`).join('')}${c.unverified.length ? `; unverified: ${c.unverified.join(', ')} (no eye rules)` : ''}`);
-        if (flag('--strict') && r.some((c) => c.missing.length)) process.exit(1);
+        for (const c of r) if (c.error) console.log(`${c.character.padEnd(12)} broken: ${c.error}`); else console.log(`${c.character.padEnd(12)} ${c.setup.padEnd(8)} ${c.missing.length ? 'missing ' + c.missing.join(', ') : 'all required directions'}${c.directions.filter((d) => d.fallback).map((d) => `; ${d.direction} uses ${d.view} (fallback)`).join('')}${c.unverified.length ? `; unverified: ${c.unverified.join(', ')} (no eye rules)` : ''}`);
+        if (flag('--strict') && r.some((c) => c.error || c.missing.length)) process.exit(1);
         return;
       }
       if (sub === 'eyes') {
