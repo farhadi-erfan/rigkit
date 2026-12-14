@@ -61,11 +61,11 @@
   <h2 class="chr">Character</h2>
   <select id="char" aria-label="Character"></select>
   <a id="sourceLink" href="/source" style="color:var(--accent-ink)">Source artwork (image, video frame, AI)…</a>
+  <h2 title="Which expression option (and view) the stage shows: only for looking, not saved">Showing</h2>
+  <div id="groups"></div>
   <h2>Layers <button class="b help" id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button></h2>
   <div id="layers" role="tree" aria-label="Layers: the view's parts, front at the top" title="Front at the top. Click to select · 👁 hide · 🔒 lock · drag to restack among siblings · double-click or F2 to rename its id"></div>
   <div id="layersHint" class="hint"></div>
-  <h2 title="Which expression option (and view) the stage shows: only for looking, not saved">Showing</h2>
-  <div id="groups"></div>
 </aside>
 <div id="center">
   <div class="tbar" role="toolbar" aria-label="Parts tools">
@@ -464,7 +464,11 @@ function status(t) { const st = $('status'); st.textContent = t; st.title = t; s
 async function save() {
   const out = layout.map((e) => [e[0], +e[1].toFixed(1), +e[2].toFixed(1), e[3], e[4], e[5], ...(e[6] ? [e[6]] : [])]);
   const r = await fetch(U(`/save/${encodeURIComponent(ch)}`), { method: 'POST', body: JSON.stringify(out) });
-  if (r.ok) { dirty = false; status((await r.text()).replace(/^saved/, 'Saved') + '. rigkit build (or Build in the studio) puts it in the app.'); } else status('Save failed: ' + r.status);
+  if (!r.ok) return status('Save failed: ' + (await r.text() || r.status));
+  dirty = false;
+  // In the studio, saving applies it: the studio builds the character right away.
+  if (parent !== window) { status('Saved. Applying it…'); parent.postMessage({ rigkit: 'parts-saved', character: ch }, '*'); }
+  else status('Saved. rigkit build puts it in the app.');
 }
 
 
@@ -924,6 +928,8 @@ $('askPart').onclick = () => {
 };
 
 $('save').onclick = save;
+// The studio says when the saved layout is in the character.
+addEventListener('message', (ev) => { if (ev.source === parent && ev.data && ev.data.rigkit === 'parts-applied') status(ev.data.ok ? 'Saved and applied.' : 'Saved, but applying it failed: ' + (ev.data.error || 'see the Build tab')); });
 $('refop').oninput = draw; $('refTop').onchange = draw;
 $('char').onchange = async () => { if (!dirty || (await UI.confirm('Discard the unsaved changes?', 'The changes to these parts aren\'t saved.', { ok: 'Discard', danger: true }))) open($('char').value); else $('char').value = ch; };
 addEventListener('resize', () => { fit(); draw(); });

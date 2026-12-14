@@ -141,6 +141,11 @@ function checkResult(t, result) {
   if (missing.length) throw new Error(`the answer is missing ${missing.join(', ')} (input.schema requires ${req.join(', ')})`);
   return { ...result, json: j };
 }
+// The user stops waiting for a task (the agent went quiet): it's cancelled, so
+// the studio can go on and the agent's late answer is refused with that reason.
+function stop(root, id) {
+  return update(root, id, (t) => { if (t.state !== 'open' && t.state !== 'claimed') throw new Error(`task ${id} is ${t.state}`); t.state = 'cancelled'; t.error = 'the user stopped waiting for it in the studio'; });
+}
 function fail(root, id, error) {
   return update(root, id, (t) => { if (t.state === 'done') throw new Error(`task ${id} is done`); t.state = 'failed'; t.error = String(error).slice(0, 1000); });
 }
@@ -163,6 +168,7 @@ function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 }
         if (cancelled) return no(new Error('your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)'));
         return setTimeout(tick, every);
       }
+      if (t.state === 'cancelled' && /stopped waiting/.test(t.error || '')) return no(new Error('you stopped waiting for your agent'));
       if (t.state === 'expired' || t.state === 'cancelled') return no(new Error(`the task was ${t.state}`));
       if (Date.now() - t0 > timeoutMs) { try { fail(root, id, 'timed out'); } catch (e) { /* gone */ } return no(new Error('your agent took too long')); }
       setTimeout(tick, every);
@@ -172,8 +178,8 @@ function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 }
 }
 
 // The studio's assistants, through the agent: {prompt, schema, name, image} -> the JSON answer.
-async function chat(root, prompt, schema, name, image, title) {
-  const id = submit(root, 'chat', { prompt, schema, name, ...(image ? { image: `data:${image.mime};base64,${image.data}` } : {}) }, title || `assistant: ${name}`);
+async function chat(root, prompt, schema, name, image, title, effort) {
+  const id = submit(root, 'chat', { prompt, schema, name, ...(effort ? { effort } : {}), ...(image ? { image: `data:${image.mime};base64,${image.data}` } : {}) }, title || `assistant: ${name}`);
   const r = await wait(root, id);
   const j = r && (r.json !== undefined ? r.json : r);
   if (typeof j === 'string') { try { return JSON.parse(j); } catch (e) { throw new Error('your agent\'s answer wasn\'t JSON'); } }
@@ -194,4 +200,4 @@ async function images(root, { prompt, count, reference, references, out }) {
   return { model: (r && r.model) || 'your agent' };
 }
 
-module.exports = { checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };
+module.exports = { stop, checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };

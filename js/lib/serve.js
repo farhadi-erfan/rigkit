@@ -346,6 +346,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
         return send(res, 200, JSON.stringify(r), 'application/json');
       } catch (e) { return send(res, 400, e.message); }
     }
+    // Stop waiting for a task (the agent went quiet).
+    if (p === '/studio/agent/stop' && req.method === 'POST') {
+      try { const a = JSON.parse((await body(req)) || '{}'); AG.stop(projectRoot, String(a.id || '')); return send(res, 200, '{"stopped":true}', 'application/json'); } catch (e) { return send(res, 400, e.message); }
+    }
     // A message to the coordinator's running task (the chat stays open while it works).
     if (p === '/studio/agent/tell' && req.method === 'POST') {
       const a = JSON.parse((await body(req)) || '{}');
@@ -354,7 +358,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       AG.tell(projectRoot, t.id, String(a.text || ''));
       return send(res, 200, JSON.stringify({ delivered: t.id }), 'application/json');
     }
-    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, lastAt: (t.progress[t.progress.length - 1] || {}).at || t.created || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {
@@ -479,7 +483,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     return file(res, publicFile(root, decodeURIComponent(p.slice(1))), req);
   };
   // A request that fails answers with its error; it never takes the server down.
-  const server = http.createServer((req, res) => handle(req, res).catch((e) => {
+  // The assistant's effort for this request (the studio's per-area setting): read by assistant.ask.
+  const server = http.createServer((req, res) => require('./assistant').withEffort(req.headers['x-rigkit-effort'], () => handle(req, res)).catch((e) => {
     console.error(`rigkit: ${req.method} ${req.url.split('?')[0]}: ${e.message}`);
     if (res.headersSent) return res.destroy();
     send(res, e.configError ? 422 : 500, e.message);

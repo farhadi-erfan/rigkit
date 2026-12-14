@@ -59,9 +59,18 @@ async function post(url, headers, body) {
 }
 
 // -> the JSON answer (an object matching `schema`).
+// How hard the assistant should work on this request: low, medium or high
+// (the studio sets it per area: drawing wants high, planning less). Carried
+// through the request without threading it through every caller.
+const EFFORTS = ['low', 'medium', 'high'];
+const effortStore = new (require('async_hooks').AsyncLocalStorage)();
+function withEffort(effort, fn) { return effortStore.run(EFFORTS.includes(effort) ? effort : null, fn); }
+function effortNow() { return effortStore.getStore() || null; }
+
 async function ask(set, prompt, schema, name = 'rigkit_change', image = null, { search = false } = {}) {
   if (set.kind === 'none') throw new Error('the assistant is off in this project\u2019s settings (\u24d8 in the studio): turn on an agent or a key there');
-  if (set.kind === 'agent') return require('./agent').chat(set.root, prompt, schema, name, image);
+  const effort = effortNow();
+  if (set.kind === 'agent') return require('./agent').chat(set.root, effort ? `Effort: ${effort} (the user's setting for this area: ${effort === 'high' ? 'take the time to get the art right, and check it' : effort === 'low' ? 'be quick' : 'balanced'}).\n\n${prompt}` : prompt, schema, name, image, undefined, effort);
   if (set.kind === 'command') {
     const { spawnSync } = require('child_process');
     const f = path.join(os.tmpdir(), `rigkit-chat-${process.pid}-${Date.now()}.json`);
@@ -79,6 +88,7 @@ async function ask(set, prompt, schema, name = 'rigkit_change', image = null, { 
     const r = await post(`${base}/responses`, { Authorization: `Bearer ${key}` }, {
       model: set.model, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, ...(image ? [{ type: 'input_image', image_url: `data:${image.mime};base64,${image.data}` }] : [])] }],
       text: { format: { type: 'json_schema', name, schema, strict: true } },
+      ...(effort && /^(gpt-[5-9]|o\d)/.test(set.model || '') ? { reasoning: { effort } } : {}), // reasoning models only
       ...(search ? { tools: [{ type: 'web_search' }] } : {}), // the coordinator can look things up (a paid tool call)
     });
     if (r.status === 'incomplete') throw new Error(`OpenAI stopped early (${(r.incomplete_details && r.incomplete_details.reason) || 'incomplete'})`);
@@ -383,4 +393,4 @@ function partsNormalize(raw, ctx) {
   return { reply: String(raw.reply || '').slice(0, 600), transforms, restyles, shapes, splits, notes };
 }
 
-module.exports = { settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };
+module.exports = { withEffort, effortNow, EFFORTS, settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };
