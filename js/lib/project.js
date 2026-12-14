@@ -127,7 +127,7 @@ const merged = (a = {}, b = {}) => ({
 function check(cfgFile, p = read(cfgFile)) {
   const cfg = require('./config').load(cfgFile);
   p = p || {};
-  return cfg.characters.map((ch) => {
+  return cfg.characters.map((ch) => { try {
     const spec = merged(p.views, ((p.characters || {})[ch.name] || {}).views);
     const { views, shown } = shownOf(cfg, ch);
     const has = (t) => { const [v, m] = String(t).split(':'); return m ? shown.has(`${v}:mirror`) : views.has(v); };
@@ -146,7 +146,10 @@ function check(cfgFile, p = read(cfgFile)) {
       missing: dirs.filter((x) => !x.ok && x.need === 'required').map((x) => x.direction),
       unverified: quarter.length && !eyes.length ? quarter : [],
     };
-  });
+  } catch (e) {
+    // One broken character doesn't hide the rest: report it.
+    return { character: ch.name, setup: null, views: [], directions: [], missing: [], unverified: [], error: String(e.message || e).replace(path.dirname(cfgFile) + path.sep, '') };
+  } });
 }
 
 // The far eye in each annotated view, rendered: its pixels with the occluder

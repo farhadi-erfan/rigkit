@@ -83,7 +83,23 @@ function create(cfgFile, { name, topdown = false } = {}) {
     log.push((r.stdout || '') + (r.stderr || ''));
     if (r.status !== 0) throw new Error(`draw.py failed: ${(r.stderr || r.error || '').toString().slice(-400)}`);
   }
-  return { name, dir: path.relative(root, dir).split(path.sep).join('/'), added, log: log.join('').trim() };
+  const note = added ? placeRig(cfgFile, name, dir) : null;
+  return { name, dir: path.relative(root, dir).split(path.sep).join('/'), added, log: log.join('').trim(), ...(note ? { notes: [note] } : {}) };
 }
 
-module.exports = { writeStarter, addToConfig, create, NAME };
+// A project whose config builds entries from a pattern (a list of names
+// mapped to { rig: `characters/${n}/${n}.game.rig.json` }) expects the rig at
+// its own path: put a copy there. -> a note, or null when nothing was needed.
+function placeRig(cfgFile, name, dir) {
+  try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
+  let ch;
+  try { ch = require('./config').load(cfgFile).characters.find((c) => c.name === name); } catch (e) { return null; }
+  const have = path.join(dir, `${name}.rig.json`);
+  if (!ch || !ch.rig || path.resolve(ch.rig) === path.resolve(have) || fs.existsSync(ch.rig) || !fs.existsSync(have)) return null;
+  fs.mkdirSync(path.dirname(ch.rig), { recursive: true });
+  fs.copyFileSync(have, ch.rig);
+  const rel = path.relative(path.dirname(cfgFile), ch.rig).split(path.sep).join('/');
+  return `This project's config names ${name}'s rig ${rel}, so its rig was copied there. If this project makes that file from ${name}.rig.json some other way, redo it that way.`;
+}
+
+module.exports = { writeStarter, addToConfig, create, placeRig, NAME };

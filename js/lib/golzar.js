@@ -192,6 +192,8 @@ function importPackage(cfgFile, buf, { name: want } = {}) {
       : `${name} is a top-down character (views: ${manifest.views.join(', ')}); this project's characters are side-view. It keeps its top-down preset.`);
   }
   if ((manifest.dropped || []).length) notes.push(`Not carried over from its config entry (code, not data): ${manifest.dropped.join(', ')}.`);
+  const placed = added ? NC.placeRig(cfgFile, name, dir) : null;
+  if (placed) notes.push(placed);
   if (!added) notes.push(`Add it to rigkit.config.js yourself: { rig: 'characters/${name}/${name}.rig.json' }`);
   return { name, dir: path.relative(root, dir).split(path.sep).join('/'), setup: manifest.setup, history: !!manifest.history, added, notes, log: log.join('').trim() };
 }

@@ -126,6 +126,24 @@ const saved = { ...process.env };
       const studio = await (await fetch(U('/'))).text();
       assert.ok(/id="projBtn"/.test(studio), 'the studio has the ⓘ button');
     } finally { ed.kill(); }
+    // A config that builds entries from a pattern (names mapped to
+    // characters/<n>/<n>.game.rig.json, as DBKH's does): one character without
+    // that file is reported, not a crash of the whole check (the settings
+    // dialog didn't open), and placeRig puts the rig where the config expects it.
+    {
+      const B = path.join(tmp, 'b'), hen = path.join(B, 'characters', 'hen');
+      fs.mkdirSync(hen, { recursive: true });
+      fs.copyFileSync(path.join(A, 'examples/cat/cat.rig.json'), path.join(hen, 'hen.rig.json'));
+      const cfgB = path.join(B, 'rigkit.config.js');
+      fs.writeFileSync(cfgB, "module.exports = { ...require(" + JSON.stringify(path.join(A, "js/presets/biped")) + "), characters: ['hen'].map((n) => ({ name: n, rig: `characters/${n}/${n}.game.rig.json` })) };\n");
+      const before = P.check(cfgB);
+      assert.ok(before.length === 1 && before[0].error && /hen\.game\.rig\.json/.test(before[0].error), JSON.stringify(before));
+      const note = require(path.join(A, 'js/lib/newchar')).placeRig(cfgB, 'hen', hen);
+      assert.ok(note && /hen\.game\.rig\.json/.test(note) && fs.existsSync(path.join(hen, 'hen.game.rig.json')), note);
+      try { delete require.cache[require.resolve(cfgB)]; } catch (e) { /* not loaded */ }
+      const after = P.check(cfgB);
+      assert.ok(!after[0].error, JSON.stringify(after));
+    }
     console.log('project: ok');
   } finally {
     process.env = saved;
