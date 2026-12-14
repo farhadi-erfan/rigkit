@@ -87,6 +87,17 @@ An agent or the coordinator can import a style reference from a link without cha
 
 When you name a style, a show or an artist, the coordinator looks it up first. A connected agent uses its own search. With only an OpenAI key, it uses OpenAI's web search, which is part of the paid request. It proposes references with where each is from, its size and its licence, and imports only the ones you pick. References are for learning a style, not for copying existing characters.
 
+## One motion on many characters, and colour variants
+
+```
+rigkit anim cat copy wave --to mouse,scout      # the wave's keys on every part they share (versions saved first)
+rigkit anim cat copy wave --to all --as hello --scale 0.8 --replace
+rigkit parts villager slot hair --colors "#4a3020,#2f1d12"
+rigkit parts villager slot hair option red "#b8432f,#7a2a1d"
+```
+
+In the game, one built character serves a crowd: `npc.setColors({hair: 'red'})`, or `npc.randomColors()` for a random option per slot.
+
 ## Versions
 
 Every character keeps versions in `.rigkit/versions/<name>/`: its drawing, rig, parts, studio edits, poses and behavior (not its gallery). In a git project, the commits that touched it are listed too.

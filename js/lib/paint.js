@@ -10,7 +10,15 @@
 //       "sTorso": { "3": { "fill": "#c9813f", "stroke": "none", "width": 2.5,
 //                          "was": { "fill": "#7c7993", "stroke": "#3b2a20", "width": 2 } } }
 //     }
+//     "slots": {                                   colours a game can change per copy (NPC variants)
+//       "hair": { "colors": ["#4a3020", "#2f1d12"],          the drawn colours it covers
+//                 "options": { "brown": ["#4a3020", "#2f1d12"], "red": ["#b8432f", "#7a2a1d"] } }
+//     }
 //   }
+//
+// Slots don't change the drawing: the build adds a CSS custom property per
+// colour (--rk-c-<slot>-<i>), and the runtime's setColors({hair: 'red'}) or
+// randomColors() picks an option for one copy on screen.
 //
 // Paths are numbered per part run as `rigkit parts <char> paths <part>` lists
 // them (a part whose art is split by its children has runs <part>, <part>-2, ...).
@@ -61,7 +69,40 @@ function validate(data) {
       }
     }
   }
+  if (data.slots) {
+    out.slots = {};
+    for (const [name, sl] of Object.entries(data.slots)) {
+      if (!/^[a-z][\w-]{0,30}$/i.test(name)) throw new Error(`slots: "${name}": a short name (letters, digits, - and _)`);
+      const colors = (sl && sl.colors || []).map(color);
+      if (!colors.length || colors.includes('none')) throw new Error(`slots.${name}: list the drawn colours it covers (colors)`);
+      const options = {};
+      for (const [o, v] of Object.entries((sl && sl.options) || {})) {
+        if (!/^[\w-]{1,30}$/.test(o)) throw new Error(`slots.${name}.options: "${o}": a short name`);
+        const list = (Array.isArray(v) ? v : [v]).map(color);
+        if (list.length > colors.length) throw new Error(`slots.${name}.options.${o}: at most ${colors.length} colours (one per colour the slot covers)`);
+        options[o] = list;
+      }
+      out.slots[name] = { colors, options };
+    }
+  }
   return out;
+}
+// A character's colour slots (edits/paint.json), {} when none.
+function slotsOf(ch) {
+  try {
+    const f = require('path').join(require('path').dirname(ch.rig), 'edits', 'paint.json');
+    return validate(JSON.parse(require('fs').readFileSync(f, 'utf8'))).slots || {};
+  } catch (e) { return {}; }
+}
+// CSS for the slots: each covered colour, wherever it's a fill or an outline,
+// takes its slot's property (falling back to itself).
+function slotCss(prefix, slots) {
+  const out = [];
+  for (const [name, sl] of Object.entries(slots)) sl.colors.forEach((c, i) => {
+    const v = `var(--rk-c-${name}-${i}, ${c})`;
+    out.push(`.${prefix} [fill="${c}" i]{fill:${v}}`, `.${prefix} [stroke="${c}" i]{stroke:${v}}`);
+  });
+  return out.join('\n');
 }
 const none = (p) => !p || ((!p.palette || !Object.keys(p.palette).length) && (!p.paths || !Object.keys(p.paths).length));
 
@@ -124,4 +165,4 @@ function apply(rig, paint, warn = () => {}) {
   return out;
 }
 
-module.exports = { color, validate, apply, list, none };
+module.exports = { slotsOf, slotCss,  color, validate, apply, list, none };
