@@ -150,6 +150,30 @@ const saved = { ...process.env };
       const after = P.check(cfgB);
       assert.ok(!after[0].error && !after[0].state, JSON.stringify(after));
     }
+    // Removing from a list of names mapped to entries (DBKH: [...].map(actor),
+    // #84): only that name goes, the other names and chained groups stay, its
+    // folder goes to the trash. A list built by code can't be edited: nothing
+    // changes and the error says why.
+    {
+      const C = path.join(tmp, 'c');
+      for (const n of ['hen', 'duck', 'goose']) {
+        fs.mkdirSync(path.join(C, 'characters', n), { recursive: true });
+        fs.copyFileSync(path.join(A, 'examples/cat/cat.rig.json'), path.join(C, 'characters', n, `${n}.rig.json`));
+      }
+      const cfgC = path.join(C, 'rigkit.config.js');
+      const preset = JSON.stringify(path.join(A, 'js/presets/biped'));
+      fs.writeFileSync(cfgC, `const actor = (name) => ({ name, rig: \`characters/\${name}/\${name}.rig.json\` });\nmodule.exports = {\n  ...require(${preset}),\n  characters: ['hen', 'duck']\n    .map(actor)\n    .concat(['goose'].map(actor)),\n};\n`);
+      const r = P.removeCharacter(cfgC, 'hen');
+      const src = fs.readFileSync(cfgC, 'utf8');
+      assert.ok(src.includes("['duck']") && src.includes("['goose']") && !src.includes("'hen'"), src);
+      assert.ok(r.moved && fs.existsSync(path.join(C, r.moved)) && !fs.existsSync(path.join(C, 'characters/hen')), JSON.stringify(r));
+      const left = rk('project', 'check'); // still loads, in a fresh process
+      fs.writeFileSync(cfgC, `const actor = (name) => ({ name, rig: \`characters/\${name}/\${name}.rig.json\` });\nconst cast = () => 'duck goose'.split(' ');\nmodule.exports = { ...require(${preset}), characters: cast().map(actor) };\n`);
+      const kept = fs.readFileSync(cfgC, 'utf8');
+      assert.throws(() => P.removeCharacter(cfgC, 'duck'), /can't take it out safely.*Nothing was changed/);
+      assert.strictEqual(fs.readFileSync(cfgC, 'utf8'), kept, 'the config is untouched');
+      assert.ok(fs.existsSync(path.join(C, 'characters/duck')), 'its folder stays');
+    }
     console.log('project: ok');
   } finally {
     process.env = saved;
