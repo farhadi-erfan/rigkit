@@ -74,7 +74,7 @@
     <button class="b" data-k="KeyF" title="Mirror the selected part left to right (F)">Mirror</button><button class="b" data-k="KeyR" title="Set the selected part's rotation to 0 (R)">No rotation</button>
     <button class="b" data-k="BracketLeft" title="Send the selected part one layer back ([)">Back</button><button class="b" data-k="BracketRight" title="Bring the selected part one layer forward (])">Front</button>
     <span class="sep"></span>
-    <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button>
+    <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button><button class="b" id="colorsBtn" title="Colour variants: name some of this character's colours (hair, robe…) and list other looks; the game picks one per copy">Colour variants…</button>
     <span class="sep"></span>
 
     <button class="b primary" id="askPart" title="Ask the assistant to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye), about the selected part if any. You see a preview first.">✦ Ask the assistant</button>
@@ -955,6 +955,9 @@ addEventListener('hashchange', async () => {
 });
 $('sourceLink').onclick = (ev) => { if (ch) $('sourceLink').href = U('/source#') + ch; };
 if (window.top !== window) document.body.classList.add('embedded');
+
+// Colour variants live in the studio (it builds and previews them).
+(() => { const b = document.getElementById('colorsBtn'); if (!b) return; if (parent === window) { b.hidden = true; return; } b.onclick = () => parent.postMessage({ rigkit: 'colors' }, '*'); })();
 </script>
 </body>
 </html>
