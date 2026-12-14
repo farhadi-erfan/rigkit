@@ -254,6 +254,45 @@ async function eyes(cfgFile, { characters = null, states = null, frames = [0, 15
 
 // A character out of the project: its folder to .rigkit/trash (kept, to
 // restore by hand), its line out of rigkit.config.js. -> {moved, config}
+// The config without one character's entry: its own object line
+// ({ rig: '…' } on one line), or its name in a list of names that the config
+// maps to entries (['a', 'b'].map(actor), as import and New character
+// extend). null when neither is there exactly once.
+function withoutEntry(src, name, rel) {
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  const line = new RegExp(`^[ \\t]*\\{[^\\n]*rig:\\s*['"\`](?:\\./)?${esc(rel)}['"\`][^\\n]*\\},?[ \\t]*\\r?\\n`, 'gm');
+  const lines = src.match(line) || [];
+  if (lines.length === 1) return src.replace(line, '');
+  // A list made only of quoted names, holding this one exactly once.
+  const lists = [...src.matchAll(/\[(\s*(?:(['"])[\w-]+\2\s*,\s*)*(['"])[\w-]+\3\s*,?\s*)\]/g)]
+    .filter((m) => [...m[1].matchAll(/(['"])([\w-]+)\1/g)].some((x) => x[2] === name));
+  if (lists.length !== 1) return null;
+  const m = lists[0], items = [...m[1].matchAll(/(['"])([\w-]+)\1/g)];
+  const keep = items.filter((x) => x[2] !== name);
+  if (keep.length !== items.length - 1) return null;
+  // Keep the list's own layout: one line stays one line, one-per-line stays so.
+  const body = m[1];
+  const multi = /\n/.test(body);
+  const indent = multi ? (body.match(/\n([ \t]*)['"]/) || [, ''])[1] : '';
+  const closing = multi ? (body.match(/\n([ \t]*)$/) || [, ''])[1] : '';
+  const trailing = /,\s*$/.test(body);
+  const inner = multi
+    ? '\n' + keep.map((x) => indent + x[0]).join(',\n') + (trailing ? ',' : '') + '\n' + closing
+    : keep.map((x) => x[0]).join(', ');
+  return src.slice(0, m.index) + '[' + inner + ']' + src.slice(m.index + m[0].length);
+}
+
+// The character names a config yields, read in a fresh process (no cache).
+function namesIn(cfgFile) {
+  const r = require('child_process').spawnSync(process.execPath, ['-e', `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(__dirname, 'config'))}).load(${JSON.stringify(cfgFile)}).characters.map((c) => c.name)))`], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error((r.stderr || 'the config did not load').trim().split('\n').pop());
+  return JSON.parse(r.stdout);
+}
+
+// Take a character out of the project: its config entry, then (if no other
+// character shares it) its folder to .rigkit/trash, then its settings. The
+// config is changed first and checked by loading it again: if that doesn't
+// leave every other character in place, nothing is changed and nothing moves.
 function removeCharacter(cfgFile, name) {
   const cfg = require('./config').load(cfgFile);
   const ch = cfg.characters.find((c) => c.name === name);
@@ -261,20 +300,28 @@ function removeCharacter(cfgFile, name) {
   const root = path.dirname(cfgFile);
   const dir = path.dirname(ch.rig);
   const rel = path.relative(root, ch.rig).split(path.sep).join('/');
-  const src = fs.readFileSync(cfgFile, 'utf8');
-  const esc = rel.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  const line = new RegExp(`^[ \\t]*\\{[^\\n]*rig:\\s*['"\`](?:\\./)?${esc}['"\`][^\\n]*\\},?[ \\t]*\\r?\\n`, 'm');
-  if (!line.test(src)) throw new Error(`couldn't find ${name}'s line in ${path.basename(cfgFile)} (an entry over several lines): remove it there by hand`);
-  const shared = cfg.characters.some((c) => c !== ch && path.dirname(c.rig) === dir);
   if (!path.resolve(dir).startsWith(path.resolve(root) + path.sep)) throw new Error(`${name}'s folder is outside the project; not moving it`);
+  const src = fs.readFileSync(cfgFile, 'utf8');
+  const next = withoutEntry(src, name, rel);
+  if (next == null) throw new Error(`${path.basename(cfgFile)} doesn't list ${name} as a one-line { rig: '${rel}' } entry or as a name in a list of names, so rigkit can't take it out safely (an entry built by other code, or over several lines). Nothing was changed: remove it there by hand.`);
+  const before = cfg.characters.map((c) => c.name);
+  fs.writeFileSync(cfgFile, next);
+  let after;
+  try { after = namesIn(cfgFile); } catch (e) { fs.writeFileSync(cfgFile, src); throw new Error(`taking ${name} out broke ${path.basename(cfgFile)} (${e.message}); nothing was changed`); }
+  const want = before.filter((x) => x !== name);
+  if (JSON.stringify(after) !== JSON.stringify(want)) {
+    fs.writeFileSync(cfgFile, src);
+    throw new Error(`taking ${name} out of ${path.basename(cfgFile)} would also change other characters (${after.join(', ')}); nothing was changed: remove it there by hand.`);
+  }
+  try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
+  const shared = cfg.characters.some((c) => c !== ch && path.dirname(c.rig) === dir);
   let moved = null;
-  if (!shared) {
+  if (!shared && fs.existsSync(dir)) {
     const trash = path.join(root, '.rigkit', 'trash');
     fs.mkdirSync(trash, { recursive: true });
     moved = path.join(trash, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
     fs.renameSync(dir, moved);
   }
-  fs.writeFileSync(cfgFile, src.replace(line, ''));
   // Its project settings go too.
   const p = read(cfgFile);
   if (p && p.characters && p.characters[name]) { delete p.characters[name]; write(cfgFile, p); }
