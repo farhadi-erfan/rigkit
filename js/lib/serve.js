@@ -558,6 +558,21 @@ async function studio(req, res, p, configFile, root) {
     if (!j) throw new Error('no such job');
     return json({ label: j.label, done: j.done, code: j.code, log: j.log.join('') });
   }
+  // Copying a state to other characters, and colour slots: the CLI's own
+  // commands (rigkit anim <c> copy, rigkit parts <c> slot|slots), answered as JSON.
+  if (p === '/studio/edit-cmd') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}');
+    const args = (a.args || []).map(String), ok = (a.tool === 'anim' && args[0] === 'copy') || (a.tool === 'parts' && ['slot', 'slots'].includes(args[0]));
+    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy, or parts slot / slots, for a character in the project');
+    const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
+    const r = require('child_process').spawnSync(process.execPath, [kit, a.tool, a.character, ...args, '--config', configFile, ...(a.json ? ['--json'] : [])], { cwd: path.dirname(configFile), encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed');
+    const pr = path.dirname(configFile);
+    if (a.tool === 'anim') for (const n of (a.touched || [])) require('./actions').record(pr, { type: 'edited', character: n, tab: 'animate', by: 'studio' });
+    let out = r.stdout; try { out = JSON.parse(r.stdout); } catch (e) { /* text */ }
+    return json({ out });
+  }
   if (p === '/studio/run') {
     if (req.method !== 'POST') throw new Error('POST a step');
     const a = JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}');
