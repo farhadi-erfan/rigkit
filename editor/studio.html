@@ -562,7 +562,7 @@ async function loadChars() {
   const extra = await (await fetch(U('/source-dirs'))).json();
   for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
   $('char').innerHTML = '';
-  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (${CONFIG_ERROR ? "config didn't load" : 'no config entry'})` : c.name, c.dir));
+  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (${CONFIG_ERROR ? "config didn't load" : 'no config entry'})` : !c.built && !c.draw ? `${c.name} (not drawn yet)` : c.name, c.dir));
   $('char').add(new Option('+ New character…', '__new'));
   if (cur) $('char').value = cur.dir;
 }
@@ -616,6 +616,18 @@ function partsTab() {
     let m = $('partsEmpty');
     if (!m) { m = document.createElement('p'); m.id = 'partsEmpty'; m.className = 'empty'; f.after(m); }
     m.hidden = false;
+    if (!cur.built && !cur.draw && !cur.noConfig) {
+      m.innerHTML = `<b>${esc(cur.name)} isn't drawn for this project yet.</b> Its references (in Generate) may include a drawing for another setup to work from. <button class="b primary" type="button" id="startDraw">Start a drawing</button> writes rigkit's starter for this project's setup, or ask the assistant.`;
+      $('startDraw').onclick = async () => {
+        say('Drawing a starter…');
+        const r = await fetch(U('/studio/project/start'), { method: 'POST', body: JSON.stringify({ character: cur.name }) });
+        if (!r.ok) return say(await r.text(), true);
+        const j = await r.json();
+        await loadChars(); await pick(chars.find((x) => x.name === j.name) || cur);
+        say(j.notes && j.notes.length ? j.notes.join(' ') : `Drew a starter for ${j.name}.`, !!(j.notes && j.notes.length));
+      };
+      return;
+    }
     m.innerHTML = `No parts for this character yet: press <b>From drawing</b> in the <a href="#" onclick="show('build');return false">Build tab</a> (it runs <code>draw.py --parts</code>).`;
   } else { f.hidden = false; if ($('partsEmpty')) $('partsEmpty').hidden = true; }
 }
@@ -631,6 +643,7 @@ async function show(name) {
   if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
   if (name === 'behavior') return behaviorTab();
   if (cur.noConfig) { say(CONFIG_ERROR ? `rigkit.config.js didn't load, so ${cur.dir} can't be rigged or animated here (see the notice at the top).` : `${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
+  if (!cur.built && !cur.draw) return say(`${cur.name} isn't drawn for this project yet: start a drawing in the Parts tab, or ask the assistant.`, true);
   if (!D) await loadChar();
   if (D && name === 'rig') joints();
   if (D && name === 'animate') animate();
@@ -2596,8 +2609,9 @@ async function projectDialog({ first = false, focus = null } = {}) {
     <fieldset><legend>Perspective</legend>
       <label>How the game shows its characters <select id="pjPersp">${opt('side', persp, 'From the side (front and side views)')}${opt('topdown', persp, 'From above, top-down (down, up, sideways)')}${opt('mixed', persp, 'Both kinds')}</select></label>
       <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="${esc(PJ_DIRS[persp])}" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… rigkit project check reports who lacks one"></label>
+      <label>Build step <input id="pjMake" value="${esc(st.make || '')}" placeholder="none: draw.py makes the rigs" title="Only if this project makes its rigs from the drawings with its own command (e.g. node scripts/build-player.cjs). It runs after a character is drawn or imported, with RIGKIT_CHARACTER set."></label>
     </fieldset>
-    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td><button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
+    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td><button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
   const $$ = (q) => el.querySelector(q);
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
@@ -2642,7 +2656,7 @@ async function projectDialog({ first = false, focus = null } = {}) {
   keyRow(); sync();
   const collect = () => {
     const reqs = $$('#pjReq').value.split(',').map((x) => x.trim()).filter(Boolean);
-    return { name: $$('#pjName').value.trim() || undefined, perspective: $$('#pjPersp').value, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs } };
+    return { name: $$('#pjName').value.trim() || undefined, perspective: $$('#pjPersp').value, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs }, make: $$('#pjMake').value.trim() || null };
   };
   setTimeout(() => { const f = focus === 'keys' ? $$('#pjKeyIn') || $$('#pjProv') : focus === 'ai' ? $$('#pjImages') : null; if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 50);
   const v = await UI.win({ title: first ? 'Set up this project' : 'Project settings', body: el, wide: true, buttons: [{ label: first ? 'Later' : 'Cancel', value: null }, { label: 'Save', value: collect, primary: true }] });

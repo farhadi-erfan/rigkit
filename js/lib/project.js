@@ -64,6 +64,7 @@ function validate(p) {
     if (p.ai.images != null && !IMAGES.includes(p.ai.images)) throw new Error(`ai.images is ${IMAGES.join(', ')}`);
     if (p.ai.provider != null && !['openai', 'gemini'].includes(p.ai.provider)) throw new Error('ai.provider is openai or gemini');
   }
+  if (p.make != null && !(typeof p.make === 'string' && p.make.length <= 500)) throw new Error('make: the command that makes the rigs from the drawings (at most 500 characters)');
   viewsSpec(p.views, 'views');
   for (const [name, c] of Object.entries(p.characters || {})) {
     viewsSpec(c.views, `characters.${name}.views`);
@@ -88,7 +89,7 @@ function warnings(cfgFile, next) {
   if (next.perspective && was.perspective && next.perspective !== was.perspective) {
     const cfg = require('./config').load(cfgFile);
     const odd = cfg.characters.filter((c) => { const s = setupOf(c); return next.perspective !== 'mixed' && s !== next.perspective; }).map((c) => c.name);
-    out.push(`The perspective changes from ${was.perspective} to ${next.perspective}.${odd.length ? ` These characters are drawn for another one and keep their views until redrawn: ${odd.join(', ')}.` : ''} Required directions may need updating too.`);
+    out.push(`The perspective changes from ${was.perspective} to ${next.perspective}.${odd.length ? ` These characters are drawn for another one: ${odd.join(', ')}. Their drawings stay as they are and can still be viewed; the views the new perspective needs show as missing here until they're drawn.` : ''} Required directions may need updating too.`);
   }
   const req = (p) => JSON.stringify(((p.views || {}).required) || []);
   if (next.views && req(next) !== req(was)) out.push('The required directions change: rigkit project check reports which characters are missing them.');
@@ -106,6 +107,36 @@ function write(cfgFile, p) {
 // A character's views as drawn, and the directions its inputs can show
 // (a views input's choices: "side", "side:mirror").
 function rigOf(ch) { return JSON.parse(fs.readFileSync(ch.rig, 'utf8')); }
+// The project's setup: its settings' perspective, else what most characters are.
+function setupOfProject(cfgFile) {
+  const p = read(cfgFile) || {};
+  if (p.perspective === 'side' || p.perspective === 'topdown') return p.perspective;
+  if (p.perspective === 'mixed') return 'mixed';
+  try {
+    const s = require('./config').load(cfgFile).characters.filter((c) => fs.existsSync(c.rig)).map(setupOf);
+    if (!s.length) return null;
+    return s.filter((x) => x === 'topdown').length > s.length / 2 ? 'topdown' : 'side';
+  } catch (e) { return null; }
+}
+
+// The project's own step that makes rigs from drawings (DBKH-style projects:
+// the config's rig is made from <name>.rig.json by a script). Runs in the
+// project folder with RIGKIT_CHARACTER set. -> {ran, ok, log}
+function runMake(cfgFile, name) {
+  const cmd = (read(cfgFile) || {}).make;
+  if (!cmd) return { ran: false, ok: true, log: '' };
+  const r = require('child_process').spawnSync(cmd, { cwd: path.dirname(cfgFile), shell: true, encoding: 'utf8', env: { ...process.env, RIGKIT_CHARACTER: name || '' }, timeout: 180000 });
+  return { ran: true, ok: r.status === 0, log: ((r.stdout || '') + (r.stderr || '')).trim() };
+}
+
+// Why a character's rig isn't there, in words. w: newchar.where().
+function rigNote(cfgFile, w) {
+  const root = path.dirname(cfgFile), r = (f) => path.relative(root, f).split(path.sep).join('/');
+  if (!fs.existsSync(w.py)) return `${w.ch.name} isn't drawn for this project yet: start a drawing (the studio's Parts tab, or rigkit project start ${w.ch.name}), or ask the assistant.`;
+  if (path.resolve(w.rig) !== path.resolve(w.drawn)) return `This project uses ${r(w.rig)} for ${w.ch.name}, which its draw.py doesn't write (it writes ${r(w.drawn)}). ${(read(cfgFile) || {}).make ? "The project's build step didn't make it: add this character to it." : "Set the project's build step (ⓘ → Build step: the command that makes it), or make it yourself."}`;
+  return `${r(w.rig)} isn't there: run ${w.ch.name}'s draw.py.`;
+}
+
 function setupOf(ch) { try { return 'down' in (rigOf(ch).views || {}) ? 'topdown' : 'side'; } catch (e) { return 'side'; } }
 function shownOf(cfg, ch) {
   const rig = rigOf(ch), views = new Set(Object.keys(rig.views || {}));
@@ -127,7 +158,15 @@ const merged = (a = {}, b = {}) => ({
 function check(cfgFile, p = read(cfgFile)) {
   const cfg = require('./config').load(cfgFile);
   p = p || {};
-  return cfg.characters.map((ch) => { try {
+  return cfg.characters.map((ch) => {
+    if (!fs.existsSync(ch.rig)) {
+      // Not drawn for this project yet, or made by the project's own step: a
+      // state with a note, and every required direction missing.
+      const w = { ch, dir: path.dirname(ch.rig), rig: ch.rig, drawn: path.join(path.dirname(ch.rig), `${ch.name}.rig.json`), py: path.join(path.dirname(ch.rig), 'draw.py') };
+      const req = merged(p.views, ((p.characters || {})[ch.name] || {}).views).required;
+      return { character: ch.name, setup: null, state: fs.existsSync(w.py) ? 'needs-rig' : 'not-drawn', note: rigNote(cfgFile, w), views: [], directions: req.map((d) => ({ direction: d, need: 'required', ok: false })), missing: req, unverified: [] };
+    }
+    try {
     const spec = merged(p.views, ((p.characters || {})[ch.name] || {}).views);
     const { views, shown } = shownOf(cfg, ch);
     const has = (t) => { const [v, m] = String(t).split(':'); return m ? shown.has(`${v}:mirror`) : views.has(v); };
@@ -287,4 +326,4 @@ function harnesses(root) {
   };
 }
 
-module.exports = { KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };
+module.exports = { setupOfProject, runMake, rigNote, KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };

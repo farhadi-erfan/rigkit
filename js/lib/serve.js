@@ -77,7 +77,7 @@ function findSources(root) {
   const walk = (dir, depth) => {
     if (depth > 4) return;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!e.isDirectory() || e.name.startsWith('.') || ['node_modules', 'parts', 'source', 'build', 'rigkit-build'].includes(e.name)) continue;
+      if (!e.isDirectory() || e.name.startsWith('.') || ['node_modules', 'parts', 'source', 'build', 'rigkit-build', 'imported'].includes(e.name)) continue;
       const d = path.join(dir, e.name);
       const draw = path.join(d, 'draw.py');
       const template = fs.existsSync(draw) && fs.readFileSync(draw, 'utf8').includes('__NAME__'); // rigkit's own starter templates
@@ -608,7 +608,7 @@ async function studio(req, res, p, configFile, root) {
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
   // The project's settings (rigkit.project.json): the studio's setup/info dialog.
-  if (p === '/studio/project' || p === '/studio/project/remove' || p === '/studio/keys') {
+  if (p === '/studio/project' || p === '/studio/project/remove' || p === '/studio/project/start' || p === '/studio/keys') {
     const P = require('./project'), pr = path.dirname(configFile);
     const ctx = { config: configFile, root: pr, by: 'studio' };
     if (p === '/studio/project' && req.method !== 'POST') {
@@ -617,6 +617,7 @@ async function studio(req, res, p, configFile, root) {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
     if (p === '/studio/keys') return json(P.saveKey(pr, a.provider, a.value)); // the value is never sent back or logged
+    if (p === '/studio/project/start') { const r = require('./newchar').start(configFile, String(a.character || '')); require('./actions').record(pr, { type: 'drawn', character: r.name, tab: 'parts', by: 'studio' }); return json(r); }
     if (p === '/studio/project/remove') { const r = P.removeCharacter(configFile, String(a.character || '')); require('./actions').record(pr, { type: 'removed', character: a.character, by: 'studio' }); return json(r); }
     const next = P.validate({ ...(P.read(configFile) || {}), ...(a.settings || {}) });
     const warn = P.warnings(configFile, next);

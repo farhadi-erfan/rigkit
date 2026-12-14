@@ -11,10 +11,10 @@ const KIT = path.join(__dirname, '..', '..');
 const NAME = /^[a-z][a-z0-9-]{0,40}$/;
 
 // characters/<name>/draw.py from the starter (side-on biped, or top-down).
-function writeStarter(root, name, { topdown = false } = {}) {
+function writeStarter(root, name, { topdown = false, dir = null } = {}) {
   if (!NAME.test(name)) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
-  const charDir = path.join(root, 'characters', name);
-  if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`characters/${name}/draw.py already exists`);
+  const charDir = dir || path.join(root, 'characters', name);
+  if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`${path.relative(root, charDir).split(path.sep).join('/')}/draw.py already exists`);
   fs.mkdirSync(charDir, { recursive: true });
   // From the real folder: a path through a symlink (macOS /var) climbs wrong.
   const kitRel = path.relative(fs.realpathSync(charDir), fs.realpathSync(path.join(KIT, 'python'))).split(path.sep).join('/');
@@ -66,40 +66,77 @@ function addToConfig(cfgFile, name, { topdown = false, extra = null } = {}) {
   return true;
 }
 
-// The whole thing. Returns { name, dir, added, log }.
-function create(cfgFile, { name, topdown = false } = {}) {
-  name = String(name || '').toLowerCase();
-  const root = path.dirname(cfgFile);
+// Where a character's files are: always from the loaded config, never a
+// name rigkit makes up. dir: the folder of the config's rig. drawn: what its
+// draw.py writes (rigkit's Python Character(name) writes <name>.rig.json
+// beside itself). When rig and drawn differ, the project makes its rigs from
+// the drawing its own way: its build step (rigkit.project.json "make").
+function where(cfgFile, name) {
   try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
-  const cfg = require('./config').load(cfgFile);
-  if (cfg.characters.some((c) => c.name === name)) throw new Error(`there's a character called ${name} already`);
-  const dir = writeStarter(root, name, { topdown });
-  const added = addToConfig(cfgFile, name, { topdown });
-  try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
-  const py = path.join(dir, 'draw.py');
+  const ch = require('./config').load(cfgFile).characters.find((c) => c.name === name);
+  if (!ch) return null;
+  const dir = path.dirname(ch.rig);
+  return { ch, dir, rig: ch.rig, drawn: path.join(dir, `${name}.rig.json`), py: path.join(dir, 'draw.py') };
+}
+
+// Run a draw.py (the rig, then the parts) from the project folder.
+function draw(root, py) {
   const log = [];
   for (const flags of [[], ['--parts']]) {
     const r = spawnSync('python3', [py, ...flags], { cwd: root, encoding: 'utf8' });
     log.push((r.stdout || '') + (r.stderr || ''));
     if (r.status !== 0) throw new Error(`draw.py failed: ${(r.stderr || r.error || '').toString().slice(-400)}`);
   }
-  const note = added ? placeRig(cfgFile, name, dir) : null;
-  return { name, dir: path.relative(root, dir).split(path.sep).join('/'), added, log: log.join('').trim(), ...(note ? { notes: [note] } : {}) };
+  return log.join('').trim();
 }
 
-// A project whose config builds entries from a pattern (a list of names
-// mapped to { rig: `characters/${n}/${n}.game.rig.json` }) expects the rig at
-// its own path: put a copy there. -> a note, or null when nothing was needed.
-function placeRig(cfgFile, name, dir) {
+// After drawing: the project's own build step, if it has one, then what's
+// still missing, said plainly. -> {log, notes}
+function finish(cfgFile, name) {
+  const P = require('./project');
+  const m = P.runMake(cfgFile, name);
+  const w = where(cfgFile, name), notes = [];
+  if (m.ran && !m.ok) notes.push(`The project's build step failed: ${m.log.slice(-300)}`);
+  if (w && !fs.existsSync(w.rig)) notes.push(P.rigNote(cfgFile, w));
+  return { log: m.log, notes };
+}
+
+// A character in the config that has no drawing yet (imported for another
+// setup, or added by hand): rigkit's starter for this project's setup, in the
+// folder the config names, drawn, then the project's build step.
+function start(cfgFile, name, { topdown } = {}) {
+  const root = path.dirname(cfgFile);
+  const w = where(cfgFile, name);
+  if (!w) throw new Error(`there's no character called ${name}`);
+  if (topdown == null) topdown = require('./project').setupOfProject(cfgFile) === 'topdown';
+  writeStarter(root, name, { topdown, dir: w.dir });
+  const log = draw(root, w.py), f = finish(cfgFile, name);
+  return { name, dir: path.relative(root, w.dir).split(path.sep).join('/'), log: [log, f.log].filter(Boolean).join('\n'), notes: f.notes };
+}
+
+// The whole thing: the config entry first (so the project's own naming
+// decides where the files go), then the starter there. -> { name, dir, added, log, notes }
+function create(cfgFile, { name, topdown = false } = {}) {
+  name = String(name || '').toLowerCase();
+  if (!NAME.test(name)) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
+  const root = path.dirname(cfgFile);
   try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
-  let ch;
-  try { ch = require('./config').load(cfgFile).characters.find((c) => c.name === name); } catch (e) { return null; }
-  const have = path.join(dir, `${name}.rig.json`);
-  if (!ch || !ch.rig || path.resolve(ch.rig) === path.resolve(have) || fs.existsSync(ch.rig) || !fs.existsSync(have)) return null;
-  fs.mkdirSync(path.dirname(ch.rig), { recursive: true });
-  fs.copyFileSync(have, ch.rig);
-  const rel = path.relative(path.dirname(cfgFile), ch.rig).split(path.sep).join('/');
-  return `This project's config names ${name}'s rig ${rel}, so its rig was copied there. If this project makes that file from ${name}.rig.json some other way, redo it that way.`;
+  const cfg = require('./config').load(cfgFile);
+  if (cfg.characters.some((c) => c.name === name)) throw new Error(`there's a character called ${name} already`);
+  const before = fs.readFileSync(cfgFile, 'utf8');
+  const added = addToConfig(cfgFile, name, { topdown });
+  let w = null;
+  try {
+    w = added ? where(cfgFile, name) : null;
+    const dir = w ? w.dir : path.join(root, 'characters', name);
+    writeStarter(root, name, { topdown, dir });
+    const log = draw(root, path.join(dir, 'draw.py'));
+    const f = added ? finish(cfgFile, name) : { log: '', notes: [] };
+    return { name, dir: path.relative(root, dir).split(path.sep).join('/'), added, log: [log, f.log].filter(Boolean).join('\n'), ...(f.notes.length ? { notes: f.notes } : {}) };
+  } catch (e) {
+    fs.writeFileSync(cfgFile, before); // nothing half-added
+    throw e;
+  }
 }
 
-module.exports = { writeStarter, addToConfig, create, placeRig, NAME };
+module.exports = { writeStarter, addToConfig, create, start, where, draw, finish, NAME };

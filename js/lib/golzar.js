@@ -123,16 +123,27 @@ function readPackage(buf) {
   return { manifest, files };
 }
 
-// The project's usual setup: what most of its characters are.
-function projectSetup(cfg) {
-  const s = cfg.characters.map((c) => setupOf(c.rig));
-  if (!s.length) return null;
-  const top = s.filter((x) => x === 'topdown').length;
-  return top * 2 > s.length ? 'topdown' : top === 0 ? 'side' : null;
+
+// Point a draw.py at the given rigkit python folder (and a new name).
+function repoint(py, kitPython, name, old) {
+  if (!fs.existsSync(py)) return;
+  const kitRel = path.relative(fs.realpathSync(path.dirname(py)), fs.realpathSync(kitPython)).split(path.sep).join('/');
+  let src = fs.readFileSync(py, 'utf8');
+  // the folder it adds to sys.path, whether written as '../../python' or '..', '..', 'python'
+  src = src.replace(/(sys\.path\.insert\(0,\s*os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*)[^)]*\)/, `$1'${kitRel}')`);
+  if (name !== old) src = src.replace(new RegExp(`Character\\((['"])${old}\\1`), `Character('${name}'`);
+  fs.writeFileSync(py, src);
 }
 
+// Import a package. Where its files go comes from this project's config (the
+// entry is added first, so the project's own naming decides). A package drawn
+// for this project's setup comes in as the character, drawn and made with the
+// project's build step. One drawn for another setup (or with no drawing,
+// only inspirations) comes in with this project's views left to draw: its
+// drawing is kept whole in imported/, and its preview (every view) joins the
+// character's references, to view, copy from, or hand the assistant.
 function importPackage(cfgFile, buf, { name: want } = {}) {
-  const NC = require('./newchar');
+  const NC = require('./newchar'), P = require('./project');
   const root = path.dirname(cfgFile);
   const { manifest, files } = readPackage(buf);
   const name = String(want || manifest.name).toLowerCase();
@@ -140,62 +151,70 @@ function importPackage(cfgFile, buf, { name: want } = {}) {
   try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
   const cfg = require('./config').load(cfgFile);
   if (cfg.characters.some((c) => c.name === name)) throw new Error(`there's a character called ${name} already: import it with another name`);
-  const dir = path.join(root, 'characters', name);
-  if (fs.existsSync(dir)) throw new Error(`characters/${name} exists already`);
-  const old = manifest.name;
-  for (const f of files) {
-    if (!f.name.startsWith('character/')) continue;
-    let rel = f.name.slice('character/'.length);
-    if (rel.includes('..') || path.isAbsolute(rel)) throw new Error(`a file path that leaves the folder: ${rel}`);
-    if (rel === manifest.rig) rel = `${name}.rig.json`;
-    const abs = path.join(dir, rel);
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, f.data);
-  }
-  // draw.py: point it at this project's rigkit, and at the new name.
-  const py = path.join(dir, 'draw.py');
-  if (fs.existsSync(py)) {
-    // The importing project's own rigkit (installed, vendored, or rigkit's own
-    // repo), else the one running this.
-    const own = [['node_modules', 'rigkit'], ['vendor', 'rigkit'], []].map((p) => path.join(root, ...p, 'python')).find((p) => fs.existsSync(path.join(p, 'rigkit')));
-    const kitRel = path.relative(fs.realpathSync(dir), fs.realpathSync(own || path.join(KIT, 'python'))).split(path.sep).join('/');
-    let src = fs.readFileSync(py, 'utf8');
-    // the folder it adds to sys.path, whether written as '../../python' or '..', '..', 'python'
-    src = src.replace(/(sys\.path\.insert\(0,\s*os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*)[^)]*\)/, `$1'${kitRel}')`);
-    if (name !== old) src = src.replace(new RegExp(`Character\\((['"])${old}\\1`), `Character('${name}'`);
-    fs.writeFileSync(py, src);
-  }
-  // The coordinator's messages about it join this project's coordinator chat.
-  const coord = files.find((f) => f.name === 'history/coordinator.json');
-  if (coord) {
-    const cf = path.join(root, '.rigkit', 'coordinator.json');
-    let have = []; try { have = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { /* none */ }
-    const add = JSON.parse(coord.data.toString('utf8')).map((m) => ({ ...m, character: name, imported: true }));
-    fs.mkdirSync(path.dirname(cf), { recursive: true });
-    fs.writeFileSync(cf, JSON.stringify([...have, ...add], null, 2));
-  }
-  const added = NC.addToConfig(cfgFile, name, { topdown: manifest.setup === 'topdown', extra: manifest.entry });
-  try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
-  const log = [];
-  if (fs.existsSync(py)) {
-    for (const flags of [[], ['--parts']]) {
-      const r = spawnSync('python3', [py, ...flags], { cwd: root, encoding: 'utf8' });
-      log.push((r.stdout || '') + (r.stderr || ''));
-      if (r.status !== 0) throw new Error(`draw.py failed: ${(r.stderr || r.error || '').toString().slice(-400)}`);
+  const here = P.setupOfProject(cfgFile);
+  const hasDrawing = !!manifest.rig && files.some((f) => f.name === 'character/draw.py');
+  const fits = hasDrawing && (!here || here === 'mixed' || here === manifest.setup);
+  const setup = fits ? manifest.setup : (here === 'topdown' ? 'topdown' : 'side');
+  const before = fs.readFileSync(cfgFile, 'utf8');
+  const added = NC.addToConfig(cfgFile, name, { topdown: setup === 'topdown', extra: fits ? manifest.entry : null });
+  try {
+    const w = added ? NC.where(cfgFile, name) : null;
+    const dir = w ? w.dir : path.join(root, 'characters', name);
+    if (fs.existsSync(path.join(dir, 'draw.py')) || fs.existsSync(path.join(dir, 'imported'))) throw new Error(`${path.relative(root, dir)} has a character in it already`);
+    const into = fits ? dir : path.join(dir, 'imported');
+    const old = manifest.name;
+    for (const f of files) {
+      if (!f.name.startsWith('character/')) continue;
+      let rel = f.name.slice('character/'.length);
+      if (rel.includes('..') || path.isAbsolute(rel)) throw new Error(`a file path that leaves the folder: ${rel}`);
+      // Its rig files take the new name (<old>.rig.json, <old>.game.rig.json …); draw.py redraws <name>.rig.json.
+      if (fits && name !== old && !rel.includes('/') && rel.startsWith(old + '.') && rel.endsWith('.rig.json')) rel = name + rel.slice(old.length);
+      const abs = path.join(fits || !rel.startsWith('source/') ? into : dir, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, f.data);
     }
+    // draw.py: point it at this project's rigkit (installed, vendored, or
+    // rigkit's own repo), else the one running this.
+    const own = [['node_modules', 'rigkit'], ['vendor', 'rigkit'], []].map((q) => path.join(root, ...q, 'python')).find((q) => fs.existsSync(path.join(q, 'rigkit'))) || path.join(KIT, 'python');
+    repoint(path.join(into, 'draw.py'), own, fits ? name : old, old);
+    // The coordinator's messages about it join this project's coordinator chat.
+    const coord = files.find((f) => f.name === 'history/coordinator.json');
+    if (coord) {
+      const cf = path.join(root, '.rigkit', 'coordinator.json');
+      let have = []; try { have = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { /* none */ }
+      const add = JSON.parse(coord.data.toString('utf8')).map((m) => ({ ...m, character: name, imported: true }));
+      fs.mkdirSync(path.dirname(cf), { recursive: true });
+      fs.writeFileSync(cf, JSON.stringify([...have, ...add], null, 2));
+    }
+    const notes = [], log = [];
+    if (fits) {
+      log.push(NC.draw(root, path.join(dir, 'draw.py')));
+      if (added) { const f = NC.finish(cfgFile, name); if (f.log) log.push(f.log); notes.push(...f.notes); }
+    } else {
+      const rd = (q) => path.relative(root, q).split(path.sep).join('/');
+      if (hasDrawing) {
+        // Its preview (every view side by side) as a reference, to look at.
+        // --turn: preview-turn.png, every view side by side; else one preview per view.
+        let r = spawnSync('python3', [path.join(into, 'draw.py'), '--turn'], { cwd: into, encoding: 'utf8' });
+        let shots = ['preview-turn.png'].map((q) => path.join(into, q)).filter((q) => fs.existsSync(q));
+        if (!shots.length) {
+          r = spawnSync('python3', [path.join(into, 'draw.py'), '--preview'], { cwd: into, encoding: 'utf8' });
+          shots = fs.readdirSync(into).filter((q) => /^preview-.*\.png$/.test(q)).map((q) => path.join(into, q));
+        }
+        if (r.status === 0 && shots.length) {
+          for (const shot of shots) require('./source').importMedia(dir, shot, `imported-${manifest.setup}-${path.basename(shot).replace(/^preview-/, '')}`, { asReference: true, note: `From ${old}.golzar: its ${manifest.setup} drawing (${manifest.views.join(', ')}), for another setup than this project's. The drawing itself is in ${rd(into)}: copy views or parts from it, or redraw from this.` });
+        } else notes.push(`Couldn't render its ${manifest.setup} views to look at: ${(r.stderr || '').slice(-200)}`);
+        notes.push(`${name} came drawn for ${manifest.setup} (${manifest.views.join(', ')}); this project is ${here}. It's added with this project's views left to draw. Its ${manifest.setup} drawing is kept in ${rd(into)}, and a picture of it is in its references.`);
+      } else notes.push(`${name} came with inspirations only (no drawing): they're in its references, and its views are left to draw.`);
+      notes.push(added ? P.rigNote(cfgFile, NC.where(cfgFile, name)) : '');
+    }
+    if ((manifest.dropped || []).length) notes.push(`Not carried over from its config entry (code, not data): ${manifest.dropped.join(', ')}.`);
+    if (!added) notes.push(`Add it to rigkit.config.js yourself, then rigkit project check.`);
+    return { name, dir: path.relative(root, dir).split(path.sep).join('/'), setup: manifest.setup, fits, history: !!manifest.history, added, notes: notes.filter(Boolean), log: log.join('\n').trim() };
+  } catch (e) {
+    fs.writeFileSync(cfgFile, before); // nothing half-added to the config
+    throw e;
   }
-  const notes = [];
-  const here = projectSetup(cfg);
-  if (here && here !== manifest.setup) {
-    notes.push(manifest.setup === 'side'
-      ? `${name} is a side-view character (views: ${manifest.views.join(', ')}); this project's characters are top-down. Add its down and up views (rigkit rig ${name} view add down --from front; draw the up view), then switch its config entry to the top-down preset.`
-      : `${name} is a top-down character (views: ${manifest.views.join(', ')}); this project's characters are side-view. It keeps its top-down preset.`);
-  }
-  if ((manifest.dropped || []).length) notes.push(`Not carried over from its config entry (code, not data): ${manifest.dropped.join(', ')}.`);
-  const placed = added ? NC.placeRig(cfgFile, name, dir) : null;
-  if (placed) notes.push(placed);
-  if (!added) notes.push(`Add it to rigkit.config.js yourself: { rig: 'characters/${name}/${name}.rig.json' }`);
-  return { name, dir: path.relative(root, dir).split(path.sep).join('/'), setup: manifest.setup, history: !!manifest.history, added, notes, log: log.join('').trim() };
 }
 
 // ---- the assistant chats, kept so they survive a reload and travel ------
