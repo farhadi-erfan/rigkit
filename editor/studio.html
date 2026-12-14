@@ -221,6 +221,18 @@
   .pj { overflow-x: hidden; }
   .pj .hint { margin: 0; }
   .pj .warn { color: var(--warn-ink); }
+  .ver { display: flex; flex-direction: column; gap: 8px; width: min(820px, 86vw); white-space: normal; }
+  .ver .vlist { max-height: 34vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .ver table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .ver td { padding: 4px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  .ver tr.sel-a td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .ver tr.sel-b td { background: var(--sel); }
+  .ver .tag { font-size: 11px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--line); margin-left: 4px; }
+  .ver .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ver .pair figure { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--stage); text-align: center; }
+  .ver .pair img { max-width: 100%; max-height: 300px; }
+  .ver .pair figcaption { font-size: 12px; color: var(--stage-ink); }
+  .ver .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .pjChars { width: 100%; border-collapse: collapse; } .pjChars td { padding: 4px 6px; border-top: 1px solid var(--line); font-size: 13px; }
   .asst-group:has(#agentPause:not([hidden])) .asst-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   #agentPause { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 9px; }
@@ -357,6 +369,7 @@
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
   <button class="b" id="hExport" title="Export this character as a .golzar file: its drawing, rig, parts, poses and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
   <button class="b" id="hImport" title="Import a character from a .golzar (or .zip) file">Import</button>
+  <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
   <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
   <span id="jobs" role="status"></span>
   <nav>
@@ -2644,7 +2657,7 @@ async function projectDialog({ first = false, focus = null } = {}) {
       <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="${esc(PJ_DIRS[persp])}" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… rigkit project check reports who lacks one"></label>
       <label>Build step <input id="pjMake" value="${esc(st.make || '')}" placeholder="none: draw.py makes the rigs" title="Only if this project makes its rigs from the drawings with its own command (e.g. node scripts/build-player.cjs). It runs after a character is drawn or imported, with RIGKIT_CHARACTER set."></label>
     </fieldset>
-    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td><button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
+    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
   const $$ = (q) => el.querySelector(q);
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
@@ -2703,6 +2716,78 @@ async function projectDialog({ first = false, focus = null } = {}) {
 }
 window.projectDialog = projectDialog;
 $('projBtn').onclick = () => projectDialog();
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ver]'); if (b) versionsDialog(b.dataset.ver); });
+$('hVersions').onclick = () => { if (cur) versionsDialog(cur.name); };
+
+// A character's versions: click one to compare it (left) with now (right),
+// shift-click a second to compare the two; restore one (what it replaces is
+// saved first, so a restore can be undone); save one now with a note.
+async function versionsDialog(name) {
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const call = async (args) => { const r = await fetch(U('/studio/versions'), { method: 'POST', body: JSON.stringify({ character: name, args }) }); const j = await r.json().catch(() => ({ error: r.statusText })); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j; };
+  const states = (() => { try { return (cur && cur.name === name && D && D.setup && Object.keys(D.setup.states)) || []; } catch (e) { return []; } })();
+  const el = document.createElement('div'); el.className = 'ver';
+  let list = [], A = null, B = 'now';
+  const when = (at) => { const d = new Date(at); return isNaN(d) ? String(at) : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const byId = (id) => list.find((v) => v.id === id) || {};
+  el.innerHTML = `
+    <div class="hint">Click a version to see it (left) next to now (right). Shift-click a second one to compare those two.</div>
+    <div class="vlist"><table><tbody id="vRows"><tr><td class="hint">Loading…</td></tr></tbody></table></div>
+    <div class="row">
+      <label>State <select id="vState">${states.map((s) => `<option>${esc(s)}</option>`).join('') || '<option value="">(the first)</option>'}</select></label>
+      <label>Frame <input id="vFrame" type="number" min="0" value="0" style="width:64px"></label>
+      <button class="b" id="vCompare" type="button">Compare</button>
+      <button class="b" id="vRestore" type="button" disabled>Restore…</button>
+      <span style="flex:1"></span>
+      <button class="b" id="vSave" type="button">Save a version now…</button>
+    </div>
+    <div id="vOut"></div>`;
+  const q = (s) => el.querySelector(s);
+  const paint = () => {
+    q('#vRows').innerHTML = list.length ? list.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === A ? 'sel-a' : v.id === B ? 'sel-b' : ''}" style="cursor:pointer"><td style="white-space:nowrap">${esc(when(v.at))}</td><td>${esc(v.note || (v.git ? 'a commit' : ''))}${v.auto ? '<span class="tag">auto</span>' : ''}${v.git ? '<span class="tag">git</span>' : ''}${v.current ? '<span class="tag">same as now</span>' : ''}</td><td class="hint" style="white-space:nowrap">${esc(v.by || '')}</td></tr>`).join('') : '<tr><td class="hint">No versions yet. One is saved before every agent edit, import and restore, or save one now.</td></tr>';
+    q('#vRestore').disabled = !A;
+    q('#vRestore').textContent = A ? `Restore ${when(byId(A).at)}…` : 'Restore…';
+  };
+  const load = async () => {
+    const j = await call(['list']); list = j.data || [];
+    const sel = q('#vState');
+    if (j.states && j.states.length && sel.options.length <= 1) sel.innerHTML = j.states.map((s) => `<option>${esc(s)}</option>`).join('');
+    paint();
+  };
+  const compare = async () => {
+    if (!A) { q('#vOut').innerHTML = '<p class="hint">Pick a version first.</p>'; return; }
+    q('#vOut').innerHTML = '<p class="hint">Drawing both…</p>';
+    try {
+      const st = q('#vState').value, fr = q('#vFrame').value || '0';
+      const j = await call(['compare', A, B, ...(st ? ['--state', st] : []), '--frame', fr]);
+      const lab = (id) => (id === 'now' ? 'now' : `${when(byId(id).at)}${byId(id).note ? ' · ' + byId(id).note : ''}`);
+      const d = j.data.diff, files = [...d.changed, ...d.added.map((f) => '+' + f), ...d.removed.map((f) => '- ' + f)];
+      q('#vOut').innerHTML = `<div class="pair">${j.images.map((b, i) => `<figure><img alt="" src="data:image/png;base64,${b}"><figcaption>${esc(lab(i ? B : A))}</figcaption></figure>`).join('')}</div>
+        <p class="hint">${d.parts.length ? `Parts that differ: <b>${esc(d.parts.join(', '))}</b>. ` : ''}${files.length ? `Files: ${esc(files.join(', '))}` : 'No differences.'}</p>`;
+    } catch (e) { q('#vOut').innerHTML = `<p class="warn">Couldn't compare: ${esc(e.message)}</p>`; }
+  };
+  q('#vRows').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; if (e.shiftKey && A && tr.dataset.id !== A) B = tr.dataset.id; else { A = tr.dataset.id; B = 'now'; } paint(); compare(); };
+  q('#vCompare').onclick = compare;
+  q('#vSave').onclick = async () => {
+    const v = await UI.form({ title: `Save a version of ${name}`, fields: [{ k: 'note', label: 'A note: what this version is', value: '' }], ok: 'Save' });
+    if (!v) return;
+    try { toast((await call(['save', v.note])).text); await load(); } catch (e) { toast(e.message); }
+  };
+  q('#vRestore').onclick = async () => {
+    const v = byId(A); if (!v.id) return;
+    if (!(await UI.confirm(`Restore ${name} to ${when(v.at)}?`, `${name}'s drawing, parts, poses and behavior go back to this version${v.note ? ` (${v.note})` : ''}. What it is now is saved as a version first, so you can undo this. Its gallery stays as it is.`, { ok: 'Restore' }))) return;
+    try {
+      const r = await call(['restore', A]);
+      toast(`${name} is back to ${when(v.at)}.`);
+      await run('build', { character: name }, async () => { D = null; });
+      A = null; await load();
+      q('#vOut').innerHTML = `<p class="hint">${esc(name)} is back to ${esc(when(v.at))}${r.data && r.data.before ? ', and what it was just before is saved at the top of the list, so you can undo this' : ''}.</p>`;
+    } catch (e) { toast(e.message); }
+  };
+  load().catch((e) => { q('#vRows').innerHTML = `<tr><td class="warn">${esc(e.message)}</td></tr>`; });
+  await UI.win({ title: `${name}: versions`, body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+}
+
 
 async function newCharacter() {
   const v = await UI.form({

@@ -612,6 +612,14 @@ async function studio(req, res, p, configFile, root) {
     }));
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+  // Character versions: list, save, compare (two renders), restore.
+  if (p === '/studio/versions') {
+    const V = require('./versions'), pr = path.dirname(configFile);
+    const a = req.method === 'POST' ? JSON.parse((await readBody()) || '{}') : { character: new URL(req.url, 'http://x').searchParams.get('character'), args: ['list'] };
+    const r = await V.run(configFile, [String(a.character || ''), ...((a.args || ['list']).map(String))], { by: 'you', size: 360 });
+    if ((a.args || [])[0] === 'restore') require('./actions').record(pr, { type: 'drawn', character: a.character, tab: 'parts', by: 'studio' });
+    return json({ text: r.text, data: r.data, states: r.states, images: (r.images || []).map((b) => b.toString('base64')) });
+  }
   // The project's settings (rigkit.project.json): the studio's setup/info dialog.
   if (p === '/studio/project' || p === '/studio/project/remove' || p === '/studio/project/start' || p === '/studio/keys') {
     const P = require('./project'), pr = path.dirname(configFile);

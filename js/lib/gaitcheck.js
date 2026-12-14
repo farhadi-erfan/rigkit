@@ -332,14 +332,23 @@ function check(root, { config, only, states } = {}) {
   const cfg = load(config || require('path').join(root, 'rigkit.config.js'));
   for (const n of only || []) if (!cfg.characters.some((c) => c.name === n)) throw new Error(`no character "${n}" (${cfg.characters.map((c) => c.name).join(', ')})`);
   const chars = cfg.characters.filter((c) => !only || only.includes(c.name));
-  return chars.map((c) => { try { return analyse(cfg, c, { states }); } catch (e) { return { character: c.name, error: e.message, findings: [], info: [] }; } });
+  const P = require('./project'), p = (() => { try { return P.read(config || require('path').join(root, 'rigkit.config.js')) || {}; } catch (e) { return {}; } })();
+  return chars.map((c) => {
+    try {
+      const r = analyse(cfg, c, { states });
+      // Findings the user marked as intended (rigkit project accept) are kept apart.
+      const accepted = r.findings.filter((f) => P.isAccepted(p, { check: 'gait', character: c.name, view: f.where, kind: f.kind }));
+      return accepted.length ? { ...r, findings: r.findings.filter((f) => !accepted.includes(f)), accepted } : r;
+    } catch (e) { return { character: c.name, error: e.message, findings: [], info: [] }; }
+  });
 }
 
 function report(results) {
   const out = [];
   for (const r of results) {
     if (r.error) { out.push(`${r.character}: couldn't check: ${r.error}`); continue; }
-    if (!r.findings.length) { out.push(`${r.character}: gait ok`); continue; }
+    const asIntended = r.accepted && r.accepted.length ? ` (${r.accepted.length} marked as intended)` : '';
+    if (!r.findings.length) { out.push(`${r.character}: gait ok${asIntended}`); continue; }
     // The same problem in several places (views, states, left and right) once.
     const groups = new Map();
     for (const f of r.findings) {
@@ -347,9 +356,10 @@ function report(results) {
       if (!groups.has(key)) groups.set(key, { ...f, wheres: [] });
       groups.get(key).wheres.push(f.where);
     }
-    out.push(`${r.character}: ${groups.size} to fix`);
+    out.push(`${r.character}: ${groups.size} to look at${asIntended}`);
     for (const g of groups.values()) out.push(`  [${g.kind}] ${g.text}\n      where: ${g.wheres.join('; ')}\n      fix: ${g.fix}`);
   }
+  if (results.some((r) => r.findings && r.findings.length)) out.push('', require('./project').REPORT_ONLY);
   return out.join('\n');
 }
 
