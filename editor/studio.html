@@ -204,8 +204,12 @@
   #asst .pane[hidden] { display: none; }
   .asst-btn { display: inline-flex; gap: 6px; align-items: center; }
   /* An agent editing over MCP: the Assistant button says so, with a pause attached to it, and a lock over the workspace. */
-  #projBtn { margin-left: auto; padding: 0 8px; }
-  .asst-group { display: inline-flex; margin-left: 4px; }
+  #projBtn { padding: 0 8px; display: inline-flex; gap: 6px; align-items: center; max-width: 180px; }
+  #projName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #projName:empty { display: none; }
+  #projBtn .pi { opacity: .7; }
+  header .crumb { opacity: .5; margin: 0 -4px; }
+  .asst-group { display: inline-flex; margin-left: auto; }
   .pj { display: flex; flex-direction: column; gap: 10px; width: min(640px, 80vw); white-space: normal; }
   .pj fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
   .pj legend { font-weight: 600; padding: 0 4px; }
@@ -345,6 +349,8 @@
 <body>
 <header>
   <h1>rigkit studio</h1>
+  <button class="b" id="projBtn" title="Project settings: the assistant and image keys, the perspective and the directions every character needs, and the characters" aria-label="Project settings"><span id="projName"></span><span class="pi">ⓘ</span></button>
+  <span class="crumb" aria-hidden="true">›</span>
   <select id="char" aria-label="Character"></select>
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
   <button class="b" id="hExport" title="Export this character as a .golzar file: its drawing, rig, parts, poses and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
@@ -356,7 +362,6 @@
   </nav>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
   <span id="status" role="status"></span>
-  <button class="b" id="projBtn" title="Project settings: the assistant and image keys, the perspective and the directions every character needs, and the characters" aria-label="Project settings">ⓘ</button>
   <span class="asst-group"><button class="b asst-btn" id="asstBtn" aria-expanded="false" aria-controls="asst" title="The assistant, for every step: generate, parts, animation, behavior (A)"><span class="spark">✦</span> Assistant <span id="asstWho" class="who"></span></button><button class="b" id="agentPause" hidden aria-label="Pause the agent">⏸</button></span>
   <span class="theme-pick" title="The studio's colours (System follows your computer's light or dark setting), and the background the artwork is shown on. Saved in this browser."><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
 </header>
@@ -570,11 +575,19 @@ async function pickByName(name, toTab) {
   if (c !== cur) { $('char').value = c.dir; await pick(c); } else if (toTab) await show(toTab);
   return c;
 }
+// The project's name on the settings button: its saved name, else the folder's.
+async function projectName(j) {
+  try { j = j || await (await fetch(U('/studio/project'))).json(); } catch (e) { return null; }
+  const full = (j.settings && j.settings.name) || j.folder || '';
+  $('projName').textContent = full.length > 18 ? full.slice(0, 17) + '…' : full;
+  $('projBtn').title = (full ? full + ': p' : 'P') + 'roject settings: the assistant and image keys, the perspective and the directions every character needs, and the characters';
+  return j;
+}
 async function boot() {
   aiStatus();
   await loadChars();
   // A project without settings yet: ask once (Later keeps asking on the next visit).
-  try { if (!(await (await fetch(U('/studio/project'))).json()).exists) setTimeout(() => projectDialog({ first: true }), 300); } catch (e) { /* older server */ }
+  try { if (!(await projectName()).exists) setTimeout(() => projectDialog({ first: true }), 300); } catch (e) { /* older server */ }
   if (!chars.length) return say('No characters here yet: + New character… in the list, or run rigkit init.', true);
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
   const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
@@ -2635,7 +2648,7 @@ async function projectDialog({ first = false, focus = null } = {}) {
     if (!(await UI.confirm('Change the project settings?', r.warnings.join('\n\n'), { ok: 'Change them' }))) return;
     r = await (await fetch(U('/studio/project'), { method: 'POST', body: JSON.stringify({ settings: v, confirm: true }) })).json();
   }
-  if (r.saved) { toast('Project settings saved.'); aiStatus(); }
+  if (r.saved) { toast('Project settings saved.'); aiStatus(); projectName(); }
 }
 window.projectDialog = projectDialog;
 $('projBtn').onclick = () => projectDialog();
