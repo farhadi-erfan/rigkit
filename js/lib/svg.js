@@ -273,6 +273,7 @@ function poseFrame(rig, setup, ch, state, frame) {
 function build(rig, setup, ch, frame, scene = null) {
   const R = resolve(rig, setup, ch.options);
   const prefix = `rk-${rig.name}`;
+  const slots = require('./paint').slotsOf(ch);
   const blendParts = new Set();
   for (const def of Object.values(R.inputs)) if (def.blend) for (const p of def.blend.poses) for (const k of Object.keys(p)) if (R.parts[k]) blendParts.add(k);
   const { body, defs } = markup(rig, prefix, blendParts);
@@ -298,9 +299,11 @@ function build(rig, setup, ch, frame, scene = null) {
     blendMs: setup.blendMs != null ? setup.blendMs : 110, // how long a state change eases
     scene, // the hash of the scene it was built from (rigkit check)
     inputs,
+    colors: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, { colors: v.colors, options: v.options }])),
     rive: { artboard: ch.artboard, stateMachine: setup.stateMachine, viewModel: setup.viewModel || setup.stateMachine, frame, scene },
   };
-  return { svg, css: css(rig, R, prefix, blendParts, meta.blendMs), meta };
+  const P = require('./paint'), extra = P.slotCss(prefix, slots);
+  return { svg, css: css(rig, R, prefix, blendParts, meta.blendMs) + (extra ? '\n' + extra : ''), meta };
 }
 
 module.exports = { build, valueAt, poseFrame };

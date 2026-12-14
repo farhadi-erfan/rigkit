@@ -114,6 +114,36 @@ function partsCmd(argv) {
   }
   if (sub === 'parent') return parentCmd(cfg, ch, charDir, pos, opt, say);
   // Appearance (edits/paint.json, paint.js): per-path paint and palette swaps.
+  // Colour slots: colours a game changes per copy (NPC variants).
+  //   slots | slot <name> --colors "#a,#b" | slot <name> option <opt> "#c,#d" | slot <name> --clear | slot <name> option <opt> --clear
+  if (sub === 'slots' || sub === 'slot') {
+    const P = require('./paint');
+    const saved = E.read(ch, 'paint'), slots = { ...(saved.slots || {}) };
+    if (sub === 'slots' || !pos[2]) return out(slots, opt.json, () => Object.keys(slots).length ? Object.entries(slots).map(([k, v]) => `${k}: ${v.colors.join(', ')}\n${Object.entries(v.options).map(([o, l]) => `  ${o}: ${l.join(', ')}`).join('\n') || '  (no options yet)'}`).join('\n') : `${ch.name} has no colour slots (rigkit parts ${ch.name} slot hair --colors "#4a3020,#2f1d12")`);
+    const name = pos[2], list = (v) => String(v).split(',').map((s) => P.color(s.trim()));
+    let said;
+    if (pos[3] === 'option') {
+      const o = pos[4];
+      if (!slots[name]) throw new Error(`no slot "${name}" yet: rigkit parts ${ch.name} slot ${name} --colors "#a,#b"`);
+      if (!o) throw new Error('slot <name> option <option> "#c,#d" (or --clear)');
+      const sl = { ...slots[name], options: { ...slots[name].options } };
+      if (opt.clear) { delete sl.options[o]; said = `${name}: removed ${o}`; } else { if (!pos[5]) throw new Error(`the option's colours, one per colour ${name} covers (${sl.colors.join(', ')})`); sl.options[o] = list(pos[5]); said = `${name}: ${o} = ${sl.options[o].join(', ')}`; }
+      slots[name] = sl;
+    } else if (opt.clear) { delete slots[name]; said = `removed the ${name} slot`; }
+    else {
+      if (!opt.colors) throw new Error('slot <name> --colors "#a,#b": the drawn colours it covers (rigkit parts <char> paints --json lists them)');
+      const colors = list(opt.colors);
+      const drawn = new Set(Object.values(P.list(readRig(ch))).flat().flatMap((p) => [p.fill, p.stroke]).filter(Boolean).map((c) => { try { return P.color(c); } catch (e) { return null; } }));
+      const absent = colors.filter((c) => !drawn.has(c));
+      if (absent.length) throw new Error(`${ch.name} has no ${absent.join(', ')} (rigkit parts ${ch.name} paints --json lists its colours)`);
+      slots[name] = { colors, options: { ...(slots[name] ? slots[name].options : {}), ...(slots[name] ? {} : { drawn: colors }) } };
+      said = `${name} covers ${colors.join(', ')}`;
+    }
+    const next = { ...saved, slots };
+    if (!Object.keys(slots).length) delete next.slots;
+    const f = E.write(ch, 'paint', next);
+    return say(`${said}; saved to ${rel(f)}. rigkit build puts it in the app, where setColors({${name}: '<option>'}) or randomColors() picks one per copy.`);
+  }
   if (sub === 'paint' || sub === 'palette' || sub === 'paints') {
     const P = require('./paint');
     const drawn = P.list(readRig(ch, { paint: false }));
@@ -719,6 +749,53 @@ function animCmd(argv) {
       ...r.notes.map((n) => `note: ${n}`),
       res.applied ? `keyed ${res.applied.parts.length} parts in ${st}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))} (rigkit gait ${ch.name} checks the feet; undo with rigkit anim ${ch.name} reset ${st} <part>)` : '(--apply --state S writes these as keys)',
     ].join('\n'));
+  }
+  // One state's motion onto other characters: the keys of every part they share
+  // (by name). Rotations carry over as they are; moves (x, y) scale by --scale
+  // (default 1). Each target is saved as a version first.
+  if (sub === 'copy') {
+    const st = pos[2], src = table[st];
+    if (!src) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states)`);
+    if (!opt.to) throw new Error('copy <state> --to <char,char|all> [--as name] [--parts a,b] [--scale 0.8] [--replace]');
+    const as = opt.as || st;
+    if (!/^[\w-]+$/.test(as)) throw new Error('--as: letters, digits, - and _');
+    const names = String(opt.to) === 'all' ? cfg.characters.map((c) => c.name).filter((n) => n !== ch.name) : String(opt.to).split(',').map((s) => s.trim()).filter(Boolean);
+    const only = opt.parts ? new Set(String(opt.parts).split(',').map((s) => s.trim())) : null;
+    const scale = opt.scale != null ? num(opt.scale, 'scale') : 1;
+    const V = require('./versions'), root = cfg.root;
+    const results = [];
+    for (const n of names) {
+      const t = charOf(cfg, n);
+      try {
+        const tParts = new Set(Object.keys(require('./states').partsOf(readRig(t))));
+        const tSetup = stateTable(cfg, t).setup, tEdits = E.read(t, 'poses');
+        const exists = !!tSetup.states[as];
+        if (exists && !opt.replace) { results.push({ character: n, skipped: `has a "${as}" state already (--replace to overwrite its keys, or --as another name)` }); continue; }
+        const parts = {}, missing = [];
+        for (const [p, chs] of Object.entries(src.parts || {})) {
+          if (only && !only.has(p)) continue;
+          if (!tParts.has(p)) { missing.push(p); continue; }
+          parts[p] = {};
+          // A channel is a list of keys or one value held through the state.
+          const sc = (v) => (typeof v === 'number' ? +(v * scale).toFixed(3) : v);
+          for (const [c, keys] of Object.entries(chs)) parts[p][c] = (c === 'x' || c === 'y') && scale !== 1 ? (Array.isArray(keys) ? keys.map((k) => (k && typeof k === 'object' ? { ...k, v: sc(k.v) } : sc(k))) : sc(keys)) : JSON.parse(JSON.stringify(keys));
+        }
+        if (!Object.keys(parts).length) { results.push({ character: n, skipped: `shares no parts with ${ch.name}'s ${st}${missing.length ? ` (it has none of ${missing.join(', ')})` : ''}` }); continue; }
+        const before = V.save(root, t, { note: `before copying ${ch.name}'s ${st}`, by: 'rigkit', auto: true });
+        const poses = JSON.parse(JSON.stringify(tEdits));
+        const view = (setup.states[st] || {}).view;
+        poses[as] = { ...(poses[as] || {}), frames: src.frames, loop: !!src.loop, ...(view && !exists ? { view } : {}), parts: { ...((exists && poses[as] && poses[as].parts) || {}), ...parts } };
+        E.write(t, 'poses', poses);
+        const kind = (c) => { try { return Object.keys(JSON.parse(fs.readFileSync(c.rig, 'utf8')).views || {}).includes('down') ? 'top-down' : 'side'; } catch (e) { return 'side'; } };
+        const note = kind(t) !== kind(ch) ? `${n} is ${kind(t)} and ${ch.name} ${kind(ch)}: only parts with the same names moved; check it in each view` : null;
+        results.push({ character: n, state: as, parts: Object.keys(parts), missing, replaced: exists, version: before && before.id, ...(note ? { note } : {}) });
+      } catch (e) { results.push({ character: n, skipped: e.message }); }
+    }
+    return out({ from: ch.name, state: st, as, results }, opt.json, () => [
+      `${ch.name}'s ${st}${as !== st ? ` as ${as}` : ''}${scale !== 1 ? ` (moves x${scale})` : ''}:`,
+      ...results.map((r) => r.skipped ? `  ${r.character}: skipped: ${r.skipped}` : `  ${r.character}: ${r.replaced ? 'replaced the keys of' : 'new state'} ${r.state} (${r.parts.length} parts${r.missing.length ? `; it has no ${r.missing.join(', ')}` : ''})${r.version ? `; its previous version is ${r.version}` : ''}${r.note ? `\n    note: ${r.note}` : ''}`),
+      results.some((r) => !r.skipped) ? 'Rebuild each to see it (rigkit build); if their sizes differ a lot, check the moves (--scale) and the feet (rigkit gait).' : '',
+    ].filter(Boolean).join('\n'));
   }
   if (sub === 'new-state') {
     const name = pos[2];

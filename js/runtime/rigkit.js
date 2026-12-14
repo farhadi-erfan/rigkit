@@ -94,6 +94,30 @@
       this.blendMs = opts.blendMs; // override meta.blendMs (0: snap)
       for (const [name, def] of Object.entries(art.meta.inputs)) if (def.default != null) this.set(name, def.default);
     }
+    // Colour slots (rigkit parts <char> slot): {hair: 'red'} picks an option,
+    // {hair: ['#b8432f', '#7a2a1d']} gives colours; null puts a slot back as drawn.
+    setColors(map) {
+      const slots = this.art.meta.colors || {};
+      for (const [name, pick] of Object.entries(map || {})) {
+        const sl = slots[name];
+        if (!sl) throw new Error(`${this.art.meta.name} has no colour slot "${name}" (${Object.keys(slots).join(', ') || 'none'})`);
+        const list = pick == null ? [] : Array.isArray(pick) ? pick : sl.options[pick] || (/^#/.test(pick) ? [pick] : null);
+        if (!list) throw new Error(`${name} has no option "${pick}" (${Object.keys(sl.options).join(', ')})`);
+        sl.colors.forEach((c, i) => { if (list[i]) this.svg.style.setProperty(`--rk-c-${name}-${i}`, list[i]); else this.svg.style.removeProperty(`--rk-c-${name}-${i}`); });
+      }
+      return this;
+    }
+    // A random option for every slot (or the ones named): one look per NPC.
+    randomColors(only, rand = Math.random) {
+      const slots = this.art.meta.colors || {}, picked = {};
+      for (const [name, sl] of Object.entries(slots)) {
+        if (only && !only.includes(name)) continue;
+        const opts = Object.keys(sl.options);
+        if (opts.length) picked[name] = opts[Math.floor(rand() * opts.length)];
+      }
+      this.setColors(picked);
+      return picked;
+    }
     setState(name) {
       if (!this.art.meta.states.includes(name)) throw new Error(`${this.art.meta.name} has no state "${name}"`);
       if (name === this.state && this.svg.dataset.state === name) return;
@@ -260,6 +284,9 @@
       this.values[name] = value;
       this._apply(name, value);
     }
+    // Colour slots are an SVG feature: the Rive export draws as drawn.
+    setColors(map) { this.fallback.setColors(map); return this; }
+    randomColors(only, rand) { return this.fallback.randomColors(only, rand); }
     destroy() {
       clearTimeout(this._timer);
       this._ro.disconnect();
