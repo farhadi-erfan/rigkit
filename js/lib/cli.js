@@ -709,7 +709,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -737,7 +737,7 @@ function animCmd(argv) {
       front: /front/i.test(view),
     });
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
-    if (bvh.stick) { res.stick = bvh.stick; r.notes.unshift(...bvh.stick.notes, `Stick Nodes ${bvh.stick.drawn}-drawn figure facing ${bvh.stick.facing}; body nodes: spine ${bvh.stick.body.spine.join(',')}, head ${bvh.stick.body.head.join(',') || '(none)'}, legs ${bvh.stick.body.legL.join(',')} / ${bvh.stick.body.legR.join(',')}, arms ${bvh.stick.body.armL.join(',')} / ${bvh.stick.body.armR.join(',')}`); }
+    if (bvh.stick) { res.stick = bvh.stick; r.notes.unshift(...bvh.stick.notes, `${bvh.stick.format || 'Stick Nodes'} ${bvh.stick.drawn}-drawn figure facing ${bvh.stick.facing}; body nodes: spine ${bvh.stick.body.spine.join(',')}, head ${bvh.stick.body.head.join(',') || '(none)'}, legs ${bvh.stick.body.legL.join(',')} / ${bvh.stick.body.legR.join(',')}, arms ${bvh.stick.body.armL.join(',')} / ${bvh.stick.body.armR.join(',')}`); }
     if (opt.apply) {
       if (!st) throw new Error('--apply needs --state <state>');
       const poses = JSON.parse(JSON.stringify(edits));
@@ -746,6 +746,8 @@ function animCmd(argv) {
       pe.parts = pe.parts || {};
       for (const [part, chans] of Object.entries(r.keys)) pe.parts[part] = { ...(pe.parts[part] || {}), ...chans };
       if (r.travel != null) pe.ground = r.travel;
+      // The parts keyed belong to this view: a state without one plays in it.
+      if (!pe.view && !(setup.states[st] || {}).view) pe.view = view;
       E.write(ch, 'poses', poses);
       res.applied = { state: st, parts: Object.keys(r.keys) };
     }

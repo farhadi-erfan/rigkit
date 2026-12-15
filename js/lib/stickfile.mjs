@@ -1,4 +1,5 @@
-// A Stick Nodes movie clip (.nodemc), project (.stknds) or figure (.nodes) as
+// A Stick Nodes movie clip (.nodemc), project (.stknds) or figure (.nodes), or a
+// Pivot Animator file (.piv, read by pivfile.py), as
 // motion: the figure's body found in its tree, then each frame's joints as a
 // skeleton the mocap code reads like a BVH (mocap.js: {joints, positions}).
 // Runs as a child process (the decoder is ESM):
@@ -31,9 +32,10 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i
 const file = argv.find((a, i) => !a.startsWith('--') && !(i && argv[i - 1].startsWith('--')));
 const drawn = opt('drawn', 'side') === 'front' ? 'front' : 'side';
 const fail = (m) => { process.stderr.write(`stickfile: ${m}\n`); process.exit(2); };
-if (!file || !fs.existsSync(file)) fail('a .nodemc, .stknds or .nodes file');
+if (!file || !fs.existsSync(file)) fail('a .nodemc, .stknds, .nodes or .piv file');
 
-const doc = await prj.openDocument(new Uint8Array(fs.readFileSync(file)), { filename: path.basename(file) });
+const isPiv = /\.piv$/i.test(file);
+const doc = isPiv ? null : await prj.openDocument(new Uint8Array(fs.readFileSync(file)), { filename: path.basename(file) });
 const notes = [];
 
 // World positions (screen, y down) of each node's end point; the main node's is its start.
@@ -101,8 +103,31 @@ function findBody(fig, L) {
 }
 
 // The frames: [{figure, x, y}] for one figure instance per frame.
-let frames = [], fps = 30, name = path.basename(file).replace(/\.[^.]+$/, ''), body = null;
-if (/\.nodes$/i.test(file)) {
+let frames = [], fps = 30, name = path.basename(file).replace(/\.[^.]+$/, ''), body = null, pivLayouts = null;
+let drawOrder = (id) => id; // draw order: higher is in front
+if (isPiv) {
+  // Pivot: read by pivfile.py (python3), each object's segments and eased frames.
+  const { spawnSync } = await import('child_process');
+  const r = spawnSync(process.env.PYTHON || 'python3', ['-I', path.join(here, 'pivfile.py'), file], { encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (r.error) fail(`Pivot files need python3 (${r.error.message})`);
+  if (r.status !== 0) fail((r.stderr || 'pivfile failed').trim().replace(/^pivfile: /, ''));
+  const piv = JSON.parse(r.stdout);
+  name = piv.name; fps = piv.fps; notes.push(...piv.notes);
+  const toMap = (fr) => new Map(Object.entries(fr).map(([k, v]) => [+k, v]));
+  const figs = piv.figures.map((f, i) => ({ ...f, i })).sort((a, b) => b.frames.length - a.frames.length || b.nodes.length - a.nodes.length);
+  if (!figs.length) fail('no figures in the file');
+  const want = opt('figure');
+  let pick = null;
+  if (want != null) { pick = piv.figures[+want]; if (!pick) fail(`no figure ${want} (0-${piv.figures.length - 1})`); body = findBody(pick, toMap(pick.frames[0])); }
+  else for (const f of figs) { const b = findBody(f, toMap(f.frames[0])); if (b) { pick = f; body = b; break; } }
+  if (pick) {
+    if (piv.figures.length > 1) notes.push(`${piv.figures.length} figures in the file: using ${pick.label}${want == null ? ', the first with a body' : ''} (--figure N picks another: ${piv.figures.map((f, i) => `${i} ${f.label}`).join(', ')})`);
+    pivLayouts = pick.frames.map(toMap);
+    if (pivLayouts.length === 1) pivLayouts.push(pivLayouts[0]);
+    const z = new Map(pick.nodes.map((n) => [n.id, n.z]));
+    drawOrder = (id) => z.get(id) ?? id;
+  }
+} else if (/\.nodes$/i.test(file)) {
   const fig = doc.figure || (doc.getFigure ? doc.getFigure(0) : doc.figures[0]);
   body = findBody(fig, layout(fig));
   frames = [{ figure: fig, x: 0, y: 0 }, { figure: fig, x: 0, y: 0 }];
@@ -137,7 +162,7 @@ if (/\.nodes$/i.test(file)) {
 }
 if (!body) fail('couldn\'t find a body in the figure: a joint with two legs (two or more drawn segments each) going down and a spine going up to two arms. Static and zero-width nodes don\'t count');
 
-const layouts = frames.map((f) => layout(f.figure, f.x, f.y));
+const layouts = pivLayouts || frames.map((f) => layout(f.figure, f.x, f.y));
 const L0 = layouts[0];
 // Facing (side): toes point forward; without feet, knees bend forward.
 let facing = 'right';
@@ -150,7 +175,7 @@ if (drawn === 'side') {
   facing = vote < 0 ? 'left' : 'right';
 }
 // Near/far (side) by draw order; left/right (front) by where they start on screen.
-const order = (pair) => (drawn === 'front' ? [...pair].sort((a, b) => L0.get(a[0].a)[0] - L0.get(b[0].a)[0]) : [...pair].sort((a, b) => b[0].node - a[0].node));
+const order = (pair) => (drawn === 'front' ? [...pair].sort((a, b) => L0.get(a[0].a)[0] - L0.get(b[0].a)[0]) : [...pair].sort((a, b) => drawOrder(b[0].node) - drawOrder(a[0].node)));
 const [legL, legR] = order(body.legs), [armL, armR] = order(body.arms);
 
 // The skeleton: joint positions per frame.
@@ -182,7 +207,7 @@ const positions = layouts.map((L) => at.map((v, i) => {
 
 const ids = (c) => c.map((f) => f.node);
 process.stdout.write(JSON.stringify({
-  name, fps, frameTime: 1 / fps, frames: positions.length, joints: J, positions, facing, drawn,
+  name, fps, frameTime: 1 / fps, frames: positions.length, joints: J, positions, facing, drawn, format: isPiv ? 'Pivot' : 'Stick Nodes',
   body: { spine: ids(body.spine), head: body.head ? ids(body.head) : [], legL: ids(legL), legR: ids(legR), armL: ids(armL), armR: ids(armR) },
   notes,
 }));
