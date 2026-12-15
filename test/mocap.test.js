@@ -119,5 +119,24 @@ if (blender) {
   for (const id of ['walk', 'run', 'drunk-walk']) { const [b, r] = clip(id); assert.strictEqual(M.tposeEnd(b, r), 0, `${id}: no T-pose`); }
   console.log('mocap: opening T-pose skipped ok');
 }
+// Front view: sideways moves show (a cartwheel turns the torso right round and
+// travels sideways; a wave's hand swings far wider than seen from the side).
+{
+  const idx = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'mocap', 'index.json'), 'utf8'));
+  const clip = (id) => M.parse(fs.readFileSync(path.join(__dirname, '..', 'mocap', idx.clips.find((x) => x.id === id).file), 'utf8'));
+  const front = [{ name: 'rig', parent: null, pivot: [50, 116] }, { name: 'torso', parent: 'rig', pivot: [50, 90] }, { name: 'head', parent: 'torso', pivot: [50, 55] },
+    { name: 'armL', parent: 'torso', pivot: [47, 60] }, { name: 'foreL', parent: 'armL', pivot: [38, 75] }, { name: 'armR', parent: 'torso', pivot: [53, 60] }, { name: 'foreR', parent: 'armR', pivot: [62, 75] },
+    { name: 'legL', parent: 'rig', pivot: [48, 90] }, { name: 'shinL', parent: 'legL', pivot: [45, 103] }, { name: 'legR', parent: 'rig', pivot: [52, 90] }, { name: 'shinR', parent: 'legR', pivot: [55, 103] }];
+  const span = (k) => Math.max(...k.map((x) => x.v)) - Math.min(...k.map((x) => x.v));
+  const cw = M.retarget(clip('cartwheel'), front, { front: true, loop: false });
+  assert.ok(span(cw.keys.torso.rot) > 300, 'cartwheel torso turns ' + span(cw.keys.torso.rot));
+  assert.ok(cw.keys.rig.x && span(cw.keys.rig.x) > 50, 'cartwheel travels sideways');
+  assert.strictEqual(cw.travel, null, 'no forward ground in a front view');
+  const wf = M.retarget(clip('wave'), front, { front: true, loop: false }), ws = M.retarget(clip('wave'), front, { loop: false });
+  // The waving hand swings side to side: the forearm's swing is far wider face on.
+  const fore = (r) => Math.max(span(r.keys.foreL.rot), span(r.keys.foreR.rot));
+  assert.ok(fore(wf) > 1.5 * fore(ws), `wave forearm: front ${fore(wf)} vs side ${fore(ws)}`);
+  console.log('mocap: front view ok');
+}
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('mocap: ok');
