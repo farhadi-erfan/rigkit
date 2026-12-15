@@ -1,15 +1,22 @@
 // A Stick Nodes movie clip (.nodemc), project (.stknds) or figure (.nodes) as
-// motion: the figure's body found from its tree (hips at the root, two legs
-// going down, a spine going up to the shoulders, two arms, a head), then each
-// frame's joints as a skeleton the mocap code reads like a BVH
-// (mocap.js: {joints, positions}). Runs as a child process (the decoder is ESM):
+// motion: the figure's body found in its tree, then each frame's joints as a
+// skeleton the mocap code reads like a BVH (mocap.js: {joints, positions}).
+// Runs as a child process (the decoder is ESM):
 //
 //   node stickfile.mjs <file> [--clip N] [--figure N] [--drawn side|front]
 //
 // prints JSON {name, fps, frameTime, joints, positions, facing, drawn, body, notes}.
-// Side-drawn figures: the limb drawn in front is the near one (the actor's left
-// when facing right); the figure is turned to face right (feet or knees say which
-// way it faces). Front-drawn: the limb on screen left is the actor's left.
+//
+// The body: the figure as a graph of joints (each node's end point) joined by
+// its segments, wherever its main node is. Drawn segments are limbs; zero-width
+// segments are links (passed through, not counted); static drawn nodes are
+// decoration (ignored). The hips are a joint with two legs (two or more segments) going
+// down and a spine going up to a joint with two arms (two or more segments);
+// the head is what else goes up from there. Of the joints that qualify, the one
+// with the longest body wins.
+// Side-drawn: the limb drawn in front is the near one (the actor's left when it
+// faces right), and the figure is turned to face right (toes, else knees, say
+// which way it faces). Front-drawn: the limb on screen left is the actor's left.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -22,36 +29,103 @@ const ren = await import(path.join(V, 'renderer.mjs'));
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const file = argv.find((a, i) => !a.startsWith('--') && !(i && argv[i - 1].startsWith('--')));
-const drawnOpt = opt('drawn', 'side');
-
-const fail = (m) => { process.stderr.write(m + '\n'); process.exit(2); };
-if (!file || !fs.existsSync(file)) fail('stickfile: a .nodemc, .stknds or .nodes file');
+const drawn = opt('drawn', 'side') === 'front' ? 'front' : 'side';
+const fail = (m) => { process.stderr.write(`stickfile: ${m}\n`); process.exit(2); };
+if (!file || !fs.existsSync(file)) fail('a .nodemc, .stknds or .nodes file');
 
 const doc = await prj.openDocument(new Uint8Array(fs.readFileSync(file)), { filename: path.basename(file) });
 const notes = [];
 
-// The frames: [{inst}] for one figure instance per frame.
-let frames = [], fps = 30, name = path.basename(file).replace(/\.[^.]+$/, '');
-if (/\.nodes$/i.test(file) || !doc.movieclips || (!doc.movieclips.length && !doc.frames.length)) {
-  // One figure, one pose: held for two frames.
-  const fig = doc.figures ? (doc.getFigure ? doc.getFigure(0) : doc.figures[0]) : doc.figure;
+// World positions (screen, y down) of each node's end point; the main node's is its start.
+const layout = (figure, x = 0, y = 0) => {
+  const out = new Map();
+  for (const [id, p] of ren.layoutFigure(figure)) out.set(id, [p.end.x + x, p.end.y - y]);
+  return out;
+};
+
+function findBody(fig, L) {
+  const byId = new Map(fig.nodes.map((n) => [n.id, n]));
+  const pt = (id) => L.get(id);
+  const seg = (n) => { const p = pt(n.parentId), q = pt(n.id); return p && q ? Math.hypot(q[0] - p[0], q[1] - p[1]) : 0; };
+  // Edges between a node and its parent: limb (drawn) or link (zero width); static: none.
+  const adj = new Map();
+  const link = (a, b, e) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push({ to: b, ...e }); };
+  for (const n of fig.nodes) {
+    if (n.parentId == null || n.kind === 'root') continue;
+    const drawnSeg = Math.abs(+n.thickness || 0) > 0;
+    if (n.is_static && drawnSeg) continue; // static drawn: decoration (hair, a shape doubling back)
+    const e = { node: n.id, limb: drawnSeg && seg(n) > 1e-3, len: seg(n) };
+    link(n.parentId, n.id, e); link(n.id, n.parentId, e);
+  }
+  const nb = (v) => adj.get(v) || [];
+  // The first limbs reached from v through links (not back through `from`): [{a, b, node, len}].
+  const firsts = (v, from) => {
+    const out = [], seen = new Set([v, from]), stack = [v];
+    while (stack.length) { const a = stack.pop(); for (const e of nb(a)) { if (seen.has(e.to)) continue; if (e.limb) out.push({ a, b: e.to, node: e.node, len: e.len }); else { seen.add(e.to); stack.push(e.to); } } }
+    return out;
+  };
+  const memo = new Map();
+  // Longest drawn length onwards from limb a->b.
+  const reachLen = (a, b) => { const k = `${a}>${b}`; if (memo.has(k)) return memo.get(k); memo.set(k, 0); const v = Math.max(0, ...firsts(b, a).map((f) => f.len + reachLen(f.a, f.b))); memo.set(k, v); return v; };
+  // A chain from its first limb: then the longest continuation, limb by limb.
+  const chain = (f) => { const out = [f]; let cur = f; for (;;) { const nx = firsts(cur.b, cur.a); if (!nx.length) break; cur = nx.reduce((x, y) => (y.len + reachLen(y.a, y.b) > x.len + reachLen(x.a, x.b) ? y : x)); out.push(cur); if (out.length > 64) break; } return out; };
+  const dir = (f) => { const p = pt(f.a), q = pt(f.b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+  const total = (c) => c.reduce((s, f) => s + f.len, 0);
+  const shapes = new Set(['circle', 'filled-circle', 'ellipse', 'polygon']);
+  let best = null;
+  for (const h of adj.keys()) {
+    const out = firsts(h, null);
+    if (out.length < 3) continue;
+    const legs = out.filter((f) => dir(f)[1] > 0.2).map(chain).filter((c) => c.length >= 2).sort((x, y) => total(y) - total(x)).slice(0, 2);
+    if (legs.length < 2) continue;
+    for (const up of out.filter((f) => dir(f)[1] < -0.5)) {
+      // Up the spine to the first joint with two arms.
+      let cur = up, spine = [up], found = null;
+      for (let k = 0; k < 8 && !found; k++) {
+        const nx = firsts(cur.b, cur.a), arms = nx.map(chain).filter((c) => c.length >= 2 && dir(c[0])[1] > -0.8);
+        if (arms.length >= 2) { found = { top: cur.b, arms, nx }; break; }
+        const cont = nx.filter((f) => dir(f)[1] < -0.3).sort((x, y) => reachLen(y.a, y.b) - reachLen(x.a, x.b))[0];
+        if (!cont) break;
+        spine.push(cont); cur = cont;
+      }
+      if (!found) continue;
+      const arms = found.arms.sort((x, y) => total(y) - total(x)).slice(0, 2);
+      const used = new Set(arms.map((c) => c[0].node));
+      const head = found.nx.filter((f) => !used.has(f.node) && dir(f)[1] < -0.3).map(chain)
+        .sort((x, y) => (y.some((f) => shapes.has(byId.get(f.node).kind)) - x.some((f) => shapes.has(byId.get(f.node).kind))) || (total(y) - total(x)))[0] || null;
+      const score = total(legs[0]) + total(legs[1]) + total(arms[0]) + total(arms[1]) + total(spine);
+      if (!best || score > best.score) best = { hips: h, spine, top: found.top, head, legs, arms, score };
+    }
+  }
+  return best;
+}
+
+// The frames: [{figure, x, y}] for one figure instance per frame.
+let frames = [], fps = 30, name = path.basename(file).replace(/\.[^.]+$/, ''), body = null;
+if (/\.nodes$/i.test(file)) {
+  const fig = doc.figure || (doc.getFigure ? doc.getFigure(0) : doc.figures[0]);
+  body = findBody(fig, layout(fig));
   frames = [{ figure: fig, x: 0, y: 0 }, { figure: fig, x: 0, y: 0 }];
   notes.push('a figure file: one pose, held');
 } else {
   const ci = opt('clip');
   const timeline = ci != null ? doc.movieclips[+ci] : doc.movieclips.length ? doc.movieclips[0] : { frames: doc.frames, fps: doc.header?.settings?.fps || 30 };
-  if (!timeline) fail(`stickfile: no clip ${ci} (${doc.movieclips.length} in the file)`);
+  if (!timeline) fail(`no clip ${ci} (${doc.movieclips.length} in the file)`);
   if (doc.movieclips.length > 1 && ci == null) notes.push(`${doc.movieclips.length} clips in the file: using the first (--clip N picks another)`);
   name = timeline.name || name;
   fps = timeline.fps || 30;
   const tween = timeline.autoTween ? Math.max(0, timeline.tweenCount | 0) : 0;
-  // Which figure: --figure N (its library index), else the one in most frames.
-  const count = {};
-  for (const fr of timeline.frames) for (const i of fr.instances) if (i.type === 0) count[i.assetIndex] = (count[i.assetIndex] || 0) + 1;
-  const ids = Object.keys(count).map(Number);
-  if (!ids.length) fail('stickfile: the clip has no stick figure in it (sprites only?)');
-  const want = opt('figure') != null ? +opt('figure') : ids.sort((a, b) => count[b] - count[a] || a - b)[0];
-  if (ids.length > 1 && opt('figure') == null) notes.push(`${ids.length} figures in the clip: using #${want} (--figure N picks another: ${ids.join(', ')})`);
+  // Which figure: --figure N, else of those in the most frames, the biggest one with a body.
+  const count = {}, size = {};
+  for (const fr of timeline.frames) for (const i of fr.instances) if (i.type === 0) { count[i.assetIndex] = (count[i.assetIndex] || 0) + 1; size[i.assetIndex] = Math.max(size[i.assetIndex] || 0, i.nodeCount || 0); }
+  const ids = Object.keys(count).map(Number).sort((a, b) => count[b] - count[a] || size[b] - size[a] || a - b);
+  if (!ids.length) fail('the clip has no stick figure in it (sprites only?)');
+  const first = (id) => { for (const fr of timeline.frames) { const inst = fr.instances.find((i) => i.type === 0 && i.assetIndex === id); if (inst) return inst; } return null; };
+  let want = opt('figure') != null ? +opt('figure') : null;
+  if (want != null) { const inst = first(want); if (!inst) fail(`no figure ${want} in the clip (${ids.join(', ')})`); const f = doc.posedFigure(inst); body = findBody(f, layout(f)); }
+  else for (const id of ids) { const f = doc.posedFigure(first(id)); const b = findBody(f, layout(f)); if (b) { want = id; body = b; break; } }
+  if (want == null) want = ids[0];
+  if (ids.length > 1 && opt('figure') == null && body) notes.push(`${ids.length} figures in the clip: using #${want}, the first with a body (--figure N picks another: ${ids.join(', ')})`);
   for (const fr of timeline.frames) {
     const inst = fr.instances.find((i) => i.type === 0 && i.assetIndex === want);
     if (inst) frames.push({ figure: doc.posedFigure(inst), x: inst.x || 0, y: inst.y || 0 });
@@ -61,88 +135,54 @@ if (/\.nodes$/i.test(file) || !doc.movieclips || (!doc.movieclips.length && !doc
   if (tween) notes.push(`tweened (${tween} in-between frame${tween === 1 ? '' : 's'}): joints are eased between the stored frames`);
   fps = fps / (tween + 1);
 }
+if (!body) fail('couldn\'t find a body in the figure: a joint with two legs (two or more drawn segments each) going down and a spine going up to two arms. Static and zero-width nodes don\'t count');
 
-// World positions (screen, y down) of each node's start and end, per frame.
-const layouts = frames.map((f) => {
-  const P = ren.layoutFigure(f.figure), out = new Map();
-  for (const [id, p] of P) out.set(id, { s: [p.start.x + f.x, p.start.y - f.y], e: [p.end.x + f.x, p.end.y - f.y] });
-  return out;
-});
-const fig0 = frames[0].figure, L0 = layouts[0];
-const byId = new Map(fig0.nodes.map((n) => [n.id, n]));
-const kids = new Map();
-for (const n of fig0.nodes) if (n.parentId != null) { if (!kids.has(n.parentId)) kids.set(n.parentId, []); kids.get(n.parentId).push(n); }
-const root = fig0.nodes[0];
-const len = (n) => { const p = L0.get(n.id); return p ? Math.hypot(p.e[0] - p.s[0], p.e[1] - p.s[1]) : 0; };
-const dir = (n) => { const p = L0.get(n.id); const d = [p.e[0] - p.s[0], p.e[1] - p.s[1]], l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l]; };
-// Limbs are drawn segments; zero-width or static nodes are links and decoration.
-const limbish = (n) => n && !n.is_static && n.kind !== 'root' && Math.abs(+n.thickness || 0) > 0 && len(n) > 1e-3;
-// The drawn limb segments reached from a node, through links (not through other limbs).
-const reach = (n) => { const out = []; for (const c of kids.get(n.id) || []) { if (limbish(c)) out.push(c); else if (!c.is_static || Math.abs(+c.thickness || 0) === 0) out.push(...reach(c)); } return out; };
-// A chain: a limb, then its longest continuing limb, and so on.
-const span = (n, seen = new Set()) => { if (seen.has(n.id)) return 0; seen.add(n.id); const next = reach(n); return len(n) + (next.length ? Math.max(...next.map((c) => span(c, seen))) : 0); };
-const chain = (n) => { const out = [n]; let cur = n; for (;;) { const next = reach(cur); if (!next.length) break; cur = next.reduce((a, b) => (span(b) > span(a) ? b : a)); out.push(cur); } return out; };
-
-// Spine: from the root, the limb chain that goes up; it ends where the arms branch.
-const fromRoot = reach(root);
-const up = fromRoot.filter((n) => dir(n)[1] < -0.5).sort((a, b) => span(b) - span(a));
-const down = fromRoot.filter((n) => dir(n)[1] > 0.2).sort((a, b) => span(b) - span(a));
-if (!up.length || down.length < 2) fail(`stickfile: couldn't find the body (a spine going up and two legs going down from the main node): ${fromRoot.length} limbs at the root`);
-const spine = [up[0]];
-for (;;) { const next = reach(spine[spine.length - 1]).filter((c) => dir(c)[1] < -0.6 && reach(c).length); const branches = reach(spine[spine.length - 1]).length; if (next.length !== 1 || branches > 2) break; spine.push(next[0]); }
-const top = spine[spine.length - 1];
-// Head: above the shoulders, the limb chain that keeps going up (a shape at its end).
-const atTop = reach(top);
-const shapes = new Set(['circle', 'filled-circle', 'ellipse', 'polygon']);
-const headChain = atTop.filter((n) => dir(n)[1] < -0.5).map(chain).sort((a, b) => (b.some((n) => shapes.has(n.kind)) - a.some((n) => shapes.has(n.kind))) || (span(b[0]) - span(a[0])))[0];
-const armHeads = atTop.filter((n) => !headChain || n !== headChain[0]).map(chain).filter((c) => c.length >= 2).sort((a, b) => span(b[0]) - span(a[0])).slice(0, 2);
-if (armHeads.length < 2) fail('stickfile: couldn\'t find two arms (two limbs of two or more segments) at the top of the spine');
-const legs = down.slice(0, 2).map(chain).filter((c) => c.length >= 2);
-if (legs.length < 2) fail('stickfile: the legs need two segments each (thigh and shin)');
-
-// Facing (side-drawn): toes point forward; without feet, knees bend forward.
-const ptAt = (L, n, k) => L.get(n.id)[k];
+const layouts = frames.map((f) => layout(f.figure, f.x, f.y));
+const L0 = layouts[0];
+// Facing (side): toes point forward; without feet, knees bend forward.
 let facing = 'right';
-if (drawnOpt === 'side') {
+if (drawn === 'side') {
   let vote = 0;
-  for (const leg of legs) {
-    if (leg.length >= 3) vote += Math.sign(dir(leg[2])[0]);
-    else { const h = ptAt(L0, leg[0], 's'), k = ptAt(L0, leg[0], 'e'), a = ptAt(L0, leg[1], 'e'); vote += Math.sign(k[0] - (h[0] + a[0]) / 2); }
+  for (const leg of body.legs) {
+    if (leg.length >= 3) { const a = L0.get(leg[2].a), b = L0.get(leg[2].b); vote += Math.sign(b[0] - a[0]); }
+    else { const h = L0.get(leg[0].a), k = L0.get(leg[0].b), a = L0.get(leg[1].b); vote += Math.sign(k[0] - (h[0] + a[0]) / 2); }
   }
   facing = vote < 0 ? 'left' : 'right';
 }
-// Near/far (side) by draw order; left/right (front) by where they are on screen.
-const sideOf = (pair) => {
-  if (drawnOpt === 'front') return [...pair].sort((a, b) => ptAt(L0, a[0], 's')[0] - ptAt(L0, b[0], 's')[0]); // [screen left, screen right]
-  return [...pair].sort((a, b) => b[0].id - a[0].id); // [near (drawn in front), far]
-};
-const [legL, legR] = sideOf(legs), [armL, armR] = sideOf(armHeads);
+// Near/far (side) by draw order; left/right (front) by where they start on screen.
+const order = (pair) => (drawn === 'front' ? [...pair].sort((a, b) => L0.get(a[0].a)[0] - L0.get(b[0].a)[0]) : [...pair].sort((a, b) => b[0].node - a[0].node));
+const [legL, legR] = order(body.legs), [armL, armR] = order(body.arms);
 
-// The skeleton: joint positions per frame from node starts and ends.
+// The skeleton: joint positions per frame.
 const J = [], at = [];
-const add = (nm, parent, get, end = false) => { J.push({ name: nm, parent, end }); at.push(get); return J.length - 1; };
-const hips = add('Hips', -1, (L) => ptAt(L, spine[0], 's'));
-const sp = add('Spine', hips, (L) => ptAt(L, spine[0], 's'));
-const head = add('Head', sp, (L) => ptAt(L, top, 'e'));
-if (headChain) add('Head_end', head, (L) => ptAt(L, headChain[headChain.length - 1], 'e'), true);
-else add('Head_end', head, (L) => { const a = ptAt(L, spine[0], 's'), b = ptAt(L, top, 'e'); return [2 * b[0] - a[0], 2 * b[1] - a[1]]; }, true);
-const limbJoints = (c, side, names, parent) => {
+const add = (nm, parent, v, end = false) => { J.push({ name: nm, parent, end }); at.push(v); return J.length - 1; };
+const hips = add('Hips', -1, body.hips);
+const sp = add('Spine', hips, body.hips);
+const head = add('Head', sp, body.top);
+const headEnd = body.head ? body.head[body.head.length - 1].b : null;
+add('Head_end', head, headEnd ?? -1, true);
+const limb = (c, side, names, parent) => {
   let p = parent;
-  names.forEach((nm, i) => { if (i < c.length) p = add(side + nm, p, (L) => ptAt(L, c[i], 's')); });
-  add(side + names[Math.min(c.length, names.length) - 1] + '_end', p, (L) => ptAt(L, c[Math.min(c.length, names.length) - 1], 'e'), true);
+  const n = Math.min(c.length, names.length);
+  for (let i = 0; i < n; i++) p = add(side + names[i], p, c[i].a);
+  add(side + names[n - 1] + '_end', p, c[n - 1].b, true);
 };
-for (const [c, s] of [[legL, 'Left'], [legR, 'Right']]) limbJoints(c, s, ['UpLeg', 'Leg', 'Foot'], hips);
-for (const [c, s] of [[armL, 'Left'], [armR, 'Right']]) limbJoints(c, s, ['Arm', 'ForeArm', 'Hand'], sp);
+for (const [c, s] of [[legL, 'Left'], [legR, 'Right']]) limb(c, s, ['UpLeg', 'Leg', 'Foot'], hips);
+for (const [c, s] of [[armL, 'Left'], [armR, 'Right']]) limb(c, s, ['Arm', 'ForeArm', 'Hand'], sp);
 
 // 3D: x forward (side) or to the actor's right (front), y up; the actor's left
 // side a little towards -z (side) so the mocap code sees which way it faces.
-const flip = drawnOpt === 'side' && facing === 'left' ? -1 : 1;
-const zOf = (nm) => (drawnOpt !== 'side' ? 0 : /^Left/.test(nm) ? -1 : /^Right/.test(nm) ? 1 : 0);
-const positions = layouts.map((L) => at.map((g, i) => { const [x, y] = g(L); return [x * flip, -y, zOf(J[i].name)]; }));
+const flip = drawn === 'side' && facing === 'left' ? -1 : 1;
+const zOf = (nm) => (drawn !== 'side' ? 0 : /^Left/.test(nm) ? -1 : /^Right/.test(nm) ? 1 : 0);
+const positions = layouts.map((L) => at.map((v, i) => {
+  // No head chain: the head end continues the spine.
+  const [x, y] = v === -1 ? (() => { const a = L.get(body.hips), b = L.get(body.top); return [2 * b[0] - a[0], 2 * b[1] - a[1]]; })() : L.get(v);
+  return [x * flip, -y, zOf(J[i].name)];
+}));
 
-const nodeList = (c) => c.map((n) => n.id);
+const ids = (c) => c.map((f) => f.node);
 process.stdout.write(JSON.stringify({
-  name, fps, frameTime: 1 / fps, frames: positions.length, joints: J, positions, facing, drawn: drawnOpt,
-  body: { spine: nodeList(spine), head: headChain ? nodeList(headChain) : [], legL: nodeList(legL), legR: nodeList(legR), armL: nodeList(armL), armR: nodeList(armR) },
+  name, fps, frameTime: 1 / fps, frames: positions.length, joints: J, positions, facing, drawn,
+  body: { spine: ids(body.spine), head: body.head ? ids(body.head) : [], legL: ids(legL), legR: ids(legR), armL: ids(armL), armR: ids(armR) },
   notes,
 }));
