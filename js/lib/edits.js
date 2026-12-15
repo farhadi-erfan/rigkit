@@ -147,7 +147,8 @@ function applyPoses(setup, poses) {
             : v.map((k) => ({ t: k.t, v: k.v, ease: k.ease || 'inout' })).sort((a, b) => a.t - b.t)]));
           parts[part] = { ...(parts[part] || {}), ...norm };
         }
-        P[name] = { ...was, frames: e.frames || was.frames, loop: e.loop != null ? e.loop : was.loop, parts };
+        // ground: rig units travelled per cycle (from-mocap saves it), for rigkit gait.
+        P[name] = { ...was, frames: e.frames || was.frames, loop: e.loop != null ? e.loop : was.loop, ...(e.ground != null ? { ground: e.ground } : {}), parts };
       }
       return P;
     },
