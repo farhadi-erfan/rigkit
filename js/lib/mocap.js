@@ -68,6 +68,7 @@ const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 // World positions of every joint in one frame.
 function pose(bvh, f) {
+  if (bvh.positions) return bvh.positions[f]; // a skeleton given as positions (Stick Nodes)
   const row = bvh.data[f];
   let k = 0;
   const R = [], P = [];
@@ -326,6 +327,9 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
   if (keyAt[keyAt.length - 1] !== N) keyAt.push(N);
   const series = Object.fromEntries(Object.keys(use).map((n) => [n, []]));
   const hipY = [], hipF = [];
+  // The ankles (shin tips), for walks done in place: the planted foot slides back.
+  const ankles = ['L', 'R'].map((sd) => { const sh = roles['shin' + sd]; return sh === undefined ? null : tipOf(bvh, roles, sh, 'shin', sd); }).filter((v) => v != null);
+  const ankH = [], ankF = [];
   for (const k of keyAt) {
     const f = f0 + (k / N) * (f1 - f0);
     const fa = Math.floor(f), fb = Math.min(fa + 1, bvh.frames - 1), w = f - fa;
@@ -350,6 +354,8 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
     const h = roles.hips ?? 0;
     hipY.push(dot3(P[h], fwd.up));
     hipF.push(screen(P[h], fwd, false)[0]);
+    ankH.push(ankles.map((a) => dot3(P[a], fwd.up)));
+    ankF.push(ankles.map((a) => screen(P[a], fwd, false)[0]));
   }
   // Unwrap angles so keys don't spin the long way round.
   for (const s of Object.values(series)) for (let i = 1; i < s.length; i++) { while (s[i] - s[i - 1] > 180) s[i] -= 360; while (s[i] - s[i - 1] < -180) s[i] += 360; }
@@ -375,10 +381,24 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
     }
   }
   // Travel (the state's ground) is forward, which a front view doesn't show.
-  const travel = scale && !front ? Math.abs(hipF[hipF.length - 1] - hipF[0]) * scale : null;
+  let travel = scale && !front ? Math.abs(hipF[hipF.length - 1] - hipF[0]) * scale : null;
+  // Done in place (a treadmill walk, as stick animators make them): the ground is
+  // how far the planted (lower) foot slides back over the loop.
+  let inPlace = false;
+  if (travel != null && loop && ankles.length === 2 && travel < 1) {
+    // The lower foot's speed back, frame to frame; its median (foot changes and
+    // lifts are the outliers) times the loop is the ground's travel.
+    const v = [];
+    for (let i = 1; i < ankF.length; i++) { const k = ankH[i][0] <= ankH[i][1] ? 0 : 1; v.push(ankF[i - 1][k] - ankF[i][k]); }
+    // Only frames where it moves back count (in a run's flight both feet swing forward).
+    const back = v.filter((x) => x > 0).sort((a, b) => a - b);
+    const slide = back.length ? back[Math.floor(back.length / 2)] * v.length : 0;
+    if (Math.abs(slide) * scale > 1) { travel = Math.abs(slide) * scale; inPlace = true; }
+  }
   const notes = [];
   const skipped = parts.filter((p) => !use[p.name] && ROLES.some(([, , re]) => re.test(p.name))).map((p) => p.name);
   if (skipped.length) notes.push(`no joint for ${skipped.join(', ')} (--map '{"part":"Joint"}' names one)`);
+  if (inPlace) notes.push(`done in place: the planted foot slides ${travel.toFixed(1)} rig units per loop, used as the ground`);
   if (tpose) notes.push(`skipped the opening T-pose (${(tpose * bvh.frameTime).toFixed(2)}s); --from 0 keeps it`);
   if (!scale) notes.push('no thigh with a child part to measure leg length: the hips bob and travel are left out');
   return {
@@ -425,9 +445,21 @@ function toBvh(file, outDir) {
   return out;
 }
 
-function load(file, tmpDir) {
+// Stick Nodes files (.nodemc movie clips, .stknds projects, .nodes figures): a
+// 2D figure as a skeleton of positions (stickfile.mjs). opts: {drawn: 'side'|'front', clip, figure}.
+const STICK = /\.(nodemc|stknds|nodes)$/i;
+function loadStick(file, { drawn = 'side', clip = null, figure = null } = {}) {
+  const args = [path.join(__dirname, 'stickfile.mjs'), file, '--drawn', drawn, ...(clip != null ? ['--clip', String(clip)] : []), ...(figure != null ? ['--figure', String(figure)] : [])];
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'stickfile failed').trim().replace(/^stickfile: /, `${path.basename(file)}: `));
+  const j = JSON.parse(r.stdout);
+  return { joints: j.joints.map((x) => ({ ...x, offset: [0, 0, 0], channels: [] })), positions: j.positions, frames: j.frames, frameTime: j.frameTime, stick: { name: j.name, facing: j.facing, drawn: j.drawn, body: j.body, notes: j.notes } };
+}
+
+function load(file, tmpDir, opts = {}) {
+  if (STICK.test(file)) return loadStick(file, opts);
   const f = /\.bvh$/i.test(file) ? file : toBvh(file, tmpDir);
   return parse(fs.readFileSync(f, 'utf8'));
 }
 
-module.exports = { parse, pose, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load };
+module.exports = { parse, pose, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };

@@ -709,7 +709,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -724,7 +724,11 @@ function animCmd(argv) {
     if (opt.map && opt.map !== true) { const src = fs.existsSync(opt.map) ? fs.readFileSync(opt.map, 'utf8') : opt.map; try { map = JSON.parse(src); } catch (err) { throw new Error('--map: JSON like {"sLegN":"LeftUpLeg"} (or a file with it); "" leaves a part alone'); } }
     const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigkit-mocap-'));
     let bvh;
-    try { bvh = M.load(file, tmp); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    // Stick Nodes: --drawn front for a figure drawn face on (default side); --clip, --figure pick one.
+    const stickOpts = { drawn: opt.drawn === 'front' ? 'front' : 'side', clip: opt.clip !== undefined && opt.clip !== true ? +opt.clip : null, figure: opt.figure !== undefined && opt.figure !== true ? +opt.figure : null };
+    try { bvh = M.load(file, tmp, stickOpts); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    // A looping Stick Nodes clip plays its last frame into its first: close the loop.
+    if (bvh.stick && !opt['no-loop'] && (e ? !!e.loop : true) && !opt.cycle && bvh.frames > 2) { bvh.positions.push(bvh.positions[0]); bvh.frames++; }
     const r = M.retarget(bvh, list, {
       facing: opt.facing === 'left' ? 'left' : 'right', map,
       from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null,
@@ -733,6 +737,7 @@ function animCmd(argv) {
       front: /front/i.test(view),
     });
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
+    if (bvh.stick) { res.stick = bvh.stick; r.notes.unshift(...bvh.stick.notes, `Stick Nodes ${bvh.stick.drawn}-drawn figure facing ${bvh.stick.facing}; body nodes: spine ${bvh.stick.body.spine.join(',')}, head ${bvh.stick.body.head.join(',') || '(none)'}, legs ${bvh.stick.body.legL.join(',')} / ${bvh.stick.body.legR.join(',')}, arms ${bvh.stick.body.armL.join(',')} / ${bvh.stick.body.armR.join(',')}`); }
     if (opt.apply) {
       if (!st) throw new Error('--apply needs --state <state>');
       const poses = JSON.parse(JSON.stringify(edits));
