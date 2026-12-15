@@ -215,7 +215,7 @@
   .pj fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
   .pj legend { font-weight: 600; padding: 0 4px; }
   .pj label { display: flex; gap: 8px; align-items: center; }
-  .pj label input:not([type=radio]), .pj label select { flex: 1; min-width: 0; }
+  .pj label input:not([type=radio]):not([type=checkbox]), .pj label select { flex: 1; min-width: 0; }
   .pj .row { display: flex; gap: 6px; align-items: center; }
   .pj code { flex: 1; min-width: 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
   .pj { overflow-x: hidden; }
@@ -412,7 +412,7 @@
     <aside id="aStates" aria-label="States">
       <h2 style="margin-top:0">Preview inputs</h2>
       <div id="aInputs"></div>
-      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
+      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Motion capture (BVH, FBX…), a library clip, or a Stick Nodes / Pivot animation onto a state">Import motion…</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
       <div id="aExpr" aria-label="Expressions in this state"></div>
@@ -1865,6 +1865,57 @@ $('aNew').onclick = async () => {
     A.state = name;
     return saveEdits({ poses, inputs: D.edits.inputs });
   }
+};
+
+// ---- import motion: mocap, library clips, Stick Nodes and Pivot files ------------
+let mocapClips = null;
+$('aImport').onclick = async () => {
+  if (!D || !cur) return;
+  if (!mocapClips) mocapClips = await fetch(U('/studio/mocap-list')).then((r) => r.json()).catch(() => []);
+  const st = stateOf().name, el = document.createElement('div'); el.className = 'pj';
+  el.innerHTML = `<p>Motion onto <b>${escH(cur.name)}</b>'s limbs, as keys you can edit. A version is saved first, so you can undo it.</p>
+    <fieldset><legend>From</legend>
+      <label class="tick"><input type="radio" name="imSrc" value="lib" checked> A library clip or CMU id</label>
+      <input id="imLib" list="imLibList" placeholder="walk, drunk-walk, chicken-walk, 35_01…" style="width:100%">
+      <datalist id="imLibList">${(Array.isArray(mocapClips) ? mocapClips : []).map((c) => `<option value="${escH(c.id)}">${escH(c.title)}${c.loop ? ' (loop)' : ''}</option>`).join('')}</datalist>
+      <label class="tick"><input type="radio" name="imSrc" value="file"> A file: BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv</label>
+      <input type="file" id="imFile" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv">
+    </fieldset>
+    <label>Into <select id="imState"><option value="">a new state…</option>${D.states.map((x) => `<option${x.name === st ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select>
+      <input id="imName" placeholder="new state's name" style="width:150px" hidden></label>
+    <label>Seen from <select id="imView"><option value="side">the side</option><option value="front">the front (waves, cartwheels, jumping jacks)</option></select></label>
+    <label class="tick"><input type="checkbox" id="imCycle"> Find one loop in it <span class="hint">(long captures; library clips and stick animations are loops already)</span></label>
+    <label class="tick"><input type="checkbox" id="imDrawn"> The stick figure is drawn face on <span class="hint">(Stick Nodes / Pivot only)</span></label>`;
+  const q = (x) => el.querySelector(x), src = () => q('input[name=imSrc]:checked').value;
+  q('#imState').onchange = () => { q('#imName').hidden = !!q('#imState').value; };
+  q('#imFile').onchange = () => { q('input[value=file]').checked = true; const f = q('#imFile').files[0]; q('#imCycle').checked = !!f && /\.(bvh|fbx|glb|gltf|dae)$/i.test(f.name); };
+  q('#imLib').oninput = () => { q('input[value=lib]').checked = true; q('#imCycle').checked = /^\d+_\d+$/.test(q('#imLib').value.trim()); };
+  const v = await UI.win({ title: 'Import motion', body: el, wide: true, buttons: [{ label: 'Cancel', value: null }, { label: 'Import', value: true, primary: true }],
+    check: () => (src() === 'lib' ? (/^[\w-]+$/.test(q('#imLib').value.trim()) ? null : 'Pick a library clip or type a CMU id.') : q('#imFile').files[0] ? null : 'Choose a file.')
+      || (!q('#imState').value && !/^[\w-]+$/.test(q('#imName').value) ? 'Name the new state with letters, digits and -.' : null)
+      || (!q('#imState').value && D.art.meta.states.includes(q('#imName').value) ? `"${q('#imName').value}" exists already.` : null) });
+  if (!v) return;
+  const view = q('#imView').value, name = q('#imState').value || q('#imName').value;
+  try {
+    let clip = q('#imLib').value.trim();
+    if (src() === 'file') {
+      const f = q('#imFile').files[0];
+      const r = await fetch(U(`/studio/motion-upload?name=${encodeURIComponent(f.name)}`), { method: 'POST', body: f });
+      const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+      clip = `upload:${j.token}`;
+    }
+    toast('Importing…');
+    if (!q('#imState').value) await editCmd({ tool: 'anim', character: cur.name, args: ['new-state', name, '--view', view] });
+    const out = await editCmd({ tool: 'anim', character: cur.name, json: true, args: ['from-mocap', clip, '--state', name, '--view', view, ...(q('#imCycle').checked ? ['--cycle'] : []), ...(q('#imDrawn').checked ? ['--drawn', 'front'] : []), '--apply'] });
+    await run('build', { character: cur.name });
+    A.state = name; await reloadChar();
+    const box = document.createElement('div'); box.className = 'pj';
+    box.innerHTML = `<p><b>${escH(src() === 'file' ? q('#imFile').files[0].name : out.clip.file)}</b>: ${out.frames} frames (${escH(String(out.clip.seconds))}s of ${out.clip.frames} at ${out.clip.fps} fps), seen from the ${escH(out.view)}. Keyed ${Object.keys(out.map).length} parts in <b>${escH(name)}</b>.</p>
+      ${out.travel != null ? `<p>The feet carry the character <b>${out.travel}</b> rig units per loop: the game should move it that far each loop so they don't skate (saved for rigkit gait).</p>` : ''}
+      ${out.notes.length ? `<ul style="margin:0;padding-left:18px">${out.notes.map((n) => `<li class="hint">${escH(n)}</li>`).join('')}</ul>` : ''}
+      <details><summary>Which joint drives which part</summary><p class="hint">${Object.entries(out.map).map(([p, j]) => `${escH(p)} ← ${escH(j)}`).join('<br>')}</p></details>`;
+    await UI.win({ title: `Imported into ${name}`, body: box, wide: true, buttons: [{ label: 'OK', value: true, primary: true }] });
+  } catch (e) { toast(`Couldn't import: ${e.message}`); }
 };
 
 // ---- copy a state to other characters, and colour variants -----------------------
