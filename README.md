@@ -855,8 +855,8 @@ rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # your own f
 `from-mocap` puts a 3D clip onto a character's side view, as keys you can then edit. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
 
 - **Mapping:** joints map to parts by name (`LeftUpLeg` → `sLegN`, `RightForeArm` → `sForeF`, `Spine` → `sTorso`, `Hips` → `sRig`). Facing right, the actor's left side is the near side; `--facing left` mirrors that. Use `--map '{"sTail":"","sLegN":"LeftUpLeg"}'` to change a part's joint or leave a part alone.
-- **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range.
-- **What gets keyed:** each limb's angle, measured against the part's own rest direction, and the hips' bob. Travel is taken out, and the distance the actor covered becomes the state's `ground`, so `rigkit gait` can check the feet. Parts with no joint, like a tail or ears, keep their own motion.
+- **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range. Without either, an opening calibration T-pose (CMU clips have one) is skipped; `--from 0` keeps it.
+- **What gets keyed:** each limb's angle, measured against the part's own rest direction (the torso's from the hips to the head), and the hips' bob. Travel is taken out, and the distance the actor covered becomes the state's `ground`, so `rigkit gait` can check the feet. Parts with no joint, like a tail or ears, keep their own motion.
 
 **The library.** rigkit ships with 232 clips (8 MB), each trimmed to a single loop or action. You can apply one by name, and an agent can find one with the `rigkit_mocap` MCP tool. They include:
 - 193 styled walks and runs from 100STYLE, such as `chicken-walk`, `old-walk`, `robot-run`, `penguin-walk`, `akimbo-walk`, `neutral-run` and `zombie-run`;
