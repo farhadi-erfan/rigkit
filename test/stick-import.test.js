@@ -21,7 +21,7 @@ function nodesFile(tree) {
   i32(223); f32(1); i32(-1); // version, scale, colour
   let id = 0;
   const node = (n) => {
-    i8(n.type); i32(id++); u8(0); u8(0); u8(0); u8(0); u8(0); u8(0);
+    i8(n.type); i32(id++); u8(n.static ? 1 : 0); u8(0); u8(0); u8(0); u8(0); u8(0);
     const a = (n.angle || 0) * Math.PI / 180;
     f32(Math.cos(a) * (n.length || 0)); f32(Math.sin(a) * (n.length || 0)); f32(1);
     f32(n.length || 0); f32(n.length || 0); i32(n.thick ?? 6); i32(n.thick ?? 6);
@@ -70,6 +70,20 @@ try {
   const pl = M.pose(bl, 0), rl = M.bvhRoles(bl);
   assert.ok(pl[rl.footL][0] > pl[rl.shinL][0], 'turned to face right: toes towards +x');
   console.log('stick-import: facing left ok');
+
+  // The main node needn't be at the hips: the same man rooted at the shoulders,
+  // with a static drawn shape (decoration) hanging off the hips.
+  const shoulders = { type: -1, kids: [
+    seg(10, 90, [{ type: 2, length: 30, angle: 0 }]), arm(-70), arm(-60),
+    seg(60, -90, [leg(-10), leg(10), { type: 1, length: 50, angle: 170, static: true }]),
+  ] };
+  fs.writeFileSync(f, nodesFile(shoulders));
+  const bs = M.loadStick(f);
+  for (const k of ['legL', 'legR']) assert.strictEqual(bs.stick.body[k].length, 3, `rooted at the shoulders: ${k} ${bs.stick.body[k]}`);
+  for (const k of ['armL', 'armR']) assert.strictEqual(bs.stick.body[k].length, 2, `rooted at the shoulders: ${k} ${bs.stick.body[k]}`);
+  const ps = M.pose(bs, 0), rs = M.bvhRoles(bs);
+  assert.ok(ps[rs.head][1] > ps[rs.hips][1] + 30, 'hips found below the shoulders');
+  console.log('stick-import: main node elsewhere ok');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
 // An in-place walk given as positions: its ground is the planted foot's slide.
