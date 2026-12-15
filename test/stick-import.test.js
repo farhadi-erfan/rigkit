@@ -118,4 +118,20 @@ try {
   assert.ok(r.notes.some((n) => /in place/.test(n)), 'says it was done in place');
   console.log('stick-import: in-place ground ok');
 }
+// A Pivot walk (8 keyframes eased over 4 frames each, side-drawn, facing left),
+// read through python3 and the vendored codec.
+{
+  const has = require('child_process').spawnSync(process.env.PYTHON || 'python3', ['--version']).status === 0;
+  if (!has) console.log('stick-import: no python3, Pivot skipped');
+  else {
+    const b = M.loadStick(path.join(__dirname, 'fixtures', 'pivot-walk.piv'));
+    assert.strictEqual(b.stick.format, 'Pivot');
+    assert.strictEqual(b.frames, 33, `33 frames (${b.frames})`);
+    assert.strictEqual(b.stick.facing, 'left');
+    assert.deepStrictEqual([b.stick.body.legL.length, b.stick.body.armL.length, b.stick.body.head.length], [2, 2, 1]);
+    const rs = M.bvhRoles(b), p0 = M.pose(b, 0);
+    assert.ok(p0[rs.head][1] > p0[rs.hips][1] + 40, 'y up');
+    console.log('stick-import: Pivot ok');
+  }
+}
 console.log('stick-import: ok');

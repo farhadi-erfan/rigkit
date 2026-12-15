@@ -447,13 +447,13 @@ function toBvh(file, outDir) {
 
 // Stick Nodes files (.nodemc movie clips, .stknds projects, .nodes figures): a
 // 2D figure as a skeleton of positions (stickfile.mjs). opts: {drawn: 'side'|'front', clip, figure}.
-const STICK = /\.(nodemc|stknds|nodes)$/i;
+const STICK = /\.(nodemc|stknds|nodes|piv)$/i;
 function loadStick(file, { drawn = 'side', clip = null, figure = null } = {}) {
   const args = [path.join(__dirname, 'stickfile.mjs'), file, '--drawn', drawn, ...(clip != null ? ['--clip', String(clip)] : []), ...(figure != null ? ['--figure', String(figure)] : [])];
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'stickfile failed').trim().replace(/^stickfile: /, `${path.basename(file)}: `));
   const j = JSON.parse(r.stdout);
-  return { joints: j.joints.map((x) => ({ ...x, offset: [0, 0, 0], channels: [] })), positions: j.positions, frames: j.frames, frameTime: j.frameTime, stick: { name: j.name, facing: j.facing, drawn: j.drawn, body: j.body, notes: j.notes } };
+  return { joints: j.joints.map((x) => ({ ...x, offset: [0, 0, 0], channels: [] })), positions: j.positions, frames: j.frames, frameTime: j.frameTime, stick: { name: j.name, format: j.format, facing: j.facing, drawn: j.drawn, body: j.body, notes: j.notes } };
 }
 
 function load(file, tmpDir, opts = {}) {
