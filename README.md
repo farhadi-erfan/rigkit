@@ -852,7 +852,7 @@ rigkit anim cat from-mocap 91_13 --state walk --cycle --apply       # a CMU clip
 rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # your own file
 ```
 
-`from-mocap` puts a 3D clip onto a character's side view, as keys you can then edit. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
+`from-mocap` puts a 3D clip onto a character's side view, as keys you can then edit. `--view front` puts it on the front view instead, for moves that go sideways (a wave, a cartwheel, jumping jacks): the actor seen face on, its left side on the L parts, and the hips' sideways travel keyed as x. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
 
 - **Mapping:** joints map to parts by name (`LeftUpLeg` → `sLegN`, `RightForeArm` → `sForeF`, `Spine` → `sTorso`, `Hips` → `sRig`). Facing right, the actor's left side is the near side; `--facing left` mirrors that. Use `--map '{"sTail":"","sLegN":"LeftUpLeg"}'` to change a part's joint or leave a part alone.
 - **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range. Without either, an opening calibration T-pose (CMU clips have one) is skipped; `--from 0` keeps it.

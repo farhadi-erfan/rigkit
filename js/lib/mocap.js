@@ -273,7 +273,9 @@ function tposeEnd(bvh, roles) {
 
 // The keys. parts: the view's parts [{name, parent, pivot}]. Returns
 // {map, keys: {part: {rot?, y?}}, frames, travel, scale, notes}.
-function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = null, cycle = false, frames = null, loop = true, every = 2 } = {}) {
+// front: onto a front view (the actor seen face on, its left side on the rig's
+// L parts, screen left): sideways moves such as a wave or a cartwheel show.
+function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = null, cycle = false, frames = null, loop = true, every = 2, front = false } = {}) {
   const roles = bvhRoles(bvh);
   const named = Object.fromEntries(bvh.joints.map((j, n) => [j.name, n]));
   const mapped = mapParts(parts, { facing, map });
@@ -286,7 +288,7 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
     use[part] = { joint: j, role, side: m.side ?? sideOfJoint(bvh.joints[j].name) };
   }
   if (!Object.keys(use).length) throw new Error('no part matched a joint: name the side view\'s parts like sLegN/sShinN/sArmF, or pass --map \'{"part":"Joint"}\'');
-  const mirror = facing === 'left';
+  const mirror = !front && facing === 'left';
   // Frame span: one loop found (from --from if given), or --from/--to.
   let f0 = Math.max(0, Math.round((from || 0) / bvh.frameTime));
   let f1 = to != null ? Math.min(bvh.frames - 1, Math.round(to / bvh.frameTime)) : bvh.frames - 1;
@@ -294,7 +296,9 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
   // No --from: start after an opening T-pose.
   let tpose = 0;
   if (!cycle && from == null) { tpose = tposeEnd(bvh, roles); if (tpose && tpose < f1) f0 = tpose; else tpose = 0; }
-  const fwd = plane(bvh, roles, f0, f1);
+  const side = plane(bvh, roles, f0, f1);
+  // Front: screen x runs to the actor's right (its left side lands on the L parts, screen left).
+  const fwd = front ? { up: side.up, fwd: cross3(side.fwd, side.up) } : side;
   if (f1 <= f0) throw new Error('--from/--to: an empty span');
   const seconds = (f1 - f0) * bvh.frameTime;
   const N = frames || Math.max(2, Math.round(seconds * 60));
@@ -363,8 +367,15 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
     const ys = hipY.map((v) => (v - mean) * scale);
     const vals = loop ? ys.map((v, i) => v + ((ys[0] - ys[ys.length - 1]) * i) / (ys.length - 1)) : ys;
     keys[hipsPart] = { y: keyAt.map((k, i) => ({ t: +(k / N).toFixed(4), v: r1(vals[i]), ease: 'linear' })) };
+    // Front: the hips' sideways moves too, from where they start (a cartwheel travels).
+    if (front) {
+      const xs = hipF.map((v) => (v - hipF[0]) * scale);
+      const xv = loop ? xs.map((v, i) => v - (xs[xs.length - 1] * i) / (xs.length - 1)) : xs;
+      if (Math.max(...xv.map(Math.abs)) > 0.5) keys[hipsPart].x = keyAt.map((k, i) => ({ t: +(k / N).toFixed(4), v: r1(xv[i]), ease: 'linear' }));
+    }
   }
-  const travel = scale ? Math.abs(hipF[hipF.length - 1] - hipF[0]) * scale : null;
+  // Travel (the state's ground) is forward, which a front view doesn't show.
+  const travel = scale && !front ? Math.abs(hipF[hipF.length - 1] - hipF[0]) * scale : null;
   const notes = [];
   const skipped = parts.filter((p) => !use[p.name] && ROLES.some(([, , re]) => re.test(p.name))).map((p) => p.name);
   if (skipped.length) notes.push(`no joint for ${skipped.join(', ')} (--map '{"part":"Joint"}' names one)`);
