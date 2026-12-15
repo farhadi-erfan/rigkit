@@ -250,6 +250,27 @@ function findCycle(bvh, roles, { start = null, minSec = 0.4, maxSec = 2.2 } = {}
   return [s0 * step, Math.min(bvh.frames - 1, (s0 + P) * step)];
 }
 
+// Many captures (CMU's among them) open with the actor's calibration T-pose:
+// both upper arms straight out to the sides. The frame where that ends (an
+// upper arm 40 degrees or more off level), or 0 when the clip doesn't open with one.
+function tposeEnd(bvh, roles) {
+  const sh = [roles.armL, roles.armR], el = [roles.forearmL, roles.forearmR];
+  if (sh.some((v) => v === undefined) || el.some((v) => v === undefined)) return 0;
+  const { up } = plane(bvh, roles);
+  if (up[1] !== 1) return 0; // not standing up (BVH is y-up): lying, say, with the arms out
+  const tilt = (p, i) => { const v = sub3(p[el[i]], p[sh[i]]), n = Math.hypot(...v); return n > 1e-6 ? Math.abs(dot3(v, up)) / n : 1; };
+  const out = (p) => { const a = sub3(p[el[0]], p[el[1]]), b = sub3(p[sh[0]], p[sh[1]]); return Math.hypot(...a) > 1.8 * Math.hypot(...b); };
+  const p0 = pose(bvh, 0);
+  if (!(tilt(p0, 0) < 0.3 && tilt(p0, 1) < 0.3 && out(p0))) return 0;
+  const lim = Math.sin(40 * Math.PI / 180);
+  // Also ended when the body leans 40 degrees off upright (lying down with the arms out).
+  const top = roles.head ?? roles.spine, h = roles.hips ?? 0;
+  const lean = (p) => { if (top === undefined) return 0; const v = sub3(p[top], p[h]), n = Math.hypot(...v); return n > 1e-6 ? 1 - dot3(v, up) / n : 0; };
+  const leanLim = 1 - Math.cos(40 * Math.PI / 180);
+  for (let f = 1; f < bvh.frames; f++) { const p = pose(bvh, f); if (tilt(p, 0) > lim || tilt(p, 1) > lim || lean(p) > leanLim) return f; }
+  return 0; // T-pose throughout: keep it
+}
+
 // The keys. parts: the view's parts [{name, parent, pivot}]. Returns
 // {map, keys: {part: {rot?, y?}}, frames, travel, scale, notes}.
 function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = null, cycle = false, frames = null, loop = true, every = 2 } = {}) {
@@ -270,6 +291,9 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
   let f0 = Math.max(0, Math.round((from || 0) / bvh.frameTime));
   let f1 = to != null ? Math.min(bvh.frames - 1, Math.round(to / bvh.frameTime)) : bvh.frames - 1;
   if (cycle) [f0, f1] = findCycle(bvh, roles, { start: from != null ? f0 : null });
+  // No --from: start after an opening T-pose.
+  let tpose = 0;
+  if (!cycle && from == null) { tpose = tposeEnd(bvh, roles); if (tpose && tpose < f1) f0 = tpose; else tpose = 0; }
   const fwd = plane(bvh, roles, f0, f1);
   if (f1 <= f0) throw new Error('--from/--to: an empty span');
   const seconds = (f1 - f0) * bvh.frameTime;
@@ -307,7 +331,10 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
     for (const [n, u] of Object.entries(use)) {
       const tip = tipOf(bvh, roles, u.joint, u.role, u.side);
       if (tip == null) { glob[n] = 0; continue; }
-      const d = screen(P[tip].map((v, i) => v - P[u.joint][i]), fwd, mirror);
+      // The torso is one part from the hips up: its lean is hips to head, not
+      // from the spine joint the role names (a chest, in 100STYLE).
+      const base = u.role === 'spine' && roles.hips !== undefined ? roles.hips : u.joint;
+      const d = screen(P[tip].map((v, i) => v - P[base][i]), fwd, mirror);
       glob[n] = Math.hypot(...d) < 1e-6 ? null : norm(turn(rest[n], d));
     }
     for (const n of Object.keys(use)) {
@@ -341,6 +368,7 @@ function retarget(bvh, parts, { facing = 'right', map = {}, from = null, to = nu
   const notes = [];
   const skipped = parts.filter((p) => !use[p.name] && ROLES.some(([, , re]) => re.test(p.name))).map((p) => p.name);
   if (skipped.length) notes.push(`no joint for ${skipped.join(', ')} (--map '{"part":"Joint"}' names one)`);
+  if (tpose) notes.push(`skipped the opening T-pose (${(tpose * bvh.frameTime).toFixed(2)}s); --from 0 keeps it`);
   if (!scale) notes.push('no thigh with a child part to measure leg length: the hips bob and travel are left out');
   return {
     map: Object.fromEntries(Object.entries(use).map(([n, u]) => [n, bvh.joints[u.joint].name])),
@@ -391,4 +419,4 @@ function load(file, tmpDir) {
   return parse(fs.readFileSync(f, 'utf8'));
 }
 
-module.exports = { parse, pose, bvhRoles, mapParts, retarget, findCycle, findBlender, toBvh, load };
+module.exports = { parse, pose, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load };

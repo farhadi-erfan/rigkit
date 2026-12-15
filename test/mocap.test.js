@@ -110,5 +110,14 @@ if (blender) {
   assert.ok(Math.abs(rf.travel - r.travel) < 1, 'fbx travel ' + rf.travel);
   console.log('mocap: fbx through Blender ok');
 }
+// An opening T-pose (CMU's calibration frame) is skipped; a clip without one
+// starts at 0, and lying down with the arms out (get-up) isn't one.
+{
+  const idx = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'mocap', 'index.json'), 'utf8'));
+  const clip = (id) => { const c = idx.clips.find((x) => x.id === id); const b = M.parse(fs.readFileSync(path.join(__dirname, '..', 'mocap', c.file), 'utf8')); return [b, M.bvhRoles(b)]; };
+  for (const id of ['dance', 'wave', 'get-up']) { const [b, r] = clip(id); const e = M.tposeEnd(b, r); assert.ok(e >= 1 && e * b.frameTime < 0.2, `${id}: T-pose ends at ${e}`); }
+  for (const id of ['walk', 'run', 'drunk-walk']) { const [b, r] = clip(id); assert.strictEqual(M.tposeEnd(b, r), 0, `${id}: no T-pose`); }
+  console.log('mocap: opening T-pose skipped ok');
+}
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('mocap: ok');
