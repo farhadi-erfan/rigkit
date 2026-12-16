@@ -45,7 +45,7 @@ const layout = (figure, x = 0, y = 0) => {
   return out;
 };
 
-function findBody(fig, L) {
+function findBody(fig, L, joins = []) {
   const byId = new Map(fig.nodes.map((n) => [n.id, n]));
   const pt = (id) => L.get(id);
   const seg = (n) => { const p = pt(n.parentId), q = pt(n.id); return p && q ? Math.hypot(q[0] - p[0], q[1] - p[1]) : 0; };
@@ -59,6 +59,8 @@ function findBody(fig, L) {
     const e = { node: n.id, limb: drawnSeg && seg(n) > 1e-3, len: seg(n) };
     link(n.parentId, n.id, e); link(n.id, n.parentId, e);
   }
+  // Figures joined to others: passed through like links.
+  for (const [a, b] of joins) { const e = { node: null, limb: false, len: 0 }; link(a, b, e); link(b, a, e); }
   const nb = (v) => adj.get(v) || [];
   // The first limbs reached from v through links (not back through `from`): [{a, b, node, len}].
   const firsts = (v, from) => {
@@ -69,8 +71,22 @@ function findBody(fig, L) {
   const memo = new Map();
   // Longest drawn length onwards from limb a->b.
   const reachLen = (a, b) => { const k = `${a}>${b}`; if (memo.has(k)) return memo.get(k); memo.set(k, 0); const v = Math.max(0, ...firsts(b, a).map((f) => f.len + reachLen(f.a, f.b))); memo.set(k, v); return v; };
-  // A chain from its first limb: then the longest continuation, limb by limb.
-  const chain = (f) => { const out = [f]; let cur = f; for (;;) { const nx = firsts(cur.b, cur.a); if (!nx.length) break; cur = nx.reduce((x, y) => (y.len + reachLen(y.a, y.b) > x.len + reachLen(x.a, x.b) ? y : x)); out.push(cur); if (out.length > 64) break; } return out; };
+  // A chain from its first limb: then the longest continuation, limb by limb, never
+  // through a limb in `avoid` (another body part's) or back to a joint it has passed.
+  const chain = (f, avoid = new Set()) => {
+    if (avoid.has(f.node)) return [];
+    const out = [f], seen = new Set([f.a, f.b]); let cur = f;
+    for (;;) {
+      const dc = dir(cur);
+      // Not folding straight back on itself (a leg doesn't continue up the spine).
+      const nx = firsts(cur.b, cur.a).filter((x) => !avoid.has(x.node) && !seen.has(x.b) && !out.some((o) => o.node === x.node) && (x.len < 1e-6 || dir(x)[0] * dc[0] + dir(x)[1] * dc[1] > -0.85));
+      if (!nx.length || out.length > 64) break;
+      cur = nx.reduce((x, y) => (y.len + reachLen(y.a, y.b) > x.len + reachLen(x.a, x.b) ? y : x));
+      out.push(cur); seen.add(cur.b);
+    }
+    return out;
+  };
+  const nodesOf = (...cs) => new Set(cs.flat().filter(Boolean).map((f) => f.node));
   const dir = (f) => { const p = pt(f.a), q = pt(f.b), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
   const total = (c) => c.reduce((s, f) => s + f.len, 0);
   const shapes = new Set(['circle', 'filled-circle', 'ellipse', 'polygon']);
@@ -78,22 +94,28 @@ function findBody(fig, L) {
   for (const h of adj.keys()) {
     const out = firsts(h, null);
     if (out.length < 3) continue;
-    const legs = out.filter((f) => dir(f)[1] > 0.2).map(chain).filter((c) => c.length >= 2).sort((x, y) => total(y) - total(x)).slice(0, 2);
-    if (legs.length < 2) continue;
-    for (const up of out.filter((f) => dir(f)[1] < -0.5)) {
+    // Two legs down (the longest first), not sharing a limb.
+    const downs = out.filter((f) => dir(f)[1] > 0.2).map((f) => chain(f)).filter((c) => c.length >= 2).sort((x, y) => total(y) - total(x));
+    if (!downs.length) continue;
+    const leg2 = downs.slice(1).map((c) => chain(c[0], nodesOf(downs[0]))).filter((c) => c.length >= 2).sort((x, y) => total(y) - total(x))[0];
+    if (!leg2) continue;
+    const legs = [downs[0], leg2], legN = nodesOf(...legs);
+    for (const up of out.filter((f) => dir(f)[1] < -0.5 && !legN.has(f.node))) {
       // Up the spine to the first joint with two arms.
       let cur = up, spine = [up], found = null;
       for (let k = 0; k < 8 && !found; k++) {
-        const nx = firsts(cur.b, cur.a), arms = nx.map(chain).filter((c) => c.length >= 2 && dir(c[0])[1] > -0.8);
-        if (arms.length >= 2) { found = { top: cur.b, arms, nx }; break; }
+        const avoid = nodesOf(...legs, spine);
+        const nx = firsts(cur.b, cur.a).filter((f) => !avoid.has(f.node));
+        const a1 = nx.map((f) => chain(f, avoid)).filter((c) => c.length >= 2 && dir(c[0])[1] > -0.8).sort((x, y) => total(y) - total(x))[0];
+        const a2 = a1 && nx.filter((f) => f.node !== a1[0].node).map((f) => chain(f, nodesOf(...legs, spine, a1))).filter((c) => c.length >= 2 && dir(c[0])[1] > -0.8).sort((x, y) => total(y) - total(x))[0];
+        if (a2) { found = { top: cur.b, arms: [a1, a2], nx }; break; }
         const cont = nx.filter((f) => dir(f)[1] < -0.3).sort((x, y) => reachLen(y.a, y.b) - reachLen(x.a, x.b))[0];
         if (!cont) break;
         spine.push(cont); cur = cont;
       }
       if (!found) continue;
-      const arms = found.arms.sort((x, y) => total(y) - total(x)).slice(0, 2);
-      const used = new Set(arms.map((c) => c[0].node));
-      const head = found.nx.filter((f) => !used.has(f.node) && dir(f)[1] < -0.3).map(chain)
+      const arms = found.arms, used = nodesOf(...legs, spine, ...arms);
+      const head = found.nx.filter((f) => !used.has(f.node) && dir(f)[1] < -0.3).map((f) => chain(f, used)).filter((c) => c.length)
         .sort((x, y) => (y.some((f) => shapes.has(byId.get(f.node).kind)) - x.some((f) => shapes.has(byId.get(f.node).kind))) || (total(y) - total(x)))[0] || null;
       const score = total(legs[0]) + total(legs[1]) + total(arms[0]) + total(arms[1]) + total(spine);
       if (!best || score > best.score) best = { hips: h, spine, top: found.top, head, legs, arms, score };
@@ -149,9 +171,43 @@ if (isPiv) {
   let want = opt('figure') != null ? +opt('figure') : null;
   if (want != null) { const inst = first(want); if (!inst) fail(`no figure ${want} in the clip (${ids.join(', ')})`); const f = doc.posedFigure(inst); body = findBody(f, layout(f)); }
   else for (const id of ids) { const f = doc.posedFigure(first(id)); const b = findBody(f, layout(f)); if (b) { want = id; body = b; break; } }
+  // Joined figures (a character built from pieces): when no one figure has a body, the
+  // clip's figures as one, each figure's main node joined to the joint of another it sits on.
+  let joined = null;
+  if (want == null && opt('figure') == null) {
+    const keyOf = (i) => `${i.assetIndex}.${i.id}`;
+    const fr0 = timeline.frames.find((fr) => fr.instances.some((i) => i.type === 0));
+    const insts = fr0.instances.filter((i) => i.type === 0);
+    const merged = (fr, prev) => {
+      const m = new Map();
+      insts.forEach((inst, k) => {
+        const cur = fr.instances.find((i) => i.type === 0 && keyOf(i) === keyOf(inst));
+        if (!cur) { if (prev) for (const [id, v] of prev) if (id.startsWith(`${k}:`)) m.set(id, v); return; }
+        for (const [id, v] of layout(doc.posedFigure(cur), cur.x || 0, cur.y || 0)) m.set(`${k}:${id}`, v);
+      });
+      return m;
+    };
+    const nodes = [];
+    insts.forEach((inst, k) => { for (const n of doc.posedFigure(inst).nodes) nodes.push({ ...n, id: `${k}:${n.id}`, parentId: n.parentId == null ? null : `${k}:${n.parentId}`, z: k * 1e6 + n.id }); });
+    const M0 = merged(fr0);
+    const ys = [...M0.values()].map((v) => v[1]), tol = Math.max(2, 0.02 * (Math.max(...ys) - Math.min(...ys)));
+    const joins = [];
+    for (const n of nodes) if (n.kind === 'root') {
+      const k = n.id.split(':')[0], r = M0.get(n.id);
+      for (const [id, v] of M0) if (id.split(':')[0] !== k && Math.hypot(v[0] - r[0], v[1] - r[1]) <= tol) joins.push([n.id, id]);
+    }
+    const b = joins.length ? findBody({ nodes }, M0, joins) : null;
+    if (b) {
+      body = b; joined = { nodes, merged, fr0 };
+      const z = new Map(nodes.map((n) => [n.id, n.z]));
+      drawOrder = (id) => z.get(id) ?? 0;
+      notes.push(`no one figure has a body: ${insts.length} figures read as one, joined at ${joins.length} point${joins.length === 1 ? '' : 's'}`);
+    }
+  }
   if (want == null) want = ids[0];
-  if (ids.length > 1 && opt('figure') == null && body) notes.push(`${ids.length} figures in the clip: using #${want}, the first with a body (--figure N picks another: ${ids.join(', ')})`);
-  for (const fr of timeline.frames) {
+  if (ids.length > 1 && opt('figure') == null && body && !joined) notes.push(`${ids.length} figures in the clip: using #${want}, the first with a body (--figure N picks another: ${ids.join(', ')})`);
+  if (joined) { let prev = null; for (const fr of timeline.frames) { prev = joined.merged(fr, prev); (pivLayouts = pivLayouts || []).push(prev); } if (pivLayouts.length === 1) pivLayouts.push(pivLayouts[0]); }
+  else for (const fr of timeline.frames) {
     const inst = fr.instances.find((i) => i.type === 0 && i.assetIndex === want);
     if (inst) frames.push({ figure: doc.posedFigure(inst), x: inst.x || 0, y: inst.y || 0 });
     else if (frames.length) frames.push(frames[frames.length - 1]);
