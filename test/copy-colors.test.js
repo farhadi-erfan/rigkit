@@ -77,4 +77,36 @@ try {
 
   console.log('copy-colors: ok');
 } catch (e) { console.error(e); process.exitCode = 1; }
-finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// The studio's Import motion: upload a Pivot file, make a state, key it (a version first).
+(async () => {
+  if (process.exitCode) return;
+  const { serve } = require(path.join(P, 'js/lib/serve'));
+  const log = console.log; console.log = () => {};
+  const s = await new Promise((ok) => { const x = serve({ root: P, out: '', port: 0, page: 'editor/studio.html', config: path.join(P, 'rigkit.config.js') }); x.on('listening', () => ok(x)); });
+  console.log = log;
+  const url = (p) => `http://127.0.0.1:${s.address().port}${p}`;
+  const post = async (p, body) => { const r = await fetch(url(p), { method: 'POST', body }); const t = await r.text(); let j; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!r.ok && !j.error) j.error = t || r.statusText; return j; };
+  try {
+    const up = await post('/studio/motion-upload?name=walk.piv', fs.readFileSync(path.join(ROOT, 'test/fixtures/pivot-walk.piv')));
+    assert.ok(/^[\w.-]+\.piv$/.test(up.token), JSON.stringify(up));
+    assert.ok((await post('/studio/motion-upload?name=x.txt', 'hi')).error, 'only motion files');
+    assert.ok((await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['from-mocap', '/etc/passwd', '--state', 'walk'] }))).error, 'no paths');
+    assert.ok((await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['key', 'walk', 'tail'] }))).error, 'only the allowed commands');
+    let r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['new-state', 'pivwalk', '--view', 'side'] }));
+    assert.ok(!r.error, r.error);
+    const own = () => require(path.join(P, 'js/lib/versions')).store(P, 'cat'), count = () => (fs.existsSync(own()) ? fs.readdirSync(own()).length : 0);
+    const before = count();
+    r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', json: true, args: ['from-mocap', `upload:${up.token}`, '--state', 'pivwalk', '--view', 'side', '--apply'] }));
+    assert.ok(!r.error, r.error);
+    assert.ok(r.out.notes.some((n) => /^Pivot/.test(n)) && Object.keys(r.out.map).length > 4, 'keyed from the Pivot walk');
+    assert.strictEqual(poses('cat').pivwalk.view, 'side');
+    assert.ok(Object.keys(poses('cat').pivwalk.parts).length > 4);
+    assert.ok(count() > before, 'a version saved first');
+    // The library list (the copy here leaves out mocap/: it answers, saying so).
+    const lt = await (await fetch(url('/studio/mocap-list'))).text();
+    assert.ok(/^\[/.test(lt) || /mocap[/\\]index\.json/.test(lt), lt.slice(0, 200));
+    console.log('copy-colors: studio Import motion ok');
+  } catch (e) { console.error(e); process.exitCode = 1; }
+  finally { s.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+})();

@@ -560,16 +560,43 @@ async function studio(req, res, p, configFile, root) {
   }
   // Copying a state to other characters, and colour slots: the CLI's own
   // commands (rigkit anim <c> copy, rigkit parts <c> slot|slots), answered as JSON.
+  // Motion files for Import motion: kept in the temp folder, named by a token.
+  const motionDir = path.join(require('os').tmpdir(), 'rigkit-motion');
+  if (p === '/studio/motion-upload') {
+    if (req.method !== 'POST') throw new Error('POST the file');
+    const name = String(new URL(req.url, 'http://x').searchParams.get('name') || '');
+    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv)$/i) || [])[0];
+    if (!ext) throw new Error('a .bvh, .fbx, .glb, .gltf, .dae, Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file');
+    const buf = await new Promise((ok, no) => { const c = []; let n = 0; req.on('data', (d) => { n += d.length; if (n > 64 << 20) { no(new Error('over 64 MB')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); });
+    fs.mkdirSync(motionDir, { recursive: true });
+    const token = `${Date.now().toString(36)}-${name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').slice(0, 60)}${ext.toLowerCase()}`;
+    fs.writeFileSync(path.join(motionDir, token), buf);
+    return json({ token });
+  }
+  if (p === '/studio/mocap-list') {
+    const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
+    const r = require('child_process').spawnSync(process.execPath, [kit, 'mocap', 'list', '--json', '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (r.status !== 0) throw new Error((r.stderr || '').trim() || 'mocap list failed');
+    return json(JSON.parse(r.stdout).clips.map((c) => ({ id: c.id, title: c.title, loop: !!c.loop, seconds: c.seconds, tags: c.tags })));
+  }
   if (p === '/studio/edit-cmd') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}');
-    const args = (a.args || []).map(String), ok = (a.tool === 'anim' && args[0] === 'copy') || (a.tool === 'parts' && ['slot', 'slots'].includes(args[0]));
-    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy, or parts slot / slots, for a character in the project');
+    const args = (a.args || []).map(String);
+    // from-mocap: a library clip / CMU id, or a file uploaded to motion-upload (upload:<token>).
+    if (a.tool === 'anim' && args[0] === 'from-mocap') {
+      const src = args[1] || '';
+      if (src.startsWith('upload:')) { const t = src.slice(7); if (!/^[\w.-]+$/.test(t) || !fs.existsSync(path.join(motionDir, t))) throw new Error('that upload has gone: choose the file again'); args[1] = path.join(motionDir, t); }
+      else if (!/^[\w-]+$/.test(src)) throw new Error('a library clip, a CMU id or an uploaded file');
+    }
+    const ok = (a.tool === 'anim' && ['copy', 'from-mocap', 'new-state'].includes(args[0])) || (a.tool === 'parts' && ['slot', 'slots'].includes(args[0]));
+    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy / from-mocap / new-state, or parts slot / slots, for a character in the project');
+    if (a.tool === 'anim' && args[0] === 'from-mocap' && args.includes('--apply')) { try { require('./versions').save(path.dirname(configFile), cfg.characters.find((c) => c.name === a.character), { note: `before importing motion into ${args[args.indexOf('--state') + 1] || 'a state'}`, by: 'studio', auto: true }); } catch (e) { /* nothing to save yet */ } }
     const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
-    const r = require('child_process').spawnSync(process.execPath, [kit, a.tool, a.character, ...args, '--config', configFile, ...(a.json ? ['--json'] : [])], { cwd: path.dirname(configFile), encoding: 'utf8' });
+    const r = require('child_process').spawnSync(process.execPath, [kit, a.tool, a.character, ...args, '--config', configFile, ...(a.json ? ['--json'] : [])], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed');
     const pr = path.dirname(configFile);
-    if (a.tool === 'anim') for (const n of (a.touched || [])) require('./actions').record(pr, { type: 'edited', character: n, tab: 'animate', by: 'studio' });
+    if (a.tool === 'anim') for (const n of (a.touched || [a.character])) require('./actions').record(pr, { type: 'edited', character: n, tab: 'animate', by: 'studio' });
     let out = r.stdout; try { out = JSON.parse(r.stdout); } catch (e) { /* text */ }
     return json({ out });
   }
