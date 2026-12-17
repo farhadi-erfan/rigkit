@@ -128,7 +128,7 @@ function animSchema() {
     type: 'object',
     properties: {
       reply: { type: 'string', description: 'One or two sentences to the user: what you changed and why, or a question if the request is unclear.' },
-      changed: { type: 'array', items: { type: 'string' }, description: 'What you already changed yourself in the files (with rigkit\'s tools or by editing them), one short line each, so the studio reloads and shows it; [] if nothing.' },
+      changed: { type: 'array', items: { type: 'string' }, description: 'What you already changed yourself (with rigkit\'s tools or by editing files), one short line each in plain words for the person, naming what they see in the studio ("laat: a new quarter view", "walk: the arms swing wider"), never file names, paths or commands; the studio reloads and shows it. [] if nothing.' },
       states: {
         type: 'array',
         items: {
@@ -257,7 +257,7 @@ function partsSchema() {
     type: 'object',
     properties: {
       reply: { type: 'string', description: 'One or two sentences to the user: what you changed, or a question if the request is unclear.' },
-      changed: { type: 'array', items: { type: 'string' }, description: 'What you already changed yourself in the files (with rigkit\'s tools or by editing them), one short line each, so the studio reloads and shows it; [] if nothing.' },
+      changed: { type: 'array', items: { type: 'string' }, description: 'What you already changed yourself (with rigkit\'s tools or by editing files), one short line each in plain words for the person, naming what they see in the studio ("laat: a new quarter view", "walk: the arms swing wider"), never file names, paths or commands; the studio reloads and shows it. [] if nothing.' },
       transforms: { type: 'array', items: { type: 'object', properties: { part: { type: 'string' }, dx: { type: 'number' }, dy: { type: 'number' }, scale_x: { type: 'number' }, scale_y: { type: 'number' }, rotate: { type: 'number', description: 'degrees clockwise about the part\'s top centre' } }, required: ['part', 'dx', 'dy', 'scale_x', 'scale_y', 'rotate'], additionalProperties: false } },
       restyles: { type: 'array', items: { type: 'object', properties: { part: { type: 'string' }, fill_from: { type: 'string', description: 'a colour the part uses now, or ""' }, fill_to: { type: 'string', description: '#rrggbb, or "" to keep' }, stroke_width: { type: 'number', description: 'new outline width in stage pixels, or 0 to keep' } }, required: ['part', 'fill_from', 'fill_to', 'stroke_width'], additionalProperties: false } },
       shapes: {

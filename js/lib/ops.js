@@ -29,7 +29,7 @@ function sizeOf(partsDir, file) {
 // The layout the parts editor shows: draw.py's, with the edits on top. -> {layout, warnings}
 function layoutOf(charDir) {
   const f = path.join(partsDirOf(charDir), 'layout.json');
-  if (!fs.existsSync(f)) throw new Error(`${path.relative(process.cwd(), charDir) || '.'} has no parts/layout.json: run draw.py --parts (rigkit draw)`);
+  if (!fs.existsSync(f)) throw new Error(`${path.basename(charDir)} has no parts/layout.json: run draw.py --parts (rigkit draw)`);
   const fresh = JSON.parse(fs.readFileSync(f, 'utf8'));
   return PE.merge(fresh, PE.read(charDir));
 }
