@@ -12,7 +12,7 @@ const biped = require('../js/presets/biped');
 assert.deepStrictEqual(Object.keys(basic.states), ['idle']);
 for (const k of Object.keys(basic.states)) assert.deepStrictEqual(basic.states[k], biped.states[k], k);
 assert.strictEqual(basic.poses, biped.poses);
-assert.strictEqual(basic.inputs, biped.inputs);
+assert.ok(biped.inputs({}).holding && !basic.inputs({}).holding, 'holding is only in the full preset');
 assert.ok(require('../package.json').exports['./presets/biped-basic']);
 const init = (...a) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-preset-')); const r = spawnSync(process.execPath, [BIN, 'init', 'bob', ...a], { cwd: d, encoding: 'utf8' }); return { d, r }; };
 let { d, r } = init();
@@ -25,4 +25,5 @@ assert.strictEqual(Object.keys(require(path.join(d, 'rigkit.config.js')).states)
 ({ d, r } = init('--preset', 'nope'));
 assert.strictEqual(r.status, 1);
 assert.deepStrictEqual(fs.readdirSync(d), [], 'nothing written for an unknown preset');
+assert.deepStrictEqual(Object.keys(basic.inputs({})), ['lookX', 'lookY', 'dir']);
 console.log('preset biped-basic: ok');

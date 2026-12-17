@@ -240,11 +240,12 @@ module.exports = {
 
 ### Project settings (`rigkit.project.json`)
 
-One file beside `rigkit.config.js`, shared by the studio (ⓘ in the header), the CLI (`rigkit project`) and MCP (`rigkit_project`). The studio asks for it once, the first time a project opens:
+One file beside `rigkit.config.js`, shared by the studio (its **Project** tab, the first one; ⓘ in the header opens it), the CLI (`rigkit project`) and MCP (`rigkit_project`). The studio asks for it once, the first time a project opens:
 
 - **Assistant:** your agent (Claude Code, Codex or another MCP harness, signed in with your own account), API keys only, or no AI. The dialog shows which harnesses are installed, whether one is connected, and the one command that connects it.
 - **Images:** your agent if it can make images, otherwise your image key; always the key; or none (import only). With no key yet, **Get a key** opens OpenAI's or Google's key page, and the key you paste is saved to the project's `.env` (git-ignored, readable only by you) and never shown again. Generate opens this section by itself when a key is missing.
 - **Perspective** (side, top-down or both) and **the directions every character must have** (`views.required`, e.g. `down, up, right, left`). `views.map` says which authored view a direction uses (`"left": "side:mirror"`), and `views.fallbacks` allows a stand-in, reported as one. Changing either asks first and names the characters drawn for something else.
+- **Variables:** the inputs the config and its preset define (`lookX`, `dir`, `holding`…), what each moves, and **Drop** for the ones this project doesn't use (`"inputs": {"holding": null}`; **Bring back** undoes it). The game sets them on every character; a character's own come from its `edits/inputs.json`.
 - **Characters:** each one's missing directions, and **Delete…**, which takes its line out of `rigkit.config.js` and moves its folder to `.rigkit/trash`.
 - **Eye rules** (optional, per character): `characters.<name>.eyes: [{ "views": ["downRight"], "far": "eyeF", "occluder": "beak", "expect": "partial" }]`. `rigkit project eyes` renders the far eye with and without its occluder, on each view, state and sample frame, and reports a missing, fully hidden or fully exposed eye. Three-quarter views with no rule are listed as unverified.
 
@@ -307,7 +308,7 @@ Each character can override the project's `states`, `poses`, `switches`, `inputs
 - **Acting:** idle, wave, cheer, confused, embarrassed, startled, scared, tired, sleep, laugh, fall, hang, and more.
 - **Stretching exercises:** ex-overhead, ex-side, ex-chin, ….
 
-It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 50 = straight ahead), `dir` (1 right, -1 left) and `holding` (true or false).
+It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 50 = straight ahead), `dir` (1 right, -1 left; it mirrors the side view) and `holding` (true or false; only in the full `biped` preset, as it's the example game's own: `biped-basic` has the other three).
 
 **The basic biped preset** (`rigkit/presets/biped-basic`) is what `rigkit init` starts a project on: the same poses, switch and inputs with one state, idle, so a new character's list holds only its own animations. Add more in the studio's **Motion library**, where the full preset's 34 states are a source of their own (*rigkit (ours)*) next to 100STYLE and CMU, worked out for the character and played before you keep them. `rigkit init <name> --preset biped` starts on the full set; to take a few in the config, add them by name: `states: { ...basic.states, sleep: biped.states.sleep }`.
 
@@ -588,7 +589,9 @@ The tabs:
   - **Each expression group is one layer on the timeline** (*Mouth*, *Eyes*, or *Tail shape* for a part's shape variants) with its shape picker at the playhead. With its stopwatch off, the shape holds through the state; turn it on (or Auto-key) and each pick keys a shape at the playhead, held until the next key, so a state can blink or open its mouth halfway through. ◀ ◆ ▶ move between, add and remove keys. Open the layer (▸) to move or scale one of its shapes.
 - **Rig:** the joints. The built character at rest has a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check its joint. Saved to `edits/pivots.json`.
 - **Animate:** the character playing through the SVG runtime, laid out like After Effects or Animate: **States** on the left (like Animate's scene list), the stage with a timeline under it, and **Properties** on the right.
-  - **States:** the character's states with their length (↻ loops; ● edited here). **+ New** copies a state under a new name, **Revert this state** drops its edits, and the preview inputs (gaze, `dir`, `holding`, top-down `facing`, and new ones) are under it.
+  - **View** (top of the pane): the view the state plays on (*Front*, *Side*…), saved like any edit; a state keyed on side parts belongs on *Side*. Characters whose views come from an input (top-down `facing`) pick it there instead.
+  - **Preview inputs:** the variables, each shown only on the views it moves: on a front-view state `dir` (it mirrors the side view) is listed as *side view only* instead.
+  - **States:** the character's states with their length (↻ loops; ● edited here). **+ New** copies a state under a new name, and **Revert this state** drops its edits.
   - **Time:** a ruler in frames and seconds at 60 fps. Click or drag it to scrub, use ← → for a frame at a time, Space to play or pause, and loop on or off. A zoom slider widens the timeline.
   - **The stage:** click a part's art to select it, and drag it to move it (**Position**; Shift keeps to one axis). The selected layer has After Effects' handles: the round one above its box turns it (**Rotation**; Shift for 15° steps), the corners scale it (**Scale**; with ⛓ on, or Shift, X and Y together), and the crosshair is its **Anchor Point** (drag it to move the joint). A drag shows as you go and saves once you let go, by the same rules as the panel: a keyframe at the playhead where the property is animated (or Auto-key is on), otherwise a held value. Click the background to deselect.
   - **Shortcuts** (After Effects'): **P S R T A** show only Position, Scale, Rotation, Opacity or Anchor Point in the timeline, for the selected layer or for every layer (Shift adds another; again hides it). **U** shows the animated properties. **J / K** go to the previous or next keyframe, **Home / End** to the first or last frame, **PageUp / PageDown** a frame back or on, and **Space** plays or pauses. **Esc** deselects.

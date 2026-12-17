@@ -398,7 +398,7 @@
   <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
   <span id="jobs" role="status"></span>
   <nav>
-    <button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
+    <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
   </nav>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
   <span id="status" role="status"></span>
@@ -407,6 +407,7 @@
 </header>
 <main>
   <div id="agentLock" hidden><div class="card"><span id="agentLockText">Your agent is editing.</span><label title="Switch to the character, tab and state the agent is editing"><input type="checkbox" id="agentFollow" checked> follow it</label><button class="b primary" id="agentLockPause">⏸ Pause it to edit</button></div></div>
+  <section class="tab" id="tab-project"><div id="pjPage" style="max-width:780px;margin:0 auto;padding:16px 20px;overflow:auto;height:100%;box-sizing:border-box"></div></section>
   <section class="tab" id="tab-generate"><iframe id="genFrame" title="Generate: images, video frames and AI"></iframe></section>
 
   <section class="tab" id="tab-parts"><div class="work">
@@ -435,8 +436,10 @@
 
   <section class="tab" id="tab-animate"><div class="work" id="aWork" style="gap:10px;position:relative">
     <aside id="aStates" aria-label="States">
+      <div id="aView" class="row" style="margin:0 0 6px;gap:6px;align-items:center" hidden><h2 style="margin:0">View</h2><span id="aViewBtns" role="group" aria-label="This state's view"></span></div>
       <h2 style="margin-top:0">Preview inputs</h2>
       <div id="aInputs"></div>
+      <div id="aInputsOff" class="hint" hidden></div>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
@@ -694,6 +697,7 @@ async function show(name) {
   // The assistant follows the tab (Rig works on parts; Build keeps what it was on).
   if (!$('asst').hidden && AREA_OF[name] && name !== 'build' && AREA !== 'any' && AREA !== AREA_OF[name]) setArea(AREA_OF[name], { focus: false, follow: false });
   if (name === 'generate') return say('');
+  if (name === 'project') { projectTab(); return say(''); }
   if (name === 'parts') { partsTab(); return say(''); }
   if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
   if (name === 'behavior') return behaviorTab();
@@ -981,9 +985,21 @@ function animate() {
     b.onclick = () => { A.state = s; A.t = 0; A.sel.clear(); applyAll(); };
     $('states').append(b);
   }
-  // Inputs
+  chatHeader();
+  applyAll();
+}
+// The preview inputs that apply to the state's view: one that only moves parts
+// of other views (dir mirrors the side view) is listed under them, not shown.
+const stateView = () => (stateOf() && stateOf().view) || D.views[0];
+// A part's view; the build's view wrappers (side, sideFlip) count as their view's.
+const viewOfPart = (p) => D.viewOf[p] || (D.views.includes(p) ? p : D.views.find((v) => p === `${v}Flip`));
+const inputViews = (name) => [...new Set(((D.inputParts || {})[name] || []).map(viewOfPart).filter(Boolean))];
+function inputsPanel() {
   $('aInputs').innerHTML = '';
+  const shown = stateView(), off = [];
   for (const [name, def] of Object.entries(D.art.meta.inputs)) {
+    const vs = inputViews(name);
+    if (vs.length && !vs.includes(shown) && !def.views) { off.push(`${name}: ${vs.join(' and ')} view only`); continue; }
     const l = document.createElement('label'); l.className = 'inp'; l.textContent = name + (D.edits.inputs && D.edits.inputs[name] ? ' (new)' : '');
     let input;
     if (def.views) {
@@ -998,12 +1014,34 @@ function animate() {
     if (input.type === 'checkbox') input.checked = def.type === 'boolean' ? !!v : v !== def.default; else input.value = v;
     l.append(input); $('aInputs').append(l);
   }
-  chatHeader();
-  applyAll();
+  $('aInputsOff').hidden = !off.length;
+  $('aInputsOff').textContent = off.join(' · ');
+  viewPicker();
+}
+// The state's view (front, side…): which drawing it plays on. Saved like any edit (Undo takes it back).
+function viewPicker() {
+  const box = $('aView'), btns = $('aViewBtns');
+  box.hidden = !!viewInput() || D.views.length < 2;
+  if (box.hidden) return;
+  btns.innerHTML = '';
+  for (const v of D.views) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'b' + (v === stateView() ? ' primary' : '');
+    b.textContent = cap1(v); b.setAttribute('aria-pressed', String(v === stateView()));
+    b.title = v === stateView() ? `${A.state} plays on the ${v} view` : `Play ${A.state} on the ${v} view (its keys on ${stateView()} parts won't show there)`;
+    b.disabled = !!D.preview;
+    b.onclick = async () => {
+      if (v === stateView()) return;
+      const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
+      poses[A.state] = { ...(poses[A.state] || {}), view: v };
+      await saveEdits({ poses, inputs: D.edits.inputs });
+    };
+    btns.append(b);
+  }
 }
 function setInput(name, v) { A.inputs[name] = v; A.p.set(name, v); }
 function applyAll() {
   for (const [k, v] of Object.entries(A.inputs)) if (A.p.art.meta.inputs[k]) A.p.set(k, v);
+  inputsPanel();
   A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
   for (const b of $('states').children) { b.classList.toggle('on', b.dataset.state === A.state); b.setAttribute('aria-selected', String(b.dataset.state === A.state)); }
   $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
@@ -3042,7 +3080,7 @@ $('tRive').onclick = async () => {
 $('tNew').onclick = () => newCharacter();
 // ---- project settings (rigkit.project.json): asked once for a new project, then ⓘ ----
 const PJ_DIRS = { side: 'front, right', topdown: 'down, up, right, left', mixed: '' };
-async function projectDialog({ first = false, focus = null } = {}) {
+async function projectForm({ first = false, focus = null } = {}) {
   const j = await (await fetch(U('/studio/project'))).json();
   const st = j.settings || {}, ai = { mode: 'harness', images: 'auto', provider: 'openai', harness: null, ...(st.ai || {}) };
   const kinds = new Set(j.check.map((c) => c.setup));
@@ -3053,7 +3091,7 @@ async function projectDialog({ first = false, focus = null } = {}) {
   const opt = (v, cur, label) => `<option value="${v}"${v === cur ? ' selected' : ''}>${label}</option>`;
   const hs = j.harness;
   el.innerHTML = `
-    ${first ? '<p>A few choices for this project. You can change all of them later with ⓘ.</p>' : ''}
+    ${first ? '<p>A few choices for this project. You can change all of them later in the Project tab.</p>' : ''}
     <label>Project name <input id="pjName" value="${esc(st.name || '')}" placeholder="${esc(j.folder || '')}"></label>
     <fieldset id="pjAI"><legend>Assistant</legend>
       <label><input type="radio" name="pjMode" value="harness"${ai.mode === 'harness' ? ' checked' : ''}> My agent (Claude Code, Codex or another), signed in with my own account</label>
@@ -3125,17 +3163,62 @@ async function projectDialog({ first = false, focus = null } = {}) {
     return { name: $$('#pjName').value.trim() || undefined, perspective: $$('#pjPersp').value, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs }, make: $$('#pjMake').value.trim() || null };
   };
   setTimeout(() => { const f = focus === 'keys' ? $$('#pjKeyIn') || $$('#pjProv') : focus === 'ai' ? $$('#pjImages') : null; if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 50);
-  const v = await UI.win({ title: first ? 'Set up this project' : 'Project settings', body: el, wide: true, buttons: [{ label: first ? 'Later' : 'Cancel', value: null }, { label: 'Save', value: collect, primary: true }] });
-  if (!v) return;
+  return { el, collect, j };
+}
+// Save project settings (rigkit.project.json), asking first when the change has consequences.
+async function saveProject(v) {
   let r = await (await fetch(U('/studio/project'), { method: 'POST', body: JSON.stringify({ settings: v }) })).json();
+  if (r.error) { toast(r.error); return null; }
   if (r.warnings && r.warnings.length && !r.saved) {
-    if (!(await UI.confirm('Change the project settings?', r.warnings.join('\n\n'), { ok: 'Change them' }))) return;
+    if (!(await UI.confirm('Change the project settings?', r.warnings.join('\n\n'), { ok: 'Change them' }))) return null;
     r = await (await fetch(U('/studio/project'), { method: 'POST', body: JSON.stringify({ settings: v, confirm: true }) })).json();
   }
   if (r.saved) { toast('Project settings saved.'); aiStatus(); projectName(); }
+  return r.saved ? r : null;
+}
+async function projectDialog(o = {}) {
+  const { el, collect } = await projectForm(o);
+  const v = await UI.win({ title: o.first ? 'Set up this project' : 'Project settings', body: el, wide: true, buttons: [{ label: o.first ? 'Later' : 'Cancel', value: null }, { label: 'Save', value: collect, primary: true }] });
+  if (v) await saveProject(v);
+}
+// The Project tab: the project's settings and its variables, on a page of their own.
+async function projectTab() {
+  const box = $('pjPage');
+  box.innerHTML = '<p class="hint">Loading…</p>';
+  let f; try { f = await projectForm({}); } catch (e) { box.innerHTML = ''; return say(`Project settings didn't load: ${e.message}`, true); }
+  const { el, collect, j } = f;
+  box.innerHTML = '<h2 style="margin-top:0">Project settings</h2>';
+  box.append(el);
+  const bar = document.createElement('div'); bar.className = 'row'; bar.style.margin = '10px 0 24px';
+  const save = document.createElement('button'); save.className = 'b primary'; save.type = 'button'; save.textContent = 'Save settings';
+  save.onclick = async () => { save.disabled = true; try { await saveProject(collect()); } finally { save.disabled = false; } };
+  bar.append(save); box.append(bar);
+  box.append(variablesSection(j));
+}
+// The project's variables: the inputs its config (and preset) define, what each
+// moves, and whether this project drops it (rigkit.project.json "inputs": {name: null}).
+function variablesSection(j) {
+  const sec = document.createElement('section');
+  const dropped = { ...((j.settings || {}).inputs || {}) };
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const kind = { slider: 'slider', switch: 'on/off', toggle: 'on/off', view: 'picks the view' };
+  const draw = () => {
+    sec.innerHTML = `<h2>Variables</h2><p class="hint">What the game sets on every character (the preview inputs in Animate): the config's and its preset's. Drop the ones this project doesn't use; a character's own come from its edits.</p>` +
+      (j.variables.length ? `<table class="pjChars"><thead><tr><th>name</th><th>kind</th><th>default</th><th>moves</th><th></th></tr></thead><tbody>${j.variables.map((v) => { const off = v.name in dropped; return `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(v.name)}</b></td><td>${esc(kind[v.kind] || v.kind)}</td><td>${esc(v.default)}</td><td>${esc(v.parts.join(', ') || '–')}</td><td><button class="b" type="button" data-var="${esc(v.name)}">${off ? 'Bring back' : 'Drop'}</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="hint">The config defines no variables.</p>');
+  };
+  sec.addEventListener('click', async (e) => {
+    const n = e.target.dataset && e.target.dataset.var; if (!n) return;
+    const next = { ...dropped }; if (n in next) delete next[n]; else next[n] = null;
+    e.target.disabled = true;
+    const r = await saveProject({ inputs: next });
+    if (r) { for (const k of Object.keys(dropped)) delete dropped[k]; Object.assign(dropped, next); D = null; refreshStatus(); toast(`${n} ${n in next ? 'dropped from' : 'is back in'} this project: Build to update the art.`); }
+    draw();
+  });
+  draw();
+  return sec;
 }
 window.projectDialog = projectDialog;
-$('projBtn').onclick = () => projectDialog();
+$('projBtn').onclick = () => show('project');
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ver]'); if (b) versionsDialog(b.dataset.ver); });
 $('hVersions').onclick = () => { if (cur) versionsDialog(cur.name); };
 

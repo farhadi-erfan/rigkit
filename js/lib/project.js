@@ -66,6 +66,14 @@ function validate(p) {
   }
   if (p.make != null && !(typeof p.make === 'string' && p.make.length <= 500)) throw new Error('make: the command that makes the rigs from the drawings (at most 500 characters)');
   viewsSpec(p.views, 'views');
+  if (p.inputs != null) {
+    if (typeof p.inputs !== 'object' || Array.isArray(p.inputs)) throw new Error('inputs: {name: null} drops a variable the config defines');
+    for (const [n, d] of Object.entries(p.inputs)) {
+      if (!/^[A-Za-z_][\w]*$/.test(n)) throw new Error(`inputs: "${n}" isn't a variable name`);
+      if (d !== null) throw new Error(`inputs.${n}: null (dropped); variables with motion are defined in rigkit.config.js or a character's edits/inputs.json`);
+    }
+    for (const [n, d] of Object.entries(p.inputs)) if (d === undefined) delete p.inputs[n];
+  }
   if (p.accepted != null) {
     if (!Array.isArray(p.accepted)) throw new Error('accepted: a list of findings marked as intended');
     for (const [i, x] of p.accepted.entries()) if (!x || typeof x.character !== 'string' || !['eyes', 'gait', 'views'].includes(x.check)) throw new Error(`accepted[${i}]: {check: eyes|gait|views, character, view?, kind?, note?}`);
