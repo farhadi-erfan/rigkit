@@ -440,7 +440,6 @@
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
-      <div id="aExpr" aria-label="Expressions in this state"></div>
     </aside>
     <div class="acol">
       <div class="stage" id="aStage"><div id="aHold"></div><div id="aBanner" hidden></div></div>
@@ -1008,7 +1007,6 @@ function applyAll() {
   A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
   for (const b of $('states').children) { b.classList.toggle('on', b.dataset.state === A.state); b.setAttribute('aria-selected', String(b.dataset.state === A.state)); }
   $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
-  exprPickers();
   timeline();
   requestAnimationFrame(() => { if (!D) return; seek(A.t); if (A.playing) play(); else pause(); }); // D: gone if the character reloaded meanwhile
 }
@@ -1030,6 +1028,7 @@ function tick() {
   const f = A.t * st.frames;
   $('aTime').textContent = `frame ${f.toFixed(0)} / ${st.frames} · ${(f / 60).toFixed(2)} s`;
   const ph = $('playhead'); if (ph) ph.style.left = LABW + A.t * st.frames * A.zoom + 'px';
+  document.querySelectorAll('select[data-gshape]').forEach((s) => { const g = grpOf(s.dataset.gshape); if (g && document.activeElement !== s) s.value = grpAt(g, A.t); });
   drawStage();
   for (const h of document.querySelectorAll('#tab-animate .hot[data-chan]:not(.drag)')) h.textContent = fmt(PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
   for (const c of document.querySelectorAll('#tab-animate .pctl[data-prop]')) {
@@ -1112,8 +1111,21 @@ const labelOf = (p) => (D.labels && D.labels[p] ? D.labels[p].label : p);
 const badge = (p) => (D.views.length > 1 && D.labels && D.labels[p] ? `<span class="vbadge" title="In the ${esc(D.labels[p].view)} view">${esc(cap1(D.labels[p].view))}</span>` : '');
 const viewsShown = () => (viewInput() ? D.views : [stateOf().view || D.views[0]]);
 function layers() {
-  const out = [], seen = new Set();
-  for (const v of viewsShown()) for (const n of D.tree[v] || []) { if (isVariant(n.name)) continue; out.push({ name: n.name, depth: n.depth }); seen.add(n.name); }
+  const out = [], seen = new Set(), done = new Set();
+  const inGroup = {}; // part -> its expression group (each group is one layer: its options are its shapes)
+  for (const g of D.switches || []) if (!g.variant) for (const ps of Object.values(g.parts || {})) for (const p of ps) inGroup[p] = g;
+  for (const v of viewsShown()) for (const n of D.tree[v] || []) {
+    if (isVariant(n.name)) continue;
+    const g = inGroup[n.name];
+    if (g) {
+      if (!done.has(g.name)) { done.add(g.name); out.push({ name: '@' + g.name, group: g, depth: n.depth }); }
+      if (A.open.has('@' + g.name)) out.push({ name: n.name, depth: n.depth + 1, shapeOf: g });
+      seen.add(n.name); continue;
+    }
+    out.push({ name: n.name, depth: n.depth }); seen.add(n.name);
+    const vg = (D.switches || []).find((x) => x.variant && x.name === n.name);
+    if (vg) out.push({ name: '@' + vg.name, group: vg, depth: n.depth + 1 });
+  }
   // A part of another view that this state animates anyway.
   for (const p of Object.keys(stateOf().parts)) if (!seen.has(p) && D.labels && D.labels[p]) out.push({ name: p, depth: 0 });
   return out;
@@ -1189,6 +1201,7 @@ function timeline() {
   for (let f = 0; f <= F; f += step) html += `<line x1="${f * A.zoom}" x2="${f * A.zoom}" y1="14" y2="22" style="stroke:var(--tick)"/><text x="${f * A.zoom + 2}" y="11" font-size="9" style="fill:var(--muted)">${f}${f % 60 === 0 ? ` · ${f / 60}s` : ''}</text>`;
   html += '</svg></div></div>';
   for (const l of L) {
+    if (l.group) { html += groupRows(l, W); continue; }
     const p = l.name, chs = st.parts[p] || {}, open = A.open.has(p) || !!(rowsOf(p, chs, false) || []).length;
     let dias = '';
     for (const v of Object.values(chs)) if (PR.keyed(v)) for (const k of v) dias += `<rect class="dia sum" x="${k.t * W - 3}" y="8" width="6" height="6" transform="rotate(45 ${k.t * W} 11)"/>`;
@@ -1256,6 +1269,9 @@ function wireProps(box) {
   box.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b || !box.contains(b)) return;
     const d = b.dataset;
+    if (d.gsw) return grpStopwatch(grpOf(d.gsw));
+    if (d.gtog) return grpToggleKey(grpOf(d.gtog));
+    if (d.ggo) { const [g, dir] = d.ggo.split('|'); return grpGo(grpOf(g), +dir); }
     if (d.toggle) { const was = d.toggle && b.getAttribute('aria-expanded') === 'true'; A.reveal = null; was ? A.open.delete(d.toggle) : A.open.add(d.toggle); return timeline(); }
     if (d.sw) { const [p, id] = d.sw.split('|'); return toggleStopwatch(p, PR.propOf(id)); }
     if (d.chain) { linked(d.chain) ? A.unlinked.add(d.chain) : A.unlinked.delete(d.chain); return timeline(); }
@@ -1264,7 +1280,11 @@ function wireProps(box) {
     if (d.reset) { const [p, id] = d.reset.split('|'); return resetChannels(PR.propOf(id).chans.map((c) => `${p}|${c}`)); }
     if (d.rename) return renameLayer(d.rename, box.querySelector('.phead .lname'));
   });
+  box.addEventListener('change', (ev) => {
+    const s = ev.target.closest('select[data-gshape]'); if (s && box.contains(s)) grpSet(grpOf(s.dataset.gshape), s.value);
+  });
   box.addEventListener('pointerdown', (ev) => {
+    const gk = ev.target.closest('[data-gt]'); if (gk && box.contains(gk)) { ev.preventDefault(); pause(); seek(+gk.dataset.gt); return timeline(); }
     const h = ev.target.closest('.hot'); if (h && box.contains(h) && ev.button === 0) { ev.preventDefault(); return hotDown(ev, h); }
   });
   box.addEventListener('keydown', (ev) => {
@@ -1459,7 +1479,7 @@ $('aStage').addEventListener('dblclick', (ev) => {
 // that already shows a variant of the part edits that variant.
 const LOOK_RE = /^[a-zA-Z][a-zA-Z0-9-]*$/;
 const baseRuns = (part) => runsOfPart(part).filter((f) => !D.paths[f][0].look);
-const lookIn = (file, state) => { const g = (D.switches || []).find((x) => x.name === file); const o = g && g.byState[state]; return o && o !== 'drawn' ? o : null; };
+const lookIn = (file, state) => { const g = (D.switches || []).find((x) => x.name === file); let o = g && g.byState[state]; if (Array.isArray(o)) o = grpAt(g, A.t); return o && o !== 'drawn' ? o : null; };
 const lookName = (state) => (LOOK_RE.test(state) && state !== 'drawn' ? state : 'look');
 async function askScope(what, label) {
   return UI.win({
@@ -2831,24 +2851,55 @@ async function pUndo() {
 }
 function pDiscard(m) { m.live = false; PPROP = null; $('pPreview').hidden = true; pLog(); say('Discarded.'); }
 
-// Expressions per state (Animate): which option of each group the state shows.
-function exprPickers() {
-  const box = $('aExpr'); if (!box) return;
-  box.innerHTML = '';
-  for (const g of D.switches || []) {
-    const l = document.createElement('label'); l.className = 'inp'; l.textContent = g.name;
-    const sel = document.createElement('select'); sel.setAttribute('aria-label', `${g.name} in ${A.state}`);
-    for (const o of g.options) sel.add(new Option(o, o));
-    sel.value = g.byState[A.state] || g.options[0];
-    sel.disabled = !!D.preview;
-    sel.onchange = async () => {
-      const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
-      const e = (poses[A.state] = poses[A.state] || {});
-      e.switches = { ...(e.switches || {}), [g.name]: sel.value };
-      await saveEdits({ poses, inputs: D.edits.inputs });
-    };
-    l.append(sel); box.append(l);
-  }
+// Expressions (Animate): each group (mouth, eyes…, a part's shape variants) is
+// one layer whose Shape is keyed like any property: one shape held through the
+// state, or keys, each holding until the next ({mouth: [{t, v}]} in poses.json).
+const grpOf = (name) => (D.switches || []).find((g) => g.name === name);
+const grpKeys = (g) => { const v = g.byState[A.state]; return Array.isArray(v) ? v.map((k) => ({ t: +k.t, v: k.v })).sort((a, b) => a.t - b.t) : null; };
+function grpAt(g, t) {
+  const ks = grpKeys(g);
+  if (!ks) return g.byState[A.state] || g.options[0];
+  let v = ks[0].v; for (const k of ks) if (k.t <= t + 1e-9) v = k.v;
+  return v;
+}
+function grpSave(g, val) {
+  const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
+  const e = (poses[A.state] = poses[A.state] || {});
+  e.switches = { ...(e.switches || {}), [g.name]: val };
+  return saveEdits({ poses, inputs: D.edits.inputs });
+}
+const frameT = (t) => Math.round(t * stateOf().frames) / stateOf().frames;
+// A new shape at the playhead: a key when the Shape is animated (or Auto-key is on), else held through the state.
+function grpSet(g, option) {
+  const ks = grpKeys(g);
+  if (!ks && !A.autokey) return grpSave(g, option);
+  const t = frameT(A.t), base = ks || [{ t: 0, v: grpAt(g, 0) }];
+  return grpSave(g, [...base.filter((k) => !nearT(k.t, t)), { t, v: option }].sort((a, b) => a.t - b.t));
+}
+function grpStopwatch(g) { const ks = grpKeys(g); return grpSave(g, ks ? grpAt(g, A.t) : [{ t: 0, v: grpAt(g, A.t) }]); }
+function grpToggleKey(g) {
+  const ks = grpKeys(g) || [{ t: 0, v: grpAt(g, 0) }], t = frameT(A.t);
+  const at = ks.find((k) => nearT(k.t, t));
+  if (!at) return grpSave(g, [...ks, { t, v: grpAt(g, A.t) }].sort((a, b) => a.t - b.t));
+  const rest = ks.filter((k) => k !== at);
+  return grpSave(g, rest.length ? rest : [{ t: 0, v: at.v }]);
+}
+function grpGo(g, dir) {
+  const ts = (grpKeys(g) || []).map((k) => k.t), F = stateOf().frames;
+  const t = dir < 0 ? PR.prevKey(ts, A.t, F) : PR.nextKey(ts, A.t, F);
+  if (t !== undefined) { pause(); seek(t); timeline(); }
+}
+function groupRows(l, W) {
+  const g = l.group, ks = grpKeys(g), F = stateOf().frames, open = A.open.has(l.name);
+  const ed = !!((D.edits.poses[A.state] || {}).switches || {})[g.name];
+  const name = g.variant ? `${labelOf(g.name)} shape` : cap1(g.name);
+  const dias = (ks || []).map((k) => `<g data-gt="${k.t}" style="cursor:pointer"><rect class="dia${nearT(k.t, A.t) ? ' sel' : ''}" x="${k.t * W - 5}" y="8" width="10" height="10" transform="rotate(45 ${k.t * W} 13)"><title>frame ${Math.round(k.t * F)}: ${esc(k.v)}</title></rect><text x="${k.t * W + 8}" y="17" font-size="9" style="fill:var(--muted)">${esc(k.v)}</text></g>`).join('');
+  const sw = `<button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? `Animated: each shape you pick keys it at the playhead. Click to hold one shape (the one at the playhead) through ${esc(A.state)}` : `One shape through ${esc(A.state)}. Click to animate it: then each pick keys a shape at the playhead${A.autokey ? ' (Auto-key is on: picks key already)' : ''}`}">⏱</button>`;
+  const sel = `<select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const ts = (ks || []).map((k) => k.t);
+  const nav = ks ? `<span class="knav"><button data-ggo="${esc(g.name)}|-1" title="Previous key"${PR.prevKey(ts, A.t, F) === undefined ? ' disabled' : ''}>◀</button><button class="kdia${ts.some((t) => nearT(t, A.t)) ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at the playhead">◆</button><button data-ggo="${esc(g.name)}|1" title="Next key"${PR.nextKey(ts, A.t, F) === undefined ? ' disabled' : ''}>▶</button></span>` : '<span class="knav"></span>';
+  const shapes = g.variant ? '' : `<button class="tw" data-toggle="${esc(l.name)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the shapes of ${esc(name)}" title="Its shapes (${esc(g.options.join(', '))}): open to move or scale one">${open ? '▾' : '▸'}</button>`;
+  return `<div class="tlrow sum grp-layer${ed ? ' ed' : ''}"><div class="tllab" style="padding-left:${4 + l.depth * 12}px">${shapes || '<span class="tw"></span>'}<span class="pctl${ed ? ' ed' : ''}" title="${esc(name)}: one layer, ${g.options.length} shapes">${sw}<span class="lname">${esc(name)}</span>${sel}${nav}</span></div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="24">${dias}</svg></div></div>`;
 }
 
 // ---- the toolbar: rigkit's project steps, run by the studio's server ------------
