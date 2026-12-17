@@ -2,7 +2,7 @@
 // virtual clock, compared SVG against the Rive export and/or the current build
 // against a saved baseline, written up as a report an agent can loop on.
 //
-//   rigkit render <char> [--states a,b] [--frames 0,30 | --every 10] [--size 240] [--rive] [--out rigkit-render]
+//   rigkit render <char> [--states a,b] [--frames 0,30 | --every 10] [--view quarter] [--size 240] [--rive] [--out rigkit-render]
 //   rigkit verify [char...] [--states a,b] [--every N] [--size 240]
 //                 [--rive] [--baseline dir] [--save-baseline]
 //                 [--threshold PCT] [--tolerance 0-255] [--out rigkit-verify] [--json]
@@ -45,6 +45,8 @@ async function render(opt, names, { log = console.log } = {}) {
   const size = +opt.size || 240;
   // Input overrides (--input facing=2): checked for every character first.
   const inputs = Object.fromEntries(jobs.map((j) => [j.ch.name, R.inputsFor(cfg, j.ch, opt.input || opt.inputs)]));
+  // --view: every state played on that view (an input that picks views is set instead).
+  const onView = opt.view ? Object.fromEntries(jobs.map((j) => { const v = R.forView(cfg, j.ch, String(opt.view), j.art); Object.assign(inputs[j.ch.name], v.inputs); return [j.ch.name, v]; })) : {};
   const any = Object.values(inputs).some((v) => Object.keys(v).length);
   const s = await R.open({ root: cfg.root, size, engine: opt.engine && opt.engine !== 'auto' ? opt.engine : any ? 'chromium' : opt.engine, browser: opt.browser });
   if (any && s.engine !== 'chromium') { await s.close(); throw new Error(R.RESVG_INPUTS); }
@@ -55,13 +57,14 @@ async function render(opt, names, { log = console.log } = {}) {
       const useRive = opt.rive && j.riv && s.engine === 'chromium';
       if (opt.rive && !j.riv) log(`${j.ch.name}: no .riv to render (rigkit build --rive makes one)`);
       if (opt.rive && j.riv && s.engine !== 'chromium') log(`${j.ch.name}: the ${s.engine} renderer draws the SVG only`);
-      await s.load(j.ch.name, j.art, useRive ? j.riv : null, { cfg, ch: j.ch });
+      const v = onView[j.ch.name];
+      await s.load(j.ch.name, v ? v.art : j.art, useRive && !(v && v.temp) ? j.riv : null, { cfg, ch: j.ch });
       for (const st of j.states) {
         for (const f of R.framesOf(st.frames, opt)) {
           for (const kind of useRive ? ['svg', 'rive'] : ['svg']) {
             const ins = inputs[j.ch.name];
             const png = await s.frame(j.ch.name, st.name, f, { kind, inputs: ins });
-            const tag = Object.entries(ins).map(([k, v]) => `-${k}${v}`).join('');
+            const tag = (onView[j.ch.name] && onView[j.ch.name].temp ? `-${opt.view}` : '') + Object.entries(ins).map(([k, v]) => `-${k}${v}`).join('');
             const file = path.join(out, j.ch.name, st.name, `f${pad(f)}${tag}${kind === 'rive' ? '-rive' : ''}.png`);
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file, png);
@@ -70,7 +73,7 @@ async function render(opt, names, { log = console.log } = {}) {
         }
       }
     }
-  } finally { await s.close(); }
+  } finally { await s.close(); for (const v of Object.values(onView)) if (v.temp) fs.rmSync(v.art, { force: true }); }
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'renderer.json'), JSON.stringify({ engine: s.engine, browser: s.browserName, label: s.label, size, files: written.map((f) => path.relative(out, f)) }, null, 2) + '\n');
   return { out, files: written, renderer: s.label };

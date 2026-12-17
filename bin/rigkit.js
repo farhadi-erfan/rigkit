@@ -128,7 +128,7 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                                  (a plain background round it is trimmed first;
                                  --column 2/2: just the right half of a sheet)
       status <dir>               what's recorded
-  rigkit render <char...> [--states a,b] [--frames 0,30 | --every 10] [--size 240] [--rive] [--out rigkit-render]
+  rigkit render <char...> [--states a,b] [--frames 0,30 | --every 10] [--view quarter] [--size 240] [--rive] [--out rigkit-render]
                 [--input facing=2,holding=true]  input overrides (chromium engine)
                              PNGs of the built art's frames on a virtual clock:
                              the same frame is pixel-identical every time
@@ -685,7 +685,9 @@ try {
     const C = require('../js/lib/cli');
     const { pos, opt: o } = C.parseArgs(args.slice(1));
     const V = require('../js/lib/verify');
-    if (o.setup) { require('../js/lib/render').setup({ download: !!o['download-chromium'], rive: !!o.rive }); }
+    // --help prints the usage (it used to render every character).
+    if (o.help || o.h || pos[0] === 'help') { const u = fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => new RegExp(`^\\s+rigkit ${cmd}\\b`).test(l)); console.log(u.join('\n') || `rigkit ${cmd}: see rigkit help`); }
+    else if (o.setup) { require('../js/lib/render').setup({ download: !!o['download-chromium'], rive: !!o.rive }); }
     else if (cmd === 'render') V.render(o, pos).then((r) => console.log(`${r.files.length} frame${r.files.length === 1 ? '' : 's'} in ${path.relative(process.cwd(), r.out) || '.'}`)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
     else V.verify(o, pos, { log: o.json ? () => {} : console.log }).then((r) => {
       if (o.json) console.log(JSON.stringify(r, null, 2));
