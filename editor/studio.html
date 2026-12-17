@@ -424,7 +424,7 @@
   <section class="tab" id="tab-rig"><div class="work">
       <aside id="jLeft" class="panel" aria-label="Joints">
         <h2>View</h2>
-        <select id="jView" aria-label="View"></select>
+        <select id="jView" aria-label="View"></select><button class="b" type="button" id="jCopyView" title="Add a view copied from one this character has (a diagonal, say), to draw on its own later">Copy a view…</button><button class="b" type="button" id="jRmView" hidden title="Remove this copied view">Remove this copy</button>
         <h2 title="Each part turns about its joint (its pivot, After Effects' Anchor Point). Click a joint here or its handle on the stage; drag the handle to move it. Edited joints have a dot.">Joints <button class="b help" id="jHelp" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button></h2>
         <div class="layers" id="jList" role="listbox" aria-label="Joints"></div>
       </aside>
@@ -813,9 +813,18 @@ function joints() {
   p.svg.dataset.state = '__rest'; // no state's rules: every part at rest
   J = { p, pivots: JSON.parse(JSON.stringify(D.pivots)), sel: null, dirty: false, view: J && D.views.includes(J.view) ? J.view : D.views[0] };
   $('jView').innerHTML = '';
-  for (const v of D.views) $('jView').add(new Option(v, v));
+  const copies = D.copies || {};
+  for (const v of D.views) $('jView').add(new Option(copies[v] ? `${viewLabel(v)}: a copy of ${copies[v].from}` : viewLabel(v), v));
   $('jView').value = J.view;
-  $('jView').onchange = () => { if (J.sel) bend(J.sel, 0); J.view = $('jView').value; J.sel = null; J.bend = 0; showView(); };
+  $('jRmView').hidden = !copies[J.view] || !!D.preview;
+  $('jView').onchange = () => { if (J.sel) bend(J.sel, 0); J.view = $('jView').value; J.sel = null; J.bend = 0; $('jRmView').hidden = !copies[J.view] || !!D.preview; showView(); };
+  $('jCopyView').disabled = !!D.preview;
+  $('jCopyView').onclick = copyView;
+  $('jRmView').onclick = async () => {
+    const v = J.view;
+    if (!(await UI.confirm(`Remove the ${v} view?`, `${v} is a copy of ${copies[v].from}; its own keys go with it (a saved version keeps them).`, { ok: 'Remove', danger: true }))) return;
+    try { await editCmd({ tool: 'rig', character: cur.name, args: ['view', 'rm', v] }); say(`Removed the ${v} view.`); J.view = null; await reloadChar(); } catch (e) { say(e.message, true); }
+  };
   $('jSave').title = 'Save the joints you moved (Ctrl/⌘ S). They sit on top of the drawing, which stays as it is; Build puts them in the app.';
   const ov = document.createElementNS(NS, 'svg');
   ov.setAttribute('class', 'overlay');
@@ -823,6 +832,27 @@ function joints() {
   hold.append(ov);
   J.ov = ov;
   showView();
+}
+// A new view copied from a drawn one: picked by the character's view input
+// (facing) when it has one, so the game can show it.
+async function copyView() {
+  const vi = viewInput();
+  const v = await UI.form({
+    title: 'Copy a view', ok: 'Add it',
+    intro: 'A new view that starts as a copy of one this character has. Draw it on its own later; until then it shows the copied parts.',
+    fields: [
+      { k: 'name', label: 'Name', placeholder: 'downRight' },
+      { k: 'from', label: 'Copy of', value: J.view, options: D.views.filter((x) => !(D.copies || {})[x]).map((x) => [x, viewLabel(x)]) },
+      { k: 'tracks', label: 'Animations', value: 'reuse', options: [['reuse', 'move with the copied view'], ['copy', 'their own keys to edit']] },
+    ],
+    check: ({ name }) => (!/^[A-Za-z][\w-]*$/.test(name) ? 'Name it with letters, digits and -, starting with a letter.' : D.views.includes(name) ? `There's a ${name} view already.` : null),
+  });
+  if (!v) return;
+  try {
+    await editCmd({ tool: 'rig', character: cur.name, args: ['view', 'add', v.name, '--from', v.from, '--tracks', v.tracks, ...(vi ? ['--input', vi[0]] : [])] });
+    say(`Added the ${v.name} view, a copy of ${v.from}. Give it a reference in Generate to draw it on its own.`);
+    J.view = v.name; await reloadChar();
+  } catch (e) { say(e.message, true); }
 }
 function showView() {
   const vi = viewInput();

@@ -147,7 +147,7 @@
       <div class="group">Generate</div>
       <label class="prow">Provider <select id="provider" aria-label="Image provider"></select></label>
       <label class="prow" title="Ask for the views the character needs, side by side in one image">Turnaround <select id="turn" aria-label="Turnaround request">
-        <option value="project">the project's views</option><option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: my prompt as is</option>
+        <option value="project">the project's views</option><option value="biped" data-old>front + side</option><option value="topdown" data-old>top-down: down, up, side</option><option value="">off: my prompt as is</option>
       </select></label>
       <div class="hint" id="genHint"></div>
       <textarea id="prompt" aria-label="Prompt" placeholder="Describe the character: a round blue bean with tiny feet and a leaf on its head"></textarea>
@@ -155,12 +155,12 @@
       <label class="prow" title="Send the chosen image along, to start from it">Start from <span><input id="useRef" type="checkbox"> the chosen image</span></label>
       <div class="acts"><button class="b primary" id="gen">Generate</button></div>
       <div class="group">Reference to draw over</div>
-      <label class="prow" title="The view the reference is for (the project's views, or another name)">View <input id="view" value="front" list="viewList"><datalist id="viewList"></datalist></label>
+      <label class="prow" title="The view the reference is for (the project's views, or another name)">View <input id="view" value="" list="viewList"><datalist id="viewList"></datalist></label>
       <label class="prow" title="The drawing's stage size">Stage <span class="stagewh"><input id="sw" type="number" value="700" aria-label="Stage width"> × <input id="sh" type="number" value="1000" aria-label="Stage height"></span></label>
       <label class="prow" title="Which part of the chosen image (a turnaround has several views side by side)">From <select id="col" aria-label="Part of the image">
-        <option value="">the whole image</option><option value="1/2">left half (front)</option><option value="2/2">right half (side)</option>
-        <option value="1/3">left third (down)</option><option value="2/3">middle third (up)</option><option value="3/3">right third (side)</option>
-        <option value="1/4">1st of 4 views</option><option value="2/4">2nd of 4 views</option><option value="3/4">3rd of 4 views</option><option value="4/4">4th of 4 views</option>
+        <option value="">the whole image</option><option value="1/2">left half</option><option value="2/2">right half</option>
+        <option value="1/3">left third</option><option value="2/3">middle third</option><option value="3/3">right third</option>
+        <option value="1/4">1st of 4</option><option value="2/4">2nd of 4</option><option value="3/4">3rd of 4</option><option value="4/4">4th of 4</option>
       </select></label>
       <label class="prow" title="A sheet with rows (views on top, parts below): which band, cut at the blank space between them">Rows <select id="row" aria-label="Which row of the image">
         <option value="">all of it</option><option value="1/2">top row</option><option value="2/2">bottom row</option><option value="1/3">top of 3</option><option value="2/3">middle of 3</option><option value="3/3">bottom of 3</option>
@@ -168,6 +168,7 @@
       <div class="prow" title="Drag a box on the chosen image to use only what's inside (before Rows and From)">Box <span><button class="b" id="boxGo">Drag a box…</button> <button class="b" id="boxClear" hidden>Clear</button></span></div>
       <div class="acts"><button class="b primary" id="use" disabled title="Fit the chosen image onto the stage, standing on the bottom margin, as the reference to draw over">Use as the front reference</button></div>
       <div id="uses"></div>
+      <div class="hint" id="noRef" hidden></div>
     </div>
   </aside>
 </main>
@@ -191,13 +192,14 @@ async function call(step, body, raw) {
     if (/Image key|is off in this project/.test(t) && parent !== window && parent.projectDialog) parent.projectDialog({ focus: /Image key/.test(t) ? 'keys' : 'ai' });
     return false;
   }
-  S = await r.json(); say(''); render(); return true;
+  S = await r.json(); say(''); render(); viewList(); return true;
 }
 
 async function load(d) {
   dir = d; history.replaceState(null, '', '#' + d);
+  ownViews(d);
   const r = await fetch(U(`/source/${encodeURIComponent(d)}`));
-  S = await r.json(); say(''); render(true);
+  S = await r.json(); say(''); render(true); viewList();
   if (window.SHOW_RUN) { showRun(window.SHOW_RUN); window.SHOW_RUN = null; }
   window.genDir = d; // the studio waits for this before it sends work here
 }
@@ -522,10 +524,10 @@ addEventListener('message', async (ev) => {
   window.parent.postMessage({ rigkit: 'gen-done', ok: !!g, id: g && g.id, count: g ? g.files.length : 0, error: g ? '' : $('status').textContent }, location.origin);
 });
 
-const viewLabel = () => ($('use').textContent = `Use as the ${$('view').value || 'front'} reference`);
+const viewLabel = () => ($('use').textContent = $('view').value ? `Use as the ${$('view').value} reference` : 'Use as the reference');
 $('view').oninput = viewLabel;
 $('use').onclick = async () => {
-  const view = $('view').value.trim() || 'front';
+  const view = $('view').value.trim() || ((PV[0] || {}).name) || OWN[0] || 'front';
   const column = $('col').value ? $('col').value.split('/').map(Number) : null;
   const row = $('row').value ? $('row').value.split('/').map(Number) : null;
   if (await call('use', { view, stage: [+$('sw').value, +$('sh').value], column, row, crop: CROP })) say(`The ${view} view is ready to draw over: Open in Parts.`);
@@ -570,18 +572,38 @@ addEventListener('hashchange', () => {
 });
 // The project's views: the turnaround asks for them, left to right, and From and
 // View name them.
+// The View list: the project's views, and the character's own copies (8
+// directions, isometric) that want a reference of their own.
+let PV = [], OWN = [];
+function viewList() {
+  const names = [...new Set([...PV.map((v) => v.name), ...OWN])];
+  $('viewList').innerHTML = names.map((v) => `<option value="${esc(v)}">`).join('');
+  // Which views still have nothing to draw over.
+  const have = new Set(Object.keys((S && S.uses) || {}));
+  const lack = names.filter((v) => !have.has(v));
+  $('noRef').hidden = !lack.length || !S;
+  $('noRef').textContent = lack.length ? `No reference yet for: ${lack.join(', ')}` : '';
+}
+async function ownViews(d) {
+  OWN = [];
+  try { const t = await (await fetch(U(`/edit/${encodeURIComponent(d)}/layers.json`))).json(); OWN = [...Object.keys(t.views || {}), ...Object.keys(t.clones || {})]; } catch (e) { /* not drawn yet */ }
+  viewList();
+  if (!$('view').value && OWN.length) { $('view').value = OWN[0]; viewLabel(); }
+}
 async function projectViews() {
   let pv = null;
   try { pv = (await (await fetch(U('/studio/project'))).json()).views; } catch (e) { /* the editor without the studio */ }
   if (!pv || !pv.length) { $('turn').value = 'biped'; return; }
   $('turn').options[0].textContent = `the project's views: ${pv.map((v) => v.name).join(' + ')}`;
   $('turn').value = 'project';
-  $('viewList').innerHTML = pv.map((v) => `<option value="${esc(v.name)}">`).join('');
-  $('view').value = pv[0].name; viewLabel();
+  // The fixed older turnarounds only for a project that hasn't set its views.
+  for (const o of $('turn').querySelectorAll('[data-old]')) o.remove();
+  PV = pv; viewList();
+  if (!$('view').value) { $('view').value = pv[0].name; viewLabel(); }
+  // From: one choice per view of the project's turnaround, left to right; picking one picks its view.
   const n = pv.length, col = $('col');
-  if (n > 1 && n <= 4) {
-    for (const o of [...col.options]) if (/^\d\/\d$/.test(o.value) && +o.value.split('/')[1] === n) o.textContent = `${o.value.split('/')[0]} of ${n}: ${pv[+o.value.split('/')[0] - 1].name}`;
-    // Picking a column picks its view.
+  if (n > 1) {
+    col.innerHTML = '<option value="">the whole image</option>' + pv.map((v, i) => `<option value="${i + 1}/${n}">${i + 1} of ${n}: ${esc(v.name)}</option>`).join('');
     col.addEventListener('change', () => { const [i, m] = col.value.split('/').map(Number); if (m === n && pv[i - 1]) { $('view').value = pv[i - 1].name; viewLabel(); } });
   }
 }
