@@ -99,8 +99,8 @@ function core({ root, config }) {
       return { text: `made ${g.files.length} image(s) with ${g.provider} for ${a.character} (${g.id}); they\u2019re in its Generate gallery. To draw from one: rigkit_reference` };
     }
     if (name === 'rigkit_reference') return capture(() => {
-      const u = ACT.reference({ config, root, by: 'mcp' }, { character: a.character, view: a.view || 'front', column: a.column || null, row: a.row || null, crop: a.crop || null, pick: a.pick || null });
-      console.log(`${a.character}: the ${a.view || 'front'} view is set up to draw over (${u.file}); Parts shows it under the drawing`);
+      const u = ACT.reference({ config, root, by: 'mcp' }, { character: a.character, view: a.view || null, column: a.column || null, row: a.row || null, crop: a.crop || null, pick: a.pick || null });
+      console.log(`${a.character}: the ${u.view || a.view} view is set up to draw over (${u.file}); Parts shows it under the drawing`);
     });
     if (name === 'rigkit_new_character') return capture(() => {
       const r = ACT.newCharacter({ config, root, by: 'mcp' }, { name: a.name, kind: a.kind });
@@ -271,7 +271,7 @@ function core({ root, config }) {
       const d = path.dirname(ch.rig);
       const act = { config, root, by: 'mcp' };
       if (a.step === 'choose') ACT.choose(act, { character: ch.name, pick: String(a.pick || '') });
-      else if (a.step === 'use') ACT.reference(act, { character: ch.name, view: a.view || 'front', stage: a.stage || [700, 1000], column: a.column || null, row: a.row || null, crop: a.crop || null });
+      else if (a.step === 'use') ACT.reference(act, { character: ch.name, view: a.view || null, stage: a.stage || [700, 1000], column: a.column || null, row: a.row || null, crop: a.crop || null });
       else if (a.step === 'mark') ACT.mark(act, { character: ch.name, id: String(a.id || ''), notes: a.notes, picked: a.picked });
       else if (a.step !== 'status') throw new Error('step is status, choose, use, mark or import');
       console.log(JSON.stringify(S.read(d), null, 1));

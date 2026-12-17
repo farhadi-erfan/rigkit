@@ -514,7 +514,8 @@ function animCmd(argv) {
   const edits = E.read(ch, 'poses');
   const project0 = setupFor(cfg, ch, { edits: false }).states || {};
   if (sub === 'states') {
-    const list = Object.keys(setup.states).map((n) => ({ name: n, frames: (table[n] || {}).frames, loop: !!(table[n] || {}).loop, view: (setup.states[n] || {}).view || null, edited: !!edits[n], new: !(n in project0) }));
+    let played = {}; try { played = Object.fromEntries(require('./states').resolve(readRig(ch), setup, ch.options || {}).states.map((s) => [s.name, s.view])); } catch (e) { /* listed as asked */ }
+    const list = Object.keys(setup.states).map((n) => ({ name: n, frames: (table[n] || {}).frames, loop: !!(table[n] || {}).loop, view: played[n] || (setup.states[n] || {}).view || null, asks: played[n] && (setup.states[n] || {}).view && played[n] !== setup.states[n].view ? setup.states[n].view : undefined, edited: !!edits[n], new: !(n in project0) }));
     return out(list, opt.json, () => list.map((s) => `${s.name.padEnd(14)} ${String(s.frames).padStart(4)}f${s.loop ? ' loop' : '     '}${s.view ? ` ${s.view}` : ''}${s.new ? '  (new, from edits)' : s.edited ? '  (edited)' : ''}`).join('\n'));
   }
   const parts = new Set(Object.keys(require('./states').partsOf(readRig(ch))));

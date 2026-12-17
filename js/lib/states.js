@@ -122,10 +122,11 @@ function resolve(rig, setup, opts = {}) {
     // An extra front-like view (quarter_…) takes the front's keys too.
     const extra = !viewByInput && naming[view] && !naming[view].side && !!naming[view].prefix;
     const pose = {};
+    const alias = {}; // a part of the played view -> the keyed part it takes its keys from
     for (const [part, ch] of Object.entries(entry.parts)) if (parts[part]) pose[part] = { ...ch };
     for (const [part, ch] of Object.entries(entry.parts)) {
       const t = moved || extra ? VK.translate(part, view, naming, parts) : parts[part] ? null : inView(part, view);
-      if (t && t !== part && !pose[t]) pose[t] = { ...ch };
+      if (t && t !== part && !pose[t]) { pose[t] = { ...ch }; alias[t] = part; }
     }
     if (!viewByInput) for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
     for (const [sw, def] of Object.entries(switches)) {
@@ -140,7 +141,8 @@ function resolve(rig, setup, opts = {}) {
       }
     }
     for (const [f, leader] of followers) { if (pose[leader]) pose[f] = { ...pose[leader] }; else delete pose[f]; }
-    states.push({ name, entry, pose });
+    // view: the view it plays on (null when an input picks views); asked: the one it names.
+    states.push({ name, entry, pose, view: viewByInput ? null : view, asked: st.view || null, alias });
     for (const [part, ch] of Object.entries(pose)) {
       used[part] = used[part] || new Set();
       for (const c of Object.keys(ch)) used[part].add(c);

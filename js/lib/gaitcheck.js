@@ -102,7 +102,7 @@ function analyse(cfg, ch, { states: only } = {}) {
   const setup = setupFor(cfg, ch);
   const ins = (typeof setup.inputs === 'function' ? setup.inputs(ch.options) : setup.inputs) || {};
   const picked = [...new Set(Object.values(ins).filter((d) => d && d.views).flatMap((d) => d.views.map((x) => x.view)))];
-  const viewsOf = (s) => (picked.length ? picked : [((setup.states || {})[s.name] || {}).view || Object.keys(views)[0]]);
+  const viewsOf = (s) => (picked.length ? picked : [s.view || Object.keys(views)[0]]); // the view it plays on
   const coverage = {};
   for (const s of states) {
     const vs = viewsOf(s);
