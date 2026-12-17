@@ -167,10 +167,22 @@ const RUN = { openai, gemini, placeholder };
 // side) or 'topdown' (down, up, side). description: the user's own words.
 // styled: the user gave the style (style references, or their own words
 // about it), so the sheet keeps only what makes it easy to draw from.
+// What each view kind is called in a turnaround request.
+const VIEW_WORDS = {
+  front: 'a front view facing the camera', quarter: 'a three-quarter view, turned halfway to the right', side: 'a side view facing right',
+  back: 'a back view', down: 'facing the camera, seen from above at a slight slant (as in a top-down 2D game)', up: 'its back, seen from above at the same slant',
+};
+const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+// kind: 'biped' (front and side), 'topdown' (down, up, side), or the project's
+// views, [{name, kind}], left to right.
 function turnaround(description, kind = 'biped', { styled = false } = {}) {
-  const views = kind === 'topdown'
+  const list = Array.isArray(kind) ? kind : null;
+  const views = list
+    ? (list.length === 1 ? `one view only: ${VIEW_WORDS[list[0].kind] || list[0].name}, the whole figure` : `${NUM[list.length] || list.length} views side by side, left to right: ${list.map((v) => VIEW_WORDS[v.kind] || v.name).join('; ')}`)
+    : kind === 'topdown'
     ? 'three views side by side, left to right: facing the camera (seen from above at a slight slant, as in a top-down 2D game), its back (the same slant), and its side facing right'
     : 'two views side by side: a front view on the left and a side view facing right on the right';
+  if (list) kind = list.some((v) => v.kind === 'down' || v.kind === 'up') ? 'topdown' : 'biped';
   return [
     `A character turnaround sheet of ${description.trim().replace(/\.$/, '')}.`,
     `Show ${views}, with exactly the same proportions, colours and details in every view, all standing on the same baseline at the same height.`,

@@ -73,8 +73,8 @@ function sourceDir(ctx, character) {
   }
 }
 
-function newCharacter(ctx, { name, kind = 'side' } = {}) {
-  const r = require('./newchar').create(ctx.config, { name, topdown: kind === 'topdown' });
+function newCharacter(ctx, { name, kind = null } = {}) {
+  const r = require('./newchar').create(ctx.config, { name, topdown: kind === 'topdown' }); // otherwise the project's views
   record(ctx.root, { type: 'character', character: r.name, dir: r.dir, kind, by: ctx.by });
   return r;
 }

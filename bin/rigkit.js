@@ -453,7 +453,7 @@ function init() {
   if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`characters/${name}/draw.py already exists`);
   fs.mkdirSync(charDir, { recursive: true });
   const kitRel = path.relative(charDir, path.join(KIT, 'python')).split(path.sep).join('/');
-  const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel);
+  const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel).replace(/__VIEWS__/g, "[('front', 'front'), ('side', 'side')]");
   fs.writeFileSync(path.join(charDir, 'draw.py'), starter);
   console.log(`wrote characters/${name}/draw.py`);
   // A key for the image providers may go in .env: keep it out of git.

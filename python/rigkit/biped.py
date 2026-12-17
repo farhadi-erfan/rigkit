@@ -27,9 +27,13 @@ from .character import Part
 MOUTHS = ['smile', 'flat', 'wavy', 'o', 'pant']
 
 
-def front(P, J, mouths=None):
+def front(P, J, mouths=None, prefix=''):
     """The front view's tree. mouths: which mouth art each mouth part uses;
-    by default mouth-<shape>, with 'wavy' falling back to 'flat'."""
+    by default mouth-<shape>, with 'wavy' falling back to 'flat'.
+    prefix: for another front-like view of the same character (a three-quarter
+    or back view): every part is named prefix + its front name
+    ("quarter_armL", the root "quarter_rig"), so names stay unique and the
+    preset's poses reach it (rigkit's viewkinds.js maps the names)."""
     a = lambda n: P.get(n, [])
     mouth = lambda n: a(f'mouth-{n}') or a('mouth-flat')
     mouths = mouths or {'mSmile': mouth('smile'), 'mFlat': mouth('flat'), 'mWavy': mouth('wavy'),
@@ -50,12 +54,16 @@ def front(P, J, mouths=None):
         a('nose'),
         Part('sweat', pt('sweat'), a('sweat'), opacity=0),
     ])
-    return Part('rig', pt('rig'), [
+    root = Part('rig', pt('rig'), [
         Part('tail', pt('tail'), a('tail')),
         Part('torso', pt('torso'), [a('torso'), head, a('scarf'), arm('L', 'l'), arm('R', 'r')]),
         leg('L', 'l'),
         leg('R', 'r'),
     ])
+    if prefix:
+        for part in root.parts():
+            part.name = prefix + part.name
+    return root
 
 
 def side(S, J, far_arm_clip=None):
@@ -93,7 +101,17 @@ def side(S, J, far_arm_clip=None):
     ])
 
 
-def groups():
-    """The biped's alternatives, for the editor and --preview."""
+def groups(prefixes=()):
+    """The biped's alternatives, for the editor and --preview. prefixes: those
+    of extra front-like views (front(..., prefix=)), whose mouths join in."""
+    g = _groups()
+    for p in prefixes:
+        for opts in g.values():
+            for o, names in opts.items():
+                opts[o] = names + [p + n for n in names if not n.startswith('sm')]
+    return g
+
+
+def _groups():
     return {'mouth': {'smile': ['mSmile', 'smSmile'], 'flat': ['mFlat', 'smFlat'], 'wavy': ['mWavy'],
                       'open': ['mOpen', 'smOpen'], 'pant': ['mPant']}}

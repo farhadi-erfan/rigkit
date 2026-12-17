@@ -11,14 +11,18 @@ const KIT = path.join(__dirname, '..', '..');
 const NAME = /^[a-z][a-z0-9-]{0,40}$/;
 
 // characters/<name>/draw.py from the starter (side-on biped, or top-down).
-function writeStarter(root, name, { topdown = false, dir = null } = {}) {
+function writeStarter(root, name, { topdown = false, dir = null, views = null } = {}) {
+  // The project's views (rigkit.project.json "views.drawn", or its perspective).
+  views = views || require('./project').viewsOfRoot(root);
+  if (views.some((v) => v.kind === 'down' || v.kind === 'up')) topdown = true;
   if (!NAME.test(name)) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
   const charDir = dir || path.join(root, 'characters', name);
   if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`${path.relative(root, charDir).split(path.sep).join('/')}/draw.py already exists`);
   fs.mkdirSync(charDir, { recursive: true });
   // From the real folder: a path through a symlink (macOS /var) climbs wrong.
   const kitRel = path.relative(fs.realpathSync(charDir), fs.realpathSync(path.join(KIT, 'python'))).split(path.sep).join('/');
-  const starter = fs.readFileSync(path.join(KIT, 'templates', topdown ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel);
+  const starter = fs.readFileSync(path.join(KIT, 'templates', topdown ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel)
+    .replace(/__VIEWS__/g, `[${(views || [{ name: 'front', kind: 'front' }, { name: 'side', kind: 'side' }]).map((v) => `(${JSON.stringify(v.name)}, ${JSON.stringify(v.kind)})`).join(', ')}]`);
   fs.writeFileSync(path.join(charDir, 'draw.py'), starter);
   return charDir;
 }
@@ -126,6 +130,8 @@ function create(cfgFile, { name, topdown = false } = {}) {
   const cfg = require('./config').load(cfgFile);
   if (cfg.characters.some((c) => c.name === name)) throw new Error(`there's a character called ${name} already`);
   const before = fs.readFileSync(cfgFile, 'utf8');
+  const views = require('./project').viewsOf(cfgFile);
+  if (views.some((v) => v.kind === 'down' || v.kind === 'up')) topdown = true; // a top-down project's views
   const added = addToConfig(cfgFile, name, { topdown });
   let w = null;
   try {
