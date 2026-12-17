@@ -58,5 +58,17 @@ fs.writeFileSync(path.join(tmp, 'characters/tri/edits/poses.json'), JSON.stringi
 const T2 = resolve('tri').r.states.find((s) => s.name === 'wave');
 assert.strictEqual(T2.pose.quarter.opacity, 1);
 assert.ok(T2.pose.quarter_armR && T2.pose.quarter_armR.rot);
+// Top-down with the diagonals: drawn top-down, downRight and upRight cloned on
+// facing (mirrored for the left), and project check counts them.
+assert.strictEqual(VK.kindOf('downLeft'), 'downQuarter');
+assert.match(G.turnaround('a hen', VK.SETS.isometric.views), /two views.*diagonal/);
+setViews('topdown8');
+N.create(cfgFile, { name: 'hen8' });
+delete require.cache[require.resolve(cfgFile)];
+const cfg8 = C.load(cfgFile), hen = cfg8.characters.find((c) => c.name === 'hen8');
+assert.deepStrictEqual(Object.keys(C.readRig(hen).views), ['down', 'up', 'side', 'downRight', 'upRight']);
+const facing = C.setupFor(cfg8, hen).inputs(hen.options || {}).facing.views.map((v) => v.view + (v.mirror ? ':m' : ''));
+assert.deepStrictEqual(facing.slice(4), ['downRight', 'downRight:m', 'upRight', 'upRight:m']);
+assert.deepStrictEqual(P.check(cfgFile).find((c) => c.character === 'hen8').missing, []);
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('project views: ok');

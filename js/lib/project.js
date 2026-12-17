@@ -143,7 +143,7 @@ function write(cfgFile, p) {
   const f = fileOf(cfgFile);
   const out = { 'rigkit-project': VERSION, ...p, 'rigkit-project': VERSION };
   // The perspective follows the drawn views (older readers and the setup checks use it).
-  if (p.views && Array.isArray(p.views.drawn) && p.views.drawn.length) out.perspective = viewsOfSettings(p).some((v) => v.kind === 'down' || v.kind === 'up') ? 'topdown' : 'side';
+  if (p.views && Array.isArray(p.views.drawn) && p.views.drawn.length) out.perspective = viewsOfSettings(p).some((v) => require('./viewkinds').TOPDOWN.includes(v.kind)) ? 'topdown' : 'side';
   fs.writeFileSync(f, JSON.stringify(out, null, 2) + '\n');
   return out;
 }
@@ -183,7 +183,8 @@ function rigNote(cfgFile, w) {
 
 function setupOf(ch) { try { return 'down' in (rigOf(ch).views || {}) ? 'topdown' : 'side'; } catch (e) { return 'side'; } }
 function shownOf(cfg, ch) {
-  const rig = rigOf(ch), views = new Set(Object.keys(rig.views || {}));
+  let rig; try { rig = require('./config').readRig(ch); } catch (e) { rig = rigOf(ch); } // with its cloned views
+  const views = new Set(Object.keys(rig.views || {}));
   const shown = new Set(views);
   try {
     const setup = require('./config').setupFor(cfg, ch);

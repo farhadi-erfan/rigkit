@@ -14,7 +14,7 @@ const NAME = /^[a-z][a-z0-9-]{0,40}$/;
 function writeStarter(root, name, { topdown = false, dir = null, views = null } = {}) {
   // The project's views (rigkit.project.json "views.drawn", or its perspective).
   views = views || require('./project').viewsOfRoot(root);
-  if (views.some((v) => v.kind === 'down' || v.kind === 'up')) topdown = true;
+  if (views.some((v) => require('./viewkinds').TOPDOWN.includes(v.kind))) topdown = true;
   if (!NAME.test(name)) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
   const charDir = dir || path.join(root, 'characters', name);
   if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`${path.relative(root, charDir).split(path.sep).join('/')}/draw.py already exists`);
@@ -131,7 +131,7 @@ function create(cfgFile, { name, topdown = false } = {}) {
   if (cfg.characters.some((c) => c.name === name)) throw new Error(`there's a character called ${name} already`);
   const before = fs.readFileSync(cfgFile, 'utf8');
   const views = require('./project').viewsOf(cfgFile);
-  if (views.some((v) => v.kind === 'down' || v.kind === 'up')) topdown = true; // a top-down project's views
+  if (views.some((v) => require('./viewkinds').TOPDOWN.includes(v.kind))) topdown = true; // a top-down project's views
   const added = addToConfig(cfgFile, name, { topdown });
   let w = null;
   try {
@@ -139,6 +139,7 @@ function create(cfgFile, { name, topdown = false } = {}) {
     const dir = w ? w.dir : path.join(root, 'characters', name);
     writeStarter(root, name, { topdown, dir });
     const log = draw(root, path.join(dir, 'draw.py'));
+    if (added) diagonals(cfgFile, name, views); // before finish builds it
     const f = added ? finish(cfgFile, name) : { log: '', notes: [] };
     return { name, dir: path.relative(root, dir).split(path.sep).join('/'), added, log: [log, f.log].filter(Boolean).join('\n'), ...(f.notes.length ? { notes: f.notes } : {}) };
   } catch (e) {
@@ -147,4 +148,28 @@ function create(cfgFile, { name, topdown = false } = {}) {
   }
 }
 
-module.exports = { writeStarter, addToConfig, create, start, where, draw, finish, NAME };
+// A top-down project's diagonal views (downRight, upRight): clones of down and
+// up on the facing input, mirrored for the left (edits/views.json), to redraw
+// from their references. The template draws down, up and side.
+function diagonals(cfgFile, name, views) {
+  const VK = require('./viewkinds');
+  const want = views.filter((v) => VK.CLONE_FROM[v.kind]);
+  if (!want.length) return;
+  try { delete require.cache[require.resolve(cfgFile)]; } catch (e) { /* not loaded */ }
+  const C = require('./config'), V = require('./views');
+  const cfg = C.load(cfgFile), ch = cfg.characters.find((c) => c.name === name);
+  if (!ch) return;
+  const entries = {};
+  for (const v of want) {
+    const rig = V.applyRig(C.readRig(ch, { edits: false }), entries);
+    if (rig.views[v.name]) continue;
+    const setup = V.applySetup(C.setupFor(cfg, ch), entries);
+    const input = Object.entries((typeof setup.inputs === 'function' ? setup.inputs(ch.options || {}) : setup.inputs) || {}).find(([, d]) => d && d.views);
+    entries[v.name] = V.plan(rig, setup, entries, v.name, { from: VK.CLONE_FROM[v.kind], input: input ? input[0] : undefined, mirror: !!input, options: ch.options || {} });
+  }
+  const f = path.join(path.dirname(ch.rig), 'edits', 'views.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(entries, null, 2) + '\n');
+}
+
+module.exports = { diagonals, writeStarter, addToConfig, create, start, where, draw, finish, NAME };

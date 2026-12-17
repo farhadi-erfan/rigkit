@@ -171,6 +171,8 @@ const RUN = { openai, gemini, placeholder };
 const VIEW_WORDS = {
   front: 'a front view facing the camera', quarter: 'a three-quarter view, turned halfway to the right', side: 'a side view facing right',
   back: 'a back view', down: 'facing the camera, seen from above at a slight slant (as in a top-down 2D game)', up: 'its back, seen from above at the same slant',
+  downQuarter: 'turned halfway to the right while facing the camera, seen from above at the same slant (a diagonal, as in an isometric game)',
+  upQuarter: 'turned halfway to the right with its back to the camera, seen from above at the same slant (the back diagonal)',
 };
 const NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 // kind: 'biped' (front and side), 'topdown' (down, up, side), or the project's
@@ -182,7 +184,7 @@ function turnaround(description, kind = 'biped', { styled = false } = {}) {
     : kind === 'topdown'
     ? 'three views side by side, left to right: facing the camera (seen from above at a slight slant, as in a top-down 2D game), its back (the same slant), and its side facing right'
     : 'two views side by side: a front view on the left and a side view facing right on the right';
-  if (list) kind = list.some((v) => v.kind === 'down' || v.kind === 'up') ? 'topdown' : 'biped';
+  if (list) kind = list.some((v) => ['down', 'up', 'downQuarter', 'upQuarter'].includes(v.kind)) ? 'topdown' : 'biped';
   return [
     `A character turnaround sheet of ${description.trim().replace(/\.$/, '')}.`,
     `Show ${views}, with exactly the same proportions, colours and details in every view, all standing on the same baseline at the same height.`,

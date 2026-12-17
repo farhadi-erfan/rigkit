@@ -1,5 +1,5 @@
 // View kinds: what each of a character's views shows (front, quarter, side,
-// back, down, up), so an animation made for one kind plays on another when a
+// back, down, up, and the top-down diagonals downQuarter and upQuarter), so an animation made for one kind plays on another when a
 // character doesn't have it (a side-only character plays idle in profile; a
 // front-only one walks facing us).
 //
@@ -14,15 +14,21 @@
 // right, a character shows its right side). translate() maps between them.
 'use strict';
 
-const KINDS = ['front', 'quarter', 'side', 'back', 'down', 'up'];
+const KINDS = ['front', 'quarter', 'side', 'back', 'down', 'up', 'downQuarter', 'upQuarter'];
+// The top-down kinds: a character with any of them is drawn top-down (down, up,
+// side), its diagonals cloned from down and up (edits/views.json) to redraw.
+const TOPDOWN = ['down', 'up', 'downQuarter', 'upQuarter'];
+const CLONE_FROM = { downQuarter: 'down', upQuarter: 'up' };
 // What stands in for a missing kind, best first.
 const STAND_IN = {
   front: ['quarter', 'back', 'side', 'down'],
   quarter: ['front', 'side', 'back', 'down'],
   side: ['quarter', 'front', 'back', 'down'],
   back: ['up', 'front', 'quarter', 'side'],
-  down: ['front', 'quarter', 'side'],
-  up: ['back', 'front', 'side'],
+  down: ['downQuarter', 'front', 'quarter', 'side'],
+  up: ['upQuarter', 'back', 'front', 'side'],
+  downQuarter: ['down', 'quarter', 'side', 'front'],
+  upQuarter: ['up', 'back', 'side'],
 };
 // The project's view sets to start from.
 const SETS = {
@@ -31,12 +37,16 @@ const SETS = {
   'front-side': { label: 'Front and side', views: [{ name: 'front', kind: 'front' }, { name: 'side', kind: 'side' }] },
   'front-quarter-side': { label: 'Front, three-quarter and side', views: [{ name: 'front', kind: 'front' }, { name: 'quarter', kind: 'quarter' }, { name: 'side', kind: 'side' }] },
   quarter: { label: 'Three-quarter only', views: [{ name: 'quarter', kind: 'quarter' }] },
-  topdown: { label: 'Top-down (down, up, sideways)', views: [{ name: 'down', kind: 'down' }, { name: 'up', kind: 'up' }, { name: 'side', kind: 'side' }] },
+  topdown: { label: 'Top-down, 4 directions (down, up, sideways)', views: [{ name: 'down', kind: 'down' }, { name: 'up', kind: 'up' }, { name: 'side', kind: 'side' }] },
+  topdown8: { label: 'Top-down, 8 directions (with the diagonals)', views: [{ name: 'down', kind: 'down' }, { name: 'up', kind: 'up' }, { name: 'side', kind: 'side' }, { name: 'downRight', kind: 'downQuarter' }, { name: 'upRight', kind: 'upQuarter' }] },
+  isometric: { label: 'Isometric (the four diagonals)', views: [{ name: 'downRight', kind: 'downQuarter' }, { name: 'upRight', kind: 'upQuarter' }] },
 };
 
 function kindOf(name, kinds = {}) {
   if (kinds[name]) return kinds[name];
   const n = String(name);
+  if (/^down.*(right|left|side|quarter|diag)/i.test(n)) return 'downQuarter';
+  if (/^up.*(right|left|side|quarter|diag)/i.test(n)) return 'upQuarter';
   if (/quarter|three|34/i.test(n)) return 'quarter';
   if (/^front/i.test(n)) return 'front';
   if (/back/i.test(n)) return 'back';
@@ -96,4 +106,4 @@ function native(part, naming) {
   return Object.values(naming).some((n) => (side ? n.side : !n.side && (n.prefix === '' || part.startsWith(n.prefix))));
 }
 
-module.exports = { KINDS, SETS, STAND_IN, kindOf, frontLike, pick, F2S, S2F, namingOf, translate, native };
+module.exports = { TOPDOWN, CLONE_FROM, KINDS, SETS, STAND_IN, kindOf, frontLike, pick, F2S, S2F, namingOf, translate, native };

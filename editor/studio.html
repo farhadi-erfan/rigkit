@@ -3176,8 +3176,8 @@ async function projectForm({ first = false, focus = null } = {}) {
   };
   // The views: a set to start from, or the rows as edited.
   let views = (j.views || []).map((v) => ({ ...v }));
-  const KINDS = ['front', 'quarter', 'side', 'back', 'down', 'up'];
-  const KLABEL = { front: 'front (facing us)', quarter: 'three-quarter', side: 'side (profile; the other side mirrors it)', back: 'back', down: 'down (top-down, facing us)', up: 'up (top-down, from behind)' };
+  const KINDS = ['front', 'quarter', 'side', 'back', 'down', 'up', 'downQuarter', 'upQuarter'];
+  const KLABEL = { front: 'front (facing us)', quarter: 'three-quarter', side: 'side (profile; the other side mirrors it)', back: 'back', down: 'down (top-down, facing us)', up: 'up (top-down, from behind)', downQuarter: 'diagonal, facing us (top-down / isometric)', upQuarter: 'diagonal, from behind (top-down / isometric)' };
   const drawViews = () => {
     $$('#pjViewRows tbody').innerHTML = views.map((v, i) => `<tr><td><input data-vi="${i}" data-f="name" value="${esc(v.name)}" aria-label="View name" style="width:9em"></td><td><select data-vi="${i}" data-f="kind" aria-label="What the view shows">${KINDS.map((k) => opt(k, v.kind, KLABEL[k])).join('')}</select></td><td>${views.length > 1 ? `<button class="b" type="button" data-rm="${i}" title="Remove this view">Remove</button>` : ''}</td></tr>`).join('');
   };
