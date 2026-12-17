@@ -1,0 +1,28 @@
+// rigkit init starts a project on the basic biped preset (everyday states only);
+// --preset biped gives the example cat and mouse's full set.
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const BIN = path.join(__dirname, '..', 'bin', 'rigkit.js');
+const basic = require('../js/presets/biped/basic');
+const biped = require('../js/presets/biped');
+assert.deepStrictEqual(Object.keys(basic.states), ['idle', 'walk', 'run', 'wave', 'look', 'cheer', 'fall', 'sleep']);
+for (const k of Object.keys(basic.states)) assert.deepStrictEqual(basic.states[k], biped.states[k], k);
+assert.strictEqual(basic.poses, biped.poses);
+assert.strictEqual(basic.inputs, biped.inputs);
+assert.ok(require('../package.json').exports['./presets/biped-basic']);
+const init = (...a) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-preset-')); const r = spawnSync(process.execPath, [BIN, 'init', 'bob', ...a], { cwd: d, encoding: 'utf8' }); return { d, r }; };
+let { d, r } = init();
+assert.strictEqual(r.status, 0, r.stderr);
+assert.match(fs.readFileSync(path.join(d, 'rigkit.config.js'), 'utf8'), /rigkit\/presets\/biped-basic/);
+assert.deepStrictEqual(Object.keys(require(path.join(d, 'rigkit.config.js')).states), Object.keys(basic.states));
+({ d, r } = init('--preset', 'biped'));
+assert.strictEqual(r.status, 0, r.stderr);
+assert.strictEqual(Object.keys(require(path.join(d, 'rigkit.config.js')).states).length, Object.keys(biped.states).length);
+({ d, r } = init('--preset', 'nope'));
+assert.strictEqual(r.status, 1);
+assert.deepStrictEqual(fs.readdirSync(d), [], 'nothing written for an unknown preset');
+console.log('preset biped-basic: ok');

@@ -27,7 +27,7 @@ Find rigkit first. It's either a dependency (`node_modules/rigkit`) or a folder 
 
 ## 0. Which kind
 
-- **Side-on character** (it stands on things and walks across the screen): the biped. Use `rigkit init <name>`, `rigkit.biped`, and the `biped` preset: a front view for acting, a side view for travel.
+- **Side-on character** (it stands on things and walks across the screen): the biped. Use `rigkit init <name>`, `rigkit.biped`, and the `biped-basic` preset (idle, walk, run, wave, look, cheer, fall, sleep; `--preset biped` or `require('rigkit/presets/biped')` adds the example cat and mouse's other moves): a front view for acting, a side view for travel.
 - **Top-down game character** (an RPG or adventure view, seen from above at a slant): use `rigkit init <name> --topdown`, `rigkit.topdown`, and the `topdown` preset. It has three views (down, up, side) and a `facing` input (0 down, 1 up, 2 right, 3 left) that picks the view in every state, with a centre anchor. The reference needs a down view, an up (back) view and a side view facing right. In the up view the arms go behind the body (`topdown.up(..., arms='front')` to change that), give hands their own art (`hand-l`, `u-hand-l`, ...) so they can be hidden, put a cloak or coat over the arms with `u-coat`, and draw ears (`ear-l`, `u-ear-l`, `s-ear-n`/`s-ear-f`) with their roots well inside the head, which is drawn over them.
 - **Something that turns to face where it's going** (a car, a ship, a top-down shooter): one view; the app rotates it.
 - **Prop** (a chest, door, coin or plant): build the tree with `Part` directly and give its config entry its own `states` and `poses`, as `examples/chest` does (`anim.js`). Props usually take `anchor: 'center'`.

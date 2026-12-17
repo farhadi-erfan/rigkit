@@ -309,6 +309,8 @@ Each character can override the project's `states`, `poses`, `switches`, `inputs
 
 It also has the `mouth` switch and four inputs: `lookX` and `lookY` (0 to 100, 50 = straight ahead), `dir` (1 right, -1 left) and `holding` (true or false).
 
+**The basic biped preset** (`rigkit/presets/biped-basic`) is what `rigkit init` starts a project on: the same poses, switch and inputs with only the everyday states (idle, walk, run, wave, look, cheer, fall, sleep), so a new character's list holds its own animations rather than the example cat and mouse's. `rigkit init <name> --preset biped` starts on the full set; to take a few, add them by name: `states: { ...basic.states, sleep: biped.states.sleep }`.
+
 ### What gets built
 
 `rigkit build [--rive] [--only name] [--config file]` writes, per character:
@@ -983,7 +985,7 @@ python/rigkit/     vec.py (drawing helpers), character.py (Character, Part, Mask
                    three-view top-down tree), preview.py
 js/lib/            states.js (resolves poses), rive.js (RML + Rive CLI), svg.js (SVG + CSS keyframes),
                    rml.js (markup writer), motion.js (swing, keys, pair, ...), config.js, serve.js
-js/presets/biped/  states, poses, switches and inputs for two-legged characters
+js/presets/biped/  states, poses, switches and inputs for two-legged characters (basic.js: the everyday states only)
 js/runtime/        rigkit.js: the browser runtime (SVG and Rive puppets)
 js/presets/topdown/  states, poses and the facing input for top-down characters
 bin/rigkit.js      the command line: init, build, demo, editor, skill
