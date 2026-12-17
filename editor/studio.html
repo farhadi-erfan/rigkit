@@ -33,6 +33,10 @@
   .work[hidden] { display: none; }
   .stage { flex: 1; min-width: 0; background: var(--stage-bg); border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
   .holder { position: relative; width: 92%; }
+  .zoombar { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 2px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px; z-index: 4; font-size: 12px; }
+  .zoombar button { min-width: 26px; padding: 2px 6px; }
+  .zoombar .zpct { min-width: 46px; font-variant-numeric: tabular-nums; }
+  .stage.zpan { cursor: grabbing; }
   .holder > svg.overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
   aside { width: 330px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; overflow-y: auto; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 6px; }
@@ -692,8 +696,68 @@ let J = null; // {puppet, pivots (working copy), sel, bend}
 function fit(el, room = 1.25) {
   const [w, h] = D.art.meta.box, st = el.closest('.stage').getBoundingClientRect();
   const k = Math.min((st.width * 0.9) / w, (st.height * 0.9) / (h * room));
-  el.style.width = Math.max(80, w * k) + 'px';
+  el.dataset.fit = Math.max(80, w * k);
+  zoomTo(el.closest('.stage'));
 }
+// ---- Stage zoom (Rig and Animate) -------------------------------------------------
+// The art is sized to fit, times the zoom, and moved by the pan: sizing (not a CSS
+// scale) keeps every handle, drag and overlay working in the same coordinates.
+const Z = { k: 1, x: 0, y: 0 };
+const ZMIN = 0.25, ZMAX = 8;
+const zoomArt = (stage) => (stage.id === 'aStage' ? $('aHold').firstChild : stage.querySelector('.holder'));
+function zoomTo(stage, k = Z.k, at) {
+  const art = stage && zoomArt(stage);
+  if (!art || !art.dataset.fit) return;
+  k = Math.min(ZMAX, Math.max(ZMIN, k));
+  if (at) { // keep the point under the cursor where it is
+    const r = stage.getBoundingClientRect(), cx = at.clientX - (r.left + r.width / 2), cy = at.clientY - (r.top + r.height / 2);
+    Z.x = cx - (cx - Z.x) * (k / Z.k); Z.y = cy - (cy - Z.y) * (k / Z.k);
+  }
+  if (k === 1 && !at) { Z.x = 0; Z.y = 0; }
+  Z.k = k;
+  art.style.width = +art.dataset.fit * k + 'px';
+  art.style.transform = Z.x || Z.y ? `translate(${Z.x}px, ${Z.y}px)` : '';
+  let bar = stage.querySelector('.zoombar');
+  if (!bar) {
+    stage.insertAdjacentHTML('beforeend', '<div class="zoombar" role="group" aria-label="Stage zoom"><button type="button" data-z="out" title="Zoom out (−)" aria-label="Zoom out">−</button><button type="button" class="zpct" data-z="fit" title="Fit the stage (0)"></button><button type="button" data-z="in" title="Zoom in (+)" aria-label="Zoom in">+</button></div>');
+    bar = stage.querySelector('.zoombar');
+    bar.onclick = (e) => { const b = e.target.closest('[data-z]'); if (b) zoomStep(stage, b.dataset.z); };
+  }
+  bar.querySelector('.zpct').textContent = Math.round(k * 100) + '%';
+  if (stage.id === 'aStage' && typeof drawStage === 'function') drawStage();
+}
+function zoomStep(stage, how) {
+  if (how === 'fit') { Z.x = 0; Z.y = 0; return zoomTo(stage, 1); }
+  zoomTo(stage, Z.k * (how === 'in' ? 1.25 : 0.8));
+}
+function panBy(stage, dx, dy) { Z.x += dx; Z.y += dy; zoomTo(stage, Z.k); }
+for (const stage of document.querySelectorAll('#tab-rig .stage, #aStage')) {
+  // Ctrl/⌘ + wheel, or a trackpad pinch: zoom at the cursor. A plain wheel pans once zoomed in.
+  stage.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); const d = e.deltaMode ? e.deltaY * 16 : e.deltaY; zoomTo(stage, Z.k * Math.exp(-Math.max(-25, Math.min(25, d)) * 0.01), e); }
+    else if (Z.k !== 1 || Z.x || Z.y) { e.preventDefault(); panBy(stage, -e.deltaX, -e.deltaY); }
+  }, { passive: false });
+  // The middle button drags the view.
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button !== 1) return;
+    e.preventDefault(); e.stopPropagation();
+    let lx = e.clientX, ly = e.clientY;
+    stage.classList.add('zpan'); stage.setPointerCapture(e.pointerId);
+    const mv = (m) => { panBy(stage, m.clientX - lx, m.clientY - ly); lx = m.clientX; ly = m.clientY; };
+    const up = () => { stage.classList.remove('zpan'); stage.removeEventListener('pointermove', mv); stage.removeEventListener('pointerup', up); stage.removeEventListener('pointercancel', up); };
+    stage.addEventListener('pointermove', mv); stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  }, true);
+}
+const zoomStage = () => (tab === 'rig' ? document.querySelector('#tab-rig .stage') : tab === 'animate' ? $('aStage') : null);
+addEventListener('keydown', (e) => {
+  const tg = e.target instanceof Element ? e.target : document.body;
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(tg.tagName) || tg.isContentEditable || document.querySelector('dialog[open]') || tg.closest('#asst, .menu')) return;
+  const stage = zoomStage(); if (!stage) return;
+  if (e.altKey || e.metaKey || e.ctrlKey) return;
+  const how = e.key === '+' || e.key === '=' ? 'in' : e.key === '-' || e.key === '_' ? 'out' : e.key === '0' ? 'fit' : null;
+  if (how) { e.preventDefault(); zoomStep(stage, how); }
+}, true);
+
 function joints() {
   const hold = $('jHold');
   fit(hold);
@@ -808,6 +872,7 @@ UI.wireHot($('jSel'), JHOT);
 const RIG_KEYS = [
   'Stage', ['Drag a handle', 'move the joint'],
   'Properties', ['Drag a value', 'scrub it (Shift ×10, Alt ×0.1)'], ['Click a value', 'type a number (Enter keeps it, Esc drops it)'],
+  'View', ['+ / − / 0', 'zoom in / out / fit'], ['Ctrl/⌘ + scroll, or pinch', 'zoom at the pointer'], ['Scroll or middle-drag', 'pan once zoomed in'],
   'Joints', ['Ctrl/⌘ S', 'save joints'], ['?', 'this list'],
 ];
 $('jHelp').onclick = () => UI.shortcuts('Rig: keyboard shortcuts', RIG_KEYS);
@@ -859,8 +924,10 @@ function animate() {
   const hold = $('aHold');
   hold.innerHTML = '<div></div>';
   const [w, h] = D.art.meta.box, st = $('aStage').getBoundingClientRect();
-  hold.firstChild.style.width = Math.max(80, Math.min((st.width * 0.8) / w, (st.height - 20) / (h * 1.3)) * w) + 'px';
+  hold.firstChild.dataset.fit = Math.max(80, Math.min((st.width * 0.8) / w, (st.height - 20) / (h * 1.3)) * w);
+  hold.firstChild.style.width = +hold.firstChild.dataset.fit * Z.k + 'px';
   A.p = puppet(hold.firstChild);
+  zoomTo($('aStage'));
   if (!$('aOver')) $('aStage').insertAdjacentHTML('beforeend', '<svg id="aOver" aria-hidden="true"></svg>');
   if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
   $('aBanner').hidden = !D.preview;
@@ -1597,6 +1664,8 @@ const ANIM_KEYS = [
   'Keys',
   ['P S R T A', 'show Position, Scale, Rotation, Opacity, Anchor Point (Shift adds)'], ['U', 'the animated properties'], ['J / K', 'previous / next keyframe'], ['Space', 'play / pause'], ['Home / End', 'first / last frame'], ['PageUp / PageDown', 'a frame back / forward'],
   ['F9', 'Easy Ease (Shift: in; ' + (MAC ? '⌘' : 'Ctrl') + '+Shift: out)'], ['Esc', 'deselect'],
+  'View',
+  ['+ / − / 0', 'zoom the stage in / out / fit'], [(MAC ? '⌘' : 'Ctrl') + ' + scroll, or pinch', 'zoom at the pointer'], ['Scroll or middle-drag', 'pan once zoomed in'],
 ];
 $('aProps').addEventListener('click', (ev) => { if (ev.target.closest('[data-animkeys]')) return UI.shortcuts('Animate: editing and keys', ANIM_KEYS); if (!A.layer) return; if (ev.target.closest('[data-appearance]')) openAppearance(A.layer); if (ev.target.closest('[data-editshape]')) isolatePart(A.layer); });
 // The Appearance window: every path of the part (fill, outline, width) and the

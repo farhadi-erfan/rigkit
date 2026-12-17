@@ -567,6 +567,16 @@ function skill() {
   console.log(`installed the rigkit skill in ${path.relative(process.cwd(), dest) || '.'}`);
 }
 
+// Top-level commands: a flag this file never mentions is a mistake, not something
+// to ignore (the editing commands check their own flags in cli.js).
+if (['build', 'check', 'gait', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp'].includes(cmd)) {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
+  const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
+  try { require('../js/lib/cli').checkFlags(Object.fromEntries(given.map((k) => [k, true])), known, cmd); }
+  catch (e) { console.error('rigkit:', e.message.replace(/ Known: .*/, ` (rigkit help lists them)`)); process.exit(1); }
+}
+
 try {
   if (cmd === 'build') build();
   else if (cmd === 'check') check();

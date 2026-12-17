@@ -549,6 +549,8 @@ It opens with one character picker (the characters in `rigkit.config.js`, and **
 
 **Theme** (Light, Dark or System, which follows your computer) and **Stage** (the background the artwork is shown on: light, dark or a checker) are in the header. They're kept per browser, apply to every tab, and are separate settings because art is judged on its real background. All colours are variables in `editor/theme.css`.
 
+**Zoom** on the Rig and Animate stages: − / % / + in the stage's corner (the % button fits it again), the + − 0 keys, Ctrl/⌘ + scroll or a trackpad pinch to zoom at the pointer, and scroll or middle-drag to pan once zoomed in. Handles and drags keep working at any zoom.
+
 The tabs:
 
 - **Generate:** where a character starts.
@@ -759,6 +761,7 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
 Everything the studio edits can also be done from the terminal, by a script, or by an AI agent working in the project.
 - **Same code, same files:** the commands go through the code the studio's server uses (`js/lib/ops.js` and friends), so they write the same edit files the same way, and the studio shows a CLI edit at once.
 - **`--json`** on the list and show commands prints JSON. `--config <file>` picks another config.
+- **Unknown flags are errors:** a flag the command doesn't read stops it before anything changes, with the nearest match (`--like walk` → did you mean `--from`?). The list comes from each command's own code, so it can't fall out of date.
 - **Prefer these to hand-editing** `edits/*.json` or behavior files: they validate names, keep references (renames, splits) consistent, and save in the studio's format.
 
 ```bash
