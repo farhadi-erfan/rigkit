@@ -260,10 +260,21 @@ async function run(cfgFile, argv, { by = 'you', size } = {}) {
   }
   if (sub === 'compare') {
     if (!rest[0]) throw new Error(USAGE);
-    const inputs = flags.view != null ? { facing: flags.view } : null;
+    // --view: a view (or its number) for a character whose input picks the view; else the animation's own view shows.
+    let inputs = null;
+    if (flags.view != null) {
+      const setup = require('./config').setupFor(cfg, ch);
+      const defs = (typeof setup.inputs === 'function' ? setup.inputs(ch.options) : setup.inputs) || {};
+      const vi = Object.entries(defs).find(([, d]) => d && d.views);
+      if (vi) {
+        const i = /^\d+$/.test(String(flags.view)) ? +flags.view : vi[1].views.findIndex((v) => v.view === flags.view && !v.mirror);
+        if (i < 0 || i >= vi[1].views.length) throw new Error(`${name} has no view "${flags.view}" (${vi[1].views.filter((v) => !v.mirror).map((v) => v.view).join(', ')})`);
+        inputs = { [vi[0]]: i };
+      }
+    }
     const r = await compare(cfg, ch, rest[0], rest[1] || 'now', { state: flags.state, frame: flags.frame, inputs, size: size || +flags.size || 320, root });
     const d = r.diff, n = d.added.length + d.removed.length + d.changed.length;
-    const lines = [`${name}: ${r.labels[0]} (left) vs ${r.labels[1]} (right), ${r.state} frame ${r.frame}${inputs ? `, facing ${flags.view}` : ''}`,
+    const lines = [`${name}: ${r.labels[0]} (left) vs ${r.labels[1]} (right), ${r.state} frame ${r.frame}${inputs ? `, the ${flags.view} view` : ''}`,
       n ? `${n} file${n === 1 ? '' : 's'} differ: ${[...d.changed.map((f) => `~${f}`), ...d.added.map((f) => `+${f}`), ...d.removed.map((f) => `-${f}`)].join(', ')}` : 'no files differ',
       d.parts.length ? `parts changed: ${d.parts.join(', ')}` : ''].filter(Boolean);
     return { text: lines.join('\n'), images: r.images, data: { diff: d, state: r.state, frame: r.frame } };

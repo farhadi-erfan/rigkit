@@ -463,7 +463,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   } else j = await require('./assistant').ask(set, prompt, schema, 'rigkit_coordinator', null, { search: set.provider === 'openai' });
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const actions = [].concat(j.actions || []).filter((a) => a && COORD_ACTIONS.includes(a.do)).slice(0, 12).map((a) => ({
-    do: a.do, name: str(a.name), kind: a.kind === 'topdown' ? 'topdown' : 'side', character: str(a.character), prompt: str(a.prompt),
+    do: a.do, name: str(a.name), kind: a.kind === 'topdown' ? 'topdown' : null, character: str(a.character), prompt: str(a.prompt),
     count: Math.max(1, Math.min(4, Math.round(+a.count || 1))), reference: a.reference === true, pick: str(a.pick),
     view: str(a.view) || null, column: /^\d+\/\d+$/.test(a.column || '') ? a.column.split('/').map(Number) : null, area: ['parts', 'animate', 'behavior'].includes(a.area) ? a.area : null, message: str(a.message),
   })).filter((a) => (a.do === 'new_character' ? a.name : a.do === 'generate' ? a.prompt : a.do === 'use' ? a.view : a.area && a.message));

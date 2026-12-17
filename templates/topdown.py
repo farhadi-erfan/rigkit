@@ -138,7 +138,14 @@ JOINTS.update({
 # units, and the shadow's centre lands below the box's centre.
 K = 60 / (554 - 74)
 ch = Character('__NAME__', box=(64, 64), scale=K, feet=(32, 32 + (520 - 314) * K), stroke_scale=1.6, stage=(600, 600))
-ch.view('down', topdown.down(P, JOINTS), feet=(CX, 520), reference='reference-down.png')
-ch.view('up', topdown.up(U, JOINTS), feet=(CX, 520), reference='reference-up.png')
-ch.view('side', topdown.side(S, JOINTS), feet=(CX, 520), reference='reference-side.png')
+# The project's views (name, kind): each drawn view of kind down, up or side
+# takes the project's name; down and up are drawn always (diagonal views are
+# copied from them), side unless the project only has diagonals.
+VIEWS = __VIEWS__
+NAMES = {k: n for n, k in VIEWS}
+named = lambda k: NAMES.get(k, k)
+ch.view(named('down'), topdown.down(P, JOINTS), feet=(CX, 520), reference=f"reference-{named('down')}.png")
+ch.view(named('up'), topdown.up(U, JOINTS), feet=(CX, 520), reference=f"reference-{named('up')}.png")
+if 'side' in NAMES or not any(k in ('downQuarter', 'upQuarter') for _, k in VIEWS):
+    ch.view(named('side'), topdown.side(S, JOINTS), feet=(CX, 520), reference=f"reference-{named('side')}.png")
 ch.run()
