@@ -97,12 +97,32 @@ function resolve(rig, setup, opts = {}) {
     for (const [f, leader] of followers) if (pose[leader]) out[f] = { ...pose[leader] };
     return out;
   };
+  // Inputs name the default views' parts: an extra front-like view's parts
+  // (quarter_pupils) move with them, and a mirror of the side view
+  // (sideFlip) mirrors every view that faces a way: profile, three-quarter
+  // and diagonal, whatever they're called.
+  const FACING = new Set(['side', 'quarter', 'downQuarter', 'upQuarter']);
+  const flips = views.filter((v) => FACING.has(VK.kindOf(v, kinds)) && parts[`${v}Flip`]).map((v) => `${v}Flip`);
+  const isSideFlip = (p) => { const m = /^(.+)Flip$/.exec(p); return !!m && (views.includes(m[1]) ? VK.kindOf(m[1], kinds) === 'side' : m[1] === 'side'); };
+  const widen = (pose) => {
+    if (!pose) return pose;
+    const out = { ...pose };
+    for (const [p, ch] of Object.entries(pose)) {
+      if (isSideFlip(p)) { for (const f of flips) if (!out[f]) out[f] = { ...ch }; continue; }
+      for (const v of views) {
+        if (!naming[v] || naming[v].side || !naming[v].prefix) continue;
+        const t = VK.translate(p, v, naming, parts);
+        if (t && t !== p && parts[t] && !out[t]) out[t] = { ...ch };
+      }
+    }
+    return follow(out);
+  };
   const inputsOut = {};
   for (const [name, d] of Object.entries(inputs)) {
-    if (!followers.length || d.views) { inputsOut[name] = d; continue; }
+    if (d.views) { inputsOut[name] = d; continue; }
     const e = { ...d };
-    if (d.toggle) e.toggle = { ...d.toggle, ...(d.toggle.on ? { on: follow(d.toggle.on) } : {}), ...(d.toggle.off ? { off: follow(d.toggle.off) } : {}) };
-    if (d.blend) e.blend = { ...d.blend, poses: d.blend.poses.map(follow) };
+    if (d.toggle) e.toggle = { ...d.toggle, ...(d.toggle.on ? { on: widen(d.toggle.on) } : {}), ...(d.toggle.off ? { off: widen(d.toggle.off) } : {}) };
+    if (d.blend) e.blend = { ...d.blend, poses: d.blend.poses.map(widen) };
     inputsOut[name] = e;
   }
 

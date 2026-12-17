@@ -469,12 +469,12 @@
       <input id="libQ" type="search" placeholder="Search every clip: zombie, salsa, basketball…" aria-label="Search the motion library">
       <div id="libCats" role="group" aria-label="Categories"></div>
       <div class="row" style="margin:0;gap:6px;align-items:center;flex-wrap:wrap">
-        <span class="hint" title="The view a clip suits: measured for clips that ship with rigkit, judged from the description for CMU's (~)">Suits</span><span class="seg" id="libSuits" role="group" aria-label="Clips that suit the view"><button type="button" data-v="side" aria-pressed="true">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button><button type="button" data-v="any" aria-pressed="false">Any</button></span>
+        <span class="hint" title="Which way a clip moves: forward and back suits a profile view, sideways suits a face-on or three-quarter view. Measured for clips that ship with rigkit, judged from the description for the others (~)">Suits</span><span class="seg" id="libSuits" role="group" aria-label="Clips that suit the view"><button type="button" data-v="side" aria-pressed="true">Profile</button><button type="button" data-v="front" aria-pressed="false">Face on</button><button type="button" data-v="any" aria-pressed="false">Any</button></span>
         <select id="libSrc" aria-label="Source"><option value="">All sources</option><option value="rigkit">rigkit (ours)</option><option value="100style">100STYLE</option><option value="cmu">CMU</option></select>
         <label class="tick"><input type="checkbox" id="libLoops"> loops</label>
       </div>
       <div id="libList" role="listbox" aria-label="Clips"></div>
-      <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">Play on</span><span class="seg" id="libView" role="group" aria-label="Play on which view"><button type="button" data-v="auto" aria-pressed="true" title="Side for motion forward and back (walks, kicks), front for motion sideways (waves, cartwheels)">Auto</button><button type="button" data-v="side" aria-pressed="false">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button></span></div>
+      <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">Play on</span><span class="seg" id="libView" role="group" aria-label="Play on which view"></span></div>
       <div id="libInfo" class="hint" aria-live="polite"></div>
       <div class="row" style="margin:0;gap:4px"><input id="libName" placeholder="state name" aria-label="Keep it as the state" style="flex:1"><button class="b primary" id="libKeep" disabled title="Save it as this state (a version is saved first)">Keep</button><button class="b" id="libDrop" disabled title="Drop the preview">Discard</button></div>
       <div class="row" style="margin:0;gap:6px"><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
@@ -719,6 +719,7 @@ async function loadChar() {
   const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}`));
   if (!r.ok) { D = null; return say(await r.text(), true); }
   D = await r.json(); aliasKeys(D); version++;
+  if (typeof LIB !== 'undefined' && LIB.open) libViews();
   say('');
   loadChats();
 }
@@ -2106,7 +2107,7 @@ function libPaint() {
   const { rows, byCat, total } = libRows(), box = $('libList');
   $('libCats').innerHTML = `<button type="button" data-cat="" aria-pressed="${!LIB.cat}">All<span class="n">${total}</span></button>` +
     LIB.cats.filter((c) => byCat[c] || c === LIB.cat).map((c) => `<button type="button" data-cat="${escH(c)}" aria-pressed="${LIB.cat === c}">${escH(c)}<span class="n">${byCat[c] || 0}</span></button>`).join('');
-  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits the ${c.view} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? ' · ★ built in: plays without a download' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.set === 'rigkit' ? c.state : c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.set === 'rigkit' ? 'ours' : c.shipped ? c.title : c.id)}</span><span class="ls">${c.shipped ? '<span class="star" aria-label="built in">★</span> ' : ''}${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${escH(c.view)} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
+  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits ${c.view === 'front' ? 'a face-on' : 'a profile'} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? ' · ★ built in: plays without a download' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.set === 'rigkit' ? c.state : c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.set === 'rigkit' ? 'ours' : c.shipped ? c.title : c.id)}</span><span class="ls">${c.shipped ? '<span class="star" aria-label="built in">★</span> ' : ''}${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${c.view === 'front' ? 'face on' : 'profile'} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
   const shown = rows.slice(0, LIB.shown);
   box.innerHTML = shown.map(row).join('') + (rows.length > shown.length ? `<button type="button" class="more" data-more="1">Show ${Math.min(300, rows.length - shown.length)} more of ${rows.length - shown.length}</button>` : '')
     || `<p class="hint" style="padding:8px">No clip matches.${LIB.suits !== 'any' ? ' Try Suits: Any.' : ''}</p>`;
@@ -2181,9 +2182,26 @@ async function libKeep() {
   $('libInfo').innerHTML = `Kept <b>${escH(live.label)}</b> as <b>${escH(name)}</b> (a version was saved first; Undo takes it back). Pick another.`;
   refreshStatus();
 }
+// Play on: Auto and each of the character's views a clip can go on (profile,
+// face-on, three-quarter or back; not the top-down ones). Suits starts on
+// what the character has.
+function libViews() {
+  const K = (D && D.viewKinds) || {};
+  const vs = D ? D.views.filter((v) => !['down', 'up', 'downQuarter', 'upQuarter'].includes(K[v])) : [];
+  if (LIB.view !== 'auto' && !vs.includes(LIB.view)) LIB.view = 'auto';
+  $('libView').innerHTML = `<button type="button" data-v="auto" aria-pressed="${LIB.view === 'auto'}" title="A profile view for motion forward and back (walks, kicks), a face-on one for motion sideways (waves, cartwheels)">Auto</button>`
+    + vs.map((v) => `<button type="button" data-v="${esc(v)}" aria-pressed="${LIB.view === v}">${esc(viewLabel(v))}</button>`).join('');
+  if (LIB.char !== (D && D.name)) {
+    LIB.char = D && D.name;
+    const side = vs.some((v) => K[v] === 'side'), face = vs.some((v) => K[v] && K[v] !== 'side');
+    LIB.suits = side && face ? LIB.suits : side ? 'side' : face ? 'front' : 'any';
+    $('libSuits').querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.v === LIB.suits)));
+  }
+}
 async function libOpen(open) {
   if (open === LIB.open) return;
   LIB.open = open;
+  if (open) libViews();
   $('aLib').hidden = !open; $('aSide').hidden = open;
   $('aImport').setAttribute('aria-pressed', String(open)); $('aImport').classList.toggle('primary', open);
   if (!open) { await libDiscard(); return; }
