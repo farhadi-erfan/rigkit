@@ -28,4 +28,15 @@ assert.ok(r.keys && Object.keys(r.keys).length >= 4, 'keys returned');
 assert.strictEqual(r.loop, false, 'a library action plays once');
 assert.strictEqual(fs.existsSync(poses) ? fs.readFileSync(poses, 'utf8') : null, before, 'a preview writes nothing');
 assert.strictEqual(OPS.mergeAnim({ poses: {} }, { poses: { hop: { frames: 10, ground: 12.5, parts: {} } } }).poses.hop.ground, 12.5);
+// One list: every shipped clip measured, CMU's catalogue added, each with a category.
+const all = L.all();
+assert.ok(all.length > 2000, 'shipped + CMU');
+assert.ok(all.filter((c) => c.shipped).every((c) => c.measured && ['side', 'front'].includes(c.view)), 'shipped views measured (rigkit mocap measure)');
+assert.ok(all.every((c) => L.CATEGORY_NAMES.includes(c.category)));
+assert.strictEqual(new Set(all.map((c) => c.id)).size, all.length, 'no clip twice');
+assert.strictEqual(L.categorize('salsa dance'), 'Dance');
+assert.strictEqual(L.categorize('run/jog, veer left'), 'Runs');
+assert.strictEqual(L.categorize('A comforts B (2 subjects - subject A)'), 'Two people');
+assert.strictEqual(L.guessView('cartwheel'), 'front');
+assert.strictEqual(L.guessView('walk'), 'side');
 console.log('motion library: ok');

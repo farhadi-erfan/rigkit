@@ -86,6 +86,11 @@
   #libList .ls { margin-left: auto; font-size: 10.5px; opacity: .7; white-space: nowrap; }
   #libList .lhead { padding: 4px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--panel); position: sticky; top: 0; }
   #libInfo { font-size: 12px; min-height: 34px; }
+  #libCats { display: flex; flex-wrap: wrap; gap: 3px; }
+  #libCats button { font: inherit; font-size: 11.5px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); cursor: pointer; }
+  #libCats button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  #libCats button .n { opacity: .65; margin-left: 3px; }
+  #libList .more { width: 100%; justify-content: center; color: var(--muted); }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .seg button { border: 0; border-radius: 0; padding: 2px 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
   .seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
@@ -454,10 +459,16 @@
     </div>
     <aside id="aLib" aria-label="Motion library" hidden>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Motion library</h2><button class="b" id="libClose" title="Close (Esc); a clip you haven't kept is dropped" aria-label="Close the motion library">✕</button></div>
-      <p class="hint" style="margin:0">Click a clip (or ↑ ↓) to play it on this character. Nothing is saved until you Keep it.</p>
-      <div class="row" style="margin:0;gap:4px"><input id="libQ" type="search" placeholder="walk, jump, dance, zombie…" aria-label="Search the motion library" style="flex:1"><button class="b" id="libCmu" title="Search CMU's 2,435 captures too (each downloads the first time you use it; free)">Search CMU</button></div>
+      <p class="hint" style="margin:0">Every clip in one list. Click one (or ↑ ↓) to play it on this character; nothing is saved until you Keep it. CMU clips download the first time (free).</p>
+      <input id="libQ" type="search" placeholder="Search every clip: zombie, salsa, basketball…" aria-label="Search the motion library">
+      <div id="libCats" role="group" aria-label="Categories"></div>
+      <div class="row" style="margin:0;gap:6px;align-items:center;flex-wrap:wrap">
+        <span class="hint" title="The view a clip suits: measured for clips that ship with rigkit, judged from the description for CMU's (~)">Suits</span><span class="seg" id="libSuits" role="group" aria-label="Clips that suit the view"><button type="button" data-v="side" aria-pressed="true">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button><button type="button" data-v="any" aria-pressed="false">Any</button></span>
+        <select id="libSrc" aria-label="Source"><option value="">All sources</option><option value="shipped">Ships with rigkit</option><option value="100style">100STYLE</option><option value="cmu">CMU</option></select>
+        <label class="tick"><input type="checkbox" id="libLoops"> loops</label>
+      </div>
       <div id="libList" role="listbox" aria-label="Clips"></div>
-      <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">View</span><span class="seg" id="libView" role="group" aria-label="View"><button type="button" data-v="auto" aria-pressed="true" title="Side for motion forward and back (walks, kicks), front for motion sideways (waves, cartwheels)">Auto</button><button type="button" data-v="side" aria-pressed="false">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button></span></div>
+      <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">Play on</span><span class="seg" id="libView" role="group" aria-label="Play on which view"><button type="button" data-v="auto" aria-pressed="true" title="Side for motion forward and back (walks, kicks), front for motion sideways (waves, cartwheels)">Auto</button><button type="button" data-v="side" aria-pressed="false">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button></span></div>
       <div id="libInfo" class="hint" aria-live="polite"></div>
       <div class="row" style="margin:0;gap:4px"><input id="libName" placeholder="state name" aria-label="Keep it as the state" style="flex:1"><button class="b primary" id="libKeep" disabled title="Save it as this state (a version is saved first)">Keep</button><button class="b" id="libDrop" disabled title="Drop the preview">Discard</button></div>
       <div class="row" style="margin:0;gap:6px"><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
@@ -1964,25 +1975,33 @@ $('aNew').onclick = async () => {
 // ---- the motion library: click a clip, it plays on this character ------------------
 // Each click runs from-mocap without --apply (the keys come back as JSON) and
 // previews them as a proposal; Keep saves a version and applies it.
-const LIB = { open: false, clips: null, cmu: [], sel: null, live: null, seq: 0, view: 'auto', file: null };
+const LIB = { open: false, clips: null, cats: [], cat: '', suits: 'side', shown: 150, sel: null, live: null, seq: 0, view: 'auto', file: null };
+// The clips the search and filters leave; byCat: counts per category under the other filters.
 function libRows() {
-  const q = $('libQ').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-  const hit = (c) => words.every((w) => `${c.id} ${c.title} ${(c.tags || []).join(' ')} ${c.source || ''}`.toLowerCase().includes(w));
-  const own = (LIB.clips || []).filter(hit);
-  const seen = new Set(own.map((c) => c.id));
-  const cmu = LIB.cmu.filter((c) => !seen.has(c.id));
-  return { own, cmu };
+  const words = $('libQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const src = $('libSrc').value, loops = $('libLoops').checked;
+  const keep = (c) => (LIB.suits === 'any' || c.view === LIB.suits)
+    && (!src || (src === 'shipped' ? c.shipped : c.set === src))
+    && (!loops || c.loop)
+    && words.every((w) => `${c.id} ${c.title} ${(c.tags || []).join(' ')} ${c.source || ''} ${c.category}`.toLowerCase().includes(w));
+  const base = (LIB.clips || []).filter(keep);
+  const byCat = {}; for (const c of base) byCat[c.category] = (byCat[c.category] || 0) + 1;
+  return { rows: LIB.cat ? base.filter((c) => c.category === LIB.cat) : base, byCat, total: base.length };
 }
 function libPaint() {
-  const { own, cmu } = libRows(), box = $('libList');
-  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''}`)}"><span class="lid">${escH(c.id)}</span><span class="lt">${escH(c.title)}</span><span class="ls">${c.loop ? '↻ ' : ''}${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
-  box.innerHTML = (own.length ? `<div class="lhead">Ships with rigkit · ${own.length}</div>${own.map(row).join('')}` : '')
-    + (cmu.length ? `<div class="lhead">CMU · ${cmu.length} (downloads on first use)</div>${cmu.map(row).join('')}` : '')
-    || `<p class="hint" style="padding:8px">No clip matches. Search CMU for more.</p>`;
+  const { rows, byCat, total } = libRows(), box = $('libList');
+  $('libCats').innerHTML = `<button type="button" data-cat="" aria-pressed="${!LIB.cat}">All<span class="n">${total}</span></button>` +
+    LIB.cats.filter((c) => byCat[c] || c === LIB.cat).map((c) => `<button type="button" data-cat="${escH(c)}" aria-pressed="${LIB.cat === c}">${escH(c)}<span class="n">${byCat[c] || 0}</span></button>`).join('');
+  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits the ${c.view} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? '' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.shipped ? c.title : c.id)}</span><span class="ls">${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${escH(c.view)} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
+  const shown = rows.slice(0, LIB.shown);
+  box.innerHTML = shown.map(row).join('') + (rows.length > shown.length ? `<button type="button" class="more" data-more="1">Show ${Math.min(300, rows.length - shown.length)} more of ${rows.length - shown.length}</button>` : '')
+    || `<p class="hint" style="padding:8px">No clip matches.${LIB.suits !== 'any' ? ' Try Suits: Any.' : ''}</p>`;
   const on = box.querySelector('button.on'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
+// What a clip is called (and its state named after): a shipped clip's id, a CMU clip's description.
+function libLabel(id) { const c = (LIB.clips || []).find((x) => x.id === id); return c && !c.shipped ? c.title.replace(/\s*\(.*$/, '').split(/[,;]/)[0].trim().slice(0, 36) || id : null; }
 function libName(id) {
-  let base = String(id).toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'clip';
+  let base = String(id).toLowerCase().replace(/[^\w-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'clip';
   if (/^\d/.test(base)) base = 'cmu-' + base;
   let n = base, k = 2;
   while (D.art.meta.states.includes(n) && !(LIB.live && LIB.live.name === n)) n = `${base}-${k++}`;
@@ -2002,6 +2021,8 @@ async function libPreview(id, label) {
     const pose = { frames: out.frames, loop: !!out.loop, view: out.view, parts: out.keys };
     if (out.travel != null) pose.ground = out.travel;
     LIB.live = { id, label: label || id, name, out, proposal: { poses: { [name]: pose } } };
+    const known = (LIB.clips || []).find((c) => c.id === id); // measured now: its row says so from here on
+    if (known && out.detected && !known.measured) { known.view = out.detected.view; known.measured = true; }
     $('libName').value = name;
     await previewProposal(LIB.live.proposal);
     if (seq !== LIB.seq) return;
@@ -2039,32 +2060,38 @@ async function libOpen(open) {
   $('aLib').hidden = !open; $('aSide').hidden = open;
   $('aImport').setAttribute('aria-pressed', String(open)); $('aImport').classList.toggle('primary', open);
   if (!open) { await libDiscard(); return; }
-  if (!LIB.clips) { $('libList').innerHTML = '<p class="hint" style="padding:8px">Loading…</p>'; LIB.clips = await fetch(U('/studio/mocap-list')).then((r) => r.json()).catch(() => []); if (!Array.isArray(LIB.clips)) LIB.clips = []; }
+  if (!LIB.clips) {
+    $('libList').innerHTML = '<p class="hint" style="padding:8px">Loading…</p>';
+    const r = await fetch(U('/studio/mocap-list')).then((x) => x.json()).catch(() => ({}));
+    LIB.clips = Array.isArray(r.clips) ? r.clips : []; LIB.cats = Array.isArray(r.categories) ? r.categories : [];
+  }
   libPaint(); $('libQ').focus();
   drawStage();
 }
 $('aImport').onclick = () => libOpen(!LIB.open);
 $('libClose').onclick = () => libOpen(false);
-$('libQ').oninput = () => libPaint();
+$('libQ').oninput = () => { LIB.shown = 150; libPaint(); };
 $('libQ').onkeydown = (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); $('libCmu').click(); }
   if (e.key === 'ArrowDown') { e.preventDefault(); const b = $('libList').querySelector('button[data-id]'); if (b) { b.focus(); b.click(); } }
 };
-$('libCmu').onclick = async () => {
-  const q = $('libQ').value.trim(); if (!q) return toast('Type what you want first: jump, sit, dance…');
-  $('libCmu').disabled = true;
-  try { LIB.cmu = await fetch(U(`/studio/mocap-search?q=${encodeURIComponent(q)}`)).then((r) => r.json()).then((l) => (Array.isArray(l) ? l.filter((c) => /^CMU/.test(c.source || '') && /^\d+_\d+$/.test(c.id)) : [])); }
-  catch (e) { LIB.cmu = []; }
-  $('libCmu').disabled = false; libPaint();
+$('libCats').onclick = (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; LIB.cat = b.dataset.cat; LIB.shown = 150; libPaint(); };
+$('libSuits').onclick = (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  LIB.suits = b.dataset.v; LIB.shown = 150; $('libSuits').querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  libPaint();
 };
-$('libList').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) libPreview(b.dataset.id); };
+for (const id of ['libSrc', 'libLoops']) $(id).onchange = () => { LIB.shown = 150; libPaint(); };
+$('libList').onclick = (e) => {
+  if (e.target.closest('[data-more]')) { LIB.shown += 300; return libPaint(); }
+  const b = e.target.closest('button[data-id]'); if (b) libPreview(b.dataset.id, libLabel(b.dataset.id));
+};
 $('libList').onkeydown = (e) => {
   if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
   e.preventDefault(); e.stopPropagation();
   if (e.key === 'Enter') return libKeep();
   const all = [...$('libList').querySelectorAll('button[data-id]')], i = all.indexOf(document.activeElement);
   const nx = all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-  if (nx && nx !== document.activeElement) { nx.focus(); clearTimeout(LIB.t); LIB.t = setTimeout(() => libPreview(nx.dataset.id), 180); LIB.sel = nx.dataset.id; all.forEach((b) => b.classList.toggle('on', b === nx)); }
+  if (nx && nx !== document.activeElement) { nx.focus(); clearTimeout(LIB.t); LIB.t = setTimeout(() => libPreview(nx.dataset.id, libLabel(nx.dataset.id)), 180); LIB.sel = nx.dataset.id; all.forEach((b) => b.classList.toggle('on', b === nx)); }
 };
 $('libView').onclick = (e) => {
   const b = e.target.closest('[data-v]'); if (!b) return;

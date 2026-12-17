@@ -574,10 +574,9 @@ async function studio(req, res, p, configFile, root) {
     return json({ token });
   }
   if (p === '/studio/mocap-list') {
-    const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
-    const r = require('child_process').spawnSync(process.execPath, [kit, 'mocap', 'list', '--json', '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
-    if (r.status !== 0) throw new Error((r.stderr || '').trim() || 'mocap list failed');
-    return json(JSON.parse(r.stdout).clips.map((c) => ({ id: c.id, title: c.title, loop: !!c.loop, seconds: c.seconds, tags: c.tags, source: c.source })));
+    // Every clip in one list (shipped + CMU's catalog), with its category and view.
+    const ML = require('./mocaplib');
+    return json({ categories: ML.CATEGORY_NAMES, clips: ML.all() });
   }
   // CMU's catalogue (2,435 clips), searched by words; a clip downloads the first time it's used.
   if (p === '/studio/mocap-search') {
