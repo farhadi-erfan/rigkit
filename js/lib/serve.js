@@ -577,7 +577,16 @@ async function studio(req, res, p, configFile, root) {
     const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
     const r = require('child_process').spawnSync(process.execPath, [kit, 'mocap', 'list', '--json', '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error((r.stderr || '').trim() || 'mocap list failed');
-    return json(JSON.parse(r.stdout).clips.map((c) => ({ id: c.id, title: c.title, loop: !!c.loop, seconds: c.seconds, tags: c.tags })));
+    return json(JSON.parse(r.stdout).clips.map((c) => ({ id: c.id, title: c.title, loop: !!c.loop, seconds: c.seconds, tags: c.tags, source: c.source })));
+  }
+  // CMU's catalogue (2,435 clips), searched by words; a clip downloads the first time it's used.
+  if (p === '/studio/mocap-search') {
+    const q = String(new URL(req.url, 'http://x').searchParams.get('q') || '').slice(0, 80);
+    if (!q.trim()) return json([]);
+    const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
+    const r = require('child_process').spawnSync(process.execPath, [kit, 'mocap', 'search', ...q.split(/\s+/).filter(Boolean), '--json', '--limit', '80', '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (r.status !== 0) throw new Error((r.stderr || '').trim() || 'mocap search failed');
+    return json(JSON.parse(r.stdout).clips.map((c) => ({ id: c.id, title: c.title, loop: !!c.loop, seconds: c.seconds, tags: c.tags, source: c.source, where: c.where })));
   }
   if (p === '/studio/edit-cmd') {
     if (req.method !== 'POST') throw new Error('POST it');
@@ -596,7 +605,8 @@ async function studio(req, res, p, configFile, root) {
     const r = require('child_process').spawnSync(process.execPath, [kit, a.tool, a.character, ...args, '--config', configFile, ...(a.json ? ['--json'] : [])], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed');
     const pr = path.dirname(configFile);
-    if (a.tool === 'anim') for (const n of (a.touched || [a.character])) require('./actions').record(pr, { type: 'edited', character: n, tab: 'animate', by: 'studio' });
+    const looked = a.tool === 'anim' && args[0] === 'from-mocap' && !args.includes('--apply'); // a preview: nothing written
+    if (a.tool === 'anim' && !looked) for (const n of (a.touched || [a.character])) require('./actions').record(pr, { type: 'edited', character: n, tab: 'animate', by: 'studio' });
     let out = r.stdout; try { out = JSON.parse(r.stdout); } catch (e) { /* text */ }
     return json({ out });
   }
@@ -733,7 +743,11 @@ async function studio(req, res, p, configFile, root) {
   if (m[2] === 'apply-anim') {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
-    return json(OPS.applyAnim(ch, a.proposal || {}));
+    // note: save a version first (the motion library's Keep), so it can be undone from Versions too.
+    if (a.note) { try { require('./versions').save(path.dirname(configFile), ch, { note: String(a.note).slice(0, 200), by: 'studio', auto: true }); } catch (e) { /* nothing to save yet */ } }
+    const out = OPS.applyAnim(ch, a.proposal || {});
+    if (a.note) require('./actions').record(path.dirname(configFile), { type: 'edited', character: ch.name, tab: 'animate', by: 'studio' });
+    return json(out);
   }
   // Shape variants (a part's look for some states): make one (a copy of its
   // art) and show it in a state, show the drawing (option "drawn"), or drop it.

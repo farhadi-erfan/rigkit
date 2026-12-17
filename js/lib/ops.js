@@ -323,7 +323,7 @@ function mergeAnim(base, prop) {
   const poses = JSON.parse(JSON.stringify(base.poses || {}));
   for (const [s, e] of Object.entries(prop.poses || {})) {
     const b = (poses[s] = poses[s] || {});
-    for (const k of ['frames', 'loop', 'view']) if (e[k] !== undefined) b[k] = e[k];
+    for (const k of ['frames', 'loop', 'view', 'ground']) if (e[k] !== undefined) b[k] = e[k];
     if (e.switches) b.switches = { ...(b.switches || {}), ...e.switches };
     b.parts = b.parts || {};
     for (const [part, c] of Object.entries(e.parts || {})) b.parts[part] = { ...(b.parts[part] || {}), ...c };
