@@ -436,13 +436,13 @@
 
   <section class="tab" id="tab-animate"><div class="work" id="aWork" style="gap:10px;position:relative">
     <aside id="aStates" aria-label="States">
-      <div id="aView" class="row" style="margin:0 0 6px;gap:6px;align-items:center" hidden><h2 style="margin:0">View</h2><span id="aViewBtns" role="group" aria-label="This state's view"></span></div>
+      <div id="aView" class="row" style="margin:0 0 6px;gap:6px;align-items:center" hidden><h2 style="margin:0">View</h2><span id="aViewBtns" role="group" aria-label="Show the animations of one view"></span></div>
       <h2 style="margin-top:0">Preview inputs</h2>
       <div id="aInputs"></div>
       <div id="aInputsOff" class="hint" hidden></div>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
-      <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
+      <div class="row" style="margin:6px 0 0;gap:8px;align-items:center"><label class="inp" id="aPlaysOn" hidden title="The view this animation plays on: a state keyed on side parts belongs on the side view">Plays on <select aria-label="The view this state plays on"></select></label><button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button></div>
     </aside>
     <div class="acol">
       <div class="stage" id="aStage"><div id="aHold"></div><div id="aBanner" hidden></div></div>
@@ -970,6 +970,8 @@ function animate() {
   zoomTo($('aStage'));
   if (!$('aOver')) $('aStage').insertAdjacentHTML('beforeend', '<svg id="aOver" aria-hidden="true"></svg>');
   if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
+  if (!viewsPick() || !D.views.includes(A.vf)) A.vf = 'all';
+  if (A.vf !== 'all' && viewOfState(A.state) !== A.vf) A.state = D.art.meta.states.find((x) => viewOfState(x) === A.vf) || A.state;
   $('aBanner').hidden = !D.preview;
   $('aBanner').textContent = !D.preview ? '' : LIB.live ? `Preview: ${LIB.live.label}` : 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.';
   $('aSide').title = `Edits save to ${D.edits.dir}/ (poses.json, pivots.json, labels.json); Build puts them in the app.`;
@@ -1018,32 +1020,46 @@ function inputsPanel() {
   $('aInputsOff').textContent = off.join(' · ');
   viewPicker();
 }
-// The state's view (front, side…): which drawing it plays on. Saved like any edit (Undo takes it back).
+// View (top of the pane): which animations the list shows, all or one view's
+// (remembered in this browser). Plays on (under the list): the view this state
+// plays on, saved like any edit (Undo takes it back).
+try { A.vf = localStorage.getItem('rigkit-viewfilter') || 'all'; } catch (e) { A.vf = 'all'; }
+const viewsPick = () => !viewInput() && D.views.length > 1;
+const viewOfState = (s) => (D.states.find((x) => x.name === s) || {}).view || D.views[0];
 function viewPicker() {
-  const box = $('aView'), btns = $('aViewBtns');
-  box.hidden = !!viewInput() || D.views.length < 2;
+  const box = $('aView'), btns = $('aViewBtns'), po = $('aPlaysOn');
+  box.hidden = po.hidden = !viewsPick();
   if (box.hidden) return;
   btns.innerHTML = '';
-  for (const v of D.views) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'b' + (v === stateView() ? ' primary' : '');
-    b.textContent = cap1(v); b.setAttribute('aria-pressed', String(v === stateView()));
-    b.title = v === stateView() ? `${A.state} plays on the ${v} view` : `Play ${A.state} on the ${v} view (its keys on ${stateView()} parts won't show there)`;
-    b.disabled = !!D.preview;
-    b.onclick = async () => {
-      if (v === stateView()) return;
-      const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
-      poses[A.state] = { ...(poses[A.state] || {}), view: v };
-      await saveEdits({ poses, inputs: D.edits.inputs });
+  for (const v of ['all', ...D.views]) {
+    const n = v === 'all' ? D.art.meta.states.length : D.art.meta.states.filter((x) => viewOfState(x) === v).length;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'b' + (v === A.vf ? ' primary' : '');
+    b.textContent = v === 'all' ? 'All' : cap1(v); b.setAttribute('aria-pressed', String(v === A.vf));
+    b.title = v === 'all' ? `Every animation (${n})` : `Only the ${v} view's animations (${n})`;
+    b.onclick = () => {
+      A.vf = v; try { localStorage.setItem('rigkit-viewfilter', v); } catch (e) { /* this page only */ }
+      if (v !== 'all' && viewOfState(A.state) !== v) { const first = D.art.meta.states.find((x) => viewOfState(x) === v); if (first) { A.state = first; A.t = 0; A.sel.clear(); } }
+      applyAll();
     };
     btns.append(b);
   }
+  const sel = po.querySelector('select');
+  sel.innerHTML = D.views.map((v) => `<option value="${esc(v)}">${esc(cap1(v))}</option>`).join('');
+  sel.value = stateView(); sel.disabled = !!D.preview;
+  sel.onchange = async () => {
+    const v = sel.value;
+    const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
+    poses[A.state] = { ...(poses[A.state] || {}), view: v };
+    if (A.vf !== 'all') { A.vf = v; try { localStorage.setItem('rigkit-viewfilter', v); } catch (e) { /* this page only */ } } // the list follows it, so the state stays in view
+    await saveEdits({ poses, inputs: D.edits.inputs });
+  };
 }
 function setInput(name, v) { A.inputs[name] = v; A.p.set(name, v); }
 function applyAll() {
   for (const [k, v] of Object.entries(A.inputs)) if (A.p.art.meta.inputs[k]) A.p.set(k, v);
   inputsPanel();
   A.p.svg.dataset.state = ''; A.p.state = null; A.p.setState(A.state);
-  for (const b of $('states').children) { b.classList.toggle('on', b.dataset.state === A.state); b.setAttribute('aria-selected', String(b.dataset.state === A.state)); }
+  for (const b of $('states').children) { b.classList.toggle('on', b.dataset.state === A.state); b.setAttribute('aria-selected', String(b.dataset.state === A.state)); b.hidden = A.vf !== 'all' && viewOfState(b.dataset.state) !== A.vf; }
   $('aRevertState').hidden = !D.edits.poses[A.state] || !!D.preview;
   timeline();
   requestAnimationFrame(() => { if (!D) return; seek(A.t); if (A.playing) play(); else pause(); }); // D: gone if the character reloaded meanwhile
