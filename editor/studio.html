@@ -390,7 +390,7 @@
 <body>
 <header>
   <h1>rigkit studio</h1>
-  <button class="b" id="projBtn" title="Project settings: the assistant and image keys, the perspective and the directions every character needs, and the characters" aria-label="Project settings"><span id="projName"></span><span class="pi">ⓘ</span></button>
+  <button class="b" id="projBtn" title="Project settings: the assistant and image keys, the views every character is drawn in, and the characters" aria-label="Project settings"><span id="projName"></span><span class="pi">ⓘ</span></button>
   <span class="crumb" aria-hidden="true">›</span>
   <select id="char" aria-label="Character"></select>
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
@@ -645,7 +645,7 @@ async function projectName(j) {
   try { j = j || await (await fetch(U('/studio/project'))).json(); } catch (e) { return null; }
   const full = (j.settings && j.settings.name) || j.folder || '';
   $('projName').textContent = full.length > 18 ? full.slice(0, 17) + '…' : full;
-  $('projBtn').title = (full ? full + ': p' : 'P') + 'roject settings: the assistant and image keys, the perspective and the directions every character needs, and the characters';
+  $('projBtn').title = (full ? full + ': p' : 'P') + 'roject settings: the assistant and image keys, the views every character is drawn in, and the characters';
   return j;
 }
 async function boot() {
@@ -3377,6 +3377,7 @@ async function versionsDialog(name) {
     <div class="hint">Click a version to see it (left) next to now (right). Shift-click a second one to compare those two.</div>
     <div class="vlist"><table><tbody id="vRows"><tr><td class="hint">Loading…</td></tr></tbody></table></div>
     <div class="row">
+      ${D && cur && cur.name === name && D.views.length > 1 ? `<label>View <select id="vView"><option value="">any</option>${D.views.map((v) => `<option value="${esc(v)}">${esc(viewLabel(v))}</option>`).join('')}</select></label>` : ''}
       <label>State <select id="vState">${states.map((s) => `<option>${esc(s)}</option>`).join('') || '<option value="">(the first)</option>'}</select></label>
       <label>Frame <input id="vFrame" type="number" min="0" value="0" style="width:64px"></label>
       <button class="b" id="vCompare" type="button">Compare</button>
@@ -3386,6 +3387,16 @@ async function versionsDialog(name) {
     </div>
     <div id="vOut"></div>`;
   const q = (s) => el.querySelector(s);
+  // View: the states that play on it (or, for a character whose input picks the view, every state, shown on it).
+  const played = (s) => ((D && D.states.find((x) => x.name === s)) || {}).view;
+  const byInput = () => !!(D && viewInput());
+  const fillStates = (all) => {
+    const v = q('#vView') ? q('#vView').value : '';
+    const list = v && !byInput() ? all.filter((s) => played(s) === v) : all;
+    q('#vState').innerHTML = list.map((s) => `<option>${esc(s)}</option>`).join('') || (v ? `<option value="" disabled selected>none play on ${esc(viewLabel(v))}</option>` : '<option value="">(the first)</option>');
+  };
+  let ALL = states;
+  if (q('#vView')) q('#vView').onchange = () => fillStates(ALL);
   const paint = () => {
     q('#vRows').innerHTML = list.length ? list.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === A ? 'sel-a' : v.id === B ? 'sel-b' : ''}" style="cursor:pointer"><td style="white-space:nowrap">${esc(when(v.at))}</td><td>${esc(v.note || (v.git ? 'a commit' : ''))}${v.auto ? '<span class="tag">auto</span>' : ''}${v.git ? '<span class="tag">git</span>' : ''}${v.current ? '<span class="tag">same as now</span>' : ''}</td><td class="hint" style="white-space:nowrap">${esc(v.by || '')}</td></tr>`).join('') : '<tr><td class="hint">No versions yet. One is saved before every agent edit, import and restore, or save one now.</td></tr>';
     q('#vRestore').disabled = !A;
@@ -3394,7 +3405,7 @@ async function versionsDialog(name) {
   const load = async () => {
     const j = await call(['list']); list = j.data || [];
     const sel = q('#vState');
-    if (j.states && j.states.length && sel.options.length <= 1) sel.innerHTML = j.states.map((s) => `<option>${esc(s)}</option>`).join('');
+    if (j.states && j.states.length && sel.options.length <= 1) { ALL = j.states; fillStates(ALL); }
     paint();
   };
   const compare = async () => {
@@ -3402,7 +3413,8 @@ async function versionsDialog(name) {
     q('#vOut').innerHTML = '<p class="hint">Drawing both…</p>';
     try {
       const st = q('#vState').value, fr = q('#vFrame').value || '0';
-      const j = await call(['compare', A, B, ...(st ? ['--state', st] : []), '--frame', fr]);
+      const vv = q('#vView') ? q('#vView').value : '';
+      const j = await call(['compare', A, B, ...(st ? ['--state', st] : []), '--frame', fr, ...(vv && byInput() ? ['--view', vv] : [])]);
       const lab = (id) => (id === 'now' ? 'now' : `${when(byId(id).at)}${byId(id).note ? ' · ' + byId(id).note : ''}`);
       const d = j.data.diff, files = [...d.changed, ...d.added.map((f) => '+' + f), ...d.removed.map((f) => '- ' + f)];
       q('#vOut').innerHTML = `<div class="pair">${j.images.map((b, i) => `<figure><img alt="" src="data:image/png;base64,${b}"><figcaption>${esc(lab(i ? B : A))}</figcaption></figure>`).join('')}</div>

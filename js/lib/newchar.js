@@ -116,7 +116,9 @@ function start(cfgFile, name, { topdown } = {}) {
   // What's there now is kept as a version first, so the starter can be undone.
   try { require('./versions').save(root, w.ch, { note: 'before Start a drawing', by: 'rigkit', auto: true }); } catch (e) { /* nothing drawn yet */ }
   writeStarter(root, name, { topdown, dir: w.dir });
-  const log = draw(root, w.py), f = finish(cfgFile, name);
+  const log = draw(root, w.py);
+  diagonals(cfgFile, name, require('./project').viewsOfRoot(root)); // the 8-direction or isometric copies, before finish builds it
+  const f = finish(cfgFile, name);
   return { name, dir: path.relative(root, w.dir).split(path.sep).join('/'), log: [log, f.log].filter(Boolean).join('\n'), notes: f.notes };
 }
 
@@ -165,7 +167,10 @@ function diagonals(cfgFile, name, views) {
     if (rig.views[v.name]) continue;
     const setup = V.applySetup(C.setupFor(cfg, ch), entries);
     const input = Object.entries((typeof setup.inputs === 'function' ? setup.inputs(ch.options || {}) : setup.inputs) || {}).find(([, d]) => d && d.views);
-    entries[v.name] = V.plan(rig, setup, entries, v.name, { from: VK.CLONE_FROM[v.kind], input: input ? input[0] : undefined, mirror: !!input, options: ch.options || {} });
+    // The view it copies: the one of the kind it's copied from (down for a diagonal facing us), whatever it's called.
+    const kinds = Object.fromEntries(views.map((x) => [x.name, x.kind]));
+    const from = Object.keys(rig.views).find((x) => VK.kindOf(x, kinds) === VK.CLONE_FROM[v.kind]) || VK.CLONE_FROM[v.kind];
+    entries[v.name] = V.plan(rig, setup, entries, v.name, { from, input: input ? input[0] : undefined, mirror: !!input, options: ch.options || {} });
   }
   const f = path.join(path.dirname(ch.rig), 'edits', 'views.json');
   fs.mkdirSync(path.dirname(f), { recursive: true });

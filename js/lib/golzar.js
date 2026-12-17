@@ -74,9 +74,16 @@ function walk(dir, base = dir, out = []) {
   return out;
 }
 
-// Which setup a rig is: top-down rigs have a "down" view.
-function setupOf(rigFile) {
-  try { const v = Object.keys(JSON.parse(fs.readFileSync(rigFile, 'utf8')).views || {}); return v.includes('down') ? 'topdown' : 'side'; } catch (e) { return 'side'; }
+// Which setup a rig is: top-down when a view is seen from above (down, up or
+// a diagonal), by kind; kinds: the character's own (setup.viewKinds).
+function setupOf(rigFile, kinds = {}) {
+  const VK = require('./viewkinds');
+  try { const v = Object.keys(JSON.parse(fs.readFileSync(rigFile, 'utf8')).views || {}); return v.some((x) => VK.TOPDOWN.includes(VK.kindOf(x, kinds))) ? 'topdown' : 'side'; } catch (e) { return 'side'; }
+}
+// Its views by kind: {view: kind}.
+function kindsOf(rigFile, kinds = {}) {
+  const VK = require('./viewkinds');
+  try { return Object.fromEntries(Object.keys(JSON.parse(fs.readFileSync(rigFile, 'utf8')).views || {}).map((v) => [v, VK.kindOf(v, kinds)])); } catch (e) { return {}; }
 }
 
 // The JSON-safe part of a config entry (functions and the preset's own
@@ -101,6 +108,7 @@ function exportChar(cfg, ch, { history = true } = {}) {
   const manifest = {
     golzar: FORMAT, name, setup: setupOf(ch.rig), rig: path.basename(ch.rig),
     views: Object.keys(JSON.parse(fs.readFileSync(ch.rig, 'utf8')).views || {}),
+    kinds: kindsOf(ch.rig, (() => { try { return require('./config').setupFor(cfg, ch).viewKinds || {}; } catch (e) { return {}; } })()),
     entry, dropped: drop, history, made: new Date().toISOString(),
     rigkit: (() => { try { return require(path.join(KIT, 'package.json')).version; } catch (e) { return null; } })(),
     files: files.length,
@@ -207,6 +215,17 @@ function importPackage(cfgFile, buf, { name: want } = {}) {
         notes.push(`${name} came drawn for ${manifest.setup} (${manifest.views.join(', ')}); this project is ${here}. It's added with this project's views left to draw. Its ${manifest.setup} drawing is kept in ${rd(into)}, and a picture of it is in its references.`);
       } else notes.push(`${name} came with inspirations only (no drawing): they're in its references, and its views are left to draw.`);
       notes.push(added ? P.rigNote(cfgFile, NC.where(cfgFile, name)) : '');
+    }
+    // Its views against the project's, by kind: what's left to draw, and what the project won't show.
+    if (hasDrawing && (manifest.views || []).length) {
+      const VK = require('./viewkinds');
+      const have = manifest.kinds || Object.fromEntries(manifest.views.map((v) => [v, VK.kindOf(v)]));
+      const haveK = new Set(Object.values(have));
+      const want = P.viewsOfRoot(root);
+      const lack = want.filter((v) => !haveK.has(v.kind) && !(manifest.views || []).includes(v.name));
+      const extra = Object.entries(have).filter(([v, k]) => !want.some((w) => w.kind === k || w.name === v)).map(([v]) => v);
+      if (lack.length) notes.push(`It has ${manifest.views.join(', ')}; this project also wants ${lack.map((v) => v.name).join(', ')}, left to draw (animations made for ${lack.length > 1 ? 'them play' : 'it plays'} on the nearest view it has until then).`);
+      if (extra.length) notes.push(`Its ${extra.join(', ')} view${extra.length > 1 ? 's aren\'t' : ' isn\'t'} one of this project's views: kept, but the project's check won't ask for ${extra.length > 1 ? 'them' : 'it'}.`);
     }
     if ((manifest.dropped || []).length) notes.push(`Not carried over from its config entry (code, not data): ${manifest.dropped.join(', ')}.`);
     if (!added) notes.push(`Add it to rigkit.config.js yourself, then rigkit project check.`);

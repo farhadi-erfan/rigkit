@@ -81,11 +81,22 @@ function resolve(rig, setup, opts = {}) {
     switches[sw] = { ...def, options };
   }
   const inputs = call(setup.inputs || {}, opts);
+  // An input that picks the view names views by kind as much as by name (a
+  // preset's facing says down, up, side): each choice goes to the character's
+  // view of that name, else of that kind.
+  for (const [name, d] of Object.entries(inputs)) {
+    if (!d || !d.views) continue;
+    const vs = d.views.map((v) => {
+      if (views.includes(v.view)) return v;
+      const k = VK.KINDS.includes(v.view) ? v.view : VK.kindOf(v.view, kinds);
+      const byKind = views.find((x) => VK.kindOf(x, kinds) === k);
+      if (!byKind) throw new Error(`input ${name}: ${rig.name} has no view "${v.view}"`);
+      return { ...v, view: byKind };
+    });
+    inputs[name] = { ...d, views: vs };
+  }
   const viewInputs = Object.entries(inputs).filter(([, d]) => d.views);
   if (viewInputs.length > 1) throw new Error('only one input can pick the view');
-  for (const [name, d] of viewInputs) {
-    for (const v of d.views) if (!views.includes(v.view)) throw new Error(`input ${name}: ${rig.name} has no view "${v.view}"`);
-  }
   const viewByInput = viewInputs.length > 0;
   // Follow groups (a draw rule's wrappers, partedits.js): the same motion as
   // the group they stand in for, in every state and input.

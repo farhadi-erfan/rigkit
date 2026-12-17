@@ -181,7 +181,8 @@ function rigNote(cfgFile, w) {
   return `${r(w.rig)} isn't there: run ${w.ch.name}'s draw.py.`;
 }
 
-function setupOf(ch) { try { return 'down' in (rigOf(ch).views || {}) ? 'topdown' : 'side'; } catch (e) { return 'side'; } }
+// top-down when a view is seen from above, by kind (whatever it's called).
+function setupOf(ch, kinds = {}) { try { return Object.keys(rigOf(ch).views || {}).some((v) => VK.TOPDOWN.includes(VK.kindOf(v, kinds))) ? 'topdown' : 'side'; } catch (e) { return 'side'; } }
 function shownOf(cfg, ch) {
   let rig; try { rig = require('./config').readRig(ch); } catch (e) { rig = rigOf(ch); } // with its cloned views
   const views = new Set(Object.keys(rig.views || {}));
@@ -215,7 +216,11 @@ function check(cfgFile, p = read(cfgFile)) {
     try {
     const spec = merged(p.views, ((p.characters || {})[ch.name] || {}).views);
     const { views, shown } = shownOf(cfg, ch);
-    const has = (t) => { const [v, m] = String(t).split(':'); return m ? shown.has(`${v}:mirror`) : views.has(v); };
+    // A direction's view by name, else the character's view of that kind (a
+    // profile view called "walkSide" answers "right").
+    const kinds = (require('./config').setupFor(cfg, ch).viewKinds) || {};
+    const byKind = (v) => (views.has(v) ? v : [...views].find((x) => VK.kindOf(x, kinds) === v) || v);
+    const has = (t) => { const [v0, m] = String(t).split(':'); const v = byKind(v0); return m ? shown.has(`${v}:mirror`) : views.has(v); };
     const dirs = [];
     for (const [need, list] of [['required', spec.required], ['optional', spec.optional]]) for (const d of list) {
       const view = spec.map[d] || DEFAULT_MAP[d] || d;
@@ -225,9 +230,9 @@ function check(cfgFile, p = read(cfgFile)) {
       else dirs.push({ direction: d, need, view, ok: false });
     }
     const eyes = ((p.characters || {})[ch.name] || {}).eyes || [];
-    const quarter = [...views].filter((v) => /^(down|up)(Side|Right|Left)|quarter|three/i.test(v));
+    const quarter = [...views].filter((v) => ['quarter', 'downQuarter', 'upQuarter'].includes(VK.kindOf(v, kinds)));
     return {
-      character: ch.name, setup: setupOf(ch), views: [...views], directions: dirs,
+      character: ch.name, setup: setupOf(ch, kinds), views: [...views], directions: dirs,
       missing: dirs.filter((x) => !x.ok && x.need === 'required').map((x) => x.direction),
       unverified: quarter.length && !eyes.length ? quarter : [],
     };
