@@ -347,6 +347,32 @@ function framesOf(total, { every, frames, skip = 0 } = {}) {
 
 // Input overrides for a frame (facing=2, holding=true), checked against the
 // character's inputs. raw: "k=v,k=v" or an object. Returns {name: value}.
+// A render on one view (--view, the MCP frame tool's view): a character whose
+// input picks views gets that input set; otherwise its states are built once,
+// in memory, playing on the view (its files and outputs untouched).
+// -> {art: the art file to load, inputs: {name: value}}
+function forView(cfg, ch, view, art) {
+  if (!view) return { art, inputs: {} };
+  const { readRig, setupFor } = require('./config');
+  const rig = readRig(ch);
+  if (!rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${Object.keys(rig.views).join(', ')})`);
+  const setup = setupFor(cfg, ch);
+  const defs = (typeof setup.inputs === 'function' ? setup.inputs(ch.options) : setup.inputs) || {};
+  const pick = Object.entries(defs).find(([, d]) => d && d.views);
+  if (pick) {
+    const i = pick[1].views.findIndex((v) => v.view === view && !v.mirror);
+    if (i < 0) throw new Error(`${ch.name}'s ${pick[0]} input doesn't show "${view}" unmirrored`);
+    return { art, inputs: { [pick[0]]: i } };
+  }
+  const states = Object.fromEntries(Object.entries(setup.states || {}).map(([n, st]) => [n, { ...st, view }]));
+  const s2 = { ...setup, states };
+  const rive = require('./rive'), svg = require('./svg'), stamp = require('./stamp');
+  const { rml, frame } = rive.scene(rig, s2, ch);
+  const built = svg.build(rig, s2, ch, frame, stamp.sha(rml));
+  const file = path.join(require('os').tmpdir(), `rigkit-view-${process.pid}-${ch.name}-${view}.rigkit.js`);
+  fs.writeFileSync(file, `(function (g) {\n  const art = ${JSON.stringify(built)};\n  ((g.rigkit = g.rigkit || {}).art = g.rigkit.art || {})[${JSON.stringify(ch.name)}] = art;\n  if (typeof module === 'object' && module.exports) module.exports = art;\n})(typeof globalThis !== 'undefined' ? globalThis : this);\n`);
+  return { art: file, inputs: {}, temp: true };
+}
 function inputsFor(cfg, ch, raw) {
   if (raw == null || raw === '' || raw === true) return {};
   const pairs = typeof raw === 'object' ? Object.entries(raw) : String(raw).split(',').filter(Boolean).map((p) => {
@@ -371,4 +397,4 @@ function inputsFor(cfg, ch, raw) {
 }
 const RESVG_INPUTS = 'the resvg renderer draws inputs at their defaults; for an input override use the chromium engine (rigkit render --engine chromium, or engine "chromium")';
 
-module.exports = { open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };
+module.exports = { forView, open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };
