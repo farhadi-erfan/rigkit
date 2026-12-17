@@ -277,7 +277,13 @@ function layers(cfg, ch) {
   };
   const views = {};
   for (const [v, root] of Object.entries(withParts.views)) views[v] = tree(root, v);
-  return { character: ch.name, views, renamed: map };
+  // Views copied from a drawn one (8 directions, isometric): no drawing of
+  // their own yet, so Parts shows the parts they copy. kinds: what each shows.
+  const VK = require('./viewkinds');
+  const setupK = setupFor(cfg, ch).viewKinds || {};
+  const clones = Object.fromEntries(Object.entries(require('./views').read(require('./edits'), ch)).filter(([n, e]) => e && !withParts.views[n] && withParts.views[e.from]).map(([n, e]) => [n, { from: e.from }]));
+  const kinds = Object.fromEntries([...Object.keys(views), ...Object.keys(clones)].map((v) => [v, VK.kindOf(v, setupK)]));
+  return { character: ch.name, views, clones, kinds, renamed: map };
 }
 
 // ---- the assistants (proposals only: nothing is written) ----------------------------------

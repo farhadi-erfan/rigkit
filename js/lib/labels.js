@@ -14,14 +14,19 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const words = (s) => s.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').toLowerCase().trim();
 
 // A part's label from its id. view: the view it's in; views: the character's
-// views (the first one's parts have no prefix; the others' start with the
-// view's initial: sArmN in the side view, uHead in the up view).
+// views. The first view's parts have no prefix; another view's start with its
+// initial (sArmN in the side view, uHead in the up view) or with its name
+// (quarter_armL); a copied view's add its name to the parts it copies
+// (downRight_sArmN).
 function auto(name, view, views = []) {
   let n = String(name);
-  if (view && views.length > 1 && view !== views[0]) {
-    const i = view.charAt(0);
-    if (n.length > 1 && n.charAt(0) === i && /[A-Z]/.test(n.charAt(1))) n = n.slice(1);
-    else if (n.length > 2 && n.charAt(0) === i && n.charAt(1) === 'm' && /[A-Z]/.test(n.charAt(2))) n = n.slice(1); // smSmile
+  let named = false;
+  for (const v of [view, ...views]) if (v && n.length > v.length + 1 && n.startsWith(v + '_')) { n = n.slice(v.length + 1); named = true; break; }
+  if (named || (view && views.length > 1 && view !== views[0])) {
+    const ini = new Set(views.slice(1).map((v) => v.charAt(0)));
+    if (view) ini.add(view.charAt(0));
+    if (n.length > 1 && ini.has(n.charAt(0)) && /[A-Z]/.test(n.charAt(1)) && !(n.charAt(0) === 'm' && !ini.has('m'))) n = n.slice(1);
+    else if (n.length > 2 && ini.has(n.charAt(0)) && n.charAt(1) === 'm' && /[A-Z]/.test(n.charAt(2))) n = n.slice(1); // smSmile
     n = n.charAt(0).toLowerCase() + n.slice(1);
   }
   // An expression option of the mouth: mSmile -> "Mouth: smile".

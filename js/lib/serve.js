@@ -464,9 +464,14 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       if (d && name === 'drawing.json') return send(res, 200, JSON.stringify(PE.drawing(d)), 'application/json');
       // The reference under the parts: reference.json's image, which usually sits
       // outside parts/ (../reference-front.png), where a URL with ../ can't reach.
+      // ?view=: that view's reference (its own, else reference-<view>.png beside
+      // the drawing); with none, the first view's.
       if (d && name === 'reference-image') {
-        let img = null;
-        try { img = JSON.parse(fs.readFileSync(path.join(partsD, 'reference.json'), 'utf8')).image; } catch (e) { /* none */ }
+        let r = {};
+        try { r = JSON.parse(fs.readFileSync(path.join(partsD, 'reference.json'), 'utf8')); } catch (e) { /* none */ }
+        const v = /^[\w-]+$/.test(url.searchParams.get('view') || '') ? url.searchParams.get('view') : null;
+        const beside = v && fs.existsSync(path.resolve(partsD, '..', `reference-${v}.png`)) ? `../reference-${v}.png` : null;
+        const img = (v && ((r.views || {})[v] || beside)) || (v ? null : r.image);
         return file(res, img ? publicFile(root, path.relative(root, path.resolve(partsD, img))) : null);
       }
       const svgM = name.match(/^([a-zA-Z0-9_-]+)\.svg$/);
