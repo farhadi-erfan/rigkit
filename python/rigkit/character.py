@@ -421,10 +421,10 @@ class Character:
                 layout.append(entry)
         with open(os.path.join(folder, 'layout.json'), 'w') as f:
             json.dump(layout, f, indent=0)
-        refs = [d['reference'] for d in self.views.values() if d['reference'] and os.path.exists(os.path.join(self.here, d['reference']))]
+        refs = {v: os.path.relpath(os.path.join(self.here, d['reference']), folder) for v, d in self.views.items() if d['reference'] and os.path.exists(os.path.join(self.here, d['reference']))}
         ref = {'stage': list(self.stage)}
-        if refs:  # the editor shows the first view's reference under the parts
-            ref.update({'image': os.path.relpath(os.path.join(self.here, refs[0]), folder), 'crop': None, 'scale': 1, 'offset': [0, 0]})
+        if refs:  # the editor shows each view's reference under that view's parts (image: the first, for older editors)
+            ref.update({'image': next(iter(refs.values())), 'views': refs, 'crop': None, 'scale': 1, 'offset': [0, 0]})
         with open(os.path.join(folder, 'reference.json'), 'w') as f:
             json.dump(ref, f)
         print('wrote', len(layout), 'parts to', os.path.relpath(folder))

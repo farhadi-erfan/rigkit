@@ -2819,7 +2819,8 @@ async function pOpen() {
   if (!D) await loadChar();
   if (!D) return;
   const keep = $('pView').value;
-  $('pView').innerHTML = ''; for (const v of D.views) $('pView').add(new Option(v, v));
+  $('pView').innerHTML = ''; for (const v of D.views) $('pView').add(new Option(viewLabel(v), v));
+  $('pView').onchange = () => { try { $('partsFrame').contentWindow.postMessage({ rigkit: 'show-view', view: $('pView').value }, location.origin); } catch (e) { /* not open */ } };
   if (D.views.includes(keep)) $('pView').value = keep;
   const c = AI && AI.chat;
   $('pChatWho').innerHTML = !c ? '' : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
@@ -2896,6 +2897,11 @@ addEventListener('message', (ev) => {
 });
 // The parts editor's "Ask the assistant about this part": open the panel, on
 // the part's view, with the part named in the message box.
+// The view Parts shows: the assistant works on the same one.
+addEventListener('message', (ev) => {
+  if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'view-shown') return;
+  if ([...$('pView').options].some((o) => o.value === ev.data.view)) $('pView').value = ev.data.view;
+});
 addEventListener('message', async (ev) => {
   if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'ask-part') return;
   await asstOpen('parts', { focus: false });

@@ -28,7 +28,14 @@ function context(charDir, ch, rig, view, setup) {
   const pe = PE.read(charDir);
   const merged = PE.merge(fresh, pe).layout;
   const views = Object.keys(rig.views);
+  // A view copied from a drawn one has no parts of its own: work on the parts
+  // it copies, over its own reference.
+  let copyOf = null;
+  try { const c = require('./views').read(require('./edits'), ch)[view]; if (c && c.from && !fresh.some((e) => e[6] === view || (e[5] === 'view' && e[0].split('|')[0] === view))) copyOf = c.from; } catch (e) { /* no copies */ }
+  const asked = copyOf ? view : null;
+  if (copyOf) view = copyOf;
   view = views.includes(view) ? view : views[0];
+  const kind = require('./viewkinds').kindOf(asked || view, (setup && setup.viewKinds) || {});
   const inView = (e) => (views.length < 2 ? true : e[5] === 'view' ? e[0].split('|')[0] === view : e[6] ? e[6] === view : true);
   // Parents: each run's part, and that part's parent part.
   const runs = PE.runsOf(rig);
@@ -78,11 +85,15 @@ function context(charDir, ch, rig, view, setup) {
   let image = null;
   try {
     const ref = JSON.parse(fs.readFileSync(path.join(partsDir, 'reference.json'), 'utf8'));
-    const f = ref.image && path.resolve(partsDir, ref.image);
+    // This view's own reference, else (older parts) the first view's.
+    const want = asked || view;
+    const own = (ref.views || {})[want] || (fs.existsSync(path.join(charDir, `reference-${want}.png`)) ? `../reference-${want}.png` : null);
+    const img = own || (ref.views && Object.keys(ref.views).length ? null : ref.image);
+    const f = img && path.resolve(partsDir, img);
     if (f && fs.existsSync(f) && fs.statSync(f).size < 4e6) image = { mime: /\.jpe?g$/i.test(f) ? 'image/jpeg' : /\.webp$/i.test(f) ? 'image/webp' : 'image/png', data: fs.readFileSync(f).toString('base64') };
   } catch (e) { /* no reference */ }
   const ctx = {
-    name: ch.name, view, stage, parts: parts.map(({ entry, svgBox, ...p }) => p), allParts: [...new Set([...allParts, ...merged.map((e) => fileName(e[0]))])],
+    name: ch.name, view: asked || view, kind, copyOf, stage, parts: parts.map(({ entry, svgBox, ...p }) => p), allParts: [...new Set([...allParts, ...merged.map((e) => fileName(e[0]))])],
     groups: groups.map((g) => ({ name: g.name, options: g.options })), palette: top(fills).slice(0, 16), ink: top(strokes)[0] || '#3B2A20', line: +(top(widths)[0] || 5), hasImage: !!image,
   };
   return { ctx, image, state: { fresh, merged, pe, parts, groups, view, views, inView, runs, parentOf } };

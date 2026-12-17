@@ -72,7 +72,7 @@
     <button class="b" id="undo" title="Undo (Ctrl/⌘ Z)">Undo</button><button class="b" id="redo" title="Redo (Shift+Ctrl/⌘ Z or Ctrl Y)">Redo</button>
     <span class="sep"></span>
     <button class="b" data-k="KeyF" title="Mirror the selected part left to right (F)">Mirror</button><button class="b" data-k="KeyR" title="Set the selected part's rotation to 0 (R)">No rotation</button>
-    <button class="b" data-k="BracketLeft" title="Send the selected part one layer back ([)">Back</button><button class="b" data-k="BracketRight" title="Bring the selected part one layer forward (])">Front</button>
+    <button class="b" data-k="BracketLeft" title="Send the selected part one layer back ([)">Send back</button><button class="b" data-k="BracketRight" title="Bring the selected part one layer forward (])">Bring forward</button>
     <span class="sep"></span>
     <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button><button class="b" id="colorsBtn" title="Colour variants: name some of this character's colours (hair, robe…) and list other looks; the game picks one per copy">Colour variants…</button>
     <span class="sep"></span>
@@ -167,6 +167,7 @@ async function open(name) {
   layout.forEach((e) => { while (e.length < 6) e.push(e.length === 3 ? 1 : e.length === 4 ? 0 : ''); });
   try { ref = await (await fetch(`${base()}/reference.json`)).json(); if (ref.stage) [STAGE.w, STAGE.h] = ref.stage; if (!ref.image) throw new Error('no reference image'); refImg = await load(`${base()}/reference-image?t=${Date.now()}`); if (!ref.crop) ref.crop = [0, 0, refImg.naturalWidth, refImg.naturalHeight]; }
   catch (e) { ref = null; refImg = null; }
+  for (const k of Object.keys(refByView)) delete refByView[k];
   imgs = {}; alpha = {};
   await Promise.all([...new Set(layout.map(file))].map(async (f) => {
     const i = await load(`${base()}/${f}.svg?t=${Date.now()}`);
@@ -178,10 +179,29 @@ async function open(name) {
   shown = {}; picked.clear();
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
   hidden.clear(); locked.clear(); more.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
-  window.RIGKIT_READY = null; await loadLayers(); await loadDrawing(); window.RIGKIT_READY = name;
+  window.RIGKIT_READY = null; await loadLayers(); await loadDrawing(); window.RIGKIT_READY = name; tellView();
   if (warn) status('Some edits no longer match draw.py\'s parts: ' + warn);
 }
 
+// A view by name, with what it shows when the name doesn't say it.
+const KIND_WORDS = { front: 'facing us', quarter: 'three-quarter', side: 'profile', back: 'from behind', down: 'top-down, facing us', up: 'top-down, from behind', downQuarter: 'diagonal, facing us', upQuarter: 'diagonal, from behind' };
+function viewName(v) {
+  const k = ((LY.tree || {}).kinds || {})[v];
+  return v + (k && k !== v ? ` (${KIND_WORDS[k] || k})` : '');
+}
+// Show a view: a drawn one, or a copy (its own reference over the parts it copies).
+function showView(v) {
+  const c = ((LY.tree || {}).clones || {})[v];
+  shown.copy = c ? v : null;
+  shown.view = c ? c.from : v;
+  picked.add('view');
+  if (sel >= 0 && !visible(layout[sel])) sel = -1;
+  buildGroups(); renderLayers(); draw();
+  tellView();
+  status(c ? `${v} is a copy of ${c.from} until it's drawn on its own: these are ${c.from}'s parts${refHas(v) ? `, over ${v}'s reference` : ''}.` : '');
+}
+const tellView = () => { try { window.parent.postMessage({ rigkit: 'view-shown', view: shown.copy || curView() }, location.origin); } catch (e) { /* standalone */ } };
+const refHas = (v) => !!(ref && ((ref.views && ref.views[v]) || refByView[v]));
 function buildGroups() {
   const box = $('groups'); box.innerHTML = '';
   const opts = {};
@@ -195,6 +215,14 @@ function buildGroups() {
   for (const [g, set] of Object.entries(opts)) {
     const l = document.createElement('label'); const t = document.createElement('span'); t.textContent = g; l.append(t);
     const s = document.createElement('select');
+    if (g === 'view') {
+      t.textContent = 'view';
+      for (const o of set) s.add(new Option(viewName(o), o, false, !shown.copy && o === shown[g]));
+      for (const [c, e] of Object.entries((tree && tree.clones) || {})) if (set.has(e.from)) s.add(new Option(`${viewName(c)}: a copy of ${e.from}`, c, false, shown.copy === c));
+      s.onchange = () => { s.blur(); showView(s.value); };
+      l.append(s); box.append(l);
+      continue;
+    }
     for (const o of set) s.add(new Option(o, o, false, o === shown[g]));
     s.onchange = () => { s.blur(); shown[g] = s.value; picked.add(g); if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); renderLayers(); };
     l.append(s); box.append(l);
@@ -217,11 +245,22 @@ function transform(c, e) {
   c.translate(-i.naturalWidth / 2, 0);
 }
 
+// Each view's own reference, loaded when that view first shows (null: it has none).
+const refByView = {};
+function viewRef() {
+  const v = shown.copy || curView();
+  if (!v || !ref || !(ref.views || ref.image)) return refImg;
+  if (v in refByView) return refByView[v] || (ref.views && Object.keys(ref.views).length ? null : refImg);
+  refByView[v] = null;
+  load(`${base()}/reference-image?view=${encodeURIComponent(v)}&t=${Date.now()}`).then((i) => { refByView[v] = i; draw(); }, () => {});
+  return null;
+}
 function drawRef() {
-  if (!refImg) return;
-  const [x0, y0, x1, y1] = ref.crop;
+  const img = viewRef();
+  if (!img) return;
+  const [x0, y0, x1, y1] = img === refImg ? ref.crop : [0, 0, img.naturalWidth, img.naturalHeight];
   ctx.globalAlpha = +$('refop').value;
-  ctx.drawImage(refImg, x0, y0, x1 - x0, y1 - y0, ref.offset[0], ref.offset[1], (x1 - x0) * ref.scale, (y1 - y0) * ref.scale);
+  ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, ref.offset[0], ref.offset[1], (x1 - x0) * ref.scale, (y1 - y0) * ref.scale);
   ctx.globalAlpha = 1;
 }
 
@@ -912,8 +951,8 @@ cv.addEventListener('dblclick', (ev) => { const n = hit(toStage(ev)); if (n >= 0
 addEventListener('message', async (ev) => {
   if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'show-view') return;
   if (!LY.tree) await loadLayers();
-  if (!LY.tree || !LY.tree.views[ev.data.view]) return;
-  shown.view = ev.data.view; buildGroups(); renderLayers(); draw();
+  if (!LY.tree || !(LY.tree.views[ev.data.view] || (LY.tree.clones || {})[ev.data.view])) return;
+  showView(ev.data.view);
 });
 addEventListener('message', async (ev) => {
   if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'isolate') return;
@@ -931,7 +970,7 @@ addEventListener('message', async (ev) => {
 });
 $('askPart').onclick = () => {
   const e = sel >= 0 ? layout[sel] : null;
-  window.parent.postMessage({ rigkit: 'ask-part', part: e ? file(e) : '', view: e ? (group(e) === 'view' ? option(e) : e[6] || '') : shown.view || '' }, location.origin);
+  window.parent.postMessage({ rigkit: 'ask-part', part: e ? file(e) : '', view: e ? (group(e) === 'view' ? option(e) : e[6] || '') : shown.copy || shown.view || '' }, location.origin);
 };
 
 $('save').onclick = save;

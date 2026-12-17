@@ -67,6 +67,10 @@ const cases = { rig: 'Whole body', tail: 'Tail', armL: 'Left arm', foreR: 'Right
 for (const [id, want] of Object.entries(cases)) assert.strictEqual(L.auto(id, id.startsWith('s') && id !== 'sweat' ? 'side' : 'front', views), want, id);
 assert.strictEqual(L.auto('uHandL', 'up', ['down', 'up', 'side']), 'Left hand');
 assert.strictEqual(L.auto('sweat', 'front', views), 'Sweat', 'no prefix stripped in the first view');
+// A view named in the part (quarter_armL), and a copied view's parts (downRight_sArmN).
+assert.strictEqual(L.auto('quarter_armL', 'quarter', ['front', 'quarter', 'side']), 'Left arm');
+assert.strictEqual(L.auto('quarter_mPant', 'quarter', ['front', 'quarter', 'side']), 'Mouth: pant');
+assert.strictEqual(L.auto('downRight_sArmN', 'downRight', ['down', 'up', 'side', 'downRight']), 'Near arm');
 assert.throws(() => L.validate({ a: '' }), /1 to 40/);
 
 // ---- 3. the CLI, on a copy --------------------------------------------------------

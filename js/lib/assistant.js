@@ -291,7 +291,9 @@ function partsSchema() {
 
 function partsPrompt(ctx, message, history) {
   const lines = ctx.parts.map((p) => `- ${p.name}${p.of ? ` (more of ${p.of}, drawn above its children)` : ''}${p.group ? ` [${p.group}: ${p.option}${p.shown ? ', shown' : ''}]` : ''} on ${p.parent || '(root)'}: box ${p.box.map((v) => Math.round(v)).join(' ')}; ${p.paints}${(p.paths || []).length > 1 ? '\n' + p.paths.map((q) => `    path ${q.i}: ${q.paint}, box ${q.box.map((v) => Math.round(v)).join(' ')}${q.d ? `: ${q.d}` : ''}`).join('\n') : p.d ? `\n    paths: ${p.d}` : ''}`);
-  return `You redraw and add parts of "${ctx.name}", a 2D vector character in rigkit, ${ctx.view} view. Coordinates are stage pixels (the stage is ${ctx.stage[0]} x ${ctx.stage[1]}, y down)${ctx.hasImage ? '; the attached image is the reference the character was drawn from' : ''}.
+  const KW = { front: 'facing the viewer', quarter: 'three-quarter, turned partly away', side: 'in profile', back: 'from behind', down: 'seen from above, facing the viewer', up: 'seen from above, from behind', downQuarter: 'seen from above, diagonal, facing the viewer', upQuarter: 'seen from above, diagonal, from behind' };
+  const how = `${ctx.view} view${ctx.kind && KW[ctx.kind] ? ` (${KW[ctx.kind]})` : ''}${ctx.copyOf ? `, which is still a copy of the ${ctx.copyOf} view: the parts below are ${ctx.copyOf}'s` : ''}`;
+  return `You redraw and add parts of "${ctx.name}", a 2D vector character in rigkit, ${how}. Coordinates are stage pixels (the stage is ${ctx.stage[0]} x ${ctx.stage[1]}, y down)${ctx.hasImage ? '; the attached image is the reference the character was drawn from' : ''}.
 
 The style: flat colours, outlines in ${ctx.ink} about ${ctx.line} px wide, round joins. Keep new shapes in that style: same outline colour and width, colours from the palette below where they fit.
 Palette in use: ${ctx.palette.join(', ')}.
