@@ -84,6 +84,8 @@
   #libList .lid { font-weight: 600; white-space: nowrap; }
   #libList .lt { opacity: .75; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #libList .ls { margin-left: auto; font-size: 10.5px; opacity: .7; white-space: nowrap; }
+  #libList .star { color: var(--accent); opacity: 1; }
+  #libList button.on .star { color: inherit; }
   #libList .lhead { padding: 4px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--panel); position: sticky; top: 0; }
   #libInfo { font-size: 12px; min-height: 34px; }
   #libCats { display: flex; flex-wrap: wrap; gap: 3px; }
@@ -459,12 +461,12 @@
     </div>
     <aside id="aLib" aria-label="Motion library" hidden>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Motion library</h2><button class="b" id="libClose" title="Close (Esc); a clip you haven't kept is dropped" aria-label="Close the motion library">✕</button></div>
-      <p class="hint" style="margin:0">Every clip in one list. Click one (or ↑ ↓) to play it on this character; nothing is saved until you Keep it. CMU clips download the first time (free).</p>
+      <p class="hint" style="margin:0">Every 100STYLE and CMU clip. ★ ones are built in and listed first; the rest download the first time (free). Click one (or ↑ ↓) to play it on this character; nothing is saved until you Keep it.</p>
       <input id="libQ" type="search" placeholder="Search every clip: zombie, salsa, basketball…" aria-label="Search the motion library">
       <div id="libCats" role="group" aria-label="Categories"></div>
       <div class="row" style="margin:0;gap:6px;align-items:center;flex-wrap:wrap">
         <span class="hint" title="The view a clip suits: measured for clips that ship with rigkit, judged from the description for CMU's (~)">Suits</span><span class="seg" id="libSuits" role="group" aria-label="Clips that suit the view"><button type="button" data-v="side" aria-pressed="true">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button><button type="button" data-v="any" aria-pressed="false">Any</button></span>
-        <select id="libSrc" aria-label="Source"><option value="">All sources</option><option value="shipped">Ships with rigkit</option><option value="100style">100STYLE</option><option value="cmu">CMU</option></select>
+        <select id="libSrc" aria-label="Source"><option value="">All sources</option><option value="100style">100STYLE</option><option value="cmu">CMU</option></select>
         <label class="tick"><input type="checkbox" id="libLoops"> loops</label>
       </div>
       <div id="libList" role="listbox" aria-label="Clips"></div>
@@ -1981,10 +1983,11 @@ function libRows() {
   const words = $('libQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const src = $('libSrc').value, loops = $('libLoops').checked;
   const keep = (c) => (LIB.suits === 'any' || c.view === LIB.suits)
-    && (!src || (src === 'shipped' ? c.shipped : c.set === src))
+    && (!src || c.set === src)
     && (!loops || c.loop)
     && words.every((w) => `${c.id} ${c.title} ${(c.tags || []).join(' ')} ${c.source || ''} ${c.category}`.toLowerCase().includes(w));
-  const base = (LIB.clips || []).filter(keep);
+  // Built-in clips (in rigkit, no download) first; the list keeps its order otherwise.
+  const base = (LIB.clips || []).filter(keep).sort((a, b) => (b.shipped ? 1 : 0) - (a.shipped ? 1 : 0));
   const byCat = {}; for (const c of base) byCat[c.category] = (byCat[c.category] || 0) + 1;
   return { rows: LIB.cat ? base.filter((c) => c.category === LIB.cat) : base, byCat, total: base.length };
 }
@@ -1992,7 +1995,7 @@ function libPaint() {
   const { rows, byCat, total } = libRows(), box = $('libList');
   $('libCats').innerHTML = `<button type="button" data-cat="" aria-pressed="${!LIB.cat}">All<span class="n">${total}</span></button>` +
     LIB.cats.filter((c) => byCat[c] || c === LIB.cat).map((c) => `<button type="button" data-cat="${escH(c)}" aria-pressed="${LIB.cat === c}">${escH(c)}<span class="n">${byCat[c] || 0}</span></button>`).join('');
-  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits the ${c.view} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? '' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.shipped ? c.title : c.id)}</span><span class="ls">${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${escH(c.view)} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
+  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits the ${c.view} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? ' · ★ built in: plays without a download' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.shipped ? c.title : c.id)}</span><span class="ls">${c.shipped ? '<span class="star" aria-label="built in">★</span> ' : ''}${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${escH(c.view)} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
   const shown = rows.slice(0, LIB.shown);
   box.innerHTML = shown.map(row).join('') + (rows.length > shown.length ? `<button type="button" class="more" data-more="1">Show ${Math.min(300, rows.length - shown.length)} more of ${rows.length - shown.length}</button>` : '')
     || `<p class="hint" style="padding:8px">No clip matches.${LIB.suits !== 'any' ? ' Try Suits: Any.' : ''}</p>`;
