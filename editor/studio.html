@@ -461,12 +461,12 @@
     </div>
     <aside id="aLib" aria-label="Motion library" hidden>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Motion library</h2><button class="b" id="libClose" title="Close (Esc); a clip you haven't kept is dropped" aria-label="Close the motion library">✕</button></div>
-      <p class="hint" style="margin:0">Every 100STYLE and CMU clip. ★ ones are built in and listed first; the rest download the first time (free). Click one (or ↑ ↓) to play it on this character; nothing is saved until you Keep it.</p>
+      <p class="hint" style="margin:0">Our own animations, then every 100STYLE and CMU clip. ★ ones are built in and listed first; the rest download the first time (free). Click one (or ↑ ↓) to play it on this character; nothing is saved until you Keep it.</p>
       <input id="libQ" type="search" placeholder="Search every clip: zombie, salsa, basketball…" aria-label="Search the motion library">
       <div id="libCats" role="group" aria-label="Categories"></div>
       <div class="row" style="margin:0;gap:6px;align-items:center;flex-wrap:wrap">
         <span class="hint" title="The view a clip suits: measured for clips that ship with rigkit, judged from the description for CMU's (~)">Suits</span><span class="seg" id="libSuits" role="group" aria-label="Clips that suit the view"><button type="button" data-v="side" aria-pressed="true">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button><button type="button" data-v="any" aria-pressed="false">Any</button></span>
-        <select id="libSrc" aria-label="Source"><option value="">All sources</option><option value="100style">100STYLE</option><option value="cmu">CMU</option></select>
+        <select id="libSrc" aria-label="Source"><option value="">All sources</option><option value="rigkit">rigkit (ours)</option><option value="100style">100STYLE</option><option value="cmu">CMU</option></select>
         <label class="tick"><input type="checkbox" id="libLoops"> loops</label>
       </div>
       <div id="libList" role="listbox" aria-label="Clips"></div>
@@ -1995,14 +1995,14 @@ function libPaint() {
   const { rows, byCat, total } = libRows(), box = $('libList');
   $('libCats').innerHTML = `<button type="button" data-cat="" aria-pressed="${!LIB.cat}">All<span class="n">${total}</span></button>` +
     LIB.cats.filter((c) => byCat[c] || c === LIB.cat).map((c) => `<button type="button" data-cat="${escH(c)}" aria-pressed="${LIB.cat === c}">${escH(c)}<span class="n">${byCat[c] || 0}</span></button>`).join('');
-  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits the ${c.view} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? ' · ★ built in: plays without a download' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.shipped ? c.title : c.id)}</span><span class="ls">${c.shipped ? '<span class="star" aria-label="built in">★</span> ' : ''}${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${escH(c.view)} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
+  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''} · ${c.category} · suits the ${c.view} view${c.measured ? '' : ' (judged from its description)'}${c.shipped ? ' · ★ built in: plays without a download' : ' · downloads on first use'}`)}"><span class="lid">${escH(c.set === 'rigkit' ? c.state : c.shipped ? c.id : c.title)}</span><span class="lt">${escH(c.set === 'rigkit' ? 'ours' : c.shipped ? c.title : c.id)}</span><span class="ls">${c.shipped ? '<span class="star" aria-label="built in">★</span> ' : ''}${c.loop ? '↻ ' : ''}${c.measured ? '' : '~'}${escH(c.view)} · ${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
   const shown = rows.slice(0, LIB.shown);
   box.innerHTML = shown.map(row).join('') + (rows.length > shown.length ? `<button type="button" class="more" data-more="1">Show ${Math.min(300, rows.length - shown.length)} more of ${rows.length - shown.length}</button>` : '')
     || `<p class="hint" style="padding:8px">No clip matches.${LIB.suits !== 'any' ? ' Try Suits: Any.' : ''}</p>`;
   const on = box.querySelector('button.on'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
 // What a clip is called (and its state named after): a shipped clip's id, a CMU clip's description.
-function libLabel(id) { const c = (LIB.clips || []).find((x) => x.id === id); return c && !c.shipped ? c.title.replace(/\s*\(.*$/, '').split(/[,;]/)[0].trim().slice(0, 36) || id : null; }
+function libLabel(id) { const c = (LIB.clips || []).find((x) => x.id === id); if (c && c.set === 'rigkit') return c.state; return c && !c.shipped ? c.title.replace(/\s*\(.*$/, '').split(/[,;]/)[0].trim().slice(0, 36) || id : null; }
 function libName(id) {
   let base = String(id).toLowerCase().replace(/[^\w-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'clip';
   if (/^\d/.test(base)) base = 'cmu-' + base;
@@ -2017,6 +2017,19 @@ async function libPreview(id, label) {
   const name = LIB.live && LIB.live.id === id && $('libName').value ? $('libName').value : libName(label || id);
   $('libInfo').textContent = `Loading ${label || id}…`;
   try {
+    // Our own clips (the biped preset's states): the server works the keys out for this character.
+    if (/^rigkit:/.test(id)) {
+      const pr = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/ours?state=${encodeURIComponent(id.slice(7))}&as=${encodeURIComponent(name)}`)).then(async (r) => { if (!r.ok) throw new Error(await r.text()); return r.json(); });
+      if (seq !== LIB.seq) return;
+      const e = pr.poses[name];
+      LIB.live = { id, label: label || id, name, out: { frames: e.frames, loop: e.loop, view: e.view, notes: [] }, proposal: pr };
+      $('libName').value = name;
+      await previewProposal(pr);
+      if (seq !== LIB.seq) return;
+      $('libKeep').disabled = false; $('libDrop').disabled = false;
+      $('libInfo').innerHTML = `<b>${escH(label || id)}</b>: one of rigkit's own, ${e.frames} frames${e.loop ? ', loops' : ', plays once'}, the <b>${escH(e.view)}</b> view${e.switches ? `, ${Object.entries(e.switches).map(([g, o]) => `${escH(g)} ${escH(o)}`).join(', ')}` : ''}; keys ${Object.keys(e.parts).length} parts.`;
+      return;
+    }
     const args = ['from-mocap', id, '--view', LIB.view, '--keys', ...($('libCycle').checked ? ['--cycle'] : []), ...($('libDrawn').checked ? ['--drawn', 'front'] : [])];
     if (D.art.meta.states.includes(name) && !(LIB.live && LIB.live.name === name)) args.push('--state', name);
     const out = await editCmd({ tool: 'anim', character: cur.name, json: true, args });

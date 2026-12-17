@@ -85,7 +85,7 @@ const categorize = (text) => { const t = String(text).toLowerCase(); for (const 
 const FRONT_WORDS = /cartwheel|sideways|side ?step|sidestep|jumping jack|wave|waving|clap|stretch|yoga|lateral|left and right|signal|conduct|danc|salsa|lindy|twist|arms? (up|out|over)|star ?jump|jack\b/;
 const guessView = (text) => (FRONT_WORDS.test(String(text).toLowerCase()) ? 'front' : 'side');
 
-// Every clip in one list: the ones that ship with rigkit (view measured by
+// Every clip in one list: our own (the biped preset's states), the ones that ship with rigkit (view measured by
 // rigkit mocap measure) and CMU's catalog (view guessed from its description;
 // it downloads on first use). -> [{id, title, source, set, loop, seconds, category, view, measured}]
 function all() {
@@ -93,7 +93,33 @@ function all() {
   const have = new Set(shipped.map((c) => (String(c.source).match(/^CMU (\d+_\d+)/) || [])[1]).filter(Boolean));
   const own = shipped.map((c) => ({ id: c.id, title: c.title, source: c.source, set: c.set, loop: !!c.loop, seconds: c.seconds, tags: c.tags, category: categorize(`${c.title} ${(c.tags || []).filter((t) => !['loop', 'style'].includes(t)).join(' ')}`), view: c.view || guessView(c.title), measured: !!c.view, shipped: true }));
   const cmu = catalog().filter((c) => !have.has(c.id) && !/^unknown$/i.test(c.title.trim())).map((c) => ({ id: c.id, title: c.title, source: `CMU ${c.id}`, set: 'cmu', loop: false, category: categorize(c.title), view: guessView(c.title), measured: false, shipped: false }));
-  return [...own, ...cmu];
+  return [...ours(), ...own, ...cmu];
+}
+
+// Our own: the full biped preset's hand-made states (rigkit/presets/biped),
+// worked out for the character they're played on. Not motion capture: they
+// key the biped's parts, faces included.
+const OURS_CATEGORY = { walk: 'Walks', sneak: 'Walks', 'ex-march': 'Exercise', run: 'Runs', pounce: 'Jumps', land: 'Jumps', crouch: 'Everyday', press: 'Everyday', grab: 'Everyday', climb: 'Climb & fall', fall: 'Climb & fall', hang: 'Climb & fall', splat: 'Climb & fall' };
+function ours() {
+  const biped = require('../presets/biped');
+  const P = biped.poses({});
+  return Object.entries(biped.states).map(([name, st]) => ({
+    id: `rigkit:${name}`, title: name.replace(/^ex-/, 'stretch: ').replace(/-/g, ' '), source: 'rigkit biped preset', set: 'rigkit',
+    loop: !!(P[name] && P[name].loop), seconds: P[name] ? +(P[name].frames / 60).toFixed(2) : null,
+    category: OURS_CATEGORY[name] || (/^ex-/.test(name) ? 'Exercise' : 'Gestures'), view: st.view || 'front', measured: true, shipped: true, state: name,
+  }));
+}
+// One of them as a proposal for a character: {poses: {<as>: {frames, loop, view, switches, parts}}}.
+function oursProposal(name, ch, rig, as = name) {
+  const biped = require('../presets/biped');
+  const st = biped.states[name];
+  if (!st) throw new Error(`rigkit's biped preset has no state "${name}"`);
+  const P = biped.poses((ch && ch.options) || {})[name] || { frames: 60, loop: true, parts: {} };
+  const have = new Set(Object.keys(require('./states').partsOf(rig)));
+  const parts = Object.fromEntries(Object.entries(P.parts || {}).filter(([p]) => have.has(p)).map(([p, c]) => [p, JSON.parse(JSON.stringify(c))]));
+  if (!Object.keys(parts).length) throw new Error(`${name} keys the biped's parts, and this character has none of them`);
+  const switches = Object.fromEntries(Object.entries(st).filter(([k]) => k !== 'view'));
+  return { poses: { [as]: { frames: P.frames, loop: !!P.loop, view: st.view || 'front', ...(Object.keys(switches).length ? { switches } : {}), parts } } };
 }
 
 // Measure each shipped clip's view (mocap.detectView) into index.json.
@@ -114,4 +140,4 @@ function measure({ say = () => {} } = {}) {
 }
 
 const credits = () => index().credits || {};
-module.exports = { LIB, index, catalog, search, resolve, credits, CMU_URL, all, measure, categorize, guessView, CATEGORY_NAMES };
+module.exports = { LIB, index, catalog, search, resolve, credits, CMU_URL, all, ours, oursProposal, measure, categorize, guessView, CATEGORY_NAMES };

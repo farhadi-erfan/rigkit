@@ -39,4 +39,14 @@ assert.strictEqual(L.categorize('run/jog, veer left'), 'Runs');
 assert.strictEqual(L.categorize('A comforts B (2 subjects - subject A)'), 'Two people');
 assert.strictEqual(L.guessView('cartwheel'), 'front');
 assert.strictEqual(L.guessView('walk'), 'side');
+// Our own: the full biped preset's states, as proposals for a character.
+const ours = all.filter((c) => c.set === 'rigkit');
+assert.strictEqual(ours.length, Object.keys(require('../js/presets/biped').states).length);
+const { readRig } = require('../js/lib/config');
+const cat = require(path.join(ROOT, 'rigkit.config.js')).characters.map((c) => (typeof c === 'string' ? null : c)).find((c) => c && /cat/.test(c.rig));
+if (cat) {
+  const ch = { ...cat, rig: path.resolve(ROOT, cat.rig) };
+  const pr = L.oursProposal('pounce', ch, readRig(ch), 'my-pounce').poses['my-pounce'];
+  assert.strictEqual(pr.view, 'side'); assert.deepStrictEqual(pr.switches, { mouth: 'open' }); assert.ok(Object.keys(pr.parts).length > 3);
+}
 console.log('motion library: ok');

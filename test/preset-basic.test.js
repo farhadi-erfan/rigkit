@@ -9,7 +9,7 @@ const { spawnSync } = require('child_process');
 const BIN = path.join(__dirname, '..', 'bin', 'rigkit.js');
 const basic = require('../js/presets/biped/basic');
 const biped = require('../js/presets/biped');
-assert.deepStrictEqual(Object.keys(basic.states), ['idle', 'walk', 'run', 'wave', 'look', 'cheer', 'fall', 'sleep']);
+assert.deepStrictEqual(Object.keys(basic.states), ['idle']);
 for (const k of Object.keys(basic.states)) assert.deepStrictEqual(basic.states[k], biped.states[k], k);
 assert.strictEqual(basic.poses, biped.poses);
 assert.strictEqual(basic.inputs, biped.inputs);
