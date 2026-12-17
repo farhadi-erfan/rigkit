@@ -3,16 +3,18 @@
 // `node bin/rigkit.js check` confirms each matches its rig and config. Add
 // The SVG is the output; --rive adds the optional Rive fallback export
 // (needs your own `rive login`).
-// The cat and mouse use the biped preset (the project default here); the
-// scout and the chest bring their own setups.
+// A new character here starts with one state, idle (the biped-basic preset,
+// the project default); the cat and mouse show the full biped preset's
+// states, and the scout and the chest bring their own setups.
 const biped = require('./js/presets/biped');
+const basic = require('./js/presets/biped/basic');
 const topdown = require('./js/presets/topdown');
 
 module.exports = {
-  ...biped,
+  ...basic,
   characters: [
-    { rig: 'examples/cat/cat.rig.json', artboard: 'Cat', options: { look: 2.6, headLimit: 110 } },
-    { rig: 'examples/mouse/mouse.rig.json', artboard: 'Mouse', options: { look: 1.8, headLimit: 80, simpleArms: true } },
+    { rig: 'examples/cat/cat.rig.json', artboard: 'Cat', ...biped, options: { look: 2.6, headLimit: 110 } },
+    { rig: 'examples/mouse/mouse.rig.json', artboard: 'Mouse', ...biped, options: { look: 1.8, headLimit: 80, simpleArms: true } },
     { rig: 'examples/scout/scout.rig.json', artboard: 'Scout', ...topdown },
     { rig: 'examples/chest/chest.rig.json', artboard: 'Chest', ...require('./examples/chest/anim') },
   ],
