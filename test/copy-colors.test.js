@@ -103,9 +103,10 @@ try {
     assert.strictEqual(poses('cat').pivwalk.view, 'side');
     assert.ok(Object.keys(poses('cat').pivwalk.parts).length > 4);
     assert.ok(count() > before, 'a version saved first');
-    // The library list (the copy here leaves out mocap/: it answers, saying so).
+    // The library list: every clip in one list (the copy here leaves out mocap/:
+    // it answers, saying so; test/motion-library.test.js checks the list itself).
     const lt = await (await fetch(url('/studio/mocap-list'))).text();
-    assert.ok(/^\[/.test(lt) || /mocap[/\\]index\.json/.test(lt), lt.slice(0, 200));
+    if (!/mocap[/\\](index\.json|cmu-catalog)/.test(lt)) { const lib = JSON.parse(lt); assert.ok(lib.categories.includes('Walks') && lib.clips.length > 2000, 'merged list'); }
     console.log('copy-colors: studio Import motion ok');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { s.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

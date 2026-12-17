@@ -12,7 +12,9 @@
     "style"
    ],
    "source": "100STYLE Aeroplane FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.29
   },
   {
    "id": "aeroplane-walk",
@@ -26,7 +28,9 @@
     "style"
    ],
    "source": "100STYLE Aeroplane FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "akimbo-run",
@@ -40,7 +44,9 @@
     "style"
    ],
    "source": "100STYLE Akimbo FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "akimbo-walk",
@@ -54,7 +60,9 @@
     "style"
    ],
    "source": "100STYLE Akimbo FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.18
   },
   {
    "id": "angry-run",
@@ -68,7 +76,9 @@
     "style"
    ],
    "source": "100STYLE Angry FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.41
   },
   {
    "id": "angry-walk",
@@ -82,7 +92,9 @@
     "style"
    ],
    "source": "100STYLE Angry FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "arms-above-head-run",
@@ -96,7 +108,9 @@
     "style"
    ],
    "source": "100STYLE ArmsAboveHead FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.45
   },
   {
    "id": "arms-above-head-walk",
@@ -110,7 +124,9 @@
     "style"
    ],
    "source": "100STYLE ArmsAboveHead FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.29
   },
   {
    "id": "arms-behind-back-run",
@@ -124,7 +140,9 @@
     "style"
    ],
    "source": "100STYLE ArmsBehindBack FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.16
   },
   {
    "id": "arms-behind-back-walk",
@@ -138,7 +156,9 @@
     "style"
    ],
    "source": "100STYLE ArmsBehindBack FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.1
   },
   {
    "id": "arms-by-side-run",
@@ -152,7 +172,9 @@
     "style"
    ],
    "source": "100STYLE ArmsBySide FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.31
   },
   {
    "id": "arms-by-side-walk",
@@ -166,7 +188,9 @@
     "style"
    ],
    "source": "100STYLE ArmsBySide FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.1
   },
   {
    "id": "arms-folded-run",
@@ -180,7 +204,9 @@
     "style"
    ],
    "source": "100STYLE ArmsFolded FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "arms-folded-walk",
@@ -194,7 +220,9 @@
     "style"
    ],
    "source": "100STYLE ArmsFolded FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.26
   },
   {
    "id": "balance-run",
@@ -208,7 +236,9 @@
     "style"
    ],
    "source": "100STYLE Balance FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "balance-walk",
@@ -222,7 +252,9 @@
     "style"
    ],
    "source": "100STYLE Balance FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.33
   },
   {
    "id": "beat-chest-run",
@@ -236,7 +268,9 @@
     "style"
    ],
    "source": "100STYLE BeatChest FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.33
   },
   {
    "id": "beat-chest-walk",
@@ -250,7 +284,9 @@
     "style"
    ],
    "source": "100STYLE BeatChest FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.12
   },
   {
    "id": "bent-knees-run",
@@ -264,7 +300,9 @@
     "style"
    ],
    "source": "100STYLE BentKnees FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.29
   },
   {
    "id": "bent-knees-walk",
@@ -278,7 +316,9 @@
     "style"
    ],
    "source": "100STYLE BentKnees FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.33
   },
   {
    "id": "big-steps-run",
@@ -292,7 +332,9 @@
     "style"
    ],
    "source": "100STYLE BigSteps FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.3
   },
   {
    "id": "big-steps-walk",
@@ -306,7 +348,9 @@
     "style"
    ],
    "source": "100STYLE BigSteps FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "bouncy-left-run",
@@ -320,7 +364,9 @@
     "style"
    ],
    "source": "100STYLE BouncyLeft FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "bouncy-left-walk",
@@ -334,7 +380,9 @@
     "style"
    ],
    "source": "100STYLE BouncyLeft FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "bouncy-right-run",
@@ -348,7 +396,9 @@
     "style"
    ],
    "source": "100STYLE BouncyRight FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.33
   },
   {
    "id": "bouncy-right-walk",
@@ -362,7 +412,9 @@
     "style"
    ],
    "source": "100STYLE BouncyRight FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.19
   },
   {
    "id": "cat-run",
@@ -376,7 +428,9 @@
     "style"
    ],
    "source": "100STYLE Cat FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.31
   },
   {
    "id": "cat-walk",
@@ -390,7 +444,9 @@
     "style"
    ],
    "source": "100STYLE Cat FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.18
   },
   {
    "id": "chicken-run",
@@ -404,7 +460,9 @@
     "style"
    ],
    "source": "100STYLE Chicken FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.35
   },
   {
    "id": "chicken-walk",
@@ -418,7 +476,9 @@
     "style"
    ],
    "source": "100STYLE Chicken FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.17
   },
   {
    "id": "cross-over-run",
@@ -432,7 +492,9 @@
     "style"
    ],
    "source": "100STYLE CrossOver FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.32
   },
   {
    "id": "cross-over-walk",
@@ -446,7 +508,9 @@
     "style"
    ],
    "source": "100STYLE CrossOver FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.18
   },
   {
    "id": "crouched-run",
@@ -460,7 +524,9 @@
     "style"
    ],
    "source": "100STYLE Crouched FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.2
   },
   {
    "id": "crouched-walk",
@@ -474,7 +540,9 @@
     "style"
    ],
    "source": "100STYLE Crouched FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.42
   },
   {
    "id": "crowd-avoidance-run",
@@ -488,7 +556,9 @@
     "style"
    ],
    "source": "100STYLE CrowdAvoidance FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "crowd-avoidance-walk",
@@ -502,7 +572,9 @@
     "style"
    ],
    "source": "100STYLE CrowdAvoidance FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.2
   },
   {
    "id": "depressed-run",
@@ -516,7 +588,9 @@
     "style"
    ],
    "source": "100STYLE Depressed FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "depressed-style-walk",
@@ -530,7 +604,9 @@
     "style"
    ],
    "source": "100STYLE Depressed FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.16
   },
   {
    "id": "dinosaur-run",
@@ -544,7 +620,9 @@
     "style"
    ],
    "source": "100STYLE Dinosaur FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.52
   },
   {
    "id": "dinosaur-walk",
@@ -558,7 +636,9 @@
     "style"
    ],
    "source": "100STYLE Dinosaur FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.6
   },
   {
    "id": "drag-left-leg-run",
@@ -572,7 +652,9 @@
     "style"
    ],
    "source": "100STYLE DragLeftLeg FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.77
   },
   {
    "id": "drag-left-leg-walk",
@@ -586,7 +668,9 @@
     "style"
    ],
    "source": "100STYLE DragLeftLeg FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.96
   },
   {
    "id": "drag-right-leg-run",
@@ -600,7 +684,9 @@
     "style"
    ],
    "source": "100STYLE DragRightLeg FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 1
   },
   {
    "id": "drag-right-leg-walk",
@@ -614,7 +700,9 @@
     "style"
    ],
    "source": "100STYLE DragRightLeg FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.75
   },
   {
    "id": "drunk-run",
@@ -628,7 +716,9 @@
     "style"
    ],
    "source": "100STYLE Drunk FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.34
   },
   {
    "id": "drunk-style-walk",
@@ -642,7 +732,9 @@
     "style"
    ],
    "source": "100STYLE Drunk FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.39
   },
   {
    "id": "duck-foot-run",
@@ -656,7 +748,9 @@
     "style"
    ],
    "source": "100STYLE DuckFoot FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.16
   },
   {
    "id": "duck-foot-walk",
@@ -670,7 +764,9 @@
     "style"
    ],
    "source": "100STYLE DuckFoot FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.59
   },
   {
    "id": "elated-run",
@@ -684,7 +780,9 @@
     "style"
    ],
    "source": "100STYLE Elated FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.42
   },
   {
    "id": "elated-walk",
@@ -698,7 +796,9 @@
     "style"
    ],
    "source": "100STYLE Elated FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.34
   },
   {
    "id": "fairy-steps-run",
@@ -712,7 +812,9 @@
     "style"
    ],
    "source": "100STYLE FairySteps FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.52
   },
   {
    "id": "fairy-steps-walk",
@@ -726,7 +828,9 @@
     "style"
    ],
    "source": "100STYLE FairySteps FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.26
   },
   {
    "id": "flapping-run",
@@ -740,7 +844,9 @@
     "style"
    ],
    "source": "100STYLE Flapping FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "flapping-walk",
@@ -754,7 +860,9 @@
     "style"
    ],
    "source": "100STYLE Flapping FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.39
   },
   {
    "id": "flick-legs-run",
@@ -768,7 +876,9 @@
     "style"
    ],
    "source": "100STYLE FlickLegs FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.42
   },
   {
    "id": "flick-legs-walk",
@@ -782,7 +892,9 @@
     "style"
    ],
    "source": "100STYLE FlickLegs FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.44
   },
   {
    "id": "followed-run",
@@ -796,7 +908,9 @@
     "style"
    ],
    "source": "100STYLE Followed FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.45
   },
   {
    "id": "followed-walk",
@@ -810,7 +924,9 @@
     "style"
    ],
    "source": "100STYLE Followed FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "graceful-arms-run",
@@ -824,7 +940,9 @@
     "style"
    ],
    "source": "100STYLE GracefulArms FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.34
   },
   {
    "id": "graceful-arms-walk",
@@ -838,7 +956,9 @@
     "style"
    ],
    "source": "100STYLE GracefulArms FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "hands-between-legs-run",
@@ -852,7 +972,9 @@
     "style"
    ],
    "source": "100STYLE HandsBetweenLegs FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "front",
+   "viewRatio": 3.65
   },
   {
    "id": "hands-between-legs-walk",
@@ -866,7 +988,9 @@
     "style"
    ],
    "source": "100STYLE HandsBetweenLegs FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "front",
+   "viewRatio": 2.57
   },
   {
    "id": "hands-in-pockets-run",
@@ -880,7 +1004,9 @@
     "style"
    ],
    "source": "100STYLE HandsInPockets FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.2
   },
   {
    "id": "hands-in-pockets-walk",
@@ -894,7 +1020,9 @@
     "style"
    ],
    "source": "100STYLE HandsInPockets FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.13
   },
   {
    "id": "heavyset-run",
@@ -908,7 +1036,9 @@
     "style"
    ],
    "source": "100STYLE Heavyset FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "heavyset-walk",
@@ -922,7 +1052,9 @@
     "style"
    ],
    "source": "100STYLE Heavyset FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "high-knees-run",
@@ -936,7 +1068,9 @@
     "style"
    ],
    "source": "100STYLE HighKnees FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.32
   },
   {
    "id": "high-knees-walk",
@@ -950,7 +1084,9 @@
     "style"
    ],
    "source": "100STYLE HighKnees FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.31
   },
   {
    "id": "in-the-dark-run",
@@ -964,7 +1100,9 @@
     "style"
    ],
    "source": "100STYLE InTheDark FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.38
   },
   {
    "id": "in-the-dark-walk",
@@ -978,7 +1116,9 @@
     "style"
    ],
    "source": "100STYLE InTheDark FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.62
   },
   {
    "id": "karate-chop-run",
@@ -992,7 +1132,9 @@
     "style"
    ],
    "source": "100STYLE KarateChop FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.41
   },
   {
    "id": "karate-chop-walk",
@@ -1006,7 +1148,9 @@
     "style"
    ],
    "source": "100STYLE KarateChop FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.4
   },
   {
    "id": "kick-run",
@@ -1020,7 +1164,9 @@
     "style"
    ],
    "source": "100STYLE Kick FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.13
   },
   {
    "id": "kick-walk",
@@ -1034,7 +1180,9 @@
     "style"
    ],
    "source": "100STYLE Kick FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.1
   },
   {
    "id": "lawn-mower-run",
@@ -1048,7 +1196,9 @@
     "style"
    ],
    "source": "100STYLE LawnMower FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "lawn-mower-walk",
@@ -1062,7 +1212,9 @@
     "style"
    ],
    "source": "100STYLE LawnMower FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "lean-back-run",
@@ -1076,7 +1228,9 @@
     "style"
    ],
    "source": "100STYLE LeanBack FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.26
   },
   {
    "id": "lean-back-walk",
@@ -1090,7 +1244,9 @@
     "style"
    ],
    "source": "100STYLE LeanBack FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.45
   },
   {
    "id": "lean-left-run",
@@ -1104,7 +1260,9 @@
     "style"
    ],
    "source": "100STYLE LeanLeft FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.47
   },
   {
    "id": "lean-left-walk",
@@ -1118,7 +1276,9 @@
     "style"
    ],
    "source": "100STYLE LeanLeft FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "lean-right-run",
@@ -1132,7 +1292,9 @@
     "style"
    ],
    "source": "100STYLE LeanRight FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.16
   },
   {
    "id": "lean-right-walk",
@@ -1146,7 +1308,9 @@
     "style"
    ],
    "source": "100STYLE LeanRight FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.21
   },
   {
    "id": "left-hop-run",
@@ -1160,7 +1324,9 @@
     "style"
    ],
    "source": "100STYLE LeftHop FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.21
   },
   {
    "id": "left-hop-walk",
@@ -1174,7 +1340,9 @@
     "style"
    ],
    "source": "100STYLE LeftHop FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.17
   },
   {
    "id": "legs-apart-run",
@@ -1188,7 +1356,9 @@
     "style"
    ],
    "source": "100STYLE LegsApart FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.51
   },
   {
    "id": "legs-apart-walk",
@@ -1202,7 +1372,9 @@
     "style"
    ],
    "source": "100STYLE LegsApart FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.45
   },
   {
    "id": "limp-left-run",
@@ -1216,7 +1388,9 @@
     "style"
    ],
    "source": "100STYLE LimpLeft FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.11
   },
   {
    "id": "limp-left-walk",
@@ -1230,7 +1404,9 @@
     "style"
    ],
    "source": "100STYLE LimpLeft FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.35
   },
   {
    "id": "limp-right-run",
@@ -1244,7 +1420,9 @@
     "style"
    ],
    "source": "100STYLE LimpRight FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "limp-right-walk",
@@ -1258,7 +1436,9 @@
     "style"
    ],
    "source": "100STYLE LimpRight FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.39
   },
   {
    "id": "look-up-run",
@@ -1272,7 +1452,9 @@
     "style"
    ],
    "source": "100STYLE LookUp FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.13
   },
   {
    "id": "look-up-walk",
@@ -1286,7 +1468,9 @@
     "style"
    ],
    "source": "100STYLE LookUp FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.26
   },
   {
    "id": "lunge-run",
@@ -1300,7 +1484,9 @@
     "style"
    ],
    "source": "100STYLE Lunge FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.37
   },
   {
    "id": "lunge-walk",
@@ -1314,7 +1500,9 @@
     "style"
    ],
    "source": "100STYLE Lunge FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.37
   },
   {
    "id": "march-run",
@@ -1328,7 +1516,9 @@
     "style"
    ],
    "source": "100STYLE March FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.2
   },
   {
    "id": "march-walk",
@@ -1342,7 +1532,9 @@
     "style"
    ],
    "source": "100STYLE March FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "monk-run",
@@ -1356,7 +1548,9 @@
     "style"
    ],
    "source": "100STYLE Monk FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.4
   },
   {
    "id": "monk-walk",
@@ -1370,7 +1564,9 @@
     "style"
    ],
    "source": "100STYLE Monk FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "morris-run",
@@ -1384,7 +1580,9 @@
     "style"
    ],
    "source": "100STYLE Morris FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.41
   },
   {
    "id": "morris-walk",
@@ -1398,7 +1596,9 @@
     "style"
    ],
    "source": "100STYLE Morris FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "neutral-run",
@@ -1412,7 +1612,9 @@
     "style"
    ],
    "source": "100STYLE Neutral FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.39
   },
   {
    "id": "neutral-walk",
@@ -1426,7 +1628,9 @@
     "style"
    ],
    "source": "100STYLE Neutral FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "old-run",
@@ -1440,7 +1644,9 @@
     "style"
    ],
    "source": "100STYLE Old FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.15
   },
   {
    "id": "old-walk",
@@ -1454,7 +1660,9 @@
     "style"
    ],
    "source": "100STYLE Old FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.3
   },
   {
    "id": "on-heels-run",
@@ -1468,7 +1676,9 @@
     "style"
    ],
    "source": "100STYLE OnHeels FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.15
   },
   {
    "id": "on-heels-walk",
@@ -1482,7 +1692,9 @@
     "style"
    ],
    "source": "100STYLE OnHeels FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.2
   },
   {
    "id": "on-phone-left-run",
@@ -1496,7 +1708,9 @@
     "style"
    ],
    "source": "100STYLE OnPhoneLeft FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "on-phone-left-walk",
@@ -1510,7 +1724,9 @@
     "style"
    ],
    "source": "100STYLE OnPhoneLeft FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "on-phone-right-run",
@@ -1524,7 +1740,9 @@
     "style"
    ],
    "source": "100STYLE OnPhoneRight FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.51
   },
   {
    "id": "on-phone-right-walk",
@@ -1538,7 +1756,9 @@
     "style"
    ],
    "source": "100STYLE OnPhoneRight FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.11
   },
   {
    "id": "on-toes-crouched-run",
@@ -1552,7 +1772,9 @@
     "style"
    ],
    "source": "100STYLE OnToesCrouched FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "on-toes-crouched-walk",
@@ -1566,7 +1788,9 @@
     "style"
    ],
    "source": "100STYLE OnToesCrouched FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.37
   },
   {
    "id": "pendulum-hands-run",
@@ -1580,7 +1804,9 @@
     "style"
    ],
    "source": "100STYLE PendulumHands FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.26
   },
   {
    "id": "pendulum-hands-walk",
@@ -1594,7 +1820,9 @@
     "style"
    ],
    "source": "100STYLE PendulumHands FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.17
   },
   {
    "id": "penguin-run",
@@ -1608,7 +1836,9 @@
     "style"
    ],
    "source": "100STYLE Penguin FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.11
   },
   {
    "id": "penguin-walk",
@@ -1622,7 +1852,9 @@
     "style"
    ],
    "source": "100STYLE Penguin FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.26
   },
   {
    "id": "pigeon-toed-run",
@@ -1636,7 +1868,9 @@
     "style"
    ],
    "source": "100STYLE PigeonToed FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.19
   },
   {
    "id": "pigeon-toed-walk",
@@ -1650,7 +1884,9 @@
     "style"
    ],
    "source": "100STYLE PigeonToed FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.29
   },
   {
    "id": "proud-run",
@@ -1664,7 +1900,9 @@
     "style"
    ],
    "source": "100STYLE Proud FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.27
   },
   {
    "id": "proud-walk",
@@ -1678,7 +1916,9 @@
     "style"
    ],
    "source": "100STYLE Proud FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.37
   },
   {
    "id": "punch-run",
@@ -1692,7 +1932,9 @@
     "style"
    ],
    "source": "100STYLE Punch FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.34
   },
   {
    "id": "punch-walk",
@@ -1706,7 +1948,9 @@
     "style"
    ],
    "source": "100STYLE Punch FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.4
   },
   {
    "id": "quail-run",
@@ -1720,7 +1964,9 @@
     "style"
    ],
    "source": "100STYLE Quail FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "quail-walk",
@@ -1734,7 +1980,9 @@
     "style"
    ],
    "source": "100STYLE Quail FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.07
   },
   {
    "id": "raised-left-arm-run",
@@ -1748,7 +1996,9 @@
     "style"
    ],
    "source": "100STYLE RaisedLeftArm FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "raised-left-arm-walk",
@@ -1762,7 +2012,9 @@
     "style"
    ],
    "source": "100STYLE RaisedLeftArm FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.38
   },
   {
    "id": "raised-right-arm-run",
@@ -1776,7 +2028,9 @@
     "style"
    ],
    "source": "100STYLE RaisedRightArm FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.35
   },
   {
    "id": "raised-right-arm-walk",
@@ -1790,7 +2044,9 @@
     "style"
    ],
    "source": "100STYLE RaisedRightArm FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.39
   },
   {
    "id": "right-hop-run",
@@ -1804,7 +2060,9 @@
     "style"
    ],
    "source": "100STYLE RightHop FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "right-hop-walk",
@@ -1818,7 +2076,9 @@
     "style"
    ],
    "source": "100STYLE RightHop FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.31
   },
   {
    "id": "roadrunner-run",
@@ -1832,7 +2092,9 @@
     "style"
    ],
    "source": "100STYLE Roadrunner FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "roadrunner-walk",
@@ -1846,7 +2108,9 @@
     "style"
    ],
    "source": "100STYLE Roadrunner FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.33
   },
   {
    "id": "robot-run",
@@ -1860,7 +2124,9 @@
     "style"
    ],
    "source": "100STYLE Robot FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.15
   },
   {
    "id": "robot-walk",
@@ -1874,7 +2140,9 @@
     "style"
    ],
    "source": "100STYLE Robot FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.2
   },
   {
    "id": "rocket-walk",
@@ -1888,7 +2156,9 @@
     "style"
    ],
    "source": "100STYLE Rocket FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "front",
+   "viewRatio": 2.37
   },
   {
    "id": "rushed-run",
@@ -1902,7 +2172,9 @@
     "style"
    ],
    "source": "100STYLE Rushed FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "rushed-walk",
@@ -1916,7 +2188,9 @@
     "style"
    ],
    "source": "100STYLE Rushed FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "shielded-left-run",
@@ -1930,7 +2204,9 @@
     "style"
    ],
    "source": "100STYLE ShieldedLeft FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.3
   },
   {
    "id": "shielded-left-walk",
@@ -1944,7 +2220,9 @@
     "style"
    ],
    "source": "100STYLE ShieldedLeft FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.17
   },
   {
    "id": "shielded-right-run",
@@ -1958,7 +2236,9 @@
     "style"
    ],
    "source": "100STYLE ShieldedRight FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.54
   },
   {
    "id": "shielded-right-walk",
@@ -1972,7 +2252,9 @@
     "style"
    ],
    "source": "100STYLE ShieldedRight FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "skip-run",
@@ -1986,7 +2268,9 @@
     "style"
    ],
    "source": "100STYLE Skip FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.63
   },
   {
    "id": "skip-walk",
@@ -2000,7 +2284,9 @@
     "style"
    ],
    "source": "100STYLE Skip FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.54
   },
   {
    "id": "slide-feet-run",
@@ -2014,7 +2300,9 @@
     "style"
    ],
    "source": "100STYLE SlideFeet FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.15
   },
   {
    "id": "slide-feet-walk",
@@ -2028,7 +2316,9 @@
     "style"
    ],
    "source": "100STYLE SlideFeet FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "spin-anti-clock-run",
@@ -2042,7 +2332,9 @@
     "style"
    ],
    "source": "100STYLE SpinAntiClock FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.96
   },
   {
    "id": "spin-anti-clock-walk",
@@ -2056,7 +2348,9 @@
     "style"
    ],
    "source": "100STYLE SpinAntiClock FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.37
   },
   {
    "id": "spin-clock-run",
@@ -2070,7 +2364,9 @@
     "style"
    ],
    "source": "100STYLE SpinClock FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.65
   },
   {
    "id": "spin-clock-walk",
@@ -2084,7 +2380,9 @@
     "style"
    ],
    "source": "100STYLE SpinClock FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.5
   },
   {
    "id": "star-run",
@@ -2098,7 +2396,9 @@
     "style"
    ],
    "source": "100STYLE Star FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.49
   },
   {
    "id": "star-walk",
@@ -2112,7 +2412,9 @@
     "style"
    ],
    "source": "100STYLE Star FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.25
   },
   {
    "id": "start-stop-run",
@@ -2126,7 +2428,9 @@
     "style"
    ],
    "source": "100STYLE StartStop FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.45
   },
   {
    "id": "start-stop-walk",
@@ -2140,7 +2444,9 @@
     "style"
    ],
    "source": "100STYLE StartStop FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "stiff-run",
@@ -2154,7 +2460,9 @@
     "style"
    ],
    "source": "100STYLE Stiff FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "stiff-walk",
@@ -2168,7 +2476,9 @@
     "style"
    ],
    "source": "100STYLE Stiff FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "strutting-run",
@@ -2182,7 +2492,9 @@
     "style"
    ],
    "source": "100STYLE Strutting FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.35
   },
   {
    "id": "strutting-walk",
@@ -2196,7 +2508,9 @@
     "style"
    ],
    "source": "100STYLE Strutting FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.29
   },
   {
    "id": "superman-run",
@@ -2210,7 +2524,9 @@
     "style"
    ],
    "source": "100STYLE Superman FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.44
   },
   {
    "id": "superman-walk",
@@ -2224,7 +2540,9 @@
     "style"
    ],
    "source": "100STYLE Superman FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "swat-run",
@@ -2238,7 +2556,9 @@
     "style"
    ],
    "source": "100STYLE Swat FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.54
   },
   {
    "id": "swat-walk",
@@ -2252,7 +2572,9 @@
     "style"
    ],
    "source": "100STYLE Swat FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.3
   },
   {
    "id": "swimming-run",
@@ -2266,7 +2588,9 @@
     "style"
    ],
    "source": "100STYLE Swimming FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.47
   },
   {
    "id": "swimming-walk",
@@ -2280,7 +2604,9 @@
     "style"
    ],
    "source": "100STYLE Swimming FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.54
   },
   {
    "id": "swing-arms-round-run",
@@ -2294,7 +2620,9 @@
     "style"
    ],
    "source": "100STYLE SwingArmsRound FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "swing-arms-round-walk",
@@ -2308,7 +2636,9 @@
     "style"
    ],
    "source": "100STYLE SwingArmsRound FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.28
   },
   {
    "id": "swing-shoulders-run",
@@ -2322,7 +2652,9 @@
     "style"
    ],
    "source": "100STYLE SwingShoulders FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.41
   },
   {
    "id": "swing-shoulders-walk",
@@ -2336,7 +2668,9 @@
     "style"
    ],
    "source": "100STYLE SwingShoulders FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "teapot-run",
@@ -2350,7 +2684,9 @@
     "style"
    ],
    "source": "100STYLE Teapot FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "teapot-walk",
@@ -2364,7 +2700,9 @@
     "style"
    ],
    "source": "100STYLE Teapot FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "tiptoe-run",
@@ -2378,7 +2716,9 @@
     "style"
    ],
    "source": "100STYLE Tiptoe FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.22
   },
   {
    "id": "tiptoe-walk",
@@ -2392,7 +2732,9 @@
     "style"
    ],
    "source": "100STYLE Tiptoe FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.21
   },
   {
    "id": "together-step-run",
@@ -2406,7 +2748,9 @@
     "style"
    ],
    "source": "100STYLE TogetherStep FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.47
   },
   {
    "id": "together-step-walk",
@@ -2420,7 +2764,9 @@
     "style"
    ],
    "source": "100STYLE TogetherStep FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.31
   },
   {
    "id": "two-foot-jump-run",
@@ -2434,7 +2780,9 @@
     "style"
    ],
    "source": "100STYLE TwoFootJump FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.37
   },
   {
    "id": "two-foot-jump-walk",
@@ -2448,7 +2796,9 @@
     "style"
    ],
    "source": "100STYLE TwoFootJump FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "walking-stick-left-run",
@@ -2462,7 +2812,9 @@
     "style"
    ],
    "source": "100STYLE WalkingStickLeft FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.3
   },
   {
    "id": "walking-stick-left-walk",
@@ -2476,7 +2828,9 @@
     "style"
    ],
    "source": "100STYLE WalkingStickLeft FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.11
   },
   {
    "id": "walking-stick-right-run",
@@ -2490,7 +2844,9 @@
     "style"
    ],
    "source": "100STYLE WalkingStickRight FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.17
   },
   {
    "id": "walking-stick-right-walk",
@@ -2504,7 +2860,9 @@
     "style"
    ],
    "source": "100STYLE WalkingStickRight FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.1
   },
   {
    "id": "waving-run",
@@ -2518,7 +2876,9 @@
     "style"
    ],
    "source": "100STYLE Waving FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "waving-walk",
@@ -2532,7 +2892,9 @@
     "style"
    ],
    "source": "100STYLE Waving FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "whirl-arms-run",
@@ -2546,7 +2908,9 @@
     "style"
    ],
    "source": "100STYLE WhirlArms FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.71
   },
   {
    "id": "whirl-arms-walk",
@@ -2560,7 +2924,9 @@
     "style"
    ],
    "source": "100STYLE WhirlArms FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.58
   },
   {
    "id": "wide-legs-run",
@@ -2574,7 +2940,9 @@
     "style"
    ],
    "source": "100STYLE WideLegs FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.44
   },
   {
    "id": "wide-legs-walk",
@@ -2588,7 +2956,9 @@
     "style"
    ],
    "source": "100STYLE WideLegs FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.53
   },
   {
    "id": "wiggle-hips-run",
@@ -2602,7 +2972,9 @@
     "style"
    ],
    "source": "100STYLE WiggleHips FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.23
   },
   {
    "id": "wiggle-hips-walk",
@@ -2616,7 +2988,9 @@
     "style"
    ],
    "source": "100STYLE WiggleHips FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.41
   },
   {
    "id": "wild-arms-run",
@@ -2630,7 +3004,9 @@
     "style"
    ],
    "source": "100STYLE WildArms FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.52
   },
   {
    "id": "wild-arms-walk",
@@ -2644,7 +3020,9 @@
     "style"
    ],
    "source": "100STYLE WildArms FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.35
   },
   {
    "id": "wild-legs-run",
@@ -2658,7 +3036,9 @@
     "style"
    ],
    "source": "100STYLE WildLegs FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.32
   },
   {
    "id": "wild-legs-walk",
@@ -2672,7 +3052,9 @@
     "style"
    ],
    "source": "100STYLE WildLegs FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.3
   },
   {
    "id": "zombie-run",
@@ -2686,7 +3068,9 @@
     "style"
    ],
    "source": "100STYLE Zombie FR",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.34
   },
   {
    "id": "zombie-style-walk",
@@ -2700,7 +3084,9 @@
     "style"
    ],
    "source": "100STYLE Zombie FW",
-   "set": "100style"
+   "set": "100style",
+   "view": "side",
+   "viewRatio": 0.57
   },
   {
    "id": "basketball-shot",
@@ -2712,7 +3098,9 @@
     "sport"
    ],
    "source": "CMU 124_03",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.66
   },
   {
    "id": "bow",
@@ -2724,7 +3112,9 @@
     "gesture"
    ],
    "source": "CMU 113_02",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.64
   },
   {
    "id": "careful-walk",
@@ -2737,7 +3127,9 @@
     "walk"
    ],
    "source": "CMU 77_28",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.09
   },
   {
    "id": "cartwheel",
@@ -2749,7 +3141,9 @@
     "acrobatics"
    ],
    "source": "CMU 90_02",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 3.26
   },
   {
    "id": "climb-steps",
@@ -2761,7 +3155,9 @@
     "climb"
    ],
    "source": "CMU 14_21",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.99
   },
   {
    "id": "confident-walk",
@@ -2775,7 +3171,9 @@
     "emotion"
    ],
    "source": "CMU 82_09",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.11
   },
   {
    "id": "cool-walk",
@@ -2789,7 +3187,9 @@
     "character"
    ],
    "source": "CMU 91_12",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.19
   },
   {
    "id": "dance",
@@ -2801,7 +3201,9 @@
     "dance"
    ],
    "source": "CMU 113_04",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 1.31
   },
   {
    "id": "depressed-walk",
@@ -2815,7 +3217,9 @@
     "emotion"
    ],
    "source": "CMU 91_14",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.17
   },
   {
    "id": "drink",
@@ -2827,7 +3231,9 @@
     "action"
    ],
    "source": "CMU 14_37",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "drunk-walk",
@@ -2841,7 +3247,9 @@
     "character"
    ],
    "source": "CMU 91_09",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.42
   },
   {
    "id": "fall",
@@ -2854,7 +3262,9 @@
     "hurt"
    ],
    "source": "CMU 90_16",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 1.18
   },
   {
    "id": "get-up",
@@ -2866,7 +3276,9 @@
     "floor"
    ],
    "source": "CMU 140_01",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.41
   },
   {
    "id": "happy-walk",
@@ -2880,7 +3292,9 @@
     "emotion"
    ],
    "source": "CMU 82_12",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.04
   },
   {
    "id": "heavy-walk",
@@ -2894,7 +3308,9 @@
     "character"
    ],
    "source": "CMU 17_08",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.43
   },
   {
    "id": "hop",
@@ -2906,7 +3322,9 @@
     "jump"
    ],
    "source": "CMU 83_40",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.15
   },
   {
    "id": "hurt-leg-walk",
@@ -2920,7 +3338,9 @@
     "hurt"
    ],
    "source": "CMU 91_24",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.31
   },
   {
    "id": "jump-forward",
@@ -2932,7 +3352,9 @@
     "jump"
    ],
    "source": "CMU 16_05",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "jump-sideways",
@@ -2944,7 +3366,9 @@
     "jump"
    ],
    "source": "CMU 141_05",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 1.98
   },
   {
    "id": "kick",
@@ -2956,7 +3380,9 @@
     "fight"
    ],
    "source": "CMU 74_03",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.24
   },
   {
    "id": "laugh",
@@ -2968,7 +3394,9 @@
     "emotion"
    ],
    "source": "CMU 14_17",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.64
   },
   {
    "id": "limp",
@@ -2982,7 +3410,9 @@
     "hurt"
    ],
    "source": "CMU 105_16",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.19
   },
   {
    "id": "march",
@@ -2995,7 +3425,9 @@
     "walk"
    ],
    "source": "CMU 113_09",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.19
   },
   {
    "id": "pick-up",
@@ -3007,7 +3439,9 @@
     "action"
    ],
    "source": "CMU 111_17",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.58
   },
   {
    "id": "punch-kick",
@@ -3019,7 +3453,9 @@
     "fight"
    ],
    "source": "CMU 141_14",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.67
   },
   {
    "id": "run",
@@ -3032,7 +3468,9 @@
     "run"
    ],
    "source": "CMU 35_17",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.08
   },
   {
    "id": "sad-walk",
@@ -3046,7 +3484,9 @@
     "emotion"
    ],
    "source": "CMU 91_13",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.14
   },
   {
    "id": "salsa",
@@ -3058,7 +3498,9 @@
     "dance"
    ],
    "source": "CMU 60_01",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 1.06
   },
   {
    "id": "scared-walk",
@@ -3072,7 +3514,9 @@
     "emotion"
    ],
    "source": "CMU 91_32",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.16
   },
   {
    "id": "shy-walk",
@@ -3086,7 +3530,9 @@
     "emotion"
    ],
    "source": "CMU 91_20",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.1
   },
   {
    "id": "sit-down",
@@ -3098,7 +3544,9 @@
     "sit"
    ],
    "source": "CMU 143_18",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.21
   },
   {
    "id": "sit-stool",
@@ -3110,7 +3558,9 @@
     "sit"
    ],
    "source": "CMU 141_17",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.65
   },
   {
    "id": "sneak",
@@ -3124,7 +3574,9 @@
     "sneak"
    ],
    "source": "CMU 17_03",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 9.34
   },
   {
    "id": "stretch-yawn",
@@ -3136,7 +3588,9 @@
     "idle"
    ],
    "source": "CMU 143_30",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 1.25
   },
   {
    "id": "throw",
@@ -3148,7 +3602,9 @@
     "action"
    ],
    "source": "CMU 113_24",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.34
   },
   {
    "id": "walk",
@@ -3161,7 +3617,9 @@
     "walk"
    ],
    "source": "CMU 35_01",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.09
   },
   {
    "id": "walk-backward",
@@ -3174,7 +3632,9 @@
     "walk"
    ],
    "source": "CMU 143_39",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.12
   },
   {
    "id": "wave",
@@ -3186,7 +3646,9 @@
     "gesture"
    ],
    "source": "CMU 141_16",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "front",
+   "viewRatio": 1.71
   },
   {
    "id": "zombie-walk",
@@ -3200,7 +3662,9 @@
     "character"
    ],
    "source": "CMU 120_22",
-   "set": "cmu"
+   "set": "cmu",
+   "view": "side",
+   "viewRatio": 0.28
   }
  ],
  "credits": {

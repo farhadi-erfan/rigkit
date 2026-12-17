@@ -1351,7 +1351,9 @@ function mocapCmd(argv, root = process.cwd()) {
     return out({ file: r.file, clip: r.clip }, opt.json, () => r.file);
   }
   if (sub === 'credits') return out(L.credits(), opt.json, () => Object.entries(L.credits()).map(([k, v]) => `${k}: ${v}`).join('\n'));
-  throw new Error(`mocap: unknown command "${sub}" (list, search <words>, get <clip>, credits)`);
+  // For rigkit's own library: measure each shipped clip's side/front view into mocap/index.json.
+  if (sub === 'measure') { const n = L.measure({ say: (m) => console.error(m) }); return out({ measured: n }, opt.json, () => `measured the view of ${n} clips into mocap/index.json`); }
+  throw new Error(`mocap: unknown command "${sub}" (list, search <words>, get <clip>, credits, measure)`);
 }
 
 module.exports = { mocapCmd, parseArgs, checkFlags, knownFlags, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
