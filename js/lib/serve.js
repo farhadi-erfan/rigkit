@@ -693,7 +693,8 @@ async function studio(req, res, p, configFile, root) {
         variables = Object.entries(base).map(([name, d]) => ({ name, kind: d.views ? 'view' : d.blend ? 'slider' : d.type === 'boolean' ? 'switch' : 'toggle', default: d.default,
           parts: [...new Set([...(d.toggle ? [...Object.keys(d.toggle.on || {}), ...Object.keys(d.toggle.off || {})] : []), ...(d.blend ? d.blend.poses.flatMap((x) => Object.keys(x)) : [])])] }));
       } catch (e) { /* no config yet */ }
-      return json({ variables, exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: path.basename(pr) });
+      const pviews = P.viewsOf(configFile);
+      return json({ views: pviews, viewSet: P.setOf(pviews), viewSets: require('./viewkinds').SETS, variables, exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: path.basename(pr) });
     }
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');

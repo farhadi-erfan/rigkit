@@ -13,6 +13,14 @@
 # reference-side.png, 700 x 1000) to see it next to the drawing in previews.
 import os, sys
 
+# The views this character is drawn in, in order (the project's views:
+# rigkit.project.json "views.drawn"): (name, kind), kind one of front,
+# quarter, back (drawn with the front's parts) or side (the side's parts).
+# The first front-like view has the plain part names; another one starts as a
+# copy of the front drawing with its name as a prefix: redraw it from its
+# reference (reference-<name>.png).
+VIEWS = __VIEWS__
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '__KIT_PYTHON__'))  # rigkit, if not pip-installed
 from rigkit import Character, biped  # noqa: E402
 from rigkit.vec import capsule, capsule_open, ellipse, fill, line, set_style  # noqa: E402
@@ -123,7 +131,16 @@ SIDE_JOINTS = {
 # A 100 x 120 box with the feet at (50, 116); ear tip to sole (y 117 to 957)
 # becomes 112 rig units. Outlines are doubled so they still read when small.
 ch = Character('__NAME__', box=(100, 120), scale=112 / (957 - 117), feet=(50, 116), stroke_scale=2)
-ch.view('front', biped.front(P, JOINTS), feet=(CX, 950), reference='reference-front.png')
-ch.view('side', biped.side(S, SIDE_JOINTS), feet=(CX, 950), reference='reference-side.png')
-ch.group('mouth', biped.groups()['mouth'])
+prefixes, plain = [], False
+for name, kind in VIEWS:
+    if kind == 'side':
+        root = biped.side(S, SIDE_JOINTS)
+    else:
+        prefix = '' if not plain else f'{name}_'
+        plain = True
+        if prefix:
+            prefixes.append(prefix)
+        root = biped.front(P, JOINTS, prefix=prefix)
+    ch.view(name, root, feet=(CX, 950), reference=f'reference-{name}.png')
+ch.group('mouth', biped.groups(prefixes)['mouth'])
 ch.run()

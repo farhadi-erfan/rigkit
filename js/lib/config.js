@@ -106,6 +106,8 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   let pin = null;
   try { const pj = require('./project').read(path.join(cfg.root || '.', 'rigkit.config.js')); pin = pj && pj.inputs; } catch (e) { /* no project settings, or unreadable: the config's inputs */ }
   const named = E.applyInputs(N.translateSetup(s, N.read(path.dirname(ch.rig))), pin);
+  // The project's view kinds (rigkit.project.json "views.drawn"): which view stands in for a missing one.
+  try { const pj = require('./project').read(path.join(cfg.root || '.', 'rigkit.config.js')); if (pj && pj.views && pj.views.drawn) named.viewKinds = Object.fromEntries(require('./project').viewsOfSettings(pj).map((v) => [v.name, v.kind])); } catch (e) { /* names say the kinds */ }
   // Shape variants (edits/parts.json) are expression groups of their own, under the saved expressions.
   const vsw = require('./partedits').variantSwitches(require('./partedits').read(path.dirname(ch.rig)));
   const ex = E.read(ch, 'expressions');

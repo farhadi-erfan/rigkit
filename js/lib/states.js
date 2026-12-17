@@ -63,7 +63,23 @@ function resolve(rig, setup, opts = {}) {
   const names = Object.keys(setup.states);
   const table = call(setup.poses, opts);
   const views = Object.keys(rig.views);
-  const switches = setup.switches || {};
+  // View kinds (viewkinds.js): a state asking for a view the character doesn't
+  // have plays on a stand-in, its keys renamed into that view's parts.
+  const VK = require('./viewkinds');
+  const kinds = setup.viewKinds || {};
+  const naming = VK.namingOf(rig);
+  const inView = (part, v) => (parts[part] ? part : VK.native(part, naming) ? null : VK.translate(part, v, naming, parts));
+  // Expression options name the default views' parts: add the same parts in extra front-like views (quarter_mSmile).
+  const switches = {};
+  for (const [sw, def] of Object.entries(setup.switches || {})) {
+    const options = {};
+    for (const [o, list] of Object.entries(def.options || {})) {
+      const all = new Set(list);
+      for (const p of list) for (const v of views) { if (!naming[v] || naming[v].side || !naming[v].prefix || VK.S2F[p]) continue; const t = naming[v].prefix + p; if (parts[t]) all.add(t); }
+      options[o] = [...all];
+    }
+    switches[sw] = { ...def, options };
+  }
   const inputs = call(setup.inputs || {}, opts);
   const viewInputs = Object.entries(inputs).filter(([, d]) => d.views);
   if (viewInputs.length > 1) throw new Error('only one input can pick the view');
@@ -96,10 +112,21 @@ function resolve(rig, setup, opts = {}) {
     const entry = table[name];
     if (!entry) throw new Error(`no pose for state "${name}"`);
     const st = setup.states[name] || {};
-    const view = st.view || views[0];
-    if (!viewByInput && !views.includes(view)) throw new Error(`state "${name}" uses view "${view}", which ${rig.name} doesn't have`);
+    let view = st.view || views[0];
+    let moved = false; // played on a stand-in: every key follows into its parts
+    if (!viewByInput && !views.includes(view)) {
+      const alt = VK.pick(view, views, kinds);
+      if (!alt) throw new Error(`state "${name}" uses view "${view}", which ${rig.name} doesn't have`);
+      view = alt; moved = true;
+    }
+    // An extra front-like view (quarter_…) takes the front's keys too.
+    const extra = !viewByInput && naming[view] && !naming[view].side && !!naming[view].prefix;
     const pose = {};
     for (const [part, ch] of Object.entries(entry.parts)) if (parts[part]) pose[part] = { ...ch };
+    for (const [part, ch] of Object.entries(entry.parts)) {
+      const t = moved || extra ? VK.translate(part, view, naming, parts) : parts[part] ? null : inView(part, view);
+      if (t && t !== part && !pose[t]) pose[t] = { ...ch };
+    }
     if (!viewByInput) for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
     for (const [sw, def] of Object.entries(switches)) {
       const keys = switchKeys(st[sw], def.default);

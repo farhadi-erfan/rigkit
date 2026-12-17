@@ -3113,7 +3113,6 @@ async function projectForm({ first = false, focus = null } = {}) {
   const j = await (await fetch(U('/studio/project'))).json();
   const st = j.settings || {}, ai = { mode: 'harness', images: 'auto', provider: 'openai', harness: null, ...(st.ai || {}) };
   const kinds = new Set(j.check.map((c) => c.setup));
-  const persp = st.perspective || (kinds.size > 1 ? 'mixed' : kinds.has('topdown') ? 'topdown' : 'side');
   const req = ((st.views || {}).required || []).join(', ');
   const el = document.createElement('div'); el.className = 'pj';
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -3139,9 +3138,12 @@ async function projectForm({ first = false, focus = null } = {}) {
       <label>Image key for <select id="pjProv">${opt('openai', ai.provider, 'OpenAI (GPT Image)')}${opt('gemini', ai.provider, 'Google Gemini')}</select></label>
       <div id="pjKey"></div>
     </fieldset>
-    <fieldset><legend>Perspective</legend>
-      <label>How the game shows its characters <select id="pjPersp">${opt('side', persp, 'From the side (front and side views)')}${opt('topdown', persp, 'From above, top-down (down, up, sideways)')}${opt('mixed', persp, 'Both kinds')}</select></label>
-      <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="${esc(PJ_DIRS[persp])}" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… rigkit project check reports who lacks one"></label>
+    <fieldset id="pjViews"><legend>Views</legend>
+      <p class="hint">The views every character is drawn in. New characters start with these, Generate asks for them, and an animation made for a view a character lacks plays on the nearest one it has (a side-only character does idle in profile).</p>
+      <label>Start from <select id="pjSet">${Object.entries(j.viewSets || {}).map(([k, v]) => opt(k, j.viewSet, esc(v.label))).join('')}${opt('custom', j.viewSet, 'My own list')}</select></label>
+      <table class="pjChars" id="pjViewRows"><thead><tr><th>name</th><th>kind</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="row" style="margin:4px 0 8px"><button class="b" type="button" id="pjAddView">+ Add a view</button></div>
+      <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="every view above" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… Empty: every view above. rigkit project check reports who lacks one"></label>
       <label>Build step <input id="pjMake" value="${esc(st.make || '')}" placeholder="none: draw.py makes the rigs" title="Only if this project makes its rigs from the drawings with its own command (e.g. node scripts/build-player.cjs). It runs after a character is drawn or imported, with RIGKIT_CHARACTER set."></label>
     </fieldset>
     <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
@@ -3171,8 +3173,22 @@ async function projectForm({ first = false, focus = null } = {}) {
     $$('#pjAsk').textContent = `Be the assistant for my rigkit studio${j.folder ? ` (project ${j.folder})` : ''}. If you don't have the rigkit MCP tools yet, add them with: ${h.connect} and reload your tools. Once connected, tell me so here in one line. Then keep checking rigkit_agent_tasks: claim each task, post a short progress note (rigkit_agent_progress) at least every couple of minutes and whenever you start a new step, and always finish it with rigkit_agent_complete (your answer) or rigkit_agent_fail (the reason) as your last step: the studio waits on that. Answer in the studio, not here, until I tell you to stop.`;
     $$('#pjImg').hidden = m === 'none';
     $$('#pjKey').hidden = $$('#pjImages').value === 'none' && m !== 'keys';
-    if (!$$('#pjReq').value) $$('#pjReq').placeholder = PJ_DIRS[$$('#pjPersp').value] || 'e.g. front, right';
   };
+  // The views: a set to start from, or the rows as edited.
+  let views = (j.views || []).map((v) => ({ ...v }));
+  const KINDS = ['front', 'quarter', 'side', 'back', 'down', 'up'];
+  const KLABEL = { front: 'front (facing us)', quarter: 'three-quarter', side: 'side (profile; the other side mirrors it)', back: 'back', down: 'down (top-down, facing us)', up: 'up (top-down, from behind)' };
+  const drawViews = () => {
+    $$('#pjViewRows tbody').innerHTML = views.map((v, i) => `<tr><td><input data-vi="${i}" data-f="name" value="${esc(v.name)}" aria-label="View name" style="width:9em"></td><td><select data-vi="${i}" data-f="kind" aria-label="What the view shows">${KINDS.map((k) => opt(k, v.kind, KLABEL[k])).join('')}</select></td><td>${views.length > 1 ? `<button class="b" type="button" data-rm="${i}" title="Remove this view">Remove</button>` : ''}</td></tr>`).join('');
+  };
+  const setFromRows = () => { const hit = Object.entries(j.viewSets || {}).find(([, v]) => JSON.stringify(v.views) === JSON.stringify(views)); $$('#pjSet').value = hit ? hit[0] : 'custom'; };
+  $$('#pjSet').addEventListener('change', () => { const set = (j.viewSets || {})[$$('#pjSet').value]; if (set) { views = set.views.map((v) => ({ ...v })); drawViews(); } });
+  const edit = (e) => { const i = e.target.dataset.vi; if (i == null) return; views[i][e.target.dataset.f] = e.target.value.trim(); setFromRows(); };
+  $$('#pjViewRows').addEventListener('input', edit);
+  $$('#pjViewRows').addEventListener('change', edit);
+  $$('#pjViewRows').addEventListener('click', (e) => { const i = e.target.dataset.rm; if (i == null) return; views.splice(+i, 1); drawViews(); setFromRows(); });
+  $$('#pjAddView').onclick = () => { let n = 'view', k = 2; while (views.some((v) => v.name === n)) n = `view${k++}`; views.push({ name: n, kind: 'front' }); drawViews(); setFromRows(); };
+  drawViews();
   el.addEventListener('change', sync);
   $$('#pjProv').addEventListener('change', keyRow);
   $$('#pjCopyAsk').onclick = () => navigator.clipboard.writeText($$('#pjAsk').textContent).then(() => toast('Copied: paste it into your agent.'));
@@ -3189,7 +3205,7 @@ async function projectForm({ first = false, focus = null } = {}) {
   keyRow(); sync();
   const collect = () => {
     const reqs = $$('#pjReq').value.split(',').map((x) => x.trim()).filter(Boolean);
-    return { name: $$('#pjName').value.trim() || undefined, perspective: $$('#pjPersp').value, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs }, make: $$('#pjMake').value.trim() || null };
+    return { name: $$('#pjName').value.trim() || undefined, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs.length ? reqs : undefined, drawn: views.filter((v) => v.name) }, make: $$('#pjMake').value.trim() || null };
   };
   setTimeout(() => { const f = focus === 'keys' ? $$('#pjKeyIn') || $$('#pjProv') : focus === 'ai' ? $$('#pjImages') : null; if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 50);
   return { el, collect, j };
@@ -3322,15 +3338,17 @@ async function versionsDialog(name) {
 
 
 async function newCharacter() {
+  let pv = [];
+  try { pv = (await (await fetch(U('/studio/project'))).json()).views || []; } catch (e) { /* older server */ }
   const v = await UI.form({
     title: 'New character', ok: 'Create',
-    intro: 'Starts it as a simple figure you then reshape in Parts, or draw over a generated image. Or ask the coordinator in the Assistant to create it and generate ideas for it.',
-    fields: [{ k: 'name', label: 'Name', placeholder: 'shir' }, { k: 'kind', label: 'How the game shows it', value: '', options: [['', 'From the side (a front view and a side view)'], ['top', 'From above, top-down (walks up, down and sideways)']] }],
+    intro: `Starts it as a simple figure you then reshape in Parts, or draw over a generated image, ${pv.length ? `drawn in the project's views (${pv.map((x) => x.name).join(', ')}: change them in the Project tab)` : 'with a front and a side view'}. Or ask the coordinator in the Assistant to create it and generate ideas for it.`,
+    fields: [{ k: 'name', label: 'Name', placeholder: 'shir' }],
     check: ({ name }) => (/^[a-z][a-z0-9-]*$/.test(name.toLowerCase()) ? (chars.some((c) => c.name === name.toLowerCase()) ? 'There\'s a character with that name already.' : null) : 'Use lowercase letters, digits and -, starting with a letter.'),
   });
   if (!v) return;
   say('Creating…');
-  const r = await fetch(U('/studio/new-character'), { method: 'POST', body: JSON.stringify({ name: v.name.toLowerCase(), kind: v.kind === 'top' ? 'topdown' : 'side' }) });
+  const r = await fetch(U('/studio/new-character'), { method: 'POST', body: JSON.stringify({ name: v.name.toLowerCase() }) });
   if (!r.ok) return say(await r.text(), true);
   const j = await r.json();
   await pickByName(j.name, 'generate');

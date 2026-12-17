@@ -33,6 +33,18 @@ const IMAGES = ['auto', 'harness', 'provider', 'none'];
 // Names people use for camera-relative directions, and the view they usually mean.
 const DEFAULT_MAP = { front: 'front', back: 'back', down: 'down', up: 'up', side: 'side', right: 'side', left: 'side:mirror' };
 
+// The views every character of the project is drawn in: [{name, kind}]
+// ("views.drawn"; else from the perspective: top-down or front and side).
+const VK = require('./viewkinds');
+function viewsOfSettings(p) {
+  const d = p && p.views && p.views.drawn;
+  if (Array.isArray(d) && d.length) return d.map((v) => ({ name: v.name, kind: v.kind || VK.kindOf(v.name) }));
+  return VK.SETS[p && p.perspective === 'topdown' ? 'topdown' : 'front-side'].views.map((v) => ({ ...v }));
+}
+const viewsOf = (cfgFile) => viewsOfSettings(read(cfgFile) || {});
+const viewsOfRoot = (root) => viewsOfSettings(readRoot(root) || {});
+// Which view set a list is (its key in viewkinds SETS), or 'custom'.
+const setOf = (list) => Object.keys(VK.SETS).find((k) => JSON.stringify(VK.SETS[k].views) === JSON.stringify(list.map((v) => ({ name: v.name, kind: v.kind })))) || 'custom';
 const fileOf = (cfgFile) => path.join(path.dirname(cfgFile), 'rigkit.project.json');
 // The settings by project folder (the assistant and Generate know the root, not the config).
 function readRoot(root) { try { return read(path.join(root, 'rigkit.config.js')); } catch (e) { return null; } }
@@ -50,6 +62,17 @@ const viewsSpec = (v, where) => {
   if (v == null) return;
   if (typeof v !== 'object') throw new Error(`${where}: an object`);
   for (const k of ['required', 'optional']) if (v[k] != null && !(Array.isArray(v[k]) && v[k].every((x) => /^[\w-]+$/.test(x)))) throw new Error(`${where}.${k}: a list of direction names`);
+  if (v.drawn != null) {
+    if (!Array.isArray(v.drawn) || !v.drawn.length) throw new Error(`${where}.drawn: a list of views, [{"name": "front", "kind": "front"}, ...]`);
+    const seen = new Set();
+    for (const [i, x] of v.drawn.entries()) {
+      if (!x || !/^[A-Za-z][\w]*$/.test(x.name || '')) throw new Error(`${where}.drawn[${i}].name: a view name (letters, digits, _)`);
+      if (x.kind != null && !VK.KINDS.includes(x.kind)) throw new Error(`${where}.drawn[${i}].kind: ${VK.KINDS.join(', ')}`);
+      if (seen.has(x.name)) throw new Error(`${where}.drawn: "${x.name}" twice`);
+      seen.add(x.name);
+    }
+    if (v.drawn.filter((x) => (x.kind || VK.kindOf(x.name)) === 'side').length > 1) throw new Error(`${where}.drawn: one side view (the other side is its mirror)`);
+  }
   for (const k of ['map', 'fallbacks']) if (v[k] != null) {
     if (typeof v[k] !== 'object') throw new Error(`${where}.${k}: {direction: view}`);
     for (const [d, t] of Object.entries(v[k])) if (!/^[\w-]+$/.test(d) || !/^[\w-]+(:mirror)?$/.test(String(t))) throw new Error(`${where}.${k}.${d}: a view name, or "<view>:mirror"`);
@@ -103,6 +126,13 @@ function warnings(cfgFile, next) {
     const odd = cfg.characters.filter((c) => { const s = setupOf(c); return next.perspective !== 'mixed' && s !== next.perspective; }).map((c) => c.name);
     out.push(`The perspective changes from ${was.perspective} to ${next.perspective}.${odd.length ? ` These characters are drawn for another one: ${odd.join(', ')}. Their drawings stay as they are and can still be viewed; the views the new perspective needs show as missing here until they're drawn.` : ''} Required directions may need updating too.`);
   }
+  const drawn = (p) => JSON.stringify(viewsOfSettings(p));
+  if (next.views && next.views.drawn && drawn(next) !== drawn(was)) {
+    const names = viewsOfSettings(next).map((v) => v.name);
+    const cfg = require('./config').load(cfgFile);
+    const lack = cfg.characters.filter((c) => fs.existsSync(c.rig)).map((c) => { const have = Object.keys(rigOf(c).views || {}); const miss = names.filter((n) => !have.includes(n)); return miss.length ? `${c.name} (no ${miss.join(', ')})` : null; }).filter(Boolean);
+    out.push(`The project's views become ${names.join(', ')}. New characters are drawn in these.${lack.length ? ` Drawn already, without some of them: ${lack.join('; ')}. They keep their drawings; their animations play on the nearest view they have until those are drawn.` : ''}`);
+  }
   const req = (p) => JSON.stringify(((p.views || {}).required) || []);
   if (next.views && req(next) !== req(was)) out.push('The required directions change: rigkit project check reports which characters are missing them.');
   return out;
@@ -112,6 +142,8 @@ function write(cfgFile, p) {
   validate(p);
   const f = fileOf(cfgFile);
   const out = { 'rigkit-project': VERSION, ...p, 'rigkit-project': VERSION };
+  // The perspective follows the drawn views (older readers and the setup checks use it).
+  if (p.views && Array.isArray(p.views.drawn) && p.views.drawn.length) out.perspective = viewsOfSettings(p).some((v) => v.kind === 'down' || v.kind === 'up') ? 'topdown' : 'side';
   fs.writeFileSync(f, JSON.stringify(out, null, 2) + '\n');
   return out;
 }
@@ -161,7 +193,8 @@ function shownOf(cfg, ch) {
   return { views, shown };
 }
 const merged = (a = {}, b = {}) => ({
-  required: b.required || a.required || [],
+  // With drawn views and no required list, every drawn view is required.
+  required: b.required || a.required || (Array.isArray(a.drawn) && a.drawn.length ? a.drawn.map((v) => v.name) : []),
   optional: b.optional || a.optional || [],
   map: { ...(a.map || {}), ...(b.map || {}) },
   fallbacks: { ...(a.fallbacks || {}), ...(b.fallbacks || {}) },
@@ -402,4 +435,4 @@ function harnesses(root) {
   };
 }
 
-module.exports = { REPORT_ONLY, isAccepted, accept, setupOfProject, runMake, rigNote, KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };
+module.exports = { viewsOf, viewsOfRoot, viewsOfSettings, setOf, REPORT_ONLY, isAccepted, accept, setupOfProject, runMake, rigNote, KEY_NAMES, KEY_PAGES, keys, saveKey, harnesses, readRoot, aiOf, VERSION, PERSPECTIVES, AI_MODES, HARNESSES, IMAGES, fileOf, exists, read, write, validate, warnings, check, eyes, removeCharacter, setupOf };

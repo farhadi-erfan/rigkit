@@ -147,7 +147,7 @@
       <div class="group">Generate</div>
       <label class="prow">Provider <select id="provider" aria-label="Image provider"></select></label>
       <label class="prow" title="Ask for the views draw.py needs, side by side in one image">Turnaround <select id="turn" aria-label="Turnaround request">
-        <option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: my prompt as is</option>
+        <option value="project">the project's views</option><option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: my prompt as is</option>
       </select></label>
       <div class="hint" id="genHint"></div>
       <textarea id="prompt" aria-label="Prompt" placeholder="Describe the character: a round blue bean with tiny feet and a leaf on its head"></textarea>
@@ -155,7 +155,7 @@
       <label class="prow" title="Send the chosen image along, to start from it">Start from <span><input id="useRef" type="checkbox"> the chosen image</span></label>
       <div class="acts"><button class="b primary" id="gen">Generate</button></div>
       <div class="group">Reference for draw.py</div>
-      <label class="prow" title="The view the reference is for (front, side, …)">View <input id="view" value="front"></label>
+      <label class="prow" title="The view the reference is for (the project's views, or another name)">View <input id="view" value="front" list="viewList"><datalist id="viewList"></datalist></label>
       <label class="prow" title="The drawing's stage size">Stage <span class="stagewh"><input id="sw" type="number" value="700" aria-label="Stage width"> × <input id="sh" type="number" value="1000" aria-label="Stage height"></span></label>
       <label class="prow" title="Which part of the chosen image (a turnaround has several views side by side)">From <select id="col" aria-label="Part of the image">
         <option value="">the whole image</option><option value="1/2">left half (front)</option><option value="2/2">right half (side)</option>
@@ -229,7 +229,7 @@ function render(fresh) {
   gallery();
   for (const g of [...allGens].reverse().slice(0, 3)) {
     const box = document.createElement('div'); box.className = 'gen';
-    const about = `${g.id}${g.provider ? ` · ${g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${g.turnaround} turnaround)` : ''}${g.reference ? ` · from ${g.reference}` : ''}`;
+    const about = `${g.id}${g.provider ? ` · ${g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${Array.isArray(g.turnaround) ? g.turnaround.map((v) => v.name).join(' + ') : g.turnaround} turnaround)` : ''}${g.reference ? ` · from ${g.reference}` : ''}`;
     box.innerHTML = `<div class="gh" title="${esc(about)}"><b>${g.id}</b> ${esc(g.description || g.prompt)}</div>`;
     const t = document.createElement('div'); t.className = 'thumbs';
     g.files.forEach((f, i) => t.append(thumb(f, `${g.id}:${i + 1}`, S.base && S.base.generation === g.id && S.base.n === i + 1, () => call('choose', { pick: `${g.id}:${i + 1}` }))));
@@ -568,7 +568,25 @@ addEventListener('hashchange', () => {
   if (![...$('dir').options].some((o) => o.value === d)) $('dir').add(new Option(d, d));
   $('dir').value = d; load(d);
 });
+// The project's views: the turnaround asks for them, left to right, and From and
+// View name them.
+async function projectViews() {
+  let pv = null;
+  try { pv = (await (await fetch(U('/studio/project'))).json()).views; } catch (e) { /* the editor without the studio */ }
+  if (!pv || !pv.length) { $('turn').value = 'biped'; return; }
+  $('turn').options[0].textContent = `the project's views: ${pv.map((v) => v.name).join(' + ')}`;
+  $('turn').value = 'project';
+  $('viewList').innerHTML = pv.map((v) => `<option value="${esc(v.name)}">`).join('');
+  $('view').value = pv[0].name; viewLabel();
+  const n = pv.length, col = $('col');
+  if (n > 1 && n <= 4) {
+    for (const o of [...col.options]) if (/^\d\/\d$/.test(o.value) && +o.value.split('/')[1] === n) o.textContent = `${o.value.split('/')[0]} of ${n}: ${pv[+o.value.split('/')[0] - 1].name}`;
+    // Picking a column picks its view.
+    col.addEventListener('change', () => { const [i, m] = col.value.split('/').map(Number); if (m === n && pv[i - 1]) { $('view').value = pv[i - 1].name; viewLabel(); } });
+  }
+}
 (async () => {
+  projectViews();
   const list = await (await fetch(U('/source-dirs'))).json();
   for (const d of list) $('dir').add(new Option(d, d));
   if (!list.length) return say('No character folders (with a draw.py) here yet: run rigkit init first.', true);

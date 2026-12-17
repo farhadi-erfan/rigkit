@@ -244,7 +244,9 @@ async function generate(dir, { prompt, count = 2, reference = null, provider, mo
   if (!use.builtin && !use.command) {
     throw new Error(`no image generator: pass --provider (${Object.keys(G.PROVIDERS).join(', ')}), or set \`generate\` in rigkit.config.js to one of those or to a command (see README: Source artwork)`);
   }
-  if (turnaround && !['biped', 'topdown'].includes(turnaround)) throw new Error('turnaround is biped or topdown');
+  // "project": the project's views (rigkit.project.json), left to right.
+  if (turnaround === 'project') turnaround = projectViews(dir);
+  if (turnaround && !Array.isArray(turnaround) && !['biped', 'topdown'].includes(turnaround)) throw new Error('turnaround is project, biped or topdown');
   if (use.builtin && G.PROVIDERS[use.builtin].key) G.keyFor(use.builtin); // a missing key fails before anything is made
   const s = read(dir);
   const refs = refFiles(dir, s, reference), ref = refs[0] || null;
@@ -330,7 +332,17 @@ function mark(dir, id, { notes, picked } = {}) {
 }
 
 // Generate through the connected agent (agent.js): the same record as a provider's.
+// The views of the project a character folder is in (the nearest rigkit.config.js up).
+function projectViews(dir) {
+  let d = path.resolve(dir);
+  for (let i = 0; i < 8; i++) {
+    if (fs.existsSync(path.join(d, 'rigkit.config.js'))) return require('./project').viewsOfRoot(d);
+    const up = path.dirname(d); if (up === d) break; d = up;
+  }
+  return 'biped';
+}
 async function generateWith(dir, { prompt, count, reference, turnaround }, run) {
+  if (turnaround === 'project') turnaround = projectViews(dir);
   const G = require('./generate');
   const s = read(dir);
   const refs = refFiles(dir, s, reference), ref = refs[0] || null;
