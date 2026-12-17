@@ -3231,12 +3231,35 @@ setInterval(refreshStatus, 15000);
 // The page's own writes (and the parts editor's) are ignored for a moment.
 let OWN = 0;
 { const f0 = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== 'GET') { OWN = Date.now(); return f0(u, o).finally(() => { OWN = Date.now(); }); } return f0(u, o); }; }
+// Only a tab on screen keeps the stream open: a browser allows six connections
+// per host, and every studio tab left open in the background held one, until a
+// new tab couldn't load at all. A tab back on screen reconnects and reloads what
+// it shows, in case something changed while it wasn't listening.
 function liveUpdates() {
   if (!window.EventSource) return;
-  const es = new EventSource(U('/studio/events'));
-  // One message at a time: a reload and following the agent mustn't overlap.
-  let q = Promise.resolve();
-  es.onmessage = (ev) => { q = q.then(() => onLive(ev)).catch(() => {}); };
+  let es = null, closer = null, missed = false;
+  let q = Promise.resolve(); // one message at a time: a reload and following the agent mustn't overlap
+  const open = () => {
+    clearTimeout(closer); closer = null;
+    if (es) return;
+    es = new EventSource(U('/studio/events'));
+    es.onmessage = (ev) => { q = q.then(() => onLive(ev)).catch(() => {}); };
+    if (missed) { missed = false; q = q.then(catchUp).catch(() => {}); }
+  };
+  const close = () => { if (es) { es.close(); es = null; missed = true; } };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') open();
+    else if (!closer) closer = setTimeout(close, 15000); // a quick look at another tab keeps it
+  });
+  addEventListener('pagehide', close);
+  if (document.visibilityState === 'visible') open(); // else when it first comes on screen
+}
+// Back from the background: the status, and the open tab's character again (unless it has unsaved joints).
+async function catchUp() {
+  refreshStatus();
+  if (!cur) return;
+  if (tab === 'rig' && !$('jSave').disabled) return;
+  if (tab === 'rig' || tab === 'animate') { D = null; await show(tab); }
 }
 async function onLive(ev) {
     let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
