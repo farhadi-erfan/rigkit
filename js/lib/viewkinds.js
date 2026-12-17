@@ -32,7 +32,7 @@ const STAND_IN = {
 };
 // The project's view sets to start from.
 const SETS = {
-  side: { label: 'Side only (one profile view, like La Linea)', views: [{ name: 'side', kind: 'side' }] },
+  side: { label: 'Side only (one profile view)', views: [{ name: 'side', kind: 'side' }] },
   front: { label: 'Front only (a mascot, a dialogue portrait)', views: [{ name: 'front', kind: 'front' }] },
   'front-side': { label: 'Front and side', views: [{ name: 'front', kind: 'front' }, { name: 'side', kind: 'side' }] },
   'front-quarter-side': { label: 'Front, three-quarter and side', views: [{ name: 'front', kind: 'front' }, { name: 'quarter', kind: 'quarter' }, { name: 'side', kind: 'side' }] },
