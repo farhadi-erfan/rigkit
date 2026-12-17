@@ -2606,7 +2606,7 @@ $('hImportFile').onchange = async () => {
 function xHeader() {
   saveChats();
   const c = AI && AI.chat;
-  const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: ${esc(c.needs)} isn't set`) : `<b>${esc(c.label)}</b>`;
+  const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: it needs ${esc(keyWords(c.needs))} (Project tab)`) : `<b>${esc(c.label)}</b>`;
   $('xChatWho').innerHTML = `Across the whole project: it creates characters, asks Generate for images (your image provider, paid per image), and hands work to Parts, Animate and Behavior, which you can follow in their tabs. Answered by ${who}.`;
   $('xChatSend').disabled = !c || (c.kind === 'provider' && !c.ready); // open while it works: new messages reach the running task
   const log = $('xChatLog'); log.innerHTML = '';
