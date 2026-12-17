@@ -131,6 +131,7 @@ function applyPoses(setup, poses) {
   const states = { ...setup.states };
   for (const [name, e] of Object.entries(poses)) {
     if (!states[name]) states[name] = e.view ? { view: e.view } : {};
+    else if (e.view) states[name] = { ...states[name], view: e.view }; // the studio's View: the state plays on another view
     if (e.switches) states[name] = { ...states[name], ...e.switches }; // e.g. {mouth: 'open'}
   }
   return {
@@ -163,8 +164,8 @@ function applyInputs(setup, inputs) {
   return { ...setup, inputs: (o) => {
     const b = typeof base === 'function' ? base(o) : base || {};
     const out = { ...b };
-    for (const [n, d] of Object.entries(inputs)) out[n] = !d.blend && !d.toggle && d.blendMs != null ? (b[n] ? { ...b[n], blendMs: d.blendMs } : out[n]) : d;
-    for (const n of Object.keys(out)) if (out[n] === undefined) delete out[n];
+    for (const [n, d] of Object.entries(inputs)) out[n] = d && !d.blend && !d.toggle && d.blendMs != null ? (b[n] ? { ...b[n], blendMs: d.blendMs } : out[n]) : d;
+    for (const n of Object.keys(out)) if (out[n] == null) delete out[n]; // null: removed (a project's or a character's edit)
     return out;
   } };
 }

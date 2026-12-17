@@ -686,7 +686,14 @@ async function studio(req, res, p, configFile, root) {
     const P = require('./project'), pr = path.dirname(configFile);
     const ctx = { config: configFile, root: pr, by: 'studio' };
     if (p === '/studio/project' && req.method !== 'POST') {
-      return json({ exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: path.basename(pr) });
+      // The variables the config (and its preset) define, for the Project tab: what each moves; settings.inputs says which are dropped.
+      let variables = [];
+      try {
+        const c0 = load(configFile), base = typeof c0.inputs === 'function' ? c0.inputs({}) : c0.inputs || {};
+        variables = Object.entries(base).map(([name, d]) => ({ name, kind: d.views ? 'view' : d.blend ? 'slider' : d.type === 'boolean' ? 'switch' : 'toggle', default: d.default,
+          parts: [...new Set([...(d.toggle ? [...Object.keys(d.toggle.on || {}), ...Object.keys(d.toggle.off || {})] : []), ...(d.blend ? d.blend.poses.flatMap((x) => Object.keys(x)) : [])])] }));
+      } catch (e) { /* no config yet */ }
+      return json({ variables, exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: path.basename(pr) });
     }
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
@@ -844,6 +851,8 @@ async function studio(req, res, p, configFile, root) {
     // Each part run's paths as drawn (before edits/paint.json), for Appearance.
     paths: require('./paint').list(readRig(ch, { paint: false })),
     states,
+    // Which parts each input moves (the Animate pane shows an input only on the views it moves).
+    inputParts: Object.fromEntries(Object.entries(R.inputs || {}).map(([n, d]) => [n, [...new Set([...(d.toggle ? [...Object.keys(d.toggle.on || {}), ...Object.keys(d.toggle.off || {})] : []), ...(d.blend ? (d.blend.poses || []).flatMap((x) => Object.keys(x || {})) : [])])]])),
     switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), parts: d.options, variant: OPS.variantList(cfg, ch).some((v) => v.group === name), byState: Object.fromEntries(R.names.map((n) => [n, (setup.states[n] || {})[name] || d.default])) })),
     edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs'), labels: E.read(ch, 'labels'), paint: E.read(ch, 'paint'), dir: rel(E.dirOf(ch)) },
     newStates: Object.keys(setup.states).filter((s) => !(s in setupFor(cfg, ch, { edits: false }).states)),

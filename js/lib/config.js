@@ -102,7 +102,10 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   if (!edits) return s;
   // Part renames (edits/names.json): the project's poses still name draw.py's parts.
   const N = require('./names');
-  const named = N.translateSetup(s, N.read(path.dirname(ch.rig)));
+  // The project's variables (rigkit.project.json "inputs"): {name: null} drops one the config or its preset defines.
+  let pin = null;
+  try { const pj = require('./project').read(path.join(cfg.root || '.', 'rigkit.config.js')); pin = pj && pj.inputs; } catch (e) { /* no project settings, or unreadable: the config's inputs */ }
+  const named = E.applyInputs(N.translateSetup(s, N.read(path.dirname(ch.rig))), pin);
   // Shape variants (edits/parts.json) are expression groups of their own, under the saved expressions.
   const vsw = require('./partedits').variantSwitches(require('./partedits').read(path.dirname(ch.rig)));
   const ex = E.read(ch, 'expressions');

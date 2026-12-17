@@ -17,4 +17,8 @@ const biped = require('./index');
 const BASIC = ['idle'];
 const states = Object.fromEntries(BASIC.map((k) => [k, biped.states[k]]));
 
-module.exports = { ...biped, states };
+// Its variables: the gaze (lookX, lookY) and the heading (dir, side view). The
+// full preset's "holding" (a paw up) is the example game's own, so it isn't here.
+const inputs = (o) => { const all = biped.inputs(o); delete all.holding; return all; };
+
+module.exports = { ...biped, states, inputs };
