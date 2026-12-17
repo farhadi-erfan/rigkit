@@ -29,6 +29,7 @@ const FRESH_MS = 30000;
 // task tool, each chat task): the person is in the studio, so that's where it talks.
 const HARNESS = 'Working for the rigkit studio: the person is in the studio, not in your own chat, so say everything for them there: '
   + 'each task\'s answer (its reply), rigkit_agent_progress while you work, and rigkit_agent_say for anything after. In your own chat write a line at most. '
+  + 'When you start on another area or character, move the studio there with rigkit_agent_show (tab, character, state, view), so they watch the work where it happens. '
   + 'Answer in the task\'s schema, so the studio previews it and the person can Apply or Discard. If you change files yourself instead (rigkit tools, or editing them), '
   + 'list each change in the answer\'s "changed" so the studio reloads and shows it, and run rigkit_build so the art is up to date. '
   + 'Keep checking rigkit_agent_tasks every few seconds until the person tells you to stop.';

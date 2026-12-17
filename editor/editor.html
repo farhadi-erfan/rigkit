@@ -908,6 +908,13 @@ $('help').onclick = showKeys;
 cv.addEventListener('dblclick', (ev) => { const n = hit(toStage(ev)); if (n >= 0) { sel = n; draw(); openShapes(); } });
 // The studio's Animate stage: double-click a part there opens it here, at rest.
 // part: its name (after renames); run: one of its files, if the studio knows.
+// The studio shows one view (its agent moved here: rigkit_agent_show).
+addEventListener('message', async (ev) => {
+  if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'show-view') return;
+  if (!LY.tree) await loadLayers();
+  if (!LY.tree || !LY.tree.views[ev.data.view]) return;
+  shown.view = ev.data.view; buildGroups(); renderLayers(); draw();
+});
 addEventListener('message', async (ev) => {
   if (ev.source !== window.parent || !ev.data || ev.data.rigkit !== 'isolate') return;
   if (!LY.tree) await loadLayers();
