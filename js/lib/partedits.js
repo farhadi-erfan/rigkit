@@ -276,7 +276,7 @@ const variantName = (file, option) => `${file}_${option}`;
 function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
   if (none(pe)) return rig;
   if (!rig.views_meta) {
-    warn('parts edits skipped: this rig.json has no views_meta (re-run its draw.py with rigkit 0.7 or later)');
+    warn('parts edits skipped: this rig was drawn by a rigkit older than 0.7: run its draw.py again');
     return rig;
   }
   const out = JSON.parse(JSON.stringify(rig));

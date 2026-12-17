@@ -35,6 +35,7 @@ const path = require('path');
 const source = require('./source');
 const PE = require('./partedits');
 const OPS = require('./ops');
+const PL = require('./plain');
 const ACT = require('./actions');
 
 
@@ -202,9 +203,10 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
     res.end(html);
   };
-  const send = (res, code, body, type = 'text/plain') => {
+  // Errors reach the studio in plain words (plain.js); raw: as they are (MCP).
+  const send = (res, code, body, type = 'text/plain', raw = false) => {
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
-    res.end(body);
+    res.end(code >= 400 && type === 'text/plain' && !raw ? PL.plain(body) : body);
   };
   const file = (res, p, req) => {
     if (!p || !fs.existsSync(p) || !fs.statSync(p).isFile()) return send(res, 404, 'not found');
@@ -332,7 +334,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (git && req.method === 'POST' && !p.startsWith('/studio/git') && p !== '/studio/publish') res.on('finish', () => { if (res.statusCode < 400) git.mark(); });
     if (p.startsWith('/studio/git') || p === '/studio/publish') return gitRoutes(req, res, p).catch((e) => send(res, 400, e.message));
     // MCP for a remote harness (rigkit editor --mcp): <base>/mcp, bearer token.
-    if (p === '/mcp' && mcpHandler) return mcpHandler(req, res).catch((e) => send(res, 500, e.message)); // checks its token before reading the body
+    if (p === '/mcp' && mcpHandler) return mcpHandler(req, res).catch((e) => send(res, 500, e.message, 'text/plain', true)); // checks its token before reading the body
     if (p === '/studio/events') return events(req, res);
     // The connected agent and its tasks (the studio shows them).
     // Pause and resume the agent's edits (agentlive.js); the studio locks editing while it works.
@@ -458,7 +460,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       if (d && name === 'layout.json' && fs.existsSync(path.join(partsD, 'layout.json'))) {
         const fresh = JSON.parse(fs.readFileSync(path.join(partsD, 'layout.json'), 'utf8'));
         const { layout, warnings } = PE.merge(fresh, PE.read(d));
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Rigkit-Warnings': encodeURIComponent(warnings.join('\n')) });
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Rigkit-Warnings': encodeURIComponent(PL.all(warnings).join('\n')) });
         return res.end(JSON.stringify(layout));
       }
       if (d && name === 'drawing.json') return send(res, 200, JSON.stringify(PE.drawing(d)), 'application/json');
@@ -518,7 +520,7 @@ async function studio(req, res, p, configFile, root) {
   const rive = require('./rive');
   const svg = require('./svg');
   const { resolve, partsOf } = require('./states');
-  const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+  const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(PL.deep(o))); };
   if (!configFile || !fs.existsSync(configFile)) throw new Error('no rigkit.config.js in this folder: the Rig joints and Animate tabs need one (rigkit init makes it)');
   const cfg = load(configFile);
   const rel = (f) => path.relative(root, f).split(path.sep).join('/');
@@ -538,8 +540,8 @@ async function studio(req, res, p, configFile, root) {
       if (!k) { project.push(row); continue; }
       (per[k] = per[k] || { ok: true, problems: [], notes: [], rows: [] });
       per[k].rows.push(row);
-      if (r.problem) { per[k].ok = false; per[k].problems.push(`${rel(r.riv)}: ${r.problem}`); }
-      if (r.note) per[k].notes.push(`${rel(r.riv)}: ${r.note}`);
+      if (r.problem) { per[k].ok = false; per[k].problems.push(`${what}: ${r.problem}`); }
+      if (r.note) per[k].notes.push(`${what}: ${r.note}`);
     }
     return json({ characters: per, project, projectOk: project.every((r) => !r.problem), running: [...JOBS.values()].filter((j) => !j.done).map((j) => j.label) });
   }

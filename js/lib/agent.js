@@ -32,6 +32,7 @@ const HARNESS = 'Working for the rigkit studio: the person is in the studio, not
   + 'When you start on another area or character, move the studio there with rigkit_agent_show (tab, character, state, view), so they watch the work where it happens. '
   + 'Answer in the task\'s schema, so the studio previews it and the person can Apply or Discard. If you change files yourself instead (rigkit tools, or editing them), '
   + 'list each change in the answer\'s "changed" so the studio reloads and shows it, and run rigkit_build so the art is up to date. '
+  + 'Everything you say in the studio is for the person, not a developer: name what they see (a character, view, part, animation, tab, button), never file names, paths, JSON, commands or part ids. '
   + 'Keep checking rigkit_agent_tasks every few seconds until the person tells you to stop.';
 let ENABLED = null; // the project root whose studio sends tasks to an agent
 

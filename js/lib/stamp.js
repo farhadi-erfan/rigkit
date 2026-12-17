@@ -73,7 +73,7 @@ function check(cfg, rive = (ch) => (ch.rive != null ? !!ch.rive : !!cfg.rive)) {
     // The art module: the animated SVG and the metadata every runtime path uses.
     const art = path.join(cfg.out, `${ch.name}.rigkit.js`);
     if (!fs.existsSync(art)) out.push({ name: ch.name, riv: art, problem: 'not built: run rigkit build' });
-    else if (!fs.readFileSync(art, 'utf8').includes(JSON.stringify(scene))) out.push({ name: ch.name, riv: art, problem: 'out of date: the rig or the config changed since it was built; run rigkit build' });
+    else if (!fs.readFileSync(art, 'utf8').includes(JSON.stringify(scene))) out.push({ name: ch.name, riv: art, problem: 'out of date: the drawing or the settings changed since it was built; run rigkit build' });
     else out.push({ name: ch.name, riv: art, problem: null });
     // Its copy in the app (art: in the config) must be the same file.
     if (ch.art && fs.existsSync(art)) {
