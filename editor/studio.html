@@ -75,6 +75,20 @@
   #tlGrid .empty { padding: 14px; }
   /* Animate: the Properties panel */
   #aSide { width: 320px; flex: none; }
+  #aLib { width: 320px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  #aLib[hidden] { display: none; }
+  #libList { flex: 1; min-height: 120px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+  #libList button { width: 100%; font: inherit; font-size: 12.5px; text-align: left; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--rowline); background: none; color: var(--ink); cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
+  #libList button:hover { background: var(--hover); }
+  #libList button.on { background: var(--accent); color: var(--on-accent); }
+  #libList .lid { font-weight: 600; white-space: nowrap; }
+  #libList .lt { opacity: .75; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #libList .ls { margin-left: auto; font-size: 10.5px; opacity: .7; white-space: nowrap; }
+  #libList .lhead { padding: 4px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--panel); position: sticky; top: 0; }
+  #libInfo { font-size: 12px; min-height: 34px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 2px 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
   /* Rig: Joints on the left, Properties on the right */
   #jLeft { width: 230px; }
   #jLeft #jList { flex: 1; }
@@ -154,7 +168,7 @@
   .acol { flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   #tab-animate aside { flex: none; }
   #aStage { flex: 1; min-height: 160px; }
-  #aBanner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 4px 10px; font-weight: 600; }
+  #aBanner { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 16px); background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 4px 10px; font-weight: 600; }
   #tl { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; max-height: 42vh; min-height: 150px; outline: none; }
   #tl:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
   .tlbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -416,7 +430,7 @@
     <aside id="aStates" aria-label="States">
       <h2 style="margin-top:0">Preview inputs</h2>
       <div id="aInputs"></div>
-      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Motion capture (BVH, FBX…), a library clip, or a Stick Nodes / Pivot animation onto a state">Import motion…</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
+      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button>
       <div id="aExpr" aria-label="Expressions in this state"></div>
@@ -438,6 +452,16 @@
         <div id="tlTable" hidden></div>
       </div>
     </div>
+    <aside id="aLib" aria-label="Motion library" hidden>
+      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">Motion library</h2><button class="b" id="libClose" title="Close (Esc); a clip you haven't kept is dropped" aria-label="Close the motion library">✕</button></div>
+      <p class="hint" style="margin:0">Click a clip (or ↑ ↓) to play it on this character. Nothing is saved until you Keep it.</p>
+      <div class="row" style="margin:0;gap:4px"><input id="libQ" type="search" placeholder="walk, jump, dance, zombie…" aria-label="Search the motion library" style="flex:1"><button class="b" id="libCmu" title="Search CMU's 2,435 captures too (each downloads the first time you use it; free)">Search CMU</button></div>
+      <div id="libList" role="listbox" aria-label="Clips"></div>
+      <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">View</span><span class="seg" id="libView" role="group" aria-label="View"><button type="button" data-v="auto" aria-pressed="true" title="Side for motion forward and back (walks, kicks), front for motion sideways (waves, cartwheels)">Auto</button><button type="button" data-v="side" aria-pressed="false">Side</button><button type="button" data-v="front" aria-pressed="false">Front</button></span></div>
+      <div id="libInfo" class="hint" aria-live="polite"></div>
+      <div class="row" style="margin:0;gap:4px"><input id="libName" placeholder="state name" aria-label="Keep it as the state" style="flex:1"><button class="b primary" id="libKeep" disabled title="Save it as this state (a version is saved first)">Keep</button><button class="b" id="libDrop" disabled title="Drop the preview">Discard</button></div>
+      <div class="row" style="margin:0;gap:6px"><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
+    </aside>
     <aside id="aSide" aria-label="Properties">
       <h2>Properties</h2>
       <div id="aProps" class="props"></div>
@@ -931,7 +955,7 @@ function animate() {
   if (!$('aOver')) $('aStage').insertAdjacentHTML('beforeend', '<svg id="aOver" aria-hidden="true"></svg>');
   if (!D.art.meta.states.includes(A.state)) A.state = D.art.meta.states[0];
   $('aBanner').hidden = !D.preview;
-  $('aBanner').textContent = D.preview ? 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.' : '';
+  $('aBanner').textContent = !D.preview ? '' : LIB.live ? `Preview: ${LIB.live.label}` : 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.';
   $('aSide').title = `Edits save to ${D.edits.dir}/ (poses.json, pivots.json, labels.json); Build puts them in the app.`;
   // States
   $('states').innerHTML = '';
@@ -1937,55 +1961,134 @@ $('aNew').onclick = async () => {
 };
 
 // ---- import motion: mocap, library clips, Stick Nodes and Pivot files ------------
-let mocapClips = null;
-$('aImport').onclick = async () => {
+// ---- the motion library: click a clip, it plays on this character ------------------
+// Each click runs from-mocap without --apply (the keys come back as JSON) and
+// previews them as a proposal; Keep saves a version and applies it.
+const LIB = { open: false, clips: null, cmu: [], sel: null, live: null, seq: 0, view: 'auto', file: null };
+function libRows() {
+  const q = $('libQ').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  const hit = (c) => words.every((w) => `${c.id} ${c.title} ${(c.tags || []).join(' ')} ${c.source || ''}`.toLowerCase().includes(w));
+  const own = (LIB.clips || []).filter(hit);
+  const seen = new Set(own.map((c) => c.id));
+  const cmu = LIB.cmu.filter((c) => !seen.has(c.id));
+  return { own, cmu };
+}
+function libPaint() {
+  const { own, cmu } = libRows(), box = $('libList');
+  const row = (c) => `<button type="button" role="option" data-id="${escH(c.id)}" class="${LIB.sel === c.id ? 'on' : ''}" aria-selected="${LIB.sel === c.id}" title="${escH(`${c.id}: ${c.title}${c.loop ? ' (loops)' : ''}${c.seconds ? `, ${c.seconds}s` : ''} · ${c.source || ''}`)}"><span class="lid">${escH(c.id)}</span><span class="lt">${escH(c.title)}</span><span class="ls">${c.loop ? '↻ ' : ''}${escH(String(c.source || '').split(/[ ,(]/)[0])}</span></button>`;
+  box.innerHTML = (own.length ? `<div class="lhead">Ships with rigkit · ${own.length}</div>${own.map(row).join('')}` : '')
+    + (cmu.length ? `<div class="lhead">CMU · ${cmu.length} (downloads on first use)</div>${cmu.map(row).join('')}` : '')
+    || `<p class="hint" style="padding:8px">No clip matches. Search CMU for more.</p>`;
+  const on = box.querySelector('button.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+}
+function libName(id) {
+  let base = String(id).toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'clip';
+  if (/^\d/.test(base)) base = 'cmu-' + base;
+  let n = base, k = 2;
+  while (D.art.meta.states.includes(n) && !(LIB.live && LIB.live.name === n)) n = `${base}-${k++}`;
+  return n;
+}
+async function libPreview(id, label) {
   if (!D || !cur) return;
-  if (!mocapClips) mocapClips = await fetch(U('/studio/mocap-list')).then((r) => r.json()).catch(() => []);
-  const st = stateOf().name, el = document.createElement('div'); el.className = 'pj';
-  el.innerHTML = `<p>Motion onto <b>${escH(cur.name)}</b>'s limbs, as keys you can edit. A version is saved first, so you can undo it.</p>
-    <fieldset><legend>From</legend>
-      <label class="tick"><input type="radio" name="imSrc" value="lib" checked> A library clip or CMU id</label>
-      <input id="imLib" list="imLibList" placeholder="walk, drunk-walk, chicken-walk, 35_01…" style="width:100%">
-      <datalist id="imLibList">${(Array.isArray(mocapClips) ? mocapClips : []).map((c) => `<option value="${escH(c.id)}">${escH(c.title)}${c.loop ? ' (loop)' : ''}</option>`).join('')}</datalist>
-      <label class="tick"><input type="radio" name="imSrc" value="file"> A file: BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv</label>
-      <input type="file" id="imFile" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv">
-    </fieldset>
-    <label>Into <select id="imState"><option value="">a new state…</option>${D.states.map((x) => `<option${x.name === st ? ' selected' : ''}>${escH(x.name)}</option>`).join('')}</select>
-      <input id="imName" placeholder="new state's name" style="width:150px" hidden></label>
-    <label>Seen from <select id="imView"><option value="side">the side</option><option value="front">the front (waves, cartwheels, jumping jacks)</option></select></label>
-    <label class="tick"><input type="checkbox" id="imCycle"> Find one loop in it <span class="hint">(long captures; library clips and stick animations are loops already)</span></label>
-    <label class="tick"><input type="checkbox" id="imDrawn"> The stick figure is drawn face on <span class="hint">(Stick Nodes / Pivot only)</span></label>`;
-  const q = (x) => el.querySelector(x), src = () => q('input[name=imSrc]:checked').value;
-  q('#imState').onchange = () => { q('#imName').hidden = !!q('#imState').value; };
-  q('#imFile').onchange = () => { q('input[value=file]').checked = true; const f = q('#imFile').files[0]; q('#imCycle').checked = !!f && /\.(bvh|fbx|glb|gltf|dae)$/i.test(f.name); };
-  q('#imLib').oninput = () => { q('input[value=lib]').checked = true; q('#imCycle').checked = /^\d+_\d+$/.test(q('#imLib').value.trim()); };
-  const v = await UI.win({ title: 'Import motion', body: el, wide: true, buttons: [{ label: 'Cancel', value: null }, { label: 'Import', value: true, primary: true }],
-    check: () => (src() === 'lib' ? (/^[\w-]+$/.test(q('#imLib').value.trim()) ? null : 'Pick a library clip or type a CMU id.') : q('#imFile').files[0] ? null : 'Choose a file.')
-      || (!q('#imState').value && !/^[\w-]+$/.test(q('#imName').value) ? 'Name the new state with letters, digits and -.' : null)
-      || (!q('#imState').value && D.art.meta.states.includes(q('#imName').value) ? `"${q('#imName').value}" exists already.` : null) });
-  if (!v) return;
-  const view = q('#imView').value, name = q('#imState').value || q('#imName').value;
+  const seq = ++LIB.seq;
+  LIB.sel = id; libPaint();
+  const name = LIB.live && LIB.live.id === id && $('libName').value ? $('libName').value : libName(label || id);
+  $('libInfo').textContent = `Loading ${label || id}…`;
   try {
-    let clip = q('#imLib').value.trim();
-    if (src() === 'file') {
-      const f = q('#imFile').files[0];
-      const r = await fetch(U(`/studio/motion-upload?name=${encodeURIComponent(f.name)}`), { method: 'POST', body: f });
-      const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!r.ok || j.error) throw new Error(j.error || r.statusText);
-      clip = `upload:${j.token}`;
-    }
-    toast('Importing…');
-    if (!q('#imState').value) await editCmd({ tool: 'anim', character: cur.name, args: ['new-state', name, '--view', view] });
-    const out = await editCmd({ tool: 'anim', character: cur.name, json: true, args: ['from-mocap', clip, '--state', name, '--view', view, ...(q('#imCycle').checked ? ['--cycle'] : []), ...(q('#imDrawn').checked ? ['--drawn', 'front'] : []), '--apply'] });
-    await run('build', { character: cur.name });
-    A.state = name; await reloadChar();
-    const box = document.createElement('div'); box.className = 'pj';
-    box.innerHTML = `<p><b>${escH(src() === 'file' ? q('#imFile').files[0].name : out.clip.file)}</b>: ${out.frames} frames (${escH(String(out.clip.seconds))}s of ${out.clip.frames} at ${out.clip.fps} fps), seen from the ${escH(out.view)}. Keyed ${Object.keys(out.map).length} parts in <b>${escH(name)}</b>.</p>
-      ${out.travel != null ? `<p>The feet carry the character <b>${out.travel}</b> rig units per loop: the game should move it that far each loop so they don't skate (saved for rigkit gait).</p>` : ''}
-      ${out.notes.length ? `<ul style="margin:0;padding-left:18px">${out.notes.map((n) => `<li class="hint">${escH(n)}</li>`).join('')}</ul>` : ''}
-      <details><summary>Which joint drives which part</summary><p class="hint">${Object.entries(out.map).map(([p, j]) => `${escH(p)} ← ${escH(j)}`).join('<br>')}</p></details>`;
-    await UI.win({ title: `Imported into ${name}`, body: box, wide: true, buttons: [{ label: 'OK', value: true, primary: true }] });
-  } catch (e) { toast(`Couldn't import: ${e.message}`); }
+    const args = ['from-mocap', id, '--view', LIB.view, '--keys', ...($('libCycle').checked ? ['--cycle'] : []), ...($('libDrawn').checked ? ['--drawn', 'front'] : [])];
+    if (D.art.meta.states.includes(name) && !(LIB.live && LIB.live.name === name)) args.push('--state', name);
+    const out = await editCmd({ tool: 'anim', character: cur.name, json: true, args });
+    if (seq !== LIB.seq) return; // a later click won
+    const pose = { frames: out.frames, loop: !!out.loop, view: out.view, parts: out.keys };
+    if (out.travel != null) pose.ground = out.travel;
+    LIB.live = { id, label: label || id, name, out, proposal: { poses: { [name]: pose } } };
+    $('libName').value = name;
+    await previewProposal(LIB.live.proposal);
+    if (seq !== LIB.seq) return;
+    $('libKeep').disabled = false; $('libDrop').disabled = false;
+    const why = out.detected ? ` (auto: ${out.detected.why})` : '';
+    $('libInfo').innerHTML = `<b>${escH(label || id)}</b>: ${out.frames} frames${out.loop ? ', loops' : ', plays once'}, the <b>${escH(out.view)}</b> view${escH(why)}.${out.travel != null ? ` Travels ${out.travel} per loop.` : ''} <span title="${escH(out.notes.join('\n'))}">ⓘ</span>`;
+  } catch (e) { if (seq === LIB.seq) $('libInfo').textContent = `Couldn't play ${label || id}: ${e.message}`; }
+}
+async function libDiscard() {
+  LIB.seq++;
+  if (!LIB.live) return;
+  LIB.live = null; $('libKeep').disabled = true; $('libDrop').disabled = true;
+  await reloadAnim();
+}
+async function libKeep() {
+  if (!LIB.live) return;
+  const name = $('libName').value.trim();
+  if (!/^[\w-]+$/.test(name)) return toast('Name the state with letters, digits and -.');
+  const live = LIB.live, prop = name === live.name ? live.proposal : { poses: { [name]: live.proposal.poses[live.name] } };
+  if (name !== live.name && D.art.meta.states.includes(name) && !(await UI.confirm(`Put ${live.label} into "${name}"?`, `"${name}" exists: its limbs get ${live.label}'s keys (parts it doesn't key keep theirs). A version is saved first.`, { ok: 'Put it there' }))) return;
+  $('libKeep').disabled = true;
+  hist().past.push(snapshot()); hist().future = [];
+  const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/apply-anim`), { method: 'POST', body: JSON.stringify({ proposal: prop, note: `before keeping ${live.label} as ${name}` }) });
+  if (!r.ok) { hist().past.pop(); $('libKeep').disabled = false; return toast(await r.text()); }
+  LIB.live = null; $('libDrop').disabled = true;
+  A.state = name;
+  await run('build', { character: cur.name });
+  await reloadChar();
+  $('libInfo').innerHTML = `Kept <b>${escH(live.label)}</b> as <b>${escH(name)}</b> (a version was saved first; Undo takes it back). Pick another.`;
+  refreshStatus();
+}
+async function libOpen(open) {
+  if (open === LIB.open) return;
+  LIB.open = open;
+  $('aLib').hidden = !open; $('aSide').hidden = open;
+  $('aImport').setAttribute('aria-pressed', String(open)); $('aImport').classList.toggle('primary', open);
+  if (!open) { await libDiscard(); return; }
+  if (!LIB.clips) { $('libList').innerHTML = '<p class="hint" style="padding:8px">Loading…</p>'; LIB.clips = await fetch(U('/studio/mocap-list')).then((r) => r.json()).catch(() => []); if (!Array.isArray(LIB.clips)) LIB.clips = []; }
+  libPaint(); $('libQ').focus();
+  drawStage();
+}
+$('aImport').onclick = () => libOpen(!LIB.open);
+$('libClose').onclick = () => libOpen(false);
+$('libQ').oninput = () => libPaint();
+$('libQ').onkeydown = (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('libCmu').click(); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); const b = $('libList').querySelector('button[data-id]'); if (b) { b.focus(); b.click(); } }
 };
+$('libCmu').onclick = async () => {
+  const q = $('libQ').value.trim(); if (!q) return toast('Type what you want first: jump, sit, dance…');
+  $('libCmu').disabled = true;
+  try { LIB.cmu = await fetch(U(`/studio/mocap-search?q=${encodeURIComponent(q)}`)).then((r) => r.json()).then((l) => (Array.isArray(l) ? l.filter((c) => /^CMU/.test(c.source || '') && /^\d+_\d+$/.test(c.id)) : [])); }
+  catch (e) { LIB.cmu = []; }
+  $('libCmu').disabled = false; libPaint();
+};
+$('libList').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) libPreview(b.dataset.id); };
+$('libList').onkeydown = (e) => {
+  if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'Enter') return libKeep();
+  const all = [...$('libList').querySelectorAll('button[data-id]')], i = all.indexOf(document.activeElement);
+  const nx = all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+  if (nx && nx !== document.activeElement) { nx.focus(); clearTimeout(LIB.t); LIB.t = setTimeout(() => libPreview(nx.dataset.id), 180); LIB.sel = nx.dataset.id; all.forEach((b) => b.classList.toggle('on', b === nx)); }
+};
+$('libView').onclick = (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  LIB.view = b.dataset.v; $('libView').querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  if (LIB.live) libPreview(LIB.live.id, LIB.live.label);
+};
+for (const id of ['libCycle', 'libDrawn']) $(id).onchange = () => { if (LIB.live) libPreview(LIB.live.id, LIB.live.label); };
+$('libKeep').onclick = () => libKeep();
+$('libDrop').onclick = async () => { await libDiscard(); $('libInfo').textContent = 'Discarded.'; };
+$('libName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); libKeep(); } };
+$('libFile').onclick = () => $('libFileIn').click();
+$('libFileIn').onchange = async () => {
+  const f = $('libFileIn').files[0]; if (!f) return;
+  $('libFileIn').value = '';
+  try {
+    $('libInfo').textContent = `Uploading ${f.name}…`;
+    const r = await fetch(U(`/studio/motion-upload?name=${encodeURIComponent(f.name)}`), { method: 'POST', body: f });
+    const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (err) { j = { error: t }; } if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+    if (/\.(bvh|fbx|glb|gltf|dae)$/i.test(f.name) && !$('libCycle').checked) $('libCycle').checked = true;
+    LIB.sel = null; libPaint();
+    await libPreview(`upload:${j.token}`, f.name.replace(/\.[^.]+$/, ''));
+  } catch (e) { $('libInfo').textContent = `Couldn't read ${f.name}: ${e.message}`; }
+};
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && LIB.open && !document.querySelector('dialog[open]') && e.target.closest && e.target.closest('#aLib')) { e.preventDefault(); libOpen(false); } });
 
 // ---- copy a state to other characters, and colour variants -----------------------
 const editCmd = async (body) => { const r = await fetch(U('/studio/edit-cmd'), { method: 'POST', body: JSON.stringify(body) }); const j = await r.json().catch(() => ({ error: r.statusText })); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j.out; };

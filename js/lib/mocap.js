@@ -456,10 +456,44 @@ function loadStick(file, { drawn = 'side', clip = null, figure = null } = {}) {
   return { joints: j.joints.map((x) => ({ ...x, offset: [0, 0, 0], channels: [] })), positions: j.positions, frames: j.frames, frameTime: j.frameTime, stick: { name: j.name, format: j.format, facing: j.facing, drawn: j.drawn, body: j.body, notes: j.notes } };
 }
 
+// Which view shows a clip best: 'side' when the hands, feet and hips move mostly
+// forward and back (walks, runs, kicks, bows), 'front' when they move mostly
+// sideways (a wave, jumping jacks, a cartwheel, a side step). -> {view, why, ratio}
+function detectView(bvh, { from = null, to = null } = {}) {
+  if (bvh.stick) return bvh.stick.drawn === 'front' ? { view: 'front', why: 'a figure drawn face on', ratio: null } : { view: 'side', why: 'a figure drawn side on', ratio: null };
+  const roles = bvhRoles(bvh);
+  let f0 = Math.max(0, Math.round((from || 0) / bvh.frameTime));
+  const f1 = to != null ? Math.min(bvh.frames - 1, Math.round(to / bvh.frameTime)) : bvh.frames - 1;
+  if (from == null) { const t = tposeEnd(bvh, roles); if (t && t < f1) f0 = t; }
+  const { up, fwd } = plane(bvh, roles, f0, f1);
+  const lat = cross3(fwd, up);
+  const h = roles.hips ?? 0;
+  const ends = ['handL', 'handR', 'footL', 'footR'].map((k) => roles[k] ?? roles[{ handL: 'forearmL', handR: 'forearmR', footL: 'shinL', footR: 'shinR' }[k]]).filter((v) => v !== undefined);
+  // The spread of each end around its own mean, along forward and sideways.
+  const N = Math.min(120, f1 - f0 + 1);
+  const acc = ends.map(() => ({ f: [], l: [] }));
+  const hip = { f: [], l: [] };
+  for (let k = 0; k < N; k++) {
+    const p = pose(bvh, Math.round(f0 + ((f1 - f0) * k) / Math.max(1, N - 1)));
+    hip.f.push(dot3(p[h], fwd)); hip.l.push(dot3(p[h], lat));
+    ends.forEach((j, i) => { const v = sub3(p[j], p[h]); acc[i].f.push(dot3(v, fwd)); acc[i].l.push(dot3(v, lat)); });
+  }
+  const sd = (a) => { const m = a.reduce((x, y) => x + y, 0) / (a.length || 1); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length || 1)); };
+  const span = (a) => Math.max(...a) - Math.min(...a);
+  let F = 0, Lt = 0;
+  for (const e of acc) { F += sd(e.f); Lt += sd(e.l); }
+  // Travel counts too: a side step or cartwheel goes sideways, a walk forward.
+  F += span(hip.f) * 0.5; Lt += span(hip.l) * 0.5;
+  const ratio = +(Lt / (F || 1e-9)).toFixed(2);
+  return ratio > 1.15
+    ? { view: 'front', why: `it moves ${ratio}× as much sideways as forward and back`, ratio }
+    : { view: 'side', why: ratio < 0.87 ? `it moves ${+(1 / ratio).toFixed(2)}× as much forward and back as sideways` : 'it moves about as much each way; the side view shows travel', ratio };
+}
+
 function load(file, tmpDir, opts = {}) {
   if (STICK.test(file)) return loadStick(file, opts);
   const f = /\.bvh$/i.test(file) ? file : toBvh(file, tmpDir);
   return parse(fs.readFileSync(f, 'utf8'));
 }
 
-module.exports = { parse, pose, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };
+module.exports = { parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };

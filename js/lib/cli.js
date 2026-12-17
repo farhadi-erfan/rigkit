@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['drop', 'json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all']);
+const BOOL = new Set(['drop', 'json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -752,17 +752,15 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
     const e = st ? table[st] : null;
     if (st && !e) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states; new-state makes one)`);
-    const view = opt.view && opt.view !== true ? opt.view : (st && (setup.states[st] || {}).view) || (rig.views.side ? 'side' : Object.keys(rig.views)[0]);
-    if (!rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${Object.keys(rig.views).join(', ')})`);
-    const list = [];
-    const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
-    walk(rig.views[view], null);
+    let view = opt.view && opt.view !== true ? opt.view : (st && (setup.states[st] || {}).view) || (rig.views.side ? 'side' : Object.keys(rig.views)[0]);
+    const auto = view === 'auto';
+    if (!auto && !rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${Object.keys(rig.views).join(', ')}, or auto)`);
     let map = {};
     if (opt.map && opt.map !== true) { const src = fs.existsSync(opt.map) ? fs.readFileSync(opt.map, 'utf8') : opt.map; try { map = JSON.parse(src); } catch (err) { throw new Error('--map: JSON like {"sLegN":"LeftUpLeg"} (or a file with it); "" leaves a part alone'); } }
     const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigkit-mocap-'));
@@ -770,16 +768,31 @@ function animCmd(argv) {
     // Stick Nodes: --drawn front for a figure drawn face on (default side); --clip, --figure pick one.
     const stickOpts = { drawn: opt.drawn === 'front' ? 'front' : 'side', clip: opt.clip !== undefined && opt.clip !== true ? +opt.clip : null, figure: opt.figure !== undefined && opt.figure !== true ? +opt.figure : null };
     try { bvh = M.load(file, tmp, stickOpts); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    // --view auto: side for motion forward and back, front for motion sideways.
+    let detected = null;
+    if (auto) {
+      detected = M.detectView(bvh, { from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null });
+      const front = Object.keys(rig.views).find((v) => /front/i.test(v)), side = rig.views.side ? 'side' : Object.keys(rig.views).find((v) => !/front|back|up/i.test(v));
+      view = (detected.view === 'front' ? front || side : side || front) || Object.keys(rig.views)[0];
+    }
+    const list = [];
+    const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
+    walk(rig.views[view], null);
     // A looping Stick Nodes clip plays its last frame into its first: close the loop.
-    if (bvh.stick && !opt['no-loop'] && (e ? !!e.loop : true) && !opt.cycle && bvh.frames > 2) { bvh.positions.push(bvh.positions[0]); bvh.frames++; }
+    // Loops: the state's setting, else the library clip's (a kick plays once), else yes.
+    const loops = opt['no-loop'] ? false : e ? !!e.loop : libClip && libClip.loop !== undefined ? !!libClip.loop : true;
+    if (bvh.stick && loops && !opt.cycle && bvh.frames > 2) { bvh.positions.push(bvh.positions[0]); bvh.frames++; }
     const r = M.retarget(bvh, list, {
       facing: opt.facing === 'left' ? 'left' : 'right', map,
       from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null,
       cycle: !!opt.cycle, frames: opt.frames !== undefined ? Math.round(num(opt.frames, 'frames')) : null,
-      loop: opt['no-loop'] ? false : e ? !!e.loop : true,
+      loop: loops,
       front: /front/i.test(view),
     });
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
+    if (detected) { res.detected = detected; r.notes.unshift(`the ${view} view, picked because ${detected.why}`); }
+    res.loop = loops;
+    if (opt.keys) res.keys = r.keys; // the keys themselves (the studio previews them before saving)
     if (bvh.stick) { res.stick = bvh.stick; r.notes.unshift(...bvh.stick.notes, `${bvh.stick.format || 'Stick Nodes'} ${bvh.stick.drawn}-drawn figure facing ${bvh.stick.facing}; body nodes: spine ${bvh.stick.body.spine.join(',')}, head ${bvh.stick.body.head.join(',') || '(none)'}, legs ${bvh.stick.body.legL.join(',')} / ${bvh.stick.body.legR.join(',')}, arms ${bvh.stick.body.armL.join(',')} / ${bvh.stick.body.armR.join(',')}`); }
     if (opt.apply) {
       if (!st) throw new Error('--apply needs --state <state>');
