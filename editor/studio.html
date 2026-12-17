@@ -3438,6 +3438,8 @@ async function onChange(c) {
     if (typeof AREA !== 'undefined' && (AREA !== 'any' || $('asst').hidden)) toast(`Your agent: ${c.text.slice(0, 120)}`);
     return;
   }
+  // The agent moves the studio to what it works on (rigkit_agent_show).
+  if (c.type === 'show') { if (follow) await agentShow(c); return; }
   if (c.type === 'character') {
     await loadChars();
     if (follow) await pickByName(c.character, 'generate');
@@ -3505,6 +3507,25 @@ async function agentLive(a) {
   if (c && c !== cur) { $('char').value = c.dir; if (t) tab = t; await pick(c); return; }
   if (t && t !== tab) await show(t);
   else if (t === 'animate' && D) animate();
+}
+// Go where the agent says: tab, character, state, view, part.
+async function agentShow(c) {
+  const who = c.character ? chars.find((x) => x.name === c.character) || (await loadChars(), chars.find((x) => x.name === c.character)) : cur;
+  if (!who) return;
+  if (c.tab === 'animate' && c.state) { A.state = c.state; A.t = 0; A.sel.clear(); }
+  if (c.tab === 'animate' && c.view) A.vf = c.state ? 'all' : c.view; // set below once the state's view is known
+  if (who !== cur) { $('char').value = who.dir; tab = c.tab; await pick(who); } else if (c.tab !== tab) await show(c.tab);
+  else if (c.tab === 'animate' && D) animate();
+  // The view filter follows only when the state plays on that view.
+  if (c.tab === 'animate' && c.view && c.state && D && D.views.includes(c.view) && viewOfState(c.state) === c.view) { A.vf = c.view; applyAll(); }
+  if (c.tab === 'parts' && (c.view || c.part)) {
+    const f = $('partsFrame');
+    for (const ms of [400, 1500, 3500]) setTimeout(() => { try {
+      if (c.view) f.contentWindow.postMessage({ rigkit: 'show-view', view: c.view }, location.origin);
+      if (c.part) f.contentWindow.postMessage({ rigkit: 'isolate', part: c.part }, location.origin);
+    } catch (e) { /* not loaded yet */ } }, ms);
+  }
+  say(`Your agent opened ${c.tab}${who ? ` (${who.name}${c.state ? ', ' + c.state : ''}${c.view ? ', ' + c.view + ' view' : ''})` : ''}.`);
 }
 async function agentToggle() {
   const r = await fetch(AGL && AGL.paused ? U('/studio/agent/resume') : U('/studio/agent/pause'), { method: 'POST' });

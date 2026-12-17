@@ -74,6 +74,14 @@ const G = require(path.join(tmp, 'js/lib/golzar'));
       assert.ok((await call('rigkit_agent_say', { message: 'x', character: 'cat', images: ['g9'] })).isError, 'an unknown run is refused');
       assert.ok((await call('rigkit_agent_say', { message: 'x', images: ['g1'] })).isError, 'images need the character');
 
+      // rigkit_agent_show: the studio follows the agent to a tab, character, state and view.
+      const sh = await call('rigkit_agent_show', { tab: 'animate', character: 'cat', state: 'idle', view: 'side' });
+      assert.ok(!sh.isError, sh.content[0].text);
+      const last = fs.readFileSync(path.join(tmp, '.rigkit/changes.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop();
+      assert.deepStrictEqual([last.type, last.tab, last.character, last.state, last.view, last.by], ['show', 'animate', 'cat', 'idle', 'side', 'mcp']);
+      assert.ok((await call('rigkit_agent_show', { tab: 'nowhere' })).isError, 'an unknown tab is refused');
+      assert.ok((await call('rigkit_agent_show', { tab: 'parts', character: 'nobody' })).isError, 'an unknown character is refused');
+
       // rigkit_source: the other tools' args shape.
       const st = await call('rigkit_source', { character: 'cat', args: ['status'] });
       assert.ok(!st.isError, st.content[0].text);
