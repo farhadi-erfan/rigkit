@@ -63,6 +63,13 @@ fs.writeFileSync(path.join(tmp, 'characters/tri/edits/poses.json'), JSON.stringi
 const T2 = resolve('tri').r.states.find((s) => s.name === 'wave');
 assert.strictEqual(T2.pose.quarter.opacity, 1);
 assert.ok(T2.pose.quarter_armR && T2.pose.quarter_armR.rot);
+// Inputs reach every view: dir mirrors the quarter view too, the gaze moves its pupils.
+const TI = T.r.inputs;
+if (TI.dir) assert.deepStrictEqual(Object.keys(TI.dir.toggle.on).sort(), ['quarterFlip', 'sideFlip']);
+if (TI.lookX) assert.ok(TI.lookX.blend.poses[0].quarter_pupils, 'the gaze moves the quarter view\'s pupils');
+// Motion import onto a part named for its view finds its role.
+const MP = require('../js/lib/mocap').mapParts;
+if (MP) assert.deepStrictEqual(MP([{ name: 'quarter_armL' }, { name: 'quarter_rig' }]), { quarter_armL: { role: 'arm', side: 'L' }, quarter_rig: { role: 'hips', side: '' } });
 assert.strictEqual(T2.view, 'quarter');
 assert.strictEqual(T2.alias.quarter_armR, 'armR');
 // Top-down with the diagonals: drawn top-down, downRight and upRight cloned on

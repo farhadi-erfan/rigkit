@@ -759,9 +759,17 @@ function animCmd(argv) {
     const st = opt.state && opt.state !== true ? opt.state : null;
     const e = st ? table[st] : null;
     if (st && !e) throw new Error(`no state "${st}" (rigkit anim ${ch.name} states; new-state makes one)`);
-    let view = opt.view && opt.view !== true ? opt.view : (st && (setup.states[st] || {}).view) || (rig.views.side ? 'side' : Object.keys(rig.views)[0]);
+    // Views by what they show: a clip goes on a profile (side kind) or a
+    // face-on view (front, three-quarter, back); --view takes a view or a kind.
+    const VK = require('./viewkinds');
+    const vnames = Object.keys(rig.views);
+    const kindOf = (v) => VK.kindOf(v, setup.viewKinds || {});
+    const ofKind = (...ks) => { for (const k of ks) { const v = vnames.find((x) => kindOf(x) === k); if (v) return v; } return null; };
+    const played = (() => { if (!st) return null; try { const s = require('./states').resolve(rig, setup, ch.options || {}).states.find((x) => x.name === st); return s && s.view; } catch (err) { return null; } })();
+    let view = opt.view && opt.view !== true ? opt.view : played || (st && (setup.states[st] || {}).view) || ofKind('side', 'quarter', 'front') || vnames[0];
     const auto = view === 'auto';
-    if (!auto && !rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${Object.keys(rig.views).join(', ')}, or auto)`);
+    if (!auto && !rig.views[view] && VK.KINDS.includes(view)) view = ofKind(view) || view;
+    if (!auto && !rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${vnames.join(', ')}, or auto)`);
     let map = {};
     if (opt.map && opt.map !== true) { const src = fs.existsSync(opt.map) ? fs.readFileSync(opt.map, 'utf8') : opt.map; try { map = JSON.parse(src); } catch (err) { throw new Error('--map: JSON like {"sLegN":"LeftUpLeg"} (or a file with it); "" leaves a part alone'); } }
     const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rigkit-mocap-'));
@@ -773,8 +781,7 @@ function animCmd(argv) {
     let detected = null;
     if (auto) {
       detected = M.detectView(bvh, { from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null });
-      const front = Object.keys(rig.views).find((v) => /front/i.test(v)), side = rig.views.side ? 'side' : Object.keys(rig.views).find((v) => !/front|back|up/i.test(v));
-      view = (detected.view === 'front' ? front || side : side || front) || Object.keys(rig.views)[0];
+      view = (detected.view === 'front' ? ofKind('front', 'quarter', 'back', 'side') : ofKind('side', 'quarter', 'front')) || vnames[0];
     }
     const list = [];
     const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
@@ -788,7 +795,7 @@ function animCmd(argv) {
       from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null,
       cycle: !!opt.cycle, frames: opt.frames !== undefined ? Math.round(num(opt.frames, 'frames')) : null,
       loop: loops,
-      front: /front/i.test(view),
+      front: kindOf(view) !== 'side', // face-on and three-quarter views take the front projection
     });
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
     if (detected) { res.detected = detected; r.notes.unshift(`the ${view} view, picked because ${detected.why}`); }
@@ -852,8 +859,10 @@ function animCmd(argv) {
         const view = (setup.states[st] || {}).view;
         poses[as] = { ...(poses[as] || {}), frames: src.frames, loop: !!src.loop, ...(view && !exists ? { view } : {}), parts: { ...((exists && poses[as] && poses[as].parts) || {}), ...parts } };
         E.write(t, 'poses', poses);
-        const kind = (c) => { try { return Object.keys(JSON.parse(fs.readFileSync(c.rig, 'utf8')).views || {}).includes('down') ? 'top-down' : 'side'; } catch (e) { return 'side'; } };
-        const note = kind(t) !== kind(ch) ? `${n} is ${kind(t)} and ${ch.name} ${kind(ch)}: only parts with the same names moved; check it in each view` : null;
+        // The views each is drawn in, by kind: a difference means only parts with the same names moved.
+        const VKc = require('./viewkinds');
+        const kindsOf = (c) => { try { const k = setupFor(cfg, c).viewKinds || {}; return [...new Set(Object.keys(JSON.parse(fs.readFileSync(c.rig, 'utf8')).views || {}).map((v) => VKc.kindOf(v, k)))].sort().join(', '); } catch (e) { return ''; } };
+        const note = kindsOf(t) !== kindsOf(ch) ? `${n} is drawn in ${kindsOf(t) || 'other'} views and ${ch.name} in ${kindsOf(ch) || 'other'}: only parts with the same names moved; check it in each view` : null;
         results.push({ character: n, state: as, parts: Object.keys(parts), missing, replaced: exists, version: before && before.id, ...(note ? { note } : {}) });
       } catch (e) { results.push({ character: n, skipped: e.message }); }
     }

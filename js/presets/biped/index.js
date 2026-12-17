@@ -30,7 +30,7 @@ const inputs = (o = {}) => {
     // Gaze: 0 = left/up, 50 = ahead, 100 = right/down.
     lookX: { type: 'number', default: 50, blend: { from: 0, to: 100, poses: [{ pupils: { x: -pr } }, { pupils: { x: pr } }] } },
     lookY: { type: 'number', default: 50, blend: { from: 0, to: 100, poses: [{ pupils: { y: -pr }, sPupil: { y: -pr } }, { pupils: { y: pr }, sPupil: { y: pr } }] } },
-    // Heading: 1 right, -1 left (mirrors the side view).
+    // Heading: 1 right, -1 left (mirrors every view that faces a way: profile, three-quarter, diagonal).
     dir: { type: 'number', default: 1, toggle: { when: ['lessThan', 0], on: { sideFlip: { sx: -1 } }, off: { sideFlip: { sx: 1 } }, ms: 90 } },
     // One paw up (holding a sign), over whatever the body is doing.
     holding: { type: 'boolean', default: false, toggle: { when: ['equal', true], on: { armR: { rot: -150 }, foreR: { rot: 0 }, sArmN: { rot: -165 }, sForeN: { rot: 0 } }, ms: 120 } },

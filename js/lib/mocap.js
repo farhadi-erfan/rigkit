@@ -129,11 +129,13 @@ function mapParts(parts, { facing = 'right', map = {} } = {}) {
   const out = {};
   for (const p of parts) {
     if (map[p.name] !== undefined) { if (map[p.name]) out[p.name] = { joint: map[p.name] }; continue; }
-    const role = ROLES.find(([r, , re]) => re.test(p.name));
+    // A view's own prefix (quarter_armL, downRight_sArmN) says nothing about the role.
+    const bare = p.name.replace(/^[a-z][A-Za-z0-9]*_(?=.)/, '');
+    const role = ROLES.find(([r, , re]) => re.test(bare));
     if (!role) continue;
     const r = role[0];
     if (['hips', 'spine', 'head'].includes(r)) { if (!Object.values(out).some((o) => o.role === r)) out[p.name] = { role: r, side: '' }; continue; }
-    const s = sideOfPart(p.name);
+    const s = sideOfPart(bare);
     const side = s === 'near' ? near : s === 'far' ? far : s;
     if (side) out[p.name] = { role: r, side };
   }
