@@ -26,10 +26,13 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              bring one in: characters/<name>/, rigkit path fixed,
                              added to the config, parts drawn; says when its setup
                              (side / top-down) doesn't match the project's
-  rigkit init [name] [--topdown]
+  rigkit init [name] [--topdown] [--preset biped]
                              start a project here: rigkit.config.js and a
                              starter character in characters/<name>/draw.py
-                             (--topdown: a top-down one, seen from three sides)
+                             (--topdown: a top-down one, seen from three sides).
+                             Its states: idle, walk, run, wave, look, cheer, fall,
+                             sleep (biped-basic); --preset biped for the example
+                             cat and mouse's 34
   rigkit build [options]     build every character in rigkit.config.js:
                                <out>/<name>.rigkit.js   the animated SVG + metadata: the main
                                                         output, played by runtime/rigkit.js
@@ -284,7 +287,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--check', '--kind', '--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
+const VALUED = ['--preset', '--check', '--kind', '--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -442,10 +445,14 @@ function init() {
   const name = (positional()[0] || 'buddy').toLowerCase().replace(/[^a-z0-9-]/g, '');
   const cfgFile = path.resolve('rigkit.config.js');
   const charDir = path.resolve('characters', name);
+  const top = flag('--topdown');
+  // biped-basic: the everyday states only; --preset biped for the example cat and mouse's full set.
+  const preset = top ? 'topdown' : opt('--preset', 'biped-basic');
+  const FILES = { 'biped-basic': path.join('biped', 'basic.js'), biped: 'biped', topdown: 'topdown' };
+  if (!FILES[preset]) throw new Error(`--preset ${preset}: use biped-basic (default), biped or topdown`);
   if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`characters/${name}/draw.py already exists`);
   fs.mkdirSync(charDir, { recursive: true });
   const kitRel = path.relative(charDir, path.join(KIT, 'python')).split(path.sep).join('/');
-  const top = flag('--topdown');
   const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel);
   fs.writeFileSync(path.join(charDir, 'draw.py'), starter);
   console.log(`wrote characters/${name}/draw.py`);
@@ -456,8 +463,7 @@ function init() {
     fs.writeFileSync(gi, ignore + (ignore && !ignore.endsWith('\n') ? '\n' : '') + '# API keys for rigkit source generate (never commit them)\n.env\n');
     console.log(`${ignore ? 'added .env to' : 'wrote'} .gitignore`);
   }
-  const preset = top ? 'topdown' : 'biped';
-  const presetAbs = path.join(KIT, 'js', 'presets', preset);
+  const presetAbs = path.join(KIT, 'js', 'presets', FILES[preset]);
   const presetRel = path.relative(process.cwd(), presetAbs).split(path.sep).join('/');
   const presetPath = presetRel.startsWith('../../..') ? presetAbs : presetRel.startsWith('.') ? presetRel : './' + presetRel;
   const entry = top ? `    { rig: 'characters/${name}/${name}.rig.json' },` : `    { rig: 'characters/${name}/${name}.rig.json', options: { look: 2.5 } },`;
@@ -471,7 +477,7 @@ function init() {
         `let preset;\ntry {\n  preset = require('rigkit/presets/${preset}');\n} catch (e) {\n  preset = require(${JSON.stringify(presetPath)}); // rigkit not installed: use its folder\n}\n\n` +
         `// \`rigkit build\` writes each character's animated SVG (rigkit-build/<name>.rigkit.js),\n// the main output; \`rigkit check\` fails while one is out of date. Add \`rive: true\`\n// here (or on a character) for the Rive export too: it needs your own \`rive login\`.\n` +
         `//\n// Reference images from AI (rigkit source generate, the editor's Source page):\n// uncomment \`generate\` and put your key in your shell or in .env (git-ignored):\n// OPENAI_API_KEY for 'openai', GEMINI_API_KEY for 'gemini'. rigkit never stores it.\n` +
-        `module.exports = {\n  ...preset, // ${top ? 'states, poses, the facing input (0 down, 1 up, 2 right, 3 left), centre anchor' : 'states, poses, mouth switch, inputs (lookX, lookY, dir, holding)'}\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n  // generate: 'openai', // or 'gemini', 'placeholder', or a command of your own\n};\n`,
+        `module.exports = {\n  ...preset, // ${top ? 'states, poses, the facing input (0 down, 1 up, 2 right, 3 left), centre anchor' : preset === 'biped' ? 'states, poses, mouth switch, inputs (lookX, lookY, dir, holding)' : 'idle, walk, run, wave, look, cheer, fall, sleep; poses, mouth switch, inputs (lookX, lookY, dir, holding). rigkit/presets/biped has more states'}\n  characters: [\n${entry}\n  ],\n  out: 'rigkit-build',\n  // generate: 'openai', // or 'gemini', 'placeholder', or a command of your own\n};\n`,
     );
     console.log('wrote rigkit.config.js');
   }
