@@ -30,6 +30,47 @@ function parseArgs(argv) {
   }
   return { pos, opt };
 }
+// Flags a command reads: every opt.name / opt['name'] in its code (and in the helpers
+// it hands opt to), so the list can't fall behind the code. An unknown flag is an
+// error, not silently ignored: `--like walk` used to do nothing at all.
+const ALIASES = { like: 'from', base: 'from', copy: 'from', start: 'from', end: 'to', duration: 'frames', length: 'frames', fps: 'frames', name: 'state', anim: 'state', character: '(the character is the first word)' };
+const GLOBAL = ['config', 'json', 'env', 'chat-provider', 'chat-model', 'help'];
+function knownFlags(...fns) {
+  const k = new Set(GLOBAL);
+  for (const f of fns) for (const m of String(f).matchAll(/\bopt\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"]([^'"]+)['"]\s*\])/g)) k.add(m[1] || m[2]);
+  return k;
+}
+function lev(a, b) { // edit distance; swapping two neighbouring letters is one edit
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function checkFlags(opt, known, cmd) {
+  const bad = Object.keys(opt).filter((k) => !known.has(k));
+  if (!bad.length) return;
+  const hint = (k) => {
+    if (ALIASES[k]) return ALIASES[k].startsWith('(') ? ` ${ALIASES[k]}` : known.has(ALIASES[k]) ? ` (did you mean --${ALIASES[k]}?)` : '';
+    const near = [...known].filter((x) => !GLOBAL.includes(x)).map((x) => [x, lev(k, x)]).filter(([x, d]) => d <= Math.max(1, Math.floor(x.length / 3))).sort((a, b) => a[1] - b[1]);
+    const best = near.filter(([, d]) => d === (near[0] || [])[1]).map(([x]) => '--' + x);
+    return best.length ? ` (did you mean ${best.join(' or ')}?)` : '';
+  };
+  throw new Error(`${cmd}: unknown flag${bad.length > 1 ? 's' : ''} ${bad.map((k) => `--${k}${hint(k)}`).join(', ')}. Nothing was changed. Known: ${[...known].filter((x) => !GLOBAL.includes(x)).sort().map((x) => '--' + x).join(' ')}`);
+}
+let KNOWN = null; // filled in below, once every command is defined
+const known = (name) => (KNOWN = KNOWN || {
+  parts: knownFlags(partsCmd, parentCmd),
+  anim: (() => { const k = knownFlags(animCmd); for (const c of Object.keys(CH)) k.add(c); return k; })(),
+  rig: knownFlags(rigCmd),
+  behavior: knownFlags(behaviorCmd, runBehavior, parseStep),
+  ask: knownFlags(askCmd),
+  draw: knownFlags(drawCmd),
+  mocap: knownFlags(mocapCmd),
+})[name];
+
 const num = (v, name) => { const n = Number(v); if (v === undefined || v === true || !Number.isFinite(n)) throw new Error(`--${name} needs a number`); return n; };
 const out = (o, json, text) => { if (json) console.log(JSON.stringify(o, null, 2)); else console.log(typeof text === 'function' ? text(o) : text); };
 
@@ -61,6 +102,7 @@ const fileName = (e) => e[0].split('|').pop();
 
 function partsCmd(argv) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('parts'), 'parts');
   const cfg = project(opt);
   const ch = charOf(cfg, pos[0]);
   const charDir = path.dirname(ch.rig);
@@ -463,6 +505,7 @@ const keysText = (v, frames) => (typeof v === 'number' ? `${+v.toFixed(3)} (held
 
 function animCmd(argv) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('anim'), 'anim');
   const cfg = project(opt);
   const ch = charOf(cfg, pos[0]);
   const sub = pos[1] || 'states';
@@ -861,6 +904,7 @@ function animCmd(argv) {
 // ---- rig (the Rig tab: joints) ---------------------------------------------------------------
 function rigCmd(argv) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('rig'), 'rig');
   const cfg = project(opt);
   const ch = charOf(cfg, pos[0]);
   const sub = pos[1] || 'show';
@@ -883,8 +927,8 @@ function rigCmd(argv) {
     }
     if (op === 'add') {
       const name = pos[3];
-      const n = (k) => (opt[k] !== undefined && opt[k] !== true ? Math.round(num(opt[k], k)) : undefined);
-      const e = V.plan(rig, setup, entries, name, { from: opt.from, prefix: opt.prefix && opt.prefix !== true ? opt.prefix : undefined, input: opt.input && opt.input !== true ? opt.input : undefined, at: n('at'), mirror: !!opt.mirror, mirrorAt: n('mirror-at'), tracks: opt.tracks && opt.tracks !== true ? opt.tracks : 'reuse', options: ch.options });
+      const n = (v, k) => (v !== undefined && v !== true ? Math.round(num(v, k)) : undefined);
+      const e = V.plan(rig, setup, entries, name, { from: opt.from, prefix: opt.prefix && opt.prefix !== true ? opt.prefix : undefined, input: opt.input && opt.input !== true ? opt.input : undefined, at: n(opt.at, 'at'), mirror: !!opt.mirror, mirrorAt: n(opt['mirror-at'], 'mirror-at'), tracks: opt.tracks && opt.tracks !== true ? opt.tracks : 'reuse', options: ch.options });
       E.write(ch, 'views', { ...entries, [name]: e });
       let copied = 0;
       if (e.tracks === 'copy') {
@@ -1073,6 +1117,7 @@ function parseStep(tokens, opt) {
 }
 async function behaviorCmd(argv) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('behavior'), 'behavior');
   const cfg = project(opt);
   const entry = behaviorEntry(cfg, pos[0]);
   const sub = pos[1] || 'show';
@@ -1187,6 +1232,7 @@ function diff(a, b, name) {
 const fileText = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
 async function askCmd(argv, envOpts) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('ask'), 'ask');
   const [kind, target, ...words] = pos;
   const message = words.join(' ');
   if (!['parts', 'animate', 'behavior'].includes(kind) || !target || !message) throw new Error('ask parts|animate|behavior <char | behavior file> "<request>" [--apply] [--yes]');
@@ -1249,6 +1295,7 @@ async function askCmd(argv, envOpts) {
 // ---- draw, previews: the studio's From drawing and Previews ------------------------------------
 function drawCmd(argv, which) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('draw'), which);
   const cfg = project(opt);
   const chars = pos[0] ? [charOf(cfg, pos[0])] : cfg.characters;
   const { spawnSync } = require('child_process');
@@ -1269,6 +1316,7 @@ function drawCmd(argv, which) {
 // first use) and folders of BVH files.
 function mocapCmd(argv, root = process.cwd()) {
   const { pos, opt } = parseArgs(argv);
+  checkFlags(opt, known('mocap'), 'mocap');
   const L = require('./mocaplib');
   const sub = pos[0] || 'list';
   const dirs = opt.folder && opt.folder !== true ? [path.resolve(opt.folder)] : [];
@@ -1293,4 +1341,4 @@ function mocapCmd(argv, root = process.cwd()) {
   throw new Error(`mocap: unknown command "${sub}" (list, search <words>, get <clip>, credits)`);
 }
 
-module.exports = { mocapCmd, parseArgs, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
+module.exports = { mocapCmd, parseArgs, checkFlags, knownFlags, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
