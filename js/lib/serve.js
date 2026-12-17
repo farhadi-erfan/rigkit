@@ -729,7 +729,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|ours))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -738,6 +738,13 @@ async function studio(req, res, p, configFile, root) {
     return json({ saved: f ? rel(f) : null });
   }
   if (!fs.existsSync(ch.rig)) throw new Error(`${rel(ch.rig)} doesn't exist yet: run the character's draw.py`);
+  // The motion library's own clips: a biped preset state worked out for this character, as a proposal.
+  if (m[2] === 'ours') {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const name = String(q.get('state') || ''), as = String(q.get('as') || name);
+    if (!/^[\w-]+$/.test(name) || !/^[\w-]+$/.test(as)) throw new Error('a state name');
+    return json(require('./mocaplib').oursProposal(name, ch, readRig(ch), as));
+  }
   // Animate's Apply: the assistant's proposal merged into the saved edits (ops.js, shared with rigkit ask --apply).
   if (m[2] === 'apply-anim') {
     if (req.method !== 'POST') throw new Error('POST it');
