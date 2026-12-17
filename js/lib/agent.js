@@ -25,6 +25,13 @@ const path = require('path');
 const crypto = require('crypto');
 
 const FRESH_MS = 30000;
+// What every agent working the studio's tasks is told (MCP instructions, the
+// task tool, each chat task): the person is in the studio, so that's where it talks.
+const HARNESS = 'Working for the rigkit studio: the person is in the studio, not in your own chat, so say everything for them there: '
+  + 'each task\'s answer (its reply), rigkit_agent_progress while you work, and rigkit_agent_say for anything after. In your own chat write a line at most. '
+  + 'Answer in the task\'s schema, so the studio previews it and the person can Apply or Discard. If you change files yourself instead (rigkit tools, or editing them), '
+  + 'list each change in the answer\'s "changed" so the studio reloads and shows it, and run rigkit_build so the art is up to date. '
+  + 'Keep checking rigkit_agent_tasks every few seconds until the person tells you to stop.';
 let ENABLED = null; // the project root whose studio sends tasks to an agent
 
 const dirOf = (root) => path.join(root, '.rigkit', 'agent');
@@ -137,7 +144,7 @@ function checkResult(t, result) {
   if (typeof j === 'string') { try { j = JSON.parse(j); } catch (e) { throw new Error(`result.json isn't valid JSON (${e.message}); send the answer object itself: {"json": {...}}`); } }
   if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('a chat task\'s answer is a JSON object matching input.schema: {"json": {...}}');
   const req = (t.input && t.input.schema && t.input.schema.required) || [];
-  const missing = req.filter((k) => !(k in j));
+  const missing = req.filter((k) => !(k in j) && k !== 'changed'); // "changed" may be left out: nothing changed directly
   if (missing.length) throw new Error(`the answer is missing ${missing.join(', ')} (input.schema requires ${req.join(', ')})`);
   return { ...result, json: j };
 }
@@ -179,7 +186,7 @@ function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 }
 
 // The studio's assistants, through the agent: {prompt, schema, name, image} -> the JSON answer.
 async function chat(root, prompt, schema, name, image, title, effort) {
-  const id = submit(root, 'chat', { prompt, schema, name, ...(effort ? { effort } : {}), ...(image ? { image: `data:${image.mime};base64,${image.data}` } : {}) }, title || `assistant: ${name}`);
+  const id = submit(root, 'chat', { prompt: `${prompt}\n\n${HARNESS}`, schema, name, ...(effort ? { effort } : {}), ...(image ? { image: `data:${image.mime};base64,${image.data}` } : {}) }, title || `assistant: ${name}`);
   const r = await wait(root, id);
   const j = r && (r.json !== undefined ? r.json : r);
   if (typeof j === 'string') { try { return JSON.parse(j); } catch (e) { throw new Error('your agent\'s answer wasn\'t JSON'); } }
@@ -200,4 +207,4 @@ async function images(root, { prompt, count, reference, references, out }) {
   return { model: (r && r.model) || 'your agent' };
 }
 
-module.exports = { stop, checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };
+module.exports = { HARNESS, stop, checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };

@@ -280,7 +280,7 @@
   #pPrevArt { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
   #pPrevArt svg { max-width: 100%; max-height: 100%; background: var(--stage-bg); border-radius: 6px; }
   #chatLog, .chatlog { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
-  .msg { border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+  .msg { border-radius: 8px; padding: 6px 8px; font-size: 12.5px; white-space: pre-line; }
   .msg.you { background: var(--you); align-self: flex-end; max-width: 90%; }
   .msg.ai { background: var(--field); border: 1px solid var(--line); }
   .msg.err { background: var(--err-bg); color: var(--err-ink); }
@@ -2741,8 +2741,9 @@ $('chatSend').onclick = async (o) => {
     const proposal = { poses: a.poses, inputs: a.inputs };
     const empty = !Object.keys(a.poses).length && !Object.keys(a.inputs).length;
     for (const m of log) m.live = false;
-    const msg = { role: 'ai', text: a.reply || '(no reply)', proposal: empty ? null : proposal, notes: a.notes, live: !empty };
+    const msg = { role: 'ai', text: withChanged(a), proposal: empty ? null : proposal, notes: a.notes, live: !empty };
     log.push(msg);
+    if (a.changed && a.changed.length) await reloadChanged();
     say(empty ? '' : 'Previewing the proposal: Apply or Discard it.');
     if (!empty) await previewProposal(proposal);
     else chatHeader();
@@ -2750,6 +2751,17 @@ $('chatSend').onclick = async (o) => {
     log.push({ role: 'err', text: String(e.message || e) }); say('The assistant failed: see the panel.', true); chatHeader();
   }
 };
+// An agent may change the files itself and say so in "changed": show it in its
+// answer, and reload the character so the studio shows the new state (Versions undoes it).
+const withChanged = (a) => (a.reply || '(no reply)') + (a.changed && a.changed.length ? `\n\nChanged in the files (Versions undoes it):\n${a.changed.map((x) => `• ${x}`).join('\n')}` : '');
+async function reloadChanged() {
+  D = null; version++;
+  try { $('partsFrame').contentWindow.location.reload(); } catch (e) { /* not open */ }
+  if (typeof BV !== 'undefined') BV.char = null;
+  await loadChars(); refreshStatus();
+  const t = document.querySelector('nav button.on');
+  if (t && ['animate', 'parts', 'rig'].includes(t.dataset.tab)) show(t.dataset.tab);
+}
 async function previewProposal(prop) {
   // The server merges it into the saved edits (ops.js mergeAnim), as Apply would.
   const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/preview`), { method: 'POST', body: JSON.stringify({ proposal: prop }) });
@@ -2879,8 +2891,9 @@ $('pChatSend').onclick = async (o) => {
     const a = await askServer(U(`/studio/${encodeURIComponent(cur.name)}/parts-assist`), { message: text, view: $('pView').value, history });
     for (const m of log) m.live = false;
     const has = a.summary && a.summary.length;
-    const msg = { role: 'ai', text: a.reply || '(no reply)', summary: has ? a.summary : null, notes: a.notes, live: !!has, prop: a };
+    const msg = { role: 'ai', text: withChanged(a), summary: has ? a.summary : null, notes: a.notes, live: !!has, prop: a };
     log.push(msg); PPROP = has ? a : null;
+    if (a.changed && a.changed.length) await reloadChanged();
     if (has) { await pDraw(a); say('Previewing the proposal: Apply or Discard it.'); } else say('');
   } catch (e) { log.push({ role: 'err', text: String(e.message || e) }); say('The assistant failed: see the panel.', true); }
   $('pChatSend').disabled = false; pLog();
