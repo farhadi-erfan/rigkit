@@ -48,6 +48,11 @@ assert.deepStrictEqual(Object.keys(L.rig.views), ['side']);
 const idle = L.r.states.find((s) => s.name === 'idle');
 assert.ok(idle.pose.sTail && idle.pose.sTail.rot, 'idle on a side-only character: the front tail keys move the side tail');
 assert.ok(L.r.states.find((s) => s.name === 'wave').pose.sArmN.rot, 'wave raises the near arm');
+// The view a state plays on, the one it asks for, and which keyed part each played part follows.
+const lw = L.r.states.find((s) => s.name === 'wave');
+assert.strictEqual(lw.view, 'side');
+assert.strictEqual(lw.asked, null, 'wave names no view: it plays on the first');
+assert.strictEqual(lw.alias.sArmN, 'armR', 'the near arm plays the right arm\'s keys');
 
 const T = resolve('tri');
 assert.deepStrictEqual(Object.keys(T.rig.views), ['front', 'quarter', 'side']);
@@ -58,6 +63,8 @@ fs.writeFileSync(path.join(tmp, 'characters/tri/edits/poses.json'), JSON.stringi
 const T2 = resolve('tri').r.states.find((s) => s.name === 'wave');
 assert.strictEqual(T2.pose.quarter.opacity, 1);
 assert.ok(T2.pose.quarter_armR && T2.pose.quarter_armR.rot);
+assert.strictEqual(T2.view, 'quarter');
+assert.strictEqual(T2.alias.quarter_armR, 'armR');
 // Top-down with the diagonals: drawn top-down, downRight and upRight cloned on
 // facing (mirrored for the left), and project check counts them.
 assert.strictEqual(VK.kindOf('downLeft'), 'downQuarter');

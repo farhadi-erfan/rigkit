@@ -294,7 +294,7 @@ function build(rig, setup, ch, frame, scene = null) {
     box: rig.box,
     feet: rig.feet,
     states: R.names,
-    views: R.viewByInput ? null : Object.fromEntries(R.names.map((s) => [s, (setup.states[s] && setup.states[s].view) || Object.keys(rig.views)[0]])),
+    views: R.viewByInput ? null : Object.fromEntries(R.states.map((s) => [s.name, s.view])), // the view each state plays on
     anchor: setup.anchor || 'bottom',
     blendMs: setup.blendMs != null ? setup.blendMs : 110, // how long a state change eases
     scene, // the hash of the scene it was built from (rigkit check)

@@ -426,7 +426,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
             }
             if (m[2] === 'choose') ACT.choose(act, { character: d, pick: a.pick });
             if (m[2] === 'mark') ACT.mark(act, { character: d, id: String(a.id || ''), notes: a.notes, picked: a.picked });
-            if (m[2] === 'use') ACT.reference(act, { character: d, view: a.view || 'front', stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null, row: Array.isArray(a.row) ? a.row.map(Number) : null, crop: Array.isArray(a.crop) ? a.crop.map(Number) : null });
+            if (m[2] === 'use') ACT.reference(act, { character: d, view: a.view || null, stage: a.stage || [700, 1000], column: Array.isArray(a.column) ? a.column.map(Number) : null, row: Array.isArray(a.row) ? a.row.map(Number) : null, crop: Array.isArray(a.crop) ? a.crop.map(Number) : null });
           }
           return send(res, 200, JSON.stringify(state(d)), 'application/json');
         } catch (e) {
@@ -835,7 +835,10 @@ async function studio(req, res, p, configFile, root) {
     };
     walk(rootNode, 0);
   }
-  const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: (setup.states[s.name] || {}).view || null, parts: s.entry.parts }));
+  // view: the view a state plays on (a stand-in when the one it asks for isn't drawn);
+  // asked: the one it asks for; alias: a played part -> the part whose keys it plays.
+  const states = R.states.map((s) => ({ name: s.name, frames: s.entry.frames, loop: s.entry.loop, view: s.view, asked: s.asked, alias: s.alias, parts: s.entry.parts }));
+  const VK = require('./viewkinds');
   if (ask) return json(await OPS.askAnim(cfg, ch, ask.message, { history: ask.history || [], state: ask.state, expect: ask.expect })); // one paid call (ops.js)
   const riv = path.join(cfg.out, `${ch.name}.riv`);
   const riveUrl = fs.existsSync(riv) && riv.startsWith(root + path.sep) ? '/' + rel(riv) : null;
@@ -845,6 +848,8 @@ async function studio(req, res, p, configFile, root) {
     pivots: pv,
     drawnPivots: pivotsOf(raw),
     views: Object.keys(rig.views),
+    // What each view shows (front, quarter, side, back, down, up, downQuarter, upQuarter).
+    viewKinds: Object.fromEntries(Object.keys(rig.views).map((v) => [v, VK.kindOf(v, setup.viewKinds || {})])),
     viewOf,
     tree,
     labels: require('./labels').all(rig, E.read(ch, 'labels')),

@@ -444,7 +444,7 @@
       <div id="aInputsOff" class="hint" hidden></div>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
-      <div class="row" style="margin:6px 0 0;gap:8px;align-items:center"><label class="inp" id="aPlaysOn" hidden title="The view this animation plays on: a state keyed on side parts belongs on the side view">Plays on <select aria-label="The view this state plays on"></select></label><button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button></div>
+      <div class="row" style="margin:6px 0 0;gap:8px;align-items:center"><label class="inp" id="aPlaysOn" hidden title="The view this animation plays on. One made for a view this character doesn't have plays on the nearest one it has.">Plays on <select aria-label="The view this state plays on"></select></label><span class="hint" id="aStandIn" hidden></span><button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button></div>
     </aside>
     <div class="acol">
       <div class="stage" id="aStage"><div id="aHold"></div><div id="aBanner" hidden></div></div>
@@ -713,7 +713,7 @@ async function loadChar() {
   say('Loading…');
   const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}`));
   if (!r.ok) { D = null; return say(await r.text(), true); }
-  D = await r.json(); version++;
+  D = await r.json(); aliasKeys(D); version++;
   say('');
   loadChats();
 }
@@ -1030,6 +1030,7 @@ const viewsPick = () => !viewInput() && D.views.length > 1;
 const viewOfState = (s) => (D.states.find((x) => x.name === s) || {}).view || D.views[0];
 function viewPicker() {
   const box = $('aView'), btns = $('aViewBtns'), po = $('aPlaysOn');
+  $('aStandIn').hidden = true;
   box.hidden = po.hidden = !viewsPick();
   if (box.hidden) return;
   btns.innerHTML = '';
@@ -1037,7 +1038,7 @@ function viewPicker() {
     const n = v === 'all' ? D.art.meta.states.length : D.art.meta.states.filter((x) => viewOfState(x) === v).length;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'b' + (v === A.vf ? ' primary' : '');
     b.textContent = v === 'all' ? 'All' : cap1(v); b.setAttribute('aria-pressed', String(v === A.vf));
-    b.title = v === 'all' ? `Every animation (${n})` : `Only the ${v} view's animations (${n})`;
+    b.title = v === 'all' ? `Every animation (${n})` : `Only the animations that play on ${viewLabel(v)} (${n})`;
     b.onclick = () => {
       A.vf = v; try { localStorage.setItem('rigkit-viewfilter', v); } catch (e) { /* this page only */ }
       if (v !== 'all' && viewOfState(A.state) !== v) { const first = D.art.meta.states.find((x) => viewOfState(x) === v); if (first) { A.state = first; A.t = 0; A.sel.clear(); } }
@@ -1046,8 +1047,12 @@ function viewPicker() {
     btns.append(b);
   }
   const sel = po.querySelector('select');
-  sel.innerHTML = D.views.map((v) => `<option value="${esc(v)}">${esc(cap1(v))}</option>`).join('');
+  sel.innerHTML = D.views.map((v) => `<option value="${esc(v)}">${esc(viewLabel(v))}</option>`).join('');
   sel.value = stateView(); sel.disabled = !!D.preview;
+  // Made for a view this character doesn't have: say where it plays instead.
+  const st = stateOf(), si = $('aStandIn');
+  si.hidden = !(st && st.asked && st.view && st.asked !== st.view);
+  if (!si.hidden) si.textContent = `made for ${st.asked}, which ${D.name} doesn't have`;
   sel.onchange = async () => {
     const v = sel.value;
     const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
@@ -1067,6 +1072,23 @@ function applyAll() {
   requestAnimationFrame(() => { if (!D) return; seek(A.t); if (A.playing) play(); else pause(); }); // D: gone if the character reloaded meanwhile
 }
 const stateOf = () => D.states.find((s) => s.name === A.state);
+// A state played on a stand-in or an extra view (quarter_…) moves that view's
+// parts with the keys of the parts it names: its key table answers for the
+// played parts too, and edits there go to the keyed part.
+const keyOf = (p) => (((stateOf() || {}).alias) || {})[p] || p; // the keyed part a played part takes its keys from
+function aliasKeys(d) {
+  for (const s of d.states || []) {
+    const al = s.alias || {};
+    if (!Object.keys(al).length || !s.parts) continue;
+    const name = (p) => (typeof p === 'string' && al[p] && !Object.prototype.hasOwnProperty.call(s.parts, p) ? al[p] : p);
+    s.parts = new Proxy(s.parts, {
+      get: (t, p) => t[name(p)],
+      set: (t, p, v) => { t[name(p)] = v; return true; },
+      has: (t, p) => name(p) in t,
+      deleteProperty: (t, p) => { delete t[name(p)]; return true; },
+    });
+  }
+}
 const durMs = () => (stateOf().frames / 60) * 1000;
 const anims = () => A.p.svg.getAnimations({ subtree: true }).filter((a) => a.animationName);
 function seek(t) { A.t = Math.max(0, Math.min(1, t)); for (const a of anims()) a.currentTime = A.t * durMs(); tick(); }
@@ -1163,6 +1185,9 @@ A.layer = null;
 try { A.autokey = localStorage.getItem('rigkit-autokey') === '1'; } catch (e) { A.autokey = false; }
 A.unlinked = new Set(); // parts whose scale chain is off (on by default)
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// A view by name, with what it shows when the name doesn't say it (quarter: three-quarter).
+const KIND_WORDS = { front: 'facing us', quarter: 'three-quarter', side: 'profile', back: 'from behind', down: 'top-down, facing us', up: 'top-down, from behind', downQuarter: 'diagonal, facing us', upQuarter: 'diagonal, from behind' };
+const viewLabel = (v) => { const k = (D && D.viewKinds || {})[v]; return cap1(v) + (k && k !== v ? ` (${KIND_WORDS[k] || k})` : ''); };
 const labelOf = (p) => (D.labels && D.labels[p] ? D.labels[p].label : p);
 const badge = (p) => (D.views.length > 1 && D.labels && D.labels[p] ? `<span class="vbadge" title="In the ${esc(D.labels[p].view)} view">${esc(cap1(D.labels[p].view))}</span>` : '');
 const viewsShown = () => (viewInput() ? D.views : [stateOf().view || D.views[0]]);
@@ -1187,7 +1212,7 @@ function layers() {
   return out;
 }
 const propChans = (part, prop) => Object.fromEntries(prop.chans.map((c) => [c, chanOf(part, c)]));
-const editedChan = (part, c) => { const e = (D.edits.poses[A.state] || {}).parts || {}; return !!(e[part] && e[part][c] !== undefined); };
+const editedChan = (part, c) => { const e = (D.edits.poses[A.state] || {}).parts || {}; const k = keyOf(part); return !!(e[k] && e[k][c] !== undefined); };
 const linked = (part) => !A.unlinked.has(part);
 const nearT = (a, b) => Math.abs(a - b) < 0.5 / stateOf().frames;
 
@@ -1262,7 +1287,7 @@ function timeline() {
     let dias = '';
     for (const v of Object.values(chs)) if (PR.keyed(v)) for (const k of v) dias += `<rect class="dia sum" x="${k.t * W - 3}" y="8" width="6" height="6" transform="rotate(45 ${k.t * W} 11)"/>`;
     const animated = Object.values(chs).some(PR.keyed);
-    html += `<div class="tlrow sum layer${A.layer === p ? ' on' : ''}${ed[p] ? ' ed' : ''}" data-layer="${esc(p)}"><div class="tllab" style="padding-left:${4 + l.depth * 12}px"><button class="tw" data-toggle="${esc(p)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the properties of ${esc(labelOf(p))}">${open ? '▾' : '▸'}</button><span class="lname" title="${esc(labelOf(p))} (id ${esc(p)}): click to select, double-click to rename">${esc(labelOf(p))}</span>${l.depth === 0 || viewsShown().length > 1 ? badge(p) : ''}${animated ? '<span class="anim" title="Animated in this state">◆</span>' : ''}</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">${dias}</svg></div></div>`;
+    html += `<div class="tlrow sum layer${A.layer === p ? ' on' : ''}${ed[keyOf(p)] ? ' ed' : ''}" data-layer="${esc(p)}"><div class="tllab" style="padding-left:${4 + l.depth * 12}px"><button class="tw" data-toggle="${esc(p)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the properties of ${esc(labelOf(p))}">${open ? '▾' : '▸'}</button><span class="lname" title="${esc(labelOf(p))} (id ${esc(p)}): click to select, double-click to rename">${esc(labelOf(p))}</span>${l.depth === 0 || viewsShown().length > 1 ? badge(p) : ''}${animated ? '<span class="anim" title="Animated in this state">◆</span>' : ''}</div><div class="tltrack" style="width:${W}px"><svg width="${W}" height="22">${dias}</svg></div></div>`;
     const rows = rowsOf(p, chs, open);
     if (!rows) continue;
     const pad = `padding-left:${22 + l.depth * 12}px`;
@@ -1413,7 +1438,7 @@ function goKey(part, prop, dir) {
 function resetChannels(pcs) {
   const poses = JSON.parse(JSON.stringify(D.edits.poses || {}));
   const e = poses[A.state]; if (!e || !e.parts) return;
-  for (const pc of pcs) { const [p, c] = pc.split('|'); if (e.parts[p]) { delete e.parts[p][c]; if (!Object.keys(e.parts[p]).length) delete e.parts[p]; } }
+  for (const pc of pcs) { const [p0, c] = pc.split('|'); const p = keyOf(p0); if (e.parts[p]) { delete e.parts[p][c]; if (!Object.keys(e.parts[p]).length) delete e.parts[p]; } }
   if (!Object.keys(e.parts).length) delete e.parts;
   if (!Object.keys(e).length) delete poses[A.state];
   A.sel.clear();
@@ -2015,7 +2040,7 @@ function commit(pcs) {
     const [p, c] = pc.split('|');
     let v = chanOf(p, c);
     if (Array.isArray(v)) v = v.map((k) => ({ t: k.t, v: k.v, ...(k.ease && k.ease !== 'inout' ? { ease: k.ease } : {}) })).sort((a, b) => a.t - b.t);
-    (e.parts[p] = e.parts[p] || {})[c] = v;
+    (e.parts[keyOf(p)] = e.parts[keyOf(p)] || {})[c] = v;
   }
   return saveEdits({ poses, inputs: D.edits.inputs });
 }
@@ -2691,13 +2716,13 @@ async function runActions(actions, msg) {
         const who = a.character || (cur && cur.name);
         const c = await pickByName(who, 'generate');
         if (!c) throw new Error(`no character called ${who}`);
-        busyText(`Setting up the ${a.view} view of ${who} to draw over…`);
-        const post = async (step, body) => { const r = await fetch(U(`/source/${encodeURIComponent(c.dir)}/${step}`), { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); };
+        busyText(`Setting up ${a.view ? `the ${a.view} view` : 'a view'} of ${who} to draw over…`);
+        const post = async (step, body) => { const r = await fetch(U(`/source/${encodeURIComponent(c.dir)}/${step}`), { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); try { return await r.json(); } catch (e) { return null; } };
         if (a.pick) await post('choose', { pick: a.pick });
-        await post('use', { view: a.view, column: a.column ? String(a.column).split('/').map(Number) : null, row: a.row ? String(a.row).split('/').map(Number) : null });
+        const used = await post('use', { view: a.view || null, column: a.column ? String(a.column).split('/').map(Number) : null, row: a.row ? String(a.row).split('/').map(Number) : null });
         $('genFrame').contentWindow.location.reload();
         await partsTo(c.dir);
-        note(`✓ ${who}'s ${a.view} view is ready to draw over (Parts)`);
+        note(`✓ ${who}'s ${(used && used.view) || a.view} view is ready to draw over (Parts)`);
       } else if (a.do === 'ask') {
         const who = a.character || (cur && cur.name);
         busyText(`${AREA_NAME[a.area]}: ${a.message.slice(0, 60)}…`);
@@ -2769,7 +2794,7 @@ async function previewProposal(prop) {
   const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/preview`), { method: 'POST', body: JSON.stringify({ proposal: prop }) });
   if (!r.ok) { say(await r.text(), true); return; }
   const saved = D.edits;
-  D = await r.json(); D.edits = saved; version++;
+  D = await r.json(); aliasKeys(D); D.edits = saved; version++;
   const first = Object.keys(prop.poses || {})[0];
   if (first) A.state = first;
   A.sel.clear(); A.t = 0; A.playing = true;

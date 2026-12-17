@@ -423,11 +423,19 @@ function choose(dir, pick) {
 // crop: [x0, y0, x1, y1] a box as fractions of the image, before both.
 // The sheet's plain background (whatever touches the edges) becomes the
 // stage's white, and thin lines (a ground line, a rule) don't stretch the trim.
-function use(dir, { view = 'front', stage = [700, 1000], margin = 0.05, trim = true, column = null, row = null, crop = null } = {}) {
+// The view a reference is for when none is named: the character's first drawn
+// view, else the project's first view, else front.
+function firstView(dir) {
+  try { const rig = fs.readdirSync(dir).find((f) => f.endsWith('.rig.json')); if (rig) { const v = Object.keys(JSON.parse(fs.readFileSync(path.join(dir, rig), 'utf8')).views || {}); if (v.length) return v[0]; } } catch (e) { /* not drawn yet */ }
+  const pv = projectViews(dir);
+  return Array.isArray(pv) && pv.length ? pv[0].name : 'front';
+}
+function use(dir, { view = null, stage = [700, 1000], margin = 0.05, trim = true, column = null, row = null, crop = null } = {}) {
   for (const [k, v] of [['column', column], ['row', row]]) if (v && !(v[1] >= 1 && v[0] >= 1 && v[0] <= v[1])) throw new Error(`${k} is i/n, e.g. 1/2`);
   if (crop && !(crop.length === 4 && crop.every((v) => v >= 0 && v <= 1) && crop[2] > crop[0] && crop[3] > crop[1])) throw new Error('crop is [x0, y0, x1, y1], fractions of the image');
   const s = read(dir);
   if (!s.base) throw new Error('choose a base image first');
+  if (!view) view = firstView(dir);
   if (!/^[\w-]+$/.test(view)) throw new Error('view names use letters, digits, - and _');
   const out = path.join(dir, `reference-${view}.png`);
   const py = `
@@ -506,7 +514,7 @@ bg.convert('RGB').save(out)
       fs.writeFileSync(refJson, JSON.stringify({ ...r, stage: r.stage || stage, image: path.relative(path.dirname(refJson), out).split(path.sep).join('/'), crop: null, scale: 1, offset: [0, 0] }));
     }
   }
-  return s.uses[view];
+  return { ...s.uses[view], view };
 }
 
 module.exports = { read, write, refFile, importMedia, importUrl, pickFrame, generate, record, mark, generator, choose, use, probe, parseTime, IMAGE, VIDEO };
