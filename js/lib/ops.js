@@ -349,7 +349,7 @@ async function askParts(cfg, ch, message, { view, history = [], expect } = {}) {
   const answer = await A.ask(set, A.partsPrompt(ctx, String(message || '').slice(0, 2000), history.slice(-8)), A.partsSchema(), 'rigkit_parts', image);
   const norm = A.partsNormalize(answer, ctx);
   const prop = PA.propose(norm, charDir, state, setupNow);
-  return { reply: norm.reply, notes: norm.notes, summary: prop.summary, set: prop.set, preview: prop.preview, view: state.view, by: set.label, image: !!image };
+  return { reply: norm.reply, changed: norm.changed, notes: norm.notes, summary: prop.summary, set: prop.set, preview: prop.preview, view: state.view, by: set.label, image: !!image };
 }
 // Behavior: one file. -> {reply, doc (or null), notes, summary, problems, by}
 async function askBehavior(cfg, entry, doc, message, { history = [], expect } = {}) {

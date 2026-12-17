@@ -962,6 +962,7 @@ When an agent is connected through `rigkit mcp`, the studio sends it the AI work
   - A `chat` task carries the assistant's prompt and JSON schema, and the agent answers `{"json": {...}}`. The studio then checks and previews the answer exactly as it would a provider's.
   - An `images` task asks for `count` images for a prompt, returned as base64 PNGs or written into `input.out`.
 - **Fallbacks:** with no agent connected, or if it doesn't pick a task up within 30 seconds, the studio uses the project's keys as before (`chat: { agent: false }` in the config, or `RIGKIT_CHAT_AGENT=0`, turns the bridge off). Only the studio sends tasks; `rigkit ask` never does.
+- **What the agent is told:** rigkit's MCP instructions, `rigkit_agent_tasks` and every chat task end with the same short brief: the person is in the studio, so talk there (task replies, `rigkit_agent_progress`, `rigkit_agent_say`), answer in the task's schema so the studio previews it, and list any files changed directly in the answer's `changed` (the coordinator's, Parts' and Animate's answers have it). The studio shows those lines in the chat and reloads the character; Versions undoes them.
 - **Where tasks live:** in `.rigkit/agent/` in the project, which rigkit adds to an existing `.gitignore`. So a stdio `rigkit mcp` in another process and the studio share them.
 
 

@@ -128,6 +128,7 @@ function animSchema() {
     type: 'object',
     properties: {
       reply: { type: 'string', description: 'One or two sentences to the user: what you changed and why, or a question if the request is unclear.' },
+      changed: { type: 'array', items: { type: 'string' }, description: 'What you already changed yourself in the files (with rigkit\'s tools or by editing them), one short line each, so the studio reloads and shows it; [] if nothing.' },
       states: {
         type: 'array',
         items: {
@@ -165,7 +166,7 @@ function animSchema() {
         },
       },
     },
-    required: ['reply', 'states', 'inputs'],
+    required: ['reply', 'changed', 'states', 'inputs'],
     additionalProperties: false,
   };
 }
@@ -246,7 +247,7 @@ function animNormalize(raw, ctx) {
     if (i.kind === 'blend') inputs[name] = { type: 'number', default: num(i.default, -1e4, 1e4, 0), blend: { from: num(i.from, -1e4, 1e4, 0), to: num(i.to, -1e4, 1e4, 100), poses: [pose(i.pose_a), pose(i.pose_b)] } };
     else inputs[name] = { type: 'number', default: num(i.default, -1e4, 1e4, 0), toggle: { when: [OPS.includes(i.when_op) ? i.when_op : 'equal', num(i.when_value, -1e4, 1e4, 1)], on: pose(i.pose_b) } };
   }
-  return { reply: String(raw.reply || '').slice(0, 600), poses, inputs, notes };
+  return { reply: String(raw.reply || '').slice(0, 600), changed: changedOf(raw), poses, inputs, notes };
 }
 
 // ---- parts: schema, prompt, checking ------------------------------------------------
@@ -256,6 +257,7 @@ function partsSchema() {
     type: 'object',
     properties: {
       reply: { type: 'string', description: 'One or two sentences to the user: what you changed, or a question if the request is unclear.' },
+      changed: { type: 'array', items: { type: 'string' }, description: 'What you already changed yourself in the files (with rigkit\'s tools or by editing them), one short line each, so the studio reloads and shows it; [] if nothing.' },
       transforms: { type: 'array', items: { type: 'object', properties: { part: { type: 'string' }, dx: { type: 'number' }, dy: { type: 'number' }, scale_x: { type: 'number' }, scale_y: { type: 'number' }, rotate: { type: 'number', description: 'degrees clockwise about the part\'s top centre' } }, required: ['part', 'dx', 'dy', 'scale_x', 'scale_y', 'rotate'], additionalProperties: false } },
       restyles: { type: 'array', items: { type: 'object', properties: { part: { type: 'string' }, fill_from: { type: 'string', description: 'a colour the part uses now, or ""' }, fill_to: { type: 'string', description: '#rrggbb, or "" to keep' }, stroke_width: { type: 'number', description: 'new outline width in stage pixels, or 0 to keep' } }, required: ['part', 'fill_from', 'fill_to', 'stroke_width'], additionalProperties: false } },
       shapes: {
@@ -282,7 +284,7 @@ function partsSchema() {
         items: { type: 'object', properties: { part: { type: 'string', description: 'the part to split' }, paths: { type: 'array', items: { type: 'integer' }, description: 'indices of its paths (as listed) that go to the new part' }, name: { type: 'string', description: 'the new part\'s short camelCase name' } }, required: ['part', 'paths', 'name'], additionalProperties: false },
       },
     },
-    required: ['reply', 'transforms', 'restyles', 'shapes', 'splits'],
+    required: ['reply', 'changed', 'transforms', 'restyles', 'shapes', 'splits'],
     additionalProperties: false,
   };
 }
@@ -327,6 +329,8 @@ function checkPath(d, stage) {
   return null;
 }
 
+// What the answer says was already changed in the files (agents that edit directly).
+const changedOf = (raw) => (Array.isArray(raw && raw.changed) ? raw.changed : []).map((x) => String(x).slice(0, 200)).filter(Boolean).slice(0, 20);
 // The answer -> {reply, transforms, restyles, shapes (checked), notes}
 function partsNormalize(raw, ctx) {
   const notes = [];
@@ -390,7 +394,7 @@ function partsNormalize(raw, ctx) {
     taken.add(name);
     splits.push({ part: p.name, paths: idx, name });
   }
-  return { reply: String(raw.reply || '').slice(0, 600), transforms, restyles, shapes, splits, notes };
+  return { reply: String(raw.reply || '').slice(0, 600), changed: changedOf(raw), transforms, restyles, shapes, splits, notes };
 }
 
 module.exports = { withEffort, effortNow, EFFORTS, settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };
