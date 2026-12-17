@@ -49,6 +49,9 @@ const call = (v, opts) => (typeof v === 'function' ? v(opts) : v);
 //             number the `state` input takes - add new states at the end)
 //   poses:    (opts) => {state: {frames, loop, parts}}, frames at 60 fps
 //   switches: {name: {default, options: {option: [part names]}}}
+//             A state shows one option, or keys them over time:
+//             {mouth: 'open'} or {mouth: [{t: 0, v: 'smile'}, {t: 0.5, v: 'open'}]}
+//             (t 0..1; each holds until the next).
 //   inputs:   (opts) => {name: {type, default, blend? | toggle? | views?}}
 //             views: [{view, mirror?}, ...] makes a number input that picks
 //             the view (input value = index), whatever the state; states
@@ -99,10 +102,15 @@ function resolve(rig, setup, opts = {}) {
     for (const [part, ch] of Object.entries(entry.parts)) if (parts[part]) pose[part] = { ...ch };
     if (!viewByInput) for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
     for (const [sw, def] of Object.entries(switches)) {
-      const option = st[sw] || def.default;
-      if (!def.options[option]) throw new Error(`state "${name}": ${sw} has no option "${option}"`);
+      const keys = switchKeys(st[sw], def.default);
+      for (const k of keys) if (!def.options[k.v]) throw new Error(`state "${name}": ${sw} has no option "${k.v}"`);
       const all = new Set(Object.values(def.options).flat());
-      for (const p of all) if (parts[p]) pose[p] = { ...(pose[p] || {}), opacity: def.options[option].includes(p) ? 1 : 0 };
+      for (const p of all) {
+        if (!parts[p]) continue;
+        const on = (o) => (def.options[o].includes(p) ? 1 : 0);
+        const v = keys.length === 1 ? on(keys[0].v) : keys.map((k) => ({ t: k.t, v: on(k.v), ease: 'hold' }));
+        pose[p] = { ...(pose[p] || {}), opacity: v };
+      }
     }
     for (const [f, leader] of followers) { if (pose[leader]) pose[f] = { ...pose[leader] }; else delete pose[f]; }
     states.push({ name, entry, pose });
@@ -127,4 +135,16 @@ function resolve(rig, setup, opts = {}) {
   return { parts, names, states, inputs: inputsOut, rest, viewByInput };
 }
 
-module.exports = { resolve, partsOf, treeOf, REST };
+// A state's pick of a switch group as keys: [{t, v: option}], sorted, from 0
+// to 1 (one key when it holds one option).
+function switchKeys(pick, dflt) {
+  if (!Array.isArray(pick)) return [{ t: 0, v: pick || dflt }];
+  const ks = pick.filter((k) => k && typeof k.v === 'string' && Number.isFinite(+k.t)).map((k) => ({ t: Math.max(0, Math.min(1, +k.t)), v: k.v })).sort((a, b) => a.t - b.t);
+  if (!ks.length) return [{ t: 0, v: dflt }];
+  if (ks.every((k) => k.v === ks[0].v)) return [{ t: 0, v: ks[0].v }];
+  if (ks[0].t > 0) ks.unshift({ t: 0, v: ks[0].v });
+  if (ks[ks.length - 1].t < 1) ks.push({ t: 1, v: ks[ks.length - 1].v });
+  return ks;
+}
+
+module.exports = { resolve, partsOf, treeOf, REST, switchKeys };

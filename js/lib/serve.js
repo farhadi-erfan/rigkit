@@ -834,7 +834,7 @@ async function studio(req, res, p, configFile, root) {
     // Each part run's paths as drawn (before edits/paint.json), for Appearance.
     paths: require('./paint').list(readRig(ch, { paint: false })),
     states,
-    switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), byState: Object.fromEntries(R.names.map((n) => [n, (setup.states[n] || {})[name] || d.default])) })),
+    switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), parts: d.options, variant: OPS.variantList(cfg, ch).some((v) => v.group === name), byState: Object.fromEntries(R.names.map((n) => [n, (setup.states[n] || {})[name] || d.default])) })),
     edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs'), labels: E.read(ch, 'labels'), paint: E.read(ch, 'paint'), dir: rel(E.dirOf(ch)) },
     newStates: Object.keys(setup.states).filter((s) => !(s in setupFor(cfg, ch, { edits: false }).states)),
     riv: riveUrl,

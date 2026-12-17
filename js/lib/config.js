@@ -115,9 +115,10 @@ function setupFor(cfg, ch, { edits = true } = {}) {
     const keep = { ...st };
     for (const [k, v] of Object.entries(st)) {
       const sw = (out.switches || {})[k];
-      if (sw && !sw.options[v]) {
-        delete keep[k];
-        const m = `edits/poses.json: "${name}" picks ${k} "${v}", which doesn't exist (any more); using the default`;
+      const bad = sw && (Array.isArray(v) ? v.map((x) => x && x.v).filter((o) => !sw.options[o]) : sw.options[v] ? [] : [v]);
+      if (bad && bad.length) {
+        if (Array.isArray(v)) { const ok = v.filter((x) => x && sw.options[x.v]); if (ok.length) keep[k] = ok; else delete keep[k]; } else delete keep[k];
+        const m = `edits/poses.json: "${name}" picks ${k} "${bad.join('", "')}", which doesn't exist (any more); ${Array.isArray(v) ? 'dropped those keys' : 'using the default'}`;
         if (!WARNED.has(ch.name + m)) { WARNED.add(ch.name + m); console.warn(`rigkit: ${ch.name}: ${m}`); }
       }
     }
