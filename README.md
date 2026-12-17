@@ -38,7 +38,7 @@ Then, in your project:
 node ../rigkit/bin/rigkit.js init bean
 ```
 
-This writes `rigkit.config.js` and a starter `characters/bean/draw.py`. Add `--topdown` for a top-down character instead (see *Top-down characters and props* below).
+This writes `rigkit.config.js` and a starter `characters/bean/draw.py`, drawn in the project's views when it has settings (`rigkit.project.json`, see *Project settings*), otherwise front and side. Add `--topdown` for a top-down character instead (see *Top-down characters and props* below).
 
 ```bash
 python3 characters/bean/draw.py --preview
@@ -118,7 +118,7 @@ Checks report and never decide art. A finding the user says is deliberate can be
 One character is one `.golzar` file, a plain zip that any unzip tool opens. It holds:
 - **The character:** its `draw.py`, rig, parts, studio edits, poses and behavior.
 - **Its config entry:** artboard and options. Code in the entry, such as functions, stays out, and the import says so.
-- **A manifest:** its setup (side or top-down), views, states, and the rigkit version.
+- **A manifest:** its views and their kinds, states, and the rigkit version.
 - **Its history (unless left out):** the Generate gallery (prompts, test generations, imported references) and the assistant chats about it.
 
 ```bash
@@ -132,7 +132,7 @@ When you import, rigkit adds the config entry first, so the project's own naming
 - **Another setup** (a side character in a top-down project), **or no drawing at all** (only inspirations): it comes in with this project's views left to draw. Its drawing is kept whole in `imported/` and a picture of every view joins its references, to look at, copy from, or hand to the assistant. **Start a drawing** (Parts tab; `rigkit project start <name>`) writes rigkit's starter for this project's setup.
 - The coordinator messages about it join this project's chat.
 
-Changing the project's perspective later is the same case: characters keep their drawings, and the views the new perspective needs show as missing in ⓘ until drawn.
+Its views are matched to the project's by kind, not by name: a profile view called `walkSide` counts as the project's side view. The import says which of the project's views it still needs drawn, and which of its own views the project won't check. Changing the project's views later is the same case: characters keep their drawings, and the views they lack show as missing in ⓘ until drawn.
 
 **A project that makes its rigs with its own script** (its config points at, say, `characters/<n>/<n>.game.rig.json`, made from the drawn `<n>.rig.json`): set its build step in ⓘ (`make` in `rigkit.project.json`). rigkit runs it after drawing or importing, with `RIGKIT_CHARACTER` set; without it, `rigkit project check` says which file is missing and why.
 
@@ -210,7 +210,7 @@ The outline width doesn't change with `foreshorten`, so line weights match. `Eye
 - **Ears** (`ear-l`/`-r`, `u-ear-l`/`-r`, `s-ear-n`, `s-ear-f`) sit in the head part behind the skull, with the hat and scarf over them: draw each ear's root well inside the head, so only the part that sticks out shows. In the side view the far ear goes behind the head and the near ear on it.
 - **`ride`**: a seated state with both hands forward on the reins, after the six above.
 
-Start one with `rigkit init <name> --topdown`. `examples/scout` is the same drawing. The art and joint names are listed at the top of `python/rigkit/topdown.py`. The shadow stays on the ground; bobs and squashes move the body, which carries the head and arms, while the feet stay planted.
+Start one with `rigkit init <name> --topdown`, or set top-down views in the project settings: the starter takes the project's names for them (`south`, `north`, `east`…), the facing input finds each view by its kind, and diagonal views start as copies of the view of the matching kind. `examples/scout` is the same drawing. The art and joint names are listed at the top of `python/rigkit/topdown.py`. The shadow stays on the ground; bobs and squashes move the body, which carries the head and arms, while the feet stay planted.
 
 **Props** (chests, doors, coins, plants) don't need a preset. Build the tree with `Part` yourself and give the prop its own states and poses on its config entry. `examples/chest` is a chest that opens and rattles:
 
@@ -250,9 +250,9 @@ One file beside `rigkit.config.js`, shared by the studio (its **Project** tab, t
 - **Eye rules** (optional, per character): `characters.<name>.eyes: [{ "views": ["downRight"], "far": "eyeF", "occluder": "beak", "expect": "partial" }]`. `rigkit project eyes` renders the far eye with and without its occluder, on each view, state and sample frame, and reports a missing, fully hidden or fully exposed eye. Three-quarter views with no rule are listed as unverified.
 
 ```bash
-rigkit project check [--strict]     # missing required directions, per character
+rigkit project check [--strict]     # the project's views, then each character's missing directions
 rigkit project eyes [hen] [--strict]
-rigkit project set '{"perspective":"topdown","views":{"required":["down","up","right","left"]}}' --yes
+rigkit project set '{"views":{"drawn":[{"name":"down","kind":"down"},{"name":"up","kind":"up"},{"name":"side","kind":"side"}],"required":["down","up","right","left"]}}' --yes
 rigkit project remove chest
 ```
 
@@ -530,8 +530,8 @@ rigkit has two image providers built in. Both use **your own API key**, and each
 - **Keys:** set the key in the shell you run rigkit from (`export OPENAI_API_KEY=...`), or in a `.env` file next to `rigkit.config.js`. `rigkit init` adds `.env` to `.gitignore`, and rigkit warns if a `.env` isn't ignored. rigkit only reads keys. It never writes them to the config, `source.json`, logs or the editor page, and it takes them out of error messages. Generation runs in the localhost server, so the browser never sees a key. Don't paste a key into a chat with an assistant.
 - **Choosing a provider:** `--provider`, or `generate: 'openai'` (or `'gemini'`) in `rigkit.config.js`. `rigkit source providers` shows which have a key.
 - **Models:** `--model` or `RIGKIT_OPENAI_MODEL` / `RIGKIT_GEMINI_MODEL` pick another model, e.g. a cheaper one or one your account has.
-- **`--turnaround`** (or `--turnaround topdown`) treats the prompt as a description of the character and sends the request rigkit draws from best:
-  - a model sheet with a front view and a side view facing right (top-down: down, up and side), the same proportions in each;
+- **`--turnaround project`** treats the prompt as a description of the character and sends the request rigkit draws from best (`--turnaround` alone and `--turnaround topdown` are the older fixed sheets, front + side and down, up, side):
+  - a model sheet with the project's views left to right in their order, the same proportions in each;
   - flat colours, a bold even outline, no shading, a plain white background;
   - the arms a little away from the body;
   - an original character, not resembling any existing one.
@@ -861,7 +861,7 @@ rigkit anim cat from-mocap 91_13 --state walk --cycle --apply       # a CMU clip
 rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # your own file
 ```
 
-`from-mocap` puts a 3D clip onto a character's side view, as keys you can then edit. In the studio, **Animate → Motion library** lists every clip in one list (rigkit's own: the full biped preset's states, worked out for the character; the 232 motion capture clips that ship with rigkit; and CMU's catalogue), with category chips (Walks, Runs, Jumps, Dance, Fighting, Sports…), a **Suits** filter that starts on Side (shipped clips' views are measured by `rigkit mocap measure`; CMU's are judged from their descriptions, marked ~), the source (100STYLE or CMU; the clips built into rigkit are marked ★ and listed first, the rest download on first use), and loops only: click one (or step through with ↑ ↓) and it plays on the character at once, unsaved; **Keep** saves it as a state (a version is saved first), named after the clip unless you rename it. CMU clips download the first time; it takes your own files too. The view is picked from the motion (`--view auto`): side for motion forward and back (walks, kicks), front for motion sideways (waves, cartwheels, side jumps); Side and Front override it. It also takes **Stick Nodes** files (`.nodemc` movie clips, `.stknds` projects, `.nodes` figures as one pose): it finds the figure's body wherever the figure's main node is (a joint with two legs going down and a spine going up to two arms, plus the head; static drawn nodes are decoration), picks the clip's figure that has one, turns it to face right, and plays it through the same steps. The limb drawn in front is the near one; `--drawn front` reads a figure animated face on; `--clip N` and `--figure N` pick one when a file has several. Walks done in place get their ground from how far the planted foot slides. The decoder is vendored from StykAnimate's MIT Stick Nodes reader (`js/vendor/sticknodes/`); download only figures and clips you have the right to use. A character built from several joined figures (a ragdoll of pieces) is read as one when no single figure has a body. **Pivot Animator** `.piv` files work the same way (keyframes eased over their in-betweens; needs `python3`): they're read by StykAnimate's Pivot codec in `js/vendor/pivot/`, which is **GPL-3.0**, unlike the rest of rigkit, so it must be removed or replaced before rigkit is published under MIT. `--view front` puts it on the front view instead, for moves that go sideways (a wave, a cartwheel, jumping jacks): the actor seen face on, its left side on the L parts, and the hips' sideways travel keyed as x. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
+`from-mocap` puts a 3D clip onto one of a character's views, as keys you can then edit: `--view` takes a view or a kind (`side`, `quarter`, `front`), and with none it picks by how the clip was filmed (a clip facing the camera goes to a front-like view, one in profile to a side-like one), among the views the character has. In the studio, **Animate → Motion library** lists every clip in one list (rigkit's own: the full biped preset's states, worked out for the character; the 232 motion capture clips that ship with rigkit; and CMU's catalogue), with category chips (Walks, Runs, Jumps, Dance, Fighting, Sports…), a **Suits** filter that starts on Side (shipped clips' views are measured by `rigkit mocap measure`; CMU's are judged from their descriptions, marked ~), the source (100STYLE or CMU; the clips built into rigkit are marked ★ and listed first, the rest download on first use), and loops only: click one (or step through with ↑ ↓) and it plays on the character at once, unsaved; **Keep** saves it as a state (a version is saved first), named after the clip unless you rename it. CMU clips download the first time; it takes your own files too. The view is picked from the motion (`--view auto`): side for motion forward and back (walks, kicks), front for motion sideways (waves, cartwheels, side jumps); Side and Front override it. It also takes **Stick Nodes** files (`.nodemc` movie clips, `.stknds` projects, `.nodes` figures as one pose): it finds the figure's body wherever the figure's main node is (a joint with two legs going down and a spine going up to two arms, plus the head; static drawn nodes are decoration), picks the clip's figure that has one, turns it to face right, and plays it through the same steps. The limb drawn in front is the near one; `--drawn front` reads a figure animated face on; `--clip N` and `--figure N` pick one when a file has several. Walks done in place get their ground from how far the planted foot slides. The decoder is vendored from StykAnimate's MIT Stick Nodes reader (`js/vendor/sticknodes/`); download only figures and clips you have the right to use. A character built from several joined figures (a ragdoll of pieces) is read as one when no single figure has a body. **Pivot Animator** `.piv` files work the same way (keyframes eased over their in-betweens; needs `python3`): they're read by StykAnimate's Pivot codec in `js/vendor/pivot/`, which is **GPL-3.0**, unlike the rest of rigkit, so it must be removed or replaced before rigkit is published under MIT. `--view front` puts it on the front view instead, for moves that go sideways (a wave, a cartwheel, jumping jacks): the actor seen face on, its left side on the L parts, and the hips' sideways travel keyed as x. It takes BVH, and reads FBX, glTF and DAE through your own Blender (free; set `BLENDER` if it isn't found), so Mixamo clips work once you've downloaded them.
 
 - **Mapping:** joints map to parts by name (`LeftUpLeg` → `sLegN`, `RightForeArm` → `sForeF`, `Spine` → `sTorso`, `Hips` → `sRig`). Facing right, the actor's left side is the near side; `--facing left` mirrors that. Use `--map '{"sTail":"","sLegN":"LeftUpLeg"}'` to change a part's joint or leave a part alone.
 - **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range. Without either, an opening calibration T-pose (CMU clips have one) is skipped; `--from 0` keeps it.

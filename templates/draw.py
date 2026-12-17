@@ -5,12 +5,12 @@
 #   python3 draw.py              write __NAME__.rig.json (then: rigkit build, rigkit check)
 #                                (rigkit build writes the animated SVG; --rive also
 #                                exports the optional Rive fallback .riv)
-#   python3 draw.py --preview    also preview-front.png / preview-side.png
+#   python3 draw.py --preview    also preview-<view>.png for each view
 #   python3 draw.py --parts      also parts/ for the editor (rigkit editor)
 #
 # Coordinates are stage pixels on a 700 x 1000 canvas, y down, feet on y 950.
-# Put a reference image beside this file (reference-front.png,
-# reference-side.png, 700 x 1000) to see it next to the drawing in previews.
+# Put a reference image per view beside this file (reference-<view>.png,
+# 700 x 1000; Generate makes them) to see it next to the drawing in previews.
 import os, sys
 
 # The views this character is drawn in, in order (the project's views:

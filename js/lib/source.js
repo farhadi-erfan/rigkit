@@ -425,17 +425,23 @@ function choose(dir, pick) {
 // stage's white, and thin lines (a ground line, a rule) don't stretch the trim.
 // The view a reference is for when none is named: the character's first drawn
 // view, else the project's first view, else front.
-function firstView(dir) {
-  try { const rig = fs.readdirSync(dir).find((f) => f.endsWith('.rig.json')); if (rig) { const v = Object.keys(JSON.parse(fs.readFileSync(path.join(dir, rig), 'utf8')).views || {}); if (v.length) return v[0]; } } catch (e) { /* not drawn yet */ }
+// The view a reference is for when none is named: with column i/n of a sheet
+// in the project's views (n of them), the i-th; else the first of the
+// character's views (or the project's) still without one; else the first.
+function firstView(dir, { column = null, uses = {} } = {}) {
   const pv = projectViews(dir);
-  return Array.isArray(pv) && pv.length ? pv[0].name : 'front';
+  if (column && Array.isArray(pv) && pv.length === column[1]) return pv[column[0] - 1].name;
+  let own = [];
+  try { const rig = fs.readdirSync(dir).find((f) => f.endsWith('.rig.json')); if (rig) own = Object.keys(JSON.parse(fs.readFileSync(path.join(dir, rig), 'utf8')).views || {}); } catch (e) { /* not drawn yet */ }
+  const all = own.length ? own : Array.isArray(pv) ? pv.map((v) => v.name) : [];
+  return all.find((v) => !uses[v]) || all[0] || 'front';
 }
 function use(dir, { view = null, stage = [700, 1000], margin = 0.05, trim = true, column = null, row = null, crop = null } = {}) {
   for (const [k, v] of [['column', column], ['row', row]]) if (v && !(v[1] >= 1 && v[0] >= 1 && v[0] <= v[1])) throw new Error(`${k} is i/n, e.g. 1/2`);
   if (crop && !(crop.length === 4 && crop.every((v) => v >= 0 && v <= 1) && crop[2] > crop[0] && crop[3] > crop[1])) throw new Error('crop is [x0, y0, x1, y1], fractions of the image');
   const s = read(dir);
   if (!s.base) throw new Error('choose a base image first');
-  if (!view) view = firstView(dir);
+  if (!view) view = firstView(dir, { column, uses: s.uses || {} });
   if (!/^[\w-]+$/.test(view)) throw new Error('view names use letters, digits, - and _');
   const out = path.join(dir, `reference-${view}.png`);
   const py = `

@@ -12,6 +12,12 @@ const stamp = require('../js/lib/stamp');
 const KIT = path.join(__dirname, '..');
 const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: an opt-in fallback export)
 
+  rigkit project [show] | check [--strict] | set '<json>' [--yes] | start <char>
+                 | remove <char> | eyes [char…] | accept|unaccept <char> --check eyes|gait
+                             the project's settings: the views every character is
+                             drawn in (views.drawn: name and kind), the AI setup,
+                             required directions; check lists each character's
+                             missing directions and its views by kind
   rigkit export <char> [--out f.golzar] [--no-history]
                              one character as a .golzar file (a zip): draw.py, rig,
                              parts, edits, poses, behavior, config entry; with its
@@ -24,12 +30,13 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              two side by side; restore saves what it replaces first
   rigkit import <f.golzar> [--name n]
                              bring one in: characters/<name>/, rigkit path fixed,
-                             added to the config, parts drawn; says when its setup
-                             (side / top-down) doesn't match the project's
+                             added to the config, parts drawn; its views matched to
+                             the project's by kind: says which are left to draw
   rigkit init [name] [--topdown] [--preset biped]
                              start a project here: rigkit.config.js and a
-                             starter character in characters/<name>/draw.py
-                             (--topdown: a top-down one, seen from three sides).
+                             starter character in characters/<name>/draw.py,
+                             drawn in the project's views (rigkit.project.json),
+                             else front + side (--topdown: down, up and side).
                              It starts with one state, idle (biped-basic); add
                              more from the studio's Motion library, or
                              --preset biped for the example cat and mouse's 34
@@ -105,14 +112,16 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
       generate <dir> --prompt "..." [--count 2] [--reference base|<file>]
                [--provider openai|gemini|placeholder] [--model M]
                [--quality low|medium|high] [--shape square|landscape|portrait]
-               [--turnaround [biped|topdown]]
+               [--turnaround [project|biped|topdown]]
                                  AI alternatives. Providers use YOUR key from
                                  the environment or a git-ignored .env
                                  (OPENAI_API_KEY, GEMINI_API_KEY); each image is
                                  a paid request. Default provider: \`generate\`
                                  in rigkit.config.js (a provider or a command).
                                  --turnaround: the prompt is a description, sent
-                                 as a front + side (or top-down) model sheet
+                                 as a model sheet of the project's views left
+                                 to right (biped: front + side; topdown: down,
+                                 up, side)
       record <dir> <image...> --prompt "..." [--provider chatgpt] [--model M]
              [--at 2026-11-17] [--reference <file>] [--note "..."] [--picked 1,2]
                                  keep images made elsewhere (a chat app, a design
@@ -288,7 +297,7 @@ const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
 const VALUED = ['--preset', '--check', '--kind', '--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
-const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['biped', 'topdown'].includes(a)));
+const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['project', 'biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
   return (
@@ -445,7 +454,11 @@ function init() {
   const name = (positional()[0] || 'buddy').toLowerCase().replace(/[^a-z0-9-]/g, '');
   const cfgFile = path.resolve('rigkit.config.js');
   const charDir = path.resolve('characters', name);
-  const top = flag('--topdown');
+  // The project's views when it has settings (else front + side, or the top-down set with --topdown).
+  const VKS = require('../js/lib/viewkinds');
+  const hasSettings = fs.existsSync(path.resolve('rigkit.project.json'));
+  const views = hasSettings ? require('../js/lib/project').viewsOfRoot(process.cwd()) : VKS.SETS[flag('--topdown') ? 'topdown' : 'front-side'].views;
+  const top = flag('--topdown') || views.some((v) => VKS.TOPDOWN.includes(v.kind));
   // biped-basic: the everyday states only; --preset biped for the example cat and mouse's full set.
   const preset = top ? 'topdown' : opt('--preset', 'biped-basic');
   const FILES = { 'biped-basic': path.join('biped', 'basic.js'), biped: 'biped', topdown: 'topdown' };
@@ -453,7 +466,7 @@ function init() {
   if (fs.existsSync(path.join(charDir, 'draw.py'))) throw new Error(`characters/${name}/draw.py already exists`);
   fs.mkdirSync(charDir, { recursive: true });
   const kitRel = path.relative(charDir, path.join(KIT, 'python')).split(path.sep).join('/');
-  const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel).replace(/__VIEWS__/g, "[('front', 'front'), ('side', 'side')]");
+  const starter = fs.readFileSync(path.join(KIT, 'templates', top ? 'topdown.py' : 'draw.py'), 'utf8').replace(/__NAME__/g, name).replace(/__KIT_PYTHON__/g, kitRel).replace(/__VIEWS__/g, `[${views.map((v) => `(${JSON.stringify(v.name)}, ${JSON.stringify(v.kind)})`).join(', ')}]`);
   fs.writeFileSync(path.join(charDir, 'draw.py'), starter);
   console.log(`wrote characters/${name}/draw.py`);
   // A key for the image providers may go in .env: keep it out of git.
@@ -514,9 +527,10 @@ async function source() {
     if (!frameOpts()) throw new Error('give --frame <index> or --time <seconds | mm:ss.ms>');
     showFrame(S.pickFrame(dir, frameOpts()));
   } else if (step === 'generate') {
-    let turn = flag('--turnaround') ? 'biped' : null;
+    // --turnaround alone: the project's views, left to right; biped / topdown: the older fixed sheets.
+    let turn = flag('--turnaround') ? 'project' : null;
     const ti = args.indexOf('--turnaround');
-    if (turn && ['biped', 'topdown'].includes(args[ti + 1])) turn = args[ti + 1];
+    if (turn && ['project', 'biped', 'topdown'].includes(args[ti + 1])) turn = args[ti + 1];
     const count = +opt('--count', 2);
     const g = await S.generate(dir, { prompt: opt('--prompt'), count, reference: opt('--reference', null), provider: opt('--provider'), model: opt('--model'), turnaround: turn, quality: opt('--quality'), shape: opt('--shape') });
     console.log(`${g.id}: ${g.files.length} alternative(s) from ${g.provider}${g.model ? ' ' + g.model : ''}` + (g.reference ? `, starting from ${g.reference}` : ''));
@@ -607,7 +621,8 @@ try {
       if (sub === 'show') return console.log(JSON.stringify({ settings: P.read(cfgFile) || {}, keys: Object.fromEntries(Object.entries(P.keys()).map(([k, v]) => [k, v.set ? 'set' : 'not set'])) }, null, 2));
       if (sub === 'check') {
         const r = P.check(cfgFile);
-        for (const c of r) if (c.error) console.log(`${c.character.padEnd(12)} broken: ${c.error}`); else console.log(`${c.character.padEnd(12)} ${c.setup.padEnd(8)} ${c.missing.length ? 'missing ' + c.missing.join(', ') : 'all required directions'}${c.directions.filter((d) => d.fallback).map((d) => `; ${d.direction} uses ${d.view} (fallback)`).join('')}${c.unverified.length ? `; unverified: ${c.unverified.join(', ')} (no eye rules)` : ''}`);
+        console.log(`project views: ${P.viewsOf(cfgFile).map((v) => (v.kind === v.name ? v.name : `${v.name} (${v.kind})`)).join(', ')}`);
+        for (const c of r) if (c.error) console.log(`${c.character.padEnd(12)} broken: ${c.error}`); else console.log(`${c.character.padEnd(12)} ${('has ' + (c.views || []).join(', ')).padEnd(26)} ${c.missing.length ? 'missing ' + c.missing.join(', ') : 'all required directions'}${c.directions.filter((d) => d.fallback).map((d) => `; ${d.direction} uses ${d.view} (fallback)`).join('')}${c.unverified.length ? `; unverified: ${c.unverified.join(', ')} (no eye rules)` : ''}`);
         if (flag('--strict') && r.some((c) => c.error || c.missing.length)) process.exit(1);
         return;
       }

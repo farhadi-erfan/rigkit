@@ -11,7 +11,7 @@ Animation lives in one **pose table** (JavaScript) that moves named parts about 
 
 ```
 reference image ─► draw.py (Python, rigkit) ─► <name>.rig.json ─► rigkit build ─┬─► <out>/<name>.rigkit.js         animated SVG + metadata (the main output)
- front + side       --preview / --parts           parts tree, joints, art      └─► --rive: <out>/<name>.riv + stamp, <name>/scene.rml (the Rive export)
+ project's views    --preview / --parts           parts tree, joints, art      └─► --rive: <out>/<name>.riv + stamp, <name>/scene.rml (the Rive export)
  rigkit.config.js: states, poses, switches, inputs, characters ────────────────┘
                                                             rigkit check ◄── every output up to date? (must pass)
 ```
@@ -40,8 +40,7 @@ Get the image one of these ways, and record it with `rigkit source` (or the edit
 
 1. **A configured provider.** Run `rigkit source providers <dir>` to see which providers have a key, and which one `generate` in `rigkit.config.js` names. If one is ready, use it:
    ```bash
-   rigkit source generate characters/<name> --turnaround --prompt "<the user's description>"            # biped: front + side
-   rigkit source generate characters/<name> --turnaround topdown --prompt "<description>"              # down, up, side
+   rigkit source generate characters/<name> --turnaround --prompt "<the user's description>"            # the project's views, left to right
    rigkit source generate characters/<name> --prompt "<change>" --reference base                     # from the chosen image
    ```
    `--turnaround` turns a plain description into the model-sheet request the drawing step needs. Each image is a paid request on the user's account. Keep `--count` at 1 or 2, and ask before making more or before running several rounds.
@@ -51,7 +50,7 @@ Get the image one of these ways, and record it with `rigkit source` (or the edit
 Then:
 - `import <dir> <image|video> [--time T | --frame N]` and `frame` bring in an image or a video frame.
 - `choose` picks the base (`image`, `frame:N` or `g1:2`).
-- `use --view front --stage WxH` writes the fitted `reference-<view>.png` beside `draw.py`. Make one per view: crop each view out of the turnaround sheet first, or import each view separately.
+- `use --view <view> --column i/n --stage WxH` writes the fitted `reference-<view>.png` beside `draw.py`, one per view the character has (`rigkit project show` lists the project's views with their kinds; a turnaround sheet has them left to right, so `--column 2/3` is the second of three). With no `--view`, the column's view, else the first without a reference.
 
 Characters must be original: describe the user's character, never "like <existing character>". The turnaround prompt already asks for an original design.
 
@@ -143,7 +142,7 @@ Everything is in the config, usually by spreading `require('rigkit/presets/biped
 - **A `views` input** (`{type: 'number', views: [{view, mirror?}, ...]}`) picks the view by number in every state. That's how top-down facing works.
 
 ### Walks and runs
-The project's settings live in `rigkit.project.json` (MCP: `rigkit_project`; the studio's ⓘ): perspective, the AI setup, the camera directions every character must have, and optional eye rules. After updating rigkit or adding a character, run `rigkit project check` for missing directions, and `rigkit project eyes` where three-quarter views have eye rules (it reports a far eye that's missing, fully hidden, or not covered by its nose or beak). These report; fixing the art stays with you. A facing flip that animates through a visible mirror: `rigkit anim <char> inputs blend facing 0`. File names come from the config: never guess a character's rig path. A character that check calls not-drawn (imported for another setup, or the perspective changed) keeps its old drawing in imported/ with a picture in its references; `rigkit project start <name>` writes this setup's starter. needs-rig: the project makes rigs with its own script (settings `make`).
+The project's settings live in `rigkit.project.json` (MCP: `rigkit_project`; the studio's ⓘ): the views every character is drawn in (`views.drawn`, each a name and a kind: front, quarter, side, back, down, up, downQuarter, upQuarter; rigkit matches views by kind, so animations, motion import, generation and import work whatever the views are called), the AI setup, the camera directions every character must have, and optional eye rules. After updating rigkit or adding a character, run `rigkit project check` for missing directions, and `rigkit project eyes` where three-quarter views have eye rules (it reports a far eye that's missing, fully hidden, or not covered by its nose or beak). These report; fixing the art stays with you. A facing flip that animates through a visible mirror: `rigkit anim <char> inputs blend facing 0`. File names come from the config: never guess a character's rig path. A character that check calls not-drawn (imported for another setup, or the perspective changed) keeps its old drawing in imported/ with a picture in its references; `rigkit project start <name>` writes this setup's starter. needs-rig: the project makes rigs with its own script (settings `make`).
 
 **One motion on many characters.** `rigkit anim <char> copy <state> --to a,b|all [--as name] [--parts p,q] [--scale 0.8] [--replace]` copies a state's keys onto other characters, for every part they share by name (parts they lack are listed); rotations carry over, moves scale by `--scale`. Each target is saved as a version first. Check each one afterwards (render a frame, `rigkit gait` for walks).
 
