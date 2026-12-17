@@ -64,7 +64,7 @@
   <h2 title="Which expression option (and view) the stage shows: only for looking, not saved">Showing</h2>
   <div id="groups"></div>
   <h2>Layers <button class="b help" id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button></h2>
-  <div id="layers" role="tree" aria-label="Layers: the view's parts, front at the top" title="Front at the top. Click to select · 👁 hide · 🔒 lock · drag to restack among siblings · double-click or F2 to rename its id"></div>
+  <div id="layers" role="tree" aria-label="Layers: the view's parts, front at the top" title="Front at the top. Click to select · 👁 hide · 🔒 lock · drag to restack among siblings · double-click or F2 to rename it"></div>
   <div id="layersHint" class="hint"></div>
 </aside>
 <div id="center">
@@ -89,7 +89,7 @@
     <div class="prow"><div class="pctl"><span class="pname">Opacity</span><input id="refop" type="range" min="0" max="1" step="0.05" value="0.35" aria-label="Model sheet opacity"></div></div>
     <div class="prow"><label class="pctl"><span class="pname">On top</span><input id="refTop" type="checkbox" aria-label="Reference on top"></label></div>
   </div>
-  <div class="foot"><span id="status" class="hint" role="status"></span><button class="b primary" id="save" title="Save the layout (Ctrl/⌘ S): rigkit build puts it in the app">Save layout</button></div>
+  <div class="foot"><span id="status" class="hint" role="status"></span><button class="b primary" id="save" title="Save the layout (Ctrl/⌘ S): Build puts it in the app">Save layout</button></div>
 </aside>
 <script>
 const U = (p) => (window.RIGKIT_BASE || '') + p;
@@ -180,7 +180,7 @@ async function open(name) {
   for (const e of layout) if (group(e) && !(group(e) in shown)) shown[group(e)] = option(e);
   hidden.clear(); locked.clear(); more.clear(); buildGroups(); sel = -1; dirty = false; past = []; future = []; status(''); fit(); draw();
   window.RIGKIT_READY = null; await loadLayers(); await loadDrawing(); window.RIGKIT_READY = name; tellView();
-  if (warn) status('Some edits no longer match draw.py\'s parts: ' + warn);
+  if (warn) status('Some edits are for parts the drawing no longer has: ' + [...new Set(warn.split('\n').map((w) => w.split(':')[0]).filter(Boolean))].join(', ') + '. They are kept but not shown.');
 }
 
 // A view by name, with what it shows when the name doesn't say it.
@@ -297,6 +297,8 @@ function draw() {
   showSel();
 }
 
+// A part's name as the person sees it: its layer label if there is one.
+const lab = (f) => { const n = nodeOf(f); return n ? n.label || n.name : f; };
 // The Layers node that draws a file (its label, view, expression), if the tree is loaded.
 function nodeOf(f) {
   if (!LY.tree) return null;
@@ -321,11 +323,11 @@ function showSel() {
   const ro = locked.has(e[0]);
   const hv = (v, key, lab, unit = '') => `${UI.hot(v, { key }, lab)}${unit ? `<span class="unit">${unit}</span>` : ''}`;
   const dr = DRW[f];
-  const shapes = dr ? (dr.made ? 'made in the studio' : dr.changed ? 'edited · the drawing changed since' : 'edited (not draw.py\'s)') : 'as draw.py draws them';
+  const shapes = dr ? (dr.made ? 'made in the studio' : dr.changed ? 'edited · the drawing changed since' : 'edited (not as drawn)') : 'as drawn';
   const opt = option(e) || group(e) ? (group(e) === 'view' ? `${option(e)} view` : `${group(e) || 'option'}: ${option(e)}`) : '';
   box.innerHTML = `<div class="phead"><span class="lname" title="${esc(label)}">${esc(label)}</span>${badge}</div>
-    <div class="pid" title="The part's id: the build, poses and edits use it">${esc(f)}${n && n.files.length > 1 ? ` · run ${n.files.indexOf(f) + 1} of ${n.files.length}` : ''}</div>
-    ${selAll().length > 1 ? `<div class="pid" title="Shift-click adds or removes parts; Esc keeps only this one. Dragging, arrows, Mirror, No rotation and Hide act on all of them.">+ ${selAll().length - 1} more selected: ${esc(selAll().slice(1).map((i) => file(layout[i])).join(', '))}</div>` : ''}
+    <div class="pid" title="The part's name: animations and edits use it">${esc(f)}${n && n.files.length > 1 ? ` · piece ${n.files.indexOf(f) + 1} of ${n.files.length}` : ''}</div>
+    ${selAll().length > 1 ? `<div class="pid" title="Shift-click adds or removes parts; Esc keeps only this one. Dragging, arrows, Mirror, No rotation and Hide act on all of them.">+ ${selAll().length - 1} more selected: ${esc(selAll().slice(1).map((i) => lab(file(layout[i]))).join(', '))}</div>` : ''}
     <div class="group">Transform${ro ? ' · locked' : ''}</div>
     <div class="prow"><div class="pctl" title="Where the part's top centre is on the stage, in stage pixels"><span class="pname">Position</span><span class="vals">${hv(e[1], 'x', 'Position X')}<span class="sep">,</span>${hv(e[2], 'y', 'Position Y')}</span><span class="unit">px</span></div></div>
     <div class="prow"><div class="pctl" title="Width and height, in percent of the part as drawn"><span class="pname">Scale</span><span class="vals">${hv(Math.abs(sx) * 100, 'sx', 'Scale X', '%')}<span class="sep">,</span>${hv(sy * 100, 'sy', 'Scale Y', '%')}</span></div></div>
@@ -437,7 +439,7 @@ addEventListener('keydown', (ev) => {
 
 function act(code, shift, ev) {
   if (sel < 0) return;
-  if (locked.has(layout[sel][0])) return status(`${layout[sel][0]} is locked (unlock it in Layers)`);
+  if (locked.has(layout[sel][0])) return status(`${lab(layout[sel][0])} is locked (unlock it in Layers)`);
   const known = ['KeyF', 'KeyR', 'BracketLeft', 'BracketRight', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
   if (!known.includes(code)) return;
   snapshot(code.startsWith('Arrow') ? 'nudge' + sel : '');
@@ -456,7 +458,7 @@ document.querySelectorAll('.tbar button[data-k]').forEach((b) => (b.onclick = ()
 function hidePart() {
   if (sel < 0) return status('Select a part first.');
   const names = selAll().map((i) => layout[i][0]);
-  names.forEach((k) => hidden.add(k)); status(`Hid ${names.length > 1 ? names.length + ' parts' : names[0]} (Show hidden brings ${names.length > 1 ? 'them' : 'it'} back)`); sel = -1; more.clear(); draw(); renderLayers();
+  names.forEach((k) => hidden.add(k)); status(`Hid ${names.length > 1 ? names.length + ' parts' : lab(names[0])} (Show hidden brings ${names.length > 1 ? 'them' : 'it'} back)`); sel = -1; more.clear(); draw(); renderLayers();
 }
 $('hide').onclick = hidePart;
 $('showAll').onclick = () => { const n = hidden.size; hidden.clear(); status(n ? `Showing ${n} hidden part${n > 1 ? 's' : ''} again` : 'Nothing is hidden'); draw(); };
@@ -494,7 +496,7 @@ async function undo(redo = false) {
   layout = JSON.parse(step.layout);
   sel = name ? layout.findIndex((e) => e[0] === name) : -1;
   lastKind = ''; changed();
-  if (step.svg) status(`${redo ? 'Redid' : 'Undid'} the shape edits to ${step.svg.file} (written to parts/${step.svg.file}.svg)`);
+  if (step.svg) status(`${redo ? 'Redid' : 'Undid'} the shape edits to ${lab(step.svg.file)}`);
 }
 
 function changed() { dirty = true; status('Unsaved changes'); draw(); }
@@ -507,7 +509,7 @@ async function save() {
   dirty = false;
   // In the studio, saving applies it: the studio builds the character right away.
   if (parent !== window) { status('Saved. Applying it…'); parent.postMessage({ rigkit: 'parts-saved', character: ch }, '*'); }
-  else status('Saved. rigkit build puts it in the app.');
+  else status('Saved. Press Build to put it in the app.');
 }
 
 
@@ -524,12 +526,12 @@ let DRW = {};
 async function loadDrawing() {
   try { DRW = await (await fetch(`${base()}/drawing.json`)).json(); } catch (e) { DRW = {}; }
   const changed = Object.keys(DRW).filter((f) => DRW[f].changed);
-  if (changed.length) status(`draw.py draws ${changed.join(', ')} differently since ${changed.length > 1 ? 'their' : 'its'} shapes were edited (your edit is kept). Double-click ${changed.length > 1 ? 'one' : 'it'} to keep the edit or revert to the drawing.`);
+  if (changed.length) status(`The drawing now draws ${changed.map(lab).join(', ')} differently since ${changed.length > 1 ? 'their' : 'its'} shapes were edited (your edit is kept). Double-click ${changed.length > 1 ? 'one' : 'it'} to keep the edit or revert to the drawing.`);
   showSel();
 }
 async function loadLayers() {
   LY.tree = null;
-  try { const r = await fetch(`${base()}/layers.json`); if (r.ok) LY.tree = await r.json(); else LY.note = await r.text(); } catch (e) { LY.note = e.message; }
+  try { const r = await fetch(`${base()}/layers.json`); if (r.ok) LY.tree = await r.json(); else LY.note = r.status === 404 ? 'this character isn\'t in the project\'s settings' : 'the layer list didn\'t load'; } catch (e) { LY.note = 'the layer list didn\'t load'; }
   treeStamp++;
   if (LY.tree) { const walk = (n) => { if (n.expr && n.expr.def && !picked.has(n.expr.group)) shown[n.expr.group] = n.expr.def; (n.children || []).forEach(walk); }; Object.values(LY.tree.views || {}).forEach(walk); }
   buildGroups(); renderLayers(); draw();
@@ -596,10 +598,10 @@ function layerRow(n, depth, selFile) {
   lk.onclick = (ev) => { ev.stopPropagation(); for (const i of ents) allLocked ? locked.delete(layout[i][0]) : locked.add(layout[i][0]); renderLayers(); };
   const nm = document.createElement('span'); nm.className = 'nm';
   nm.textContent = n.label || n.name;
-  nm.title = [`id: ${n.name}`, n.files.length > 1 ? `drawn in ${n.files.length} pieces, with its children drawn between them` : '', n.orig && n.orig !== n.name ? `draw.py: ${n.orig}` : '', n.studio ? 'made in the studio' : '', n.files.length ? `files: ${n.files.join(', ')}` : 'no art of its own (only its children)'].filter(Boolean).join('\n');
+  nm.title = [`name: ${n.name}`, n.files.length > 1 ? `drawn in ${n.files.length} pieces (${n.files.join(', ')}), with its children drawn between them` : '', n.orig && n.orig !== n.name ? `called ${n.orig} in the drawing` : '', n.studio ? 'made in the studio' : '', n.files.length ? '' : 'no art of its own (only its children)'].filter(Boolean).join('\n');
   r.append(tw, eye, lk, nm);
   const ed = n.files.filter((f) => DRW[f]);
-  if (ed.length) { const d = document.createElement('span'); d.className = 'ed'; d.textContent = '●'; d.title = ed.some((f) => DRW[f].changed) ? 'Shapes edited; draw.py draws it differently since' : 'Shapes edited'; r.append(d); }
+  if (ed.length) { const d = document.createElement('span'); d.className = 'ed'; d.textContent = '●'; d.title = ed.some((f) => DRW[f].changed) ? 'Shapes edited; the drawing has changed since' : 'Shapes edited'; r.append(d); }
   if (n.expr) {
     const t = document.createElement('span'); t.className = 'tag';
     const on = exprOn(n.expr);
@@ -612,8 +614,8 @@ function layerRow(n, depth, selFile) {
   r.onclick = (ev) => {
     const vis = own.filter((i) => visible(layout[i]));
     if (vis.length) { pick(vis[0], ev.shiftKey); draw(); renderLayers(); }
-    else if (own.length) status(`${n.name} isn't shown now (an expression option or hidden): pick it under Showing`);
-    else status(`${n.name} has no art of its own; its children do`);
+    else if (own.length) status(`${n.label || n.name} isn't shown now (an expression option or hidden): pick it under Showing`);
+    else status(`${n.label || n.name} has no art of its own; its children do`);
   };
   r.ondblclick = (ev) => { ev.stopPropagation(); if (!n.flat) renameStart(n.name); };
   // Drag to restack among siblings.
@@ -645,10 +647,10 @@ function parentOf(target) {
 }
 // Move a's entries in front of (above) or behind b's, in the layout order.
 function restack(a, b, above) {
-  if (!a.flat && parentOf(a) !== parentOf(b)) return status(`${a.name} and ${b.name} have different parents: drag among siblings (moving a part to another parent isn't supported here)`);
+  if (!a.flat && parentOf(a) !== parentOf(b)) return status(`${a.label || a.name} and ${b.label || b.name} have different parents: drag among siblings (moving a part to another parent isn't supported here)`);
   const af = subtreeFiles(a), bf = subtreeFiles(b);
   const moving = layout.filter((e) => af.includes(file(e)));
-  if (!moving.length) return status(`${a.name} has nothing to restack`);
+  if (!moving.length) return status(`${a.label || a.name} has nothing to restack`);
   snapshot();
   const selName = sel >= 0 ? layout[sel][0] : null;
   const rest = layout.filter((e) => !af.includes(file(e)));
@@ -658,7 +660,7 @@ function restack(a, b, above) {
   layout = rest;
   sel = selName ? layout.findIndex((e) => e[0] === selName) : -1;
   changed();
-  status(`${a.name} is now ${above ? 'in front of' : 'behind'} ${b.name}. Save layout keeps it.`);
+  status(`${a.label || a.name} is now ${above ? 'in front of' : 'behind'} ${b.label || b.name}. Save layout keeps it.`);
 }
 function revealSel() {
   if (sel < 0 || !LY.tree) return renderLayers();
@@ -673,7 +675,7 @@ function revealSel() {
 }
 // ---- renaming ------------------------------------------------------------------
 function renameStart(name) {
-  if (!LY.tree) return status('Renaming needs this character in rigkit.config.js.');
+  if (!LY.tree) return status('Renaming only works for characters in the project\'s settings.');
   if (!name) {
     if (sel < 0) return status('Select a part first.');
     const f = file(layout[sel]);
@@ -697,7 +699,8 @@ function renameStart(name) {
     try {
       const r = await doRename(name, to);
       past.push({ layout: JSON.stringify(layout), rename: { from: name, to } }); future = [];
-      status(`Renamed ${name} to ${to}${r.changed.length ? ` (updated ${r.changed.join(', ')})` : ''}. Build puts it in the app.${r.warnings.length ? ' Note: ' + r.warnings.join('; ') + '.' : ''}`);
+      const cfgWarn = r.warnings.some((w) => /config/.test(w));
+      status(`Renamed ${name} to ${to}. Press Build to put it in the app.${cfgWarn ? ` Note: the project's settings still name ${name} in places.` : ''}`);
     } catch (e) { status('Rename refused: ' + e.message); renderLayers(); }
   };
   input.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); };
@@ -774,10 +777,10 @@ function vdrawnShow(f) {
   if (!d || d.made) return null;
   return {
     warn: !!d.changed,
-    text: d.changed ? `draw.py draws ${f} differently since you edited its shapes. The build keeps your edit.` : `${f}'s shapes are your edit, not draw.py's: later changes to its drawing won't show until you revert.`,
+    text: d.changed ? `The drawing now draws ${lab(f)} differently since you edited its shapes. Build keeps your edit.` : `${lab(f)}'s shapes are your edit, not the drawing's: later changes to the drawing won't show until you revert.`,
     buttons: [
-      ...(d.changed ? [{ label: 'Keep my edit', title: 'Keep your edited shapes; stop the note until draw.py changes the part again', run: (ed) => vKeep(f, ed) }] : []),
-      { label: 'Revert to drawing', title: 'Drop the edited shapes: the part goes back to how draw.py draws it (Undo in the layout brings the edit back)', run: (ed) => vRevert(f, ed) },
+      ...(d.changed ? [{ label: 'Keep my edit', title: 'Keep your edited shapes; stop the note until the drawing changes the part again', run: (ed) => vKeep(f, ed) }] : []),
+      { label: 'Revert to drawing', title: 'Drop the edited shapes: the part goes back to how the drawing draws it (Undo in the layout brings the edit back)', run: (ed) => vRevert(f, ed) },
     ],
   };
 }
@@ -798,7 +801,7 @@ async function vRevert(f, ed) {
   VH.set(key, { hist: [], saved: after });
   snapshot('', { file: f, key, before, after, histBefore, histAfter: [], drawn });
   await loadImage(f);
-  ed.close(); SE = null; status(`${f} is back to its drawing (Undo brings your edit back)`); draw(); showSel();
+  ed.close(); SE = null; status(`${lab(f)} is back to its drawing (Undo brings your edit back)`); draw(); showSel();
 }
 
 // The rest of the character for the shape editor, dimmed where it is: the
@@ -861,20 +864,20 @@ async function openShapes({ split = false } = {}) {
         layout.splice(++at, 0, e);
       }
       SE = null;
-      status(`Saved ${f}` + (pending.length ? ` and ${pending.length} new part(s); save the layout to keep them placed` : ''));
+      status(`Saved ${lab(f)}` + (pending.length ? ` and ${pending.length} new part(s); save the layout to keep them placed` : ''));
       dirty = true; draw(); loadDrawing();
       return true;
     },
   });
   SE.el.classList.add('full');
   if (h.hist.length) SE.say(`Undo can step back past your last save (${h.hist.length} step${h.hist.length > 1 ? 's' : ''}).`);
-  if (split) SE.say(SE.paths().length < 2 ? `${f} is one shape: there is nothing to split off (the Pen and Direct Selection tools can change it).` : 'Split: click the shapes that go to the new part (Shift-click for more), then "Split off as new part", then Done. They keep their exact drawing; the new part goes inside this one and can move on its own.');
+  if (split) SE.say(SE.paths().length < 2 ? `${lab(f)} is one shape: there is nothing to split off (the Pen and Direct Selection tools can change it).` : 'Split: click the shapes that go to the new part (Shift-click for more), then "Split off as new part", then Done. They keep their exact drawing; the new part goes inside this one and can move on its own.');
 }
 async function splitOff(ed, f, pending) {
   const chosen = ed.selected();
   if (!chosen.length) return ed.say('Select the shapes for the new part first (Selection tool, V).');
   if (chosen.length === ed.paths().length) {
-    const ok = await UI.win({ title: 'Split off every shape?', body: `That is every shape of ${f}: it will be left empty (its shapes all go to the new part).`, buttons: [{ label: 'Cancel', value: false }, { label: 'Go on', value: true, primary: true }] });
+    const ok = await UI.win({ title: 'Split off every shape?', body: `That is every shape of ${lab(f)}: it will be left empty (its shapes all go to the new part).`, buttons: [{ label: 'Cancel', value: false }, { label: 'Go on', value: true, primary: true }] });
     if (!ok) return;
   }
   const name = await askName('Name for the new part', 'e.g. brow, whiskers', vname(f, pending), (v) => (!/^[a-zA-Z][a-zA-Z0-9_-]{0,40}$/.test(v) ? 'Start with a letter; use letters, digits, - and _.' : imgs[v] || pending.some((p) => p.name === v) ? `There is already a part called ${v}.` : ''));
@@ -896,7 +899,7 @@ async function breakUp(ed, f, pending) {
   const groups = {}; ps.forEach((p, i) => (groups[find(i)] ||= []).push(p));
   const pieces = Object.values(groups).sort((a, b) => b.length - a.length);
   if (pieces.length < 2) return ed.say('This part is already one piece.');
-  const ok = await UI.win({ title: `Break ${f} into ${pieces.length} parts?`, body: `The biggest piece stays as ${f}.`, buttons: [{ label: 'Cancel', value: false }, { label: 'Break it up', value: true, primary: true }] });
+  const ok = await UI.win({ title: `Break ${lab(f)} into ${pieces.length} parts?`, body: `The biggest piece stays as ${lab(f)}.`, buttons: [{ label: 'Cancel', value: false }, { label: 'Break it up', value: true, primary: true }] });
   if (!ok) return;
   ed.snap();
   for (const piece of pieces.slice(1)) { pending.push({ name: vname(f, pending), svg: ed.extract(piece) }); ed.remove(piece); }
@@ -935,7 +938,7 @@ const KEYS = [
   ['H', 'hide the part to see what it covers (not saved)'],
   ['E / Double-click', 'the part alone (isolation mode): edit its shapes and points'],
   ['S', 'split: click the shapes that go to a new part'],
-  ['F2', 'rename the selected part\'s id'],
+  ['F2', 'rename the selected part'],
   'Properties',
   ['Drag a value', 'scrub it (Shift ×10, Alt ×0.1)'], ['Click a value', 'type a number (Enter keeps it, Esc drops it)'],
   'Edits',
@@ -963,10 +966,10 @@ addEventListener('message', async (ev) => {
   if (!files.length) files = [ev.data.part];
   const want = ev.data.run && files.includes(ev.data.run) ? ev.data.run : files[0];
   const n = layout.findIndex((e) => file(e) === want);
-  if (n < 0) return status(`No part ${ev.data.part} in the parts layout.`);
+  if (n < 0) return status(`There is no part called ${ev.data.part} here.`);
   if (!visible(layout[n])) { const e = layout[n]; if (group(e)) shown[group(e)] = option(e); if (exprOff(file(e))) { const x = UNDER.ex.get(file(e)); if (x) { shown[x.group] = x.option; picked.add(x.group); } } if (e[6] && 'view' in shown) shown.view = e[6]; hidden.delete(e[0]); buildGroups(); renderLayers(); }
   sel = n; draw(); await openShapes();
-  if (files.length > 1 && SE) SE.say(`${ev.data.part} is drawn in ${files.length} runs (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
+  if (files.length > 1 && SE) SE.say(`${lab(want)} is drawn in ${files.length} pieces (${files.join(', ')}); this is ${want}. Tab in the layout picks the next.`);
 });
 $('askPart').onclick = () => {
   const e = sel >= 0 ? layout[sel] : null;
@@ -985,7 +988,7 @@ addEventListener('beforeunload', (ev) => { if (dirty) ev.preventDefault(); });
 (async () => {
   const list = await (await fetch(U('/characters'))).json();
   for (const c of list) $('char').add(new Option(c, c));
-  if (!list.length) return status('No parts to edit: run python3 draw.py --parts first.');
+  if (!list.length) return status('No parts to edit yet: press From drawing in the Build tab.');
   const start = decodeURIComponent(location.hash.slice(1));
   $('char').value = list.includes(start) ? start : list[0];
   open($('char').value);

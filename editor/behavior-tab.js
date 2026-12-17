@@ -71,7 +71,7 @@ async function bOpen(id) {
   layout(BV.doc, false);
   BV.saved = JSON.stringify(BV.doc); // laid out: positions alone don't count as a change; nor does an untouched new file
   BV.empty = !f.exists; // a file that doesn't exist yet: offer to create it instead of an empty graph
-  $('bSave').title = `Save to ${f.file}${f.exists ? '' : ' (not created yet)'}${f.error ? ' · ' + f.error : ''} (Ctrl/⌘ S); rigkit build writes it for the app`;
+  $('bSave').title = `Save ${f.name}'s behavior${f.exists ? '' : ' (not saved yet)'}${f.error ? ' · ' + f.error : ''} (Ctrl/⌘ S); Build puts it in the app`;
   bEmptyState(f);
   requestAnimationFrame(() => { fit(); bRender(); });
 }
@@ -83,9 +83,9 @@ function bEmptyState(f) {
   if (!BV.empty) return;
   const shared = BV.data.files.filter((x) => x.project && x.exists && actorsOf(x).includes(f.name));
   box.innerHTML = '';
-  box.append(Object.assign(document.createElement('p'), { innerHTML: `<b>${esc(f.name)}</b> has no behavior of its own yet (<code>${esc(f.file)}</code>).` }));
+  box.append(Object.assign(document.createElement('p'), { innerHTML: `<b>${esc(f.name)}</b> has no behavior of its own yet.` }));
   const mk = document.createElement('button'); mk.className = 'b primary'; mk.textContent = `Create one for ${f.name}`;
-  mk.onclick = () => { BV.empty = false; BV.saved = ''; bEmptyState(f); fit(); bRender(); say(`A new behavior for ${f.name}: one idle node to start from. Save writes ${f.file}.`); };
+  mk.onclick = () => { BV.empty = false; BV.saved = ''; bEmptyState(f); fit(); bRender(); say(`A new behavior for ${f.name}: one idle node to start from. Save keeps it.`); };
   box.append(mk);
   if (shared.length) {
     box.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: `${f.name} acts in ${shared.length === 1 ? 'a project behavior' : 'these project behaviors'}:` }));
@@ -122,7 +122,7 @@ async function bSave() {
   BV.saved = JSON.stringify(BV.doc);
   const f = bFileInfo(); f.exists = true; f.doc = clone(BV.doc);
   bOptions();
-  $('bSave').title = `Save to ${f.file} (Ctrl/⌘ S); rigkit build writes it for the app`;
+  $('bSave').title = `Save ${f.name}'s behavior (Ctrl/⌘ S); Build puts it in the app`;
   say(`Saved to ${a.saved}${a.problems.errors.length ? ` (with ${a.problems.errors.length} problem${a.problems.errors.length > 1 ? 's' : ''}: rigkit check will fail until they're fixed)` : ''}. Build writes it for the app.`, !!a.problems.errors.length);
   bRender();
 }
@@ -219,7 +219,7 @@ function problemsOf(d) {
   if (!d) return { errors: [], warnings: [] };
   const ctx = { states: BV.data.states, actions: BV.data.actions, events: BV.data.events, vars: BV.data.vars };
   const r = rigkit.behavior.validate(d, ctx);
-  for (const a of d.actors || []) if (!BV.data.states[a]) r.errors.unshift(`actors: no character "${a}" in rigkit.config.js`);
+  for (const a of d.actors || []) if (!BV.data.states[a]) r.errors.unshift(`actors: there's no character "${a}" in this project`);
   return r;
 }
 
@@ -474,7 +474,7 @@ function varsEditor(d, ro) {
   const vars = d.vars || {}, wrap = el('div', { class: 'vars' });
   const setVars = (fn) => edit((x) => { const v = { ...(x.vars || {}) }; fn(v); x.vars = v; if (!Object.keys(v).length) delete x.vars; });
   if (BV.varsJson) {
-    const vt = el('textarea', { rows: 4, 'aria-label': 'Vars as JSON', title: 'The vars and their starting values, as JSON' });
+    const vt = el('textarea', { rows: 4, 'aria-label': 'Variables as text', title: 'The variables and their starting values, as text: { "name": value, … }' });
     vt.value = JSON.stringify(vars, null, 1); vt.disabled = ro;
     vt.onchange = () => { try { const v = JSON.parse(vt.value || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; edit((x) => { x.vars = v; if (!Object.keys(v).length) delete x.vars; }); } catch (e) { say('Vars: that isn\'t a JSON object like {"visits": 0}', true); } };
     wrap.append(vt);
@@ -497,7 +497,7 @@ function varsEditor(d, ro) {
   }
   const acts = el('div', { class: 'acts' });
   if (!ro && !BV.varsJson) acts.append(el('button', { class: 'b', text: '+ Add', title: 'A new var, starting at 0', onclick: () => setVars((o) => { let n = 'var1', i = 1; while (n in o) n = `var${++i}`; o[n] = 0; }) }));
-  acts.append(el('button', { class: 'b link', text: BV.varsJson ? 'Edit as rows' : 'Edit as JSON', 'aria-pressed': String(!!BV.varsJson), onclick: () => { BV.varsJson = !BV.varsJson; bRender(); } }));
+  acts.append(el('button', { class: 'b link', text: BV.varsJson ? 'Edit as rows' : 'Edit as text', 'aria-pressed': String(!!BV.varsJson), onclick: () => { BV.varsJson = !BV.varsJson; bRender(); } }));
   wrap.append(acts);
   return wrap;
 }
@@ -527,7 +527,7 @@ function bHelp() {
     'Keys',
     ['Delete', 'delete the selected node or edge'], ['Ctrl/⌘ Z', 'undo'], ['Shift+Ctrl/⌘ Z', 'redo'], ['Ctrl/⌘ S', 'save'], ['Esc', 'deselect, or stop connecting'], ['?', 'this list'],
     'The project\'s actions',
-    ...(acts.length ? acts.map(([n, a]) => [`${n}${a.actor ? ' (actor)' : ''}(${Object.entries(a.params).map(([k, q]) => `${k}: ${q.type === 'enum' ? q.values.join('|') : q.type}`).join(', ')})`, a.doc || '']) : [['None declared', 'add behavior.actions to rigkit.config.js (see the README)']]),
+    ...(acts.length ? acts.map(([n, a]) => [`${n}${a.actor ? ' (actor)' : ''}(${Object.entries(a.params).map(([k, q]) => `${k}: ${q.type === 'enum' ? q.values.join('|') : q.type}`).join(', ')})`, a.doc || '']) : [['None declared', "the game's actions are listed in the project's settings"]]),
   ]);
 }
 $('bHelp').onclick = bHelp;
@@ -755,11 +755,11 @@ $('bStop').onclick = bStop;
 // ---- the assistant -----------------------------------------------------------------------------
 function bChatHeader() {
   const c = AI && AI.chat;
-  $('bChatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
-    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
+  $('bChatWho').innerHTML = !c ? 'The assistant needs a rigkit project.'
+    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task: no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
     : c.kind === 'command' ? 'Uses your project\'s chat command.'
     : c.ready ? `${esc(c.label)}: it sees this behavior, the actors' states and the project's actions and events, and proposes a revised behavior. Each message is one paid request; nothing changes until you Apply.`
-    : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
+    : `<b>No ${/GEMINI/.test(c.needs || '') ? 'Gemini' : 'OpenAI'} key yet.</b> Add one in the <a href="#" onclick="show('project');return false">Project tab</a>.`;
   $('bChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
   const log = $('bChatLog'); log.innerHTML = '';
   for (const m of BV.chats[BV.id] || []) {

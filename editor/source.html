@@ -100,7 +100,7 @@
 <body>
 <header>
   <h1>Source artwork</h1>
-  <select id="dir" aria-label="Character folder"></select>
+  <select id="dir" aria-label="Character"></select>
   <span style="flex:1"></span>
   <span class="theme-pick"><label>Theme <select data-theme-pick="theme" aria-label="Theme"></select></label><label>Stage <select data-theme-pick="stage" aria-label="Stage background"></select></label></span>
   <a href="/">Parts editor</a>
@@ -146,7 +146,7 @@
     <div class="props">
       <div class="group">Generate</div>
       <label class="prow">Provider <select id="provider" aria-label="Image provider"></select></label>
-      <label class="prow" title="Ask for the views draw.py needs, side by side in one image">Turnaround <select id="turn" aria-label="Turnaround request">
+      <label class="prow" title="Ask for the views the character needs, side by side in one image">Turnaround <select id="turn" aria-label="Turnaround request">
         <option value="project">the project's views</option><option value="biped">front + side</option><option value="topdown">top-down: down, up, side</option><option value="">off: my prompt as is</option>
       </select></label>
       <div class="hint" id="genHint"></div>
@@ -154,7 +154,7 @@
       <label class="prow">Alternatives <input id="count" type="number" min="1" max="8" value="2"></label>
       <label class="prow" title="Send the chosen image along, to start from it">Start from <span><input id="useRef" type="checkbox"> the chosen image</span></label>
       <div class="acts"><button class="b primary" id="gen">Generate</button></div>
-      <div class="group">Reference for draw.py</div>
+      <div class="group">Reference to draw over</div>
       <label class="prow" title="The view the reference is for (the project's views, or another name)">View <input id="view" value="front" list="viewList"><datalist id="viewList"></datalist></label>
       <label class="prow" title="The drawing's stage size">Stage <span class="stagewh"><input id="sw" type="number" value="700" aria-label="Stage width"> × <input id="sh" type="number" value="1000" aria-label="Stage height"></span></label>
       <label class="prow" title="Which part of the chosen image (a turnaround has several views side by side)">From <select id="col" aria-label="Part of the image">
@@ -166,7 +166,7 @@
         <option value="">all of it</option><option value="1/2">top row</option><option value="2/2">bottom row</option><option value="1/3">top of 3</option><option value="2/3">middle of 3</option><option value="3/3">bottom of 3</option>
       </select></label>
       <div class="prow" title="Drag a box on the chosen image to use only what's inside (before Rows and From)">Box <span><button class="b" id="boxGo">Drag a box…</button> <button class="b" id="boxClear" hidden>Clear</button></span></div>
-      <div class="acts"><button class="b primary" id="use" disabled title="Fit the chosen image onto the stage, standing on the bottom margin, beside draw.py">Make reference-front.png</button></div>
+      <div class="acts"><button class="b primary" id="use" disabled title="Fit the chosen image onto the stage, standing on the bottom margin, as the reference to draw over">Use as the front reference</button></div>
       <div id="uses"></div>
     </div>
   </aside>
@@ -203,7 +203,7 @@ async function load(d) {
 }
 
 function render(fresh) {
-  const m = S.media, cmd = `rigkit source`;
+  const m = S.media;
   // Media
   if (fresh || !$('media').dataset.file || $('media').dataset.file !== (m && m.file)) {
     $('media').dataset.file = m ? m.file : '';
@@ -229,7 +229,7 @@ function render(fresh) {
   gallery();
   for (const g of [...allGens].reverse().slice(0, 3)) {
     const box = document.createElement('div'); box.className = 'gen';
-    const about = `${g.id}${g.provider ? ` · ${g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${Array.isArray(g.turnaround) ? g.turnaround.map((v) => v.name).join(' + ') : g.turnaround} turnaround)` : ''}${g.reference ? ` · from ${g.reference}` : ''}`;
+    const about = `${g.id}${g.provider ? ` · ${PROVIDER_NAMES[g.provider] || g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${Array.isArray(g.turnaround) ? g.turnaround.map((v) => v.name).join(' + ') : g.turnaround} turnaround)` : ''}${g.reference ? ' · started from an image' : ''}`;
     box.innerHTML = `<div class="gh" title="${esc(about)}"><b>${g.id}</b> ${esc(g.description || g.prompt)}</div>`;
     const t = document.createElement('div'); t.className = 'thumbs';
     g.files.forEach((f, i) => t.append(thumb(f, `${g.id}:${i + 1}`, S.base && S.base.generation === g.id && S.base.n === i + 1, () => call('choose', { pick: `${g.id}:${i + 1}` }))));
@@ -243,8 +243,8 @@ function render(fresh) {
   // References: tick to send along with the next generation (in the order ticked).
   REFSEL = REFSEL.filter((f) => (S.refs || []).some((r) => r.file === f));
   $('refs').innerHTML = '';
-  for (const r of S.refs || []) {
-    const name = r.file.split('/').pop(), host = (() => { try { return new URL(r.url).host; } catch (e) { return ''; } })();
+  for (const [ri, r] of (S.refs || []).entries()) {
+    const name = `reference ${ri + 1}`, host = (() => { try { return new URL(r.url).host; } catch (e) { return ''; } })();
     const t = thumb(r.file, name, false, () => { const i = REFSEL.indexOf(r.file); i >= 0 ? REFSEL.splice(i, 1) : REFSEL.push(r.file); render(); });
     t.title = [`${name}: click to ${REFSEL.includes(r.file) ? 'leave it out of' : 'send it with'} the next generation`, host && `from ${host}`, r.licence, r.note, `${(r.bytes / 1024).toFixed(0)} KB`].filter(Boolean).join('\n');
     if (REFSEL.includes(r.file)) { t.classList.add('sel'); const b = document.createElement('span'); b.className = 'use chip'; b.textContent = String(REFSEL.indexOf(r.file) + 1); t.append(b); }
@@ -254,7 +254,7 @@ function render(fresh) {
   $('refsHint').textContent = REFSEL.length ? `${REFSEL.length} will go with the next generation${$('useRef').checked ? ', after the chosen image' : ''}. Say in the prompt what each is for.` : 'Click one to send it with the next generation.';
   if ((S.base && S.base.file) !== LASTBASE) { CROP = null; LASTBASE = S.base && S.base.file; }
   $('base').innerHTML = S.base ? `<img src="${url(S.base.file)}" alt="Chosen image" onload="cropShow()">` : '<div class="empty">Import an image or a video, or generate one, then choose it on the left.</div>';
-  $('baseCap').innerHTML = S.base ? `Chosen: ${S.base.from === 'frame' ? `frame ${S.base.index} (${S.base.time}s)` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'} · <code>${esc(S.base.file)}</code>` : '';
+  $('baseCap').innerHTML = S.base ? `Chosen: ${S.base.from === 'frame' ? `frame ${S.base.index} (${S.base.time}s)` : S.base.from === 'generation' ? `${S.base.generation}:${S.base.n}` : 'the imported image'}` : '';
   $('zoomBase').disabled = !S.base;
   $('use').disabled = !S.base; viewLabel();
   if (VIEW === 'gallery') $('videoBox').hidden = true;
@@ -330,7 +330,7 @@ $('gSize').oninput = gSize; gSize();
 // The "?" window: how the page works (it was standing text).
 $('sHelp').onclick = () => {
   const b = document.createElement('div'); b.style.cssText = 'font-size:13px;max-width:540px';
-  b.innerHTML = '<p><b>1 · Import</b> an image or a video: drop it, paste it, choose a file, or give a link. From a video, scrub to a frame and <b>Use this frame</b>.</p><p><b>2 · Generate</b> (optional): alternatives from a prompt, with the provider you pick; a turnaround asks for the views draw.py needs, side by side. Paid providers bill each alternative to your own account; Placeholder cards cost nothing.</p><p><b>3 · Choose</b> an image on the left, then <b>Make reference-&lt;view&gt;.png</b>: it fits the image onto the stage, standing on the bottom margin, beside <code>draw.py</code>. Draw over it (<code>draw.py --preview</code>) and open its parts in the Parts tab.</p><p class="hint">Everything here is kept in <code>source/source.json</code>, so you can come back and choose again; the <code>rigkit source</code> commands read and write the same record.</p>';
+  b.innerHTML = '<p><b>1 · Import</b> an image or a video: drop it, paste it, choose a file, or give a link. From a video, scrub to a frame and <b>Use this frame</b>.</p><p><b>2 · Generate</b> (optional): alternatives from a prompt, with the provider you pick; a turnaround asks for the views the character needs, side by side. Paid providers bill each alternative to your own account; Placeholder cards cost nothing.</p><p><b>3 · Choose</b> an image on the left, then <b>Use as the &lt;view&gt; reference</b>: it fits the image onto the stage, standing on the bottom margin, ready to draw over. Draw over it and open its parts in the Parts tab.</p><p class="hint">Everything here is kept with the character\'s images, so you can come back and choose again.</p>';
   UI.win({ title: 'Generate: how it works', body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') lbClose(); if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) $('sHelp').click(); });
@@ -344,7 +344,6 @@ function setupVideo(m) {
     i = Math.max(0, Math.min(last, Math.round(i)));
     $('seek').value = i; $('idx').value = i;
     $('time').textContent = `${(i / fps).toFixed(3)}s`;
-    $('cliFrame').textContent = `rigkit source frame ${dir} --frame ${i}   (or --time ${(i / fps).toFixed(3)})`;
     v.currentTime = Math.min(m.duration - 0.001, (i + 0.5) / fps); // the middle of the frame
   };
   window.frameAt = () => +$('idx').value;
@@ -399,23 +398,24 @@ function providerPicker() {
   const sel = $('provider'), keep = sel.value;
   sel.innerHTML = '';
   const list = (S.providers || []).slice();
-  if (S.configured === 'command') sel.add(new Option('the command in rigkit.config.js', 'command'));
-  for (const p of list) sel.add(new Option(p.label + (p.ready ? '' : ` (needs ${p.needs})`), p.name));
+  if (S.configured === 'command') sel.add(new Option('the project\'s own generator', 'command'));
+  for (const p of list) sel.add(new Option(p.label + (p.ready ? '' : ` (needs ${keyWords(p.needs)})`), p.name));
   if (S.agent) sel.add(new Option(`your connected agent (${S.agent.client}): its own image model, else the provider above`, 'agent'));
   sel.value = keep && [...sel.options].some((o) => o.value === keep) ? keep
     : S.configured || (list.find((p) => p.ready && p.paid) || list.find((p) => p.ready) || {}).name || '';
   providerHint();
 }
+const keyWords = (n) => (/OPENAI/.test(n || '') ? 'an OpenAI key' : /GEMINI/.test(n || '') ? 'a Gemini key' : 'a key');
 function providerHint() {
   const name = $('provider').value, p = (S.providers || []).find((x) => x.name === name);
   let h;
   if (name === 'agent') h = `Sent to ${esc(S.agent ? S.agent.client : 'your agent')} as a task: it uses its own image model, or hands it to the project's image provider (paid) if it has none.`;
-  else if (name === 'command') h = 'Runs the command set as <code>generate</code> in <code>rigkit.config.js</code>.';
+  else if (name === 'command') h = 'Runs the image generator set in the project\'s settings.';
   else if (!p) h = '';
-  else if (!p.ready) h = `<b>${esc(p.needs)} isn't set.</b> Set it yourself, in the shell you start <code>rigkit editor</code> from, or in a <code>.env</code> file next to <code>rigkit.config.js</code> that git ignores; then reload. rigkit never stores keys, and this page never sees them.`;
+  else if (!p.ready) h = `<b>No ${esc(keyWords(p.needs).replace(/^an? /, ''))} yet.</b> Add one in the Project tab, then reload. It stays on this computer and this page never sees it.`;
   else h = `${esc(p.label)}, model <code>${esc(p.model)}</code>.` + (p.paid ? ' Each alternative is one paid image on your account.' : '');
   $('genHint').innerHTML = h;
-  $('genHint').title = 'Same as rigkit source generate on the command line';
+  $('genHint').title = '';
   $('gen').disabled = !name || (p && !p.ready);
 }
 $('provider').onchange = providerHint;
@@ -464,11 +464,11 @@ function gallery() {
   const list = all.filter((g) => (!q || `${g.prompt} ${g.description || ''} ${g.notes || ''} ${g.provider || ''} ${g.model || ''} ${g.id}`.toLowerCase().includes(q)) && (!onlyPicked || (g.picked && g.picked.length)));
   $('gCount').textContent = `${list.length} of ${all.length} run${all.length === 1 ? '' : 's'} · ${all.reduce((n, g) => n + g.files.length, 0)} images`;
   const box = $('gList'); box.innerHTML = '';
-  if (!all.length) { box.innerHTML = '<div class="empty hint">No generations yet. Generate some (Properties › Generate), or keep images made elsewhere with <code>rigkit source record</code>.</div>'; return; }
+  if (!all.length) { box.innerHTML = '<div class="empty hint">No generations yet. Generate some (Properties › Generate).</div>'; return; }
   for (const g of list) {
     const c = document.createElement('div'); c.className = 'gcard'; c.dataset.id = g.id;
     const prov = PROVIDER_NAMES[g.provider] || g.provider || '';
-    c.innerHTML = `<div class="ghead"><b>${esc(g.id)}</b><span>${esc(when(g.at))}</span>${prov ? `<span class="chip" title="${esc(g.model || '')}">${esc(prov)}${g.model ? ` · ${esc(g.model)}` : ''}</span>` : ''}${g.turnaround ? `<span class="chip">${esc(g.turnaround)} turnaround</span>` : ''}${g.reference ? `<span class="chip" title="${esc(g.reference)}">from ${esc(g.reference.split('/').pop())}</span>` : ''}${g.recorded ? '<span class="chip" title="Made outside the studio and recorded with its prompt (rigkit source record)">recorded</span>' : ''}</div>`;
+    c.innerHTML = `<div class="ghead"><b>${esc(g.id)}</b><span>${esc(when(g.at))}</span>${prov ? `<span class="chip" title="${esc(g.model || '')}">${esc(prov)}${g.model ? ` · ${esc(g.model)}` : ''}</span>` : ''}${g.turnaround ? `<span class="chip">${esc(g.turnaround)} turnaround</span>` : ''}${g.reference ? '<span class="chip" title="Started from an image">from an image</span>' : ''}${g.recorded ? '<span class="chip" title="Made outside the studio and recorded with its prompt">recorded</span>' : ''}</div>`;
     const pr = document.createElement('div'); pr.className = 'gprompt'; pr.textContent = g.description || g.prompt; pr.title = 'Click to show it all'; pr.onclick = () => pr.classList.toggle('open'); c.append(pr);
     if (g.notes) { const n = document.createElement('div'); n.className = 'gnote'; n.textContent = g.notes; c.append(n); }
     const imgs = document.createElement('div'); imgs.className = 'gimgs';
@@ -522,7 +522,7 @@ addEventListener('message', async (ev) => {
   window.parent.postMessage({ rigkit: 'gen-done', ok: !!g, id: g && g.id, count: g ? g.files.length : 0, error: g ? '' : $('status').textContent }, location.origin);
 });
 
-const viewLabel = () => ($('use').textContent = `Make reference-${$('view').value || 'front'}.png`);
+const viewLabel = () => ($('use').textContent = `Use as the ${$('view').value || 'front'} reference`);
 $('view').oninput = viewLabel;
 $('use').onclick = async () => {
   const view = $('view').value.trim() || 'front';
@@ -549,7 +549,7 @@ $('boxGo').onclick = () => {
     e.preventDefault(); const a = at(e);
     const mv = (ev) => { const b = at(ev); CROP = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; cropShow(); };
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); $('base').classList.remove('boxing'); $('base').removeEventListener('pointerdown', down);
-      if (CROP && (CROP[2] - CROP[0] < 0.02 || CROP[3] - CROP[1] < 0.02)) CROP = null; cropShow(); say(CROP ? 'Box set: Make reference uses only what is inside it.' : ''); };
+      if (CROP && (CROP[2] - CROP[0] < 0.02 || CROP[3] - CROP[1] < 0.02)) CROP = null; cropShow(); say(CROP ? 'Box set: only what is inside it is used.' : ''); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   };
   $('base').addEventListener('pointerdown', down);
@@ -589,7 +589,7 @@ async function projectViews() {
   projectViews();
   const list = await (await fetch(U('/source-dirs'))).json();
   for (const d of list) $('dir').add(new Option(d, d));
-  if (!list.length) return say('No character folders (with a draw.py) here yet: run rigkit init first.', true);
+  if (!list.length) return say('No characters here yet: press New character in the Build tab.', true);
   const want = decodeURIComponent(location.hash.slice(1));
   $('dir').value = list.includes(want) ? want : list[0];
   load($('dir').value);

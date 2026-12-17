@@ -394,8 +394,8 @@
   <span class="crumb" aria-hidden="true">›</span>
   <select id="char" aria-label="Character"></select>
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
-  <button class="b" id="hExport" title="Export this character as a .golzar file: its drawing, rig, parts, poses and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
-  <button class="b" id="hImport" title="Import a character from a .golzar (or .zip) file">Import</button>
+  <button class="b" id="hExport" title="Save this character as one file to share or keep: its drawing, rig, parts, animations and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
+  <button class="b" id="hImport" title="Add a character from a file saved with Export">Import</button>
   <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
   <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
   <span id="jobs" role="status"></span>
@@ -527,19 +527,19 @@
 
   <section class="tab" id="tab-build"><div class="work">
     <div class="tbar" role="toolbar" aria-label="Project steps">
-      <button class="b primary" id="tBuild" title="rigkit build for this character: the animated SVG (and its copy in the app, if the config says where)">Build <span id="tBuildName"></span></button>
-      <button class="b" id="tBuildAll" title="rigkit build for every character, the runtime and the behaviors">Build all</button>
+      <button class="b primary" id="tBuild" title="Build this character's animated art (and its copy in the app, if the project has one)">Build <span id="tBuildName"></span></button>
+      <button class="b" id="tBuildAll" title="Build every character, the player and the behaviors">Build all</button>
       <span class="sep"></span>
-      <button class="b" id="tDraw" title="Run this character's draw.py (and --parts), after changing it">From drawing</button>
-      <button class="b" id="tPreview" title="draw.py --preview and --turn: the drawing beside its reference, and every view at game size">Previews</button>
+      <button class="b" id="tDraw" title="Redraw this character from its drawing code and refresh its parts, after the drawing changed">From drawing</button>
+      <button class="b" id="tPreview" title="Pictures of the drawing beside its reference, and every view at game size">Previews</button>
       <span class="sep"></span>
-      <button class="b" id="tRive" hidden title="The optional Rive export (rive: true in rigkit.config.js turns it on; needs your own rive login)">Export Rive…</button>
-      <button class="b" id="tNew" title="rigkit init: a new starter character">New character…</button>
+      <button class="b" id="tRive" hidden title="The optional Rive export (turn it on in the project's settings; needs your own Rive account)">Export Rive…</button>
+      <button class="b" id="tNew" title="Start a new character">New character…</button>
       <span class="grow"></span>
       <span class="st" id="bJobs" role="status"></span>
       <button class="b help" id="buildHelp" title="What this tab checks, and the commands behind each button (?)" aria-label="What this tab checks, and the commands behind each button">?</button>
     </div>
-    <section class="panel" id="bStatus" aria-label="What rigkit check sees">
+    <section class="panel" id="bStatus" aria-label="What is up to date">
       <h2>Status <span class="bsum" id="bSum"></span></h2>
       <div class="bcards" id="bCards"></div>
       <div class="bcards" id="bRemote"></div>
@@ -597,6 +597,11 @@
 <script src="/rigkit/js/lib/timing.js"></script>
 <script src="/rigkit/editor/props.js"></script>
 <script>
+// A file the studio heard about, as the thing it holds ("animations", not edits/poses.json).
+const FILE_WORDS = [[/draw\.py$/, 'the drawing'], [/\/parts\/[^/]+\.svg$/, 'parts'], [/edits\/parts\/[^/]+\.svg$|edits\/parts\.json$/, 'part edits'], [/poses\.json$/, 'animations'], [/pivots\.json$/, 'joints'], [/labels\.json$/, 'layer names'], [/inputs\.json$/, 'inputs'], [/expressions\.json$/, 'expressions'], [/paint\.json$/, 'colours'], [/names\.json$/, 'renames'], [/views\.json$/, 'copied views'], [/\.rig\.json$/, 'the rig'], [/source\.json$|\.(png|jpe?g|webp)$/, 'images'], [/behaviou?r[^/]*\.json$/, 'behavior'], [/rigkit\.config\.js$/, "the project's settings"], [/rigkit\.project\.json$/, "the project's settings"], [/\.rigkit\.js$/, 'the built art']];
+const fileWord = (f) => { for (const [re, w] of FILE_WORDS) if (re.test(f)) return w; return 'other files'; };
+const fileWords = (files) => [...new Set(files.map(fileWord))].join(', ');
+const keyWords = (n) => (/OPENAI/.test(n || '') ? 'an OpenAI key' : /GEMINI/.test(n || '') ? 'a Gemini key' : 'a key');
 const U = (p) => (window.RIGKIT_BASE || '') + p; // under the studio's base path (rigkit editor --base)
 
 const $ = (id) => document.getElementById(id);
@@ -622,7 +627,7 @@ async function loadChars() {
   const extra = await (await fetch(U('/source-dirs'))).json();
   for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
   $('char').innerHTML = '';
-  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir} (${CONFIG_ERROR ? "config didn't load" : 'no config entry'})` : !c.built && !c.draw ? `${c.name} (not drawn yet)` : c.name, c.dir));
+  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir.split('/').pop()} (${CONFIG_ERROR ? "settings didn't load" : 'not in the project yet'})` : !c.built && !c.draw ? `${c.name} (not drawn yet)` : c.name, c.dir));
   $('char').add(new Option('+ New character…', '__new'));
   if (cur) $('char').value = cur.dir;
 }
@@ -648,7 +653,7 @@ async function boot() {
   await loadChars();
   // A project without settings yet: ask once (Later keeps asking on the next visit).
   try { if (!(await projectName()).exists) setTimeout(() => projectDialog({ first: true }), 300); } catch (e) { /* older server */ }
-  if (!chars.length) return say('No characters here yet: + New character… in the list, or run rigkit init.', true);
+  if (!chars.length) return say('No characters here yet: choose + New character… in the list.', true);
   const [want, wantTab] = decodeURIComponent(location.hash.slice(1)).split('@');
   const c = chars.find((x) => x.dir === want || x.name === want) || chars[0];
   $('char').value = c.dir;
@@ -688,7 +693,7 @@ function partsTab() {
       };
       return;
     }
-    m.innerHTML = `No parts for this character yet: press <b>From drawing</b> in the <a href="#" onclick="show('build');return false">Build tab</a> (it runs <code>draw.py --parts</code>).`;
+    m.innerHTML = `No parts for this character yet: press <b>From drawing</b> in the <a href="#" onclick="show('build');return false">Build tab</a> .`;
   } else { f.hidden = false; if ($('partsEmpty')) $('partsEmpty').hidden = true; }
 }
 async function show(name) {
@@ -703,7 +708,7 @@ async function show(name) {
   if (name === 'parts') { partsTab(); return say(''); }
   if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
   if (name === 'behavior') return behaviorTab();
-  if (cur.noConfig) { say(CONFIG_ERROR ? `rigkit.config.js didn't load, so ${cur.dir} can't be rigged or animated here (see the notice at the top).` : `${cur.dir} isn't in rigkit.config.js: add it to rig and animate it here.`, true); return; }
+  if (cur.noConfig) { say(CONFIG_ERROR ? `The project's settings didn't load, so ${cur.dir.split('/').pop()} can't be rigged or animated here (see the notice at the top).` : `${cur.dir.split('/').pop()} isn't in the project yet: add it in the Project tab to rig and animate it.`, true); return; }
   if (!cur.built && !cur.draw) return say(`${cur.name} isn't drawn for this project yet: start a drawing in the Parts tab, or ask the assistant.`, true);
   if (!D) await loadChar();
   if (D && name === 'rig') joints();
@@ -810,7 +815,7 @@ function joints() {
   for (const v of D.views) $('jView').add(new Option(v, v));
   $('jView').value = J.view;
   $('jView').onchange = () => { if (J.sel) bend(J.sel, 0); J.view = $('jView').value; J.sel = null; J.bend = 0; showView(); };
-  $('jSave').title = `Save the joints you moved (Ctrl/⌘ S): to ${D.edits.dir}/pivots.json, which rigkit build merges on top of the rig; draw.py isn't changed.`;
+  $('jSave').title = 'Save the joints you moved (Ctrl/⌘ S). They sit on top of the drawing, which stays as it is; Build puts them in the app.';
   const ov = document.createElementNS(NS, 'svg');
   ov.setAttribute('class', 'overlay');
   ov.setAttribute('viewBox', p.svg.getAttribute('viewBox'));
@@ -885,11 +890,11 @@ function selPanel() {
   $('jSel').innerHTML = `<div class="phead"><span class="lname" title="${esc(labelOf(n))}">${esc(labelOf(n))}</span>${badge(n)}</div>
     <div class="pid" title="The part's id: the build, poses and edits use it">${esc(n)}</div>
     <div class="group">Joint</div>
-    <div class="prow"><div class="pctl${ed ? ' ed' : ''}" title="The point the part turns about, in rig units (drag the handle on the stage, or scrub here)"><span class="pname">Anchor Point</span><span class="vals">${UI.hot(pv[0], { j: 0 }, 'Anchor point X')}<span class="sep">,</span>${UI.hot(pv[1], { j: 1 }, 'Anchor point Y')}</span></div></div>
+    <div class="prow"><div class="pctl${ed ? ' ed' : ''}" title="The point the part turns about, in drawing pixels (drag the handle on the stage, or scrub here)"><span class="pname">Anchor Point</span><span class="vals">${UI.hot(pv[0], { j: 0 }, 'Anchor point X')}<span class="sep">,</span>${UI.hot(pv[1], { j: 1 }, 'Anchor point Y')}</span></div></div>
     ${ed ? `<div class="prow"><span class="lab">Drawn at</span><span class="val">${dv.map((v) => fmt(v)).join(', ')}</span></div>` : ''}
     <div class="group" title="Turn the part to check its joint looks clean when it moves. Only a preview: not saved.">Try it</div>
     <div class="prow"><div class="pctl" title="Turn the part about its joint (a preview, not saved)"><span class="pname">Bend</span><span class="vals">${UI.hot(J.bend || 0, { bend: 1 }, 'Bend')}<span class="unit">°</span></span><input type="range" id="jBend" min="-120" max="120" value="${J.bend || 0}" aria-label="Bend ${esc(labelOf(n))}"></div></div>
-    <div class="acts"><button class="b" id="jWiggle" title="Swing the part back and forth once">Wiggle</button><button class="b" id="jReset" ${ed ? '' : 'disabled'} title="Put the joint back where draw.py drew it">Back to drawn pivot</button></div>`;
+    <div class="acts"><button class="b" id="jWiggle" title="Swing the part back and forth once">Wiggle</button><button class="b" id="jReset" ${ed ? '' : 'disabled'} title="Put the joint back where the drawing has it">Back to drawn pivot</button></div>`;
   $('jBend').oninput = () => { J.bend = +$('jBend').value; bend(n, J.bend); const h = $('jSel').querySelector('[data-bend]'); if (h) h.textContent = fmt(J.bend); };
   $('jWiggle').onclick = () => {
     const g = J.p.svg.querySelector('.p-' + CSS.escape(n));
@@ -960,6 +965,11 @@ const HIST = {}; // per character: {past: [], future: []} of {poses, inputs} sna
 const CHATS = {}; // per character: [{role, text}] for this page session
 const CHS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
 const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
+// Easings and channels in words (the values stay as saved).
+const EASE_WORDS = { inout: 'ease in and out', in: 'ease in', out: 'ease out', linear: 'steady', hold: 'hold' };
+const CHAN_WORDS = { rot: 'turn', x: 'move across', y: 'move up/down', sx: 'stretch across', sy: 'stretch up/down', opacity: 'show/hide', skew: 'lean' };
+const easeWord = (e) => EASE_WORDS[e] || e;
+const chanWord = (c) => CHAN_WORDS[c] || c;
 const LABW = 300;
 
 function animate() {
@@ -976,7 +986,7 @@ function animate() {
   if (A.vf !== 'all' && viewOfState(A.state) !== A.vf) A.state = D.art.meta.states.find((x) => viewOfState(x) === A.vf) || A.state;
   $('aBanner').hidden = !D.preview;
   $('aBanner').textContent = !D.preview ? '' : LIB.live ? `Preview: ${LIB.live.label}` : 'Previewing the assistant\'s proposal: Apply or Discard it in the assistant panel.';
-  $('aSide').title = `Edits save to ${D.edits.dir}/ (poses.json, pivots.json, labels.json); Build puts them in the app.`;
+  $('aSide').title = 'Your animation edits are saved with this character; Build puts them in the app.';
   // States
   $('states').innerHTML = '';
   for (const s of D.art.meta.states) {
@@ -1003,7 +1013,7 @@ function inputsPanel() {
   const shown = stateView(), off = [];
   for (const [name, def] of Object.entries(D.art.meta.inputs)) {
     const vs = inputViews(name);
-    if (vs.length && !vs.includes(shown) && !def.views) { off.push(`${name}: ${vs.join(' and ')} view only`); continue; }
+    if (vs.length && !vs.includes(shown) && !def.views) { off.push(`${name} works on the ${vs.join(' and ')} view${vs.length > 1 ? 's' : ''}`); continue; }
     const l = document.createElement('label'); l.className = 'inp'; l.textContent = name + (D.edits.inputs && D.edits.inputs[name] ? ' (new)' : '');
     let input;
     if (def.views) {
@@ -1156,9 +1166,9 @@ function timingTable() {
   const ed = (D.edits.poses[A.state] || {}).parts || {};
   const rows = T.table({ frames: F, parts: st.parts });
   const box = $('tlTable');
-  box.innerHTML = `<div class="wbar"><span class="wtitle">Timing table: ${esc(A.state)}</span><button class="wx" type="button" data-tclose aria-label="Close the timing table" title="Back to the timeline (Esc)">×</button></div><table><thead><tr><th>part</th><th>channel</th><th>seg</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(r.part)}</td><td>${esc(r.channel)}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(r.part)} ${esc(r.channel)} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option${e === r.easing ? ' selected' : ''}>${e}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
+  box.innerHTML = `<div class="wbar"><span class="wtitle">Timing table: ${esc(A.state)}</span><button class="wx" type="button" data-tclose aria-label="Close the timing table" title="Back to the timeline (Esc)">×</button></div><table><thead><tr><th>part</th><th>what</th><th>step</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(labelOf(r.part))}</td><td>${esc(chanWord(r.channel))}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(labelOf(r.part))} ${esc(chanWord(r.channel))} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option value="${esc(e)}"${e === r.easing ? ' selected' : ''}>${esc(easeWord(e))}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
     (rows.length ? '' : '<p class="hint">Nothing animates in this state yet: key a part on the timeline, or use + animate another part.</p>') +
-    `<p class="hint">Times are frames at 60 fps (${F} in this state). A held channel turns into two keys when edited. The same table is <code>rigkit anim ${esc(D.name)} timing ${esc(A.state)}</code>.</p>`;
+    `<p class="hint">Times are frames at 60 fps (${F} in this state). A held value turns into two keys when edited.</p>`;
   box.querySelector('[data-tclose]').onclick = () => $('aTiming').click();
   box.onkeydown = (e) => { if (e.key === 'Escape' && !e.target.closest('select')) { e.stopPropagation(); $('aTiming').click(); $('aTiming').focus(); } };
   box.querySelectorAll('input, select').forEach((el) => (el.onchange = () => {
@@ -1218,8 +1228,8 @@ const nearT = (a, b) => Math.abs(a - b) < 0.5 / stateOf().frames;
 
 // The Anchor Point row (the joint: not animated, the same in every state).
 function anchorCtl(p) {
-  const vals = anchorOf(p).map((v, i) => `<span class="hot" tabindex="0" role="spinbutton" data-part="${esc(p)}" data-anchor="${i}" aria-label="${esc(labelOf(p))} anchor point ${'XY'[i]}" title="Anchor point ${'XY'[i]} (rig units): the joint it turns and scales about, in every state. Drag to change, click to type, or drag the crosshair on the stage">${fmt(v)}</span>`).join('<span class="sep">,</span>');
-  return `<span class="pctl${(D.edits.pivots || {})[p] ? ' ed' : ''}"><button disabled title="The anchor point isn't animated: it's the joint, the same in every state">⏱</button><span class="pname" title="The joint this part turns and scales about (rig units); the Rig tab's joints (A)">Anchor Point</span><span class="vals">${vals}</span></span>`;
+  const vals = anchorOf(p).map((v, i) => `<span class="hot" tabindex="0" role="spinbutton" data-part="${esc(p)}" data-anchor="${i}" aria-label="${esc(labelOf(p))} anchor point ${'XY'[i]}" title="Anchor point ${'XY'[i]} (drawing pixels): the joint it turns and scales about, in every state. Drag to change, click to type, or drag the crosshair on the stage">${fmt(v)}</span>`).join('<span class="sep">,</span>');
+  return `<span class="pctl${(D.edits.pivots || {})[p] ? ' ed' : ''}"><button disabled title="The anchor point isn't animated: it's the joint, the same in every state">⏱</button><span class="pname" title="The joint this part turns and scales about (drawing pixels); the Rig tab's joints (A)">Anchor Point</span><span class="vals">${vals}</span></span>`;
 }
 // One property's controls: stopwatch, name, values (hot text), the scale
 // chain, the key arrows (when animated) and reset (when edited here).
@@ -1593,12 +1603,12 @@ function stageContext(part, runs, svgText) {
   return { node: copy, matrix: toRoot.multiply(P).inverse() };
 }
 async function isolatePart(part, file = null) {
-  if (!cur.parts) return say(`${cur.dir} has no parts to edit yet: From drawing in the Build tab runs draw.py --parts.`, true);
+  if (!cur.parts) return say(`${cur.name} has no parts to edit yet: press From drawing in the Build tab.`, true);
   if (A.playing && A.p) pause();
   const runs = baseRuns(part);
   if (!runs.length) return say(`${labelOf(part)} has no art of its own to edit (its children do)`, true);
   if (!file && runs.length > 1) {
-    file = await UI.win({ title: `Which piece of ${labelOf(part)}?`, body: `${labelOf(part)} is drawn in ${runs.length} pieces (its children are drawn between them).`, buttons: runs.map((f, i) => ({ label: `${f}`, value: f, primary: i === 0 })) });
+    file = await UI.win({ title: `Which piece of ${labelOf(part)}?`, body: `${labelOf(part)} is drawn in ${runs.length} pieces (its children are drawn between them).`, buttons: runs.map((f, i) => ({ label: `Piece ${i + 1}`, value: f, primary: i === 0 })) });
     if (!file) return;
   }
   file = file || runs[0];
@@ -1631,7 +1641,7 @@ async function isolatePart(part, file = null) {
       const r = await fetch(U(`/svg/${encodeURIComponent(cur.dir)}/${target}`), { method: 'POST', body: text });
       if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
       await reloadAnim(); refreshStatus();
-      say(e.scope === 'this' ? `Saved: ${label} in ${state} only (expression ${file}: ${look}). rigkit build puts it in the app.` : `Saved: ${label} in every animation. rigkit build puts it in the app.`);
+      say(e.scope === 'this' ? `Saved: ${label} in ${state} only (expression: ${look}). Build puts it in the app.` : `Saved: ${label} in every animation. Build puts it in the app.`);
       return true;
     },
   });
@@ -1759,12 +1769,12 @@ function appearanceHtml(p, files = runsOfPart(p)) {
     D.paths[f].forEach((_, i) => {
       const now = pathPaint(f, i), nm = (files.length > 1 ? f + ' · ' : '') + names[i];
       const sw = (k, c, what) => `<button class="csw${c ? '' : ' none'}"${c ? ` style="background:${esc(c)}"` : ''} data-file="${esc(f)}" data-i="${i}" data-pk="${k}" data-c="${c || ''}" aria-label="${esc(names[i])} ${what}: ${c || 'none'}" title="${what}: ${c || 'none'} (click to change)"></button>`;
-      rows += `<div class="arow${now.edited ? ' ed' : ''}"><span class="pn" title="${esc(f)} path ${i} (rigkit parts ${esc(D.name)} paths ${esc(f)})">${esc(nm)}</span>${sw('fill', now.fill, 'Fill')}${sw('stroke', now.stroke, 'Outline')}<span class="w">${now.stroke ? `<span class="hot" tabindex="0" role="spinbutton" data-file="${esc(f)}" data-pwidth="${i}" aria-label="${esc(names[i])} outline width" title="Outline width (rig units): drag to change, click to type">${fmt(now.width)}</span>` : '—'}</span><span>${now.edited ? `<button class="nb" data-file="${esc(f)}" data-i="${i}" data-preset="1" title="Back to the colours it was drawn with">↺</button>` : ''}</span></div>`;
+      rows += `<div class="arow${now.edited ? ' ed' : ''}"><span class="pn" title="${esc(nm)}: shape ${i + 1}">${esc(nm)}</span>${sw('fill', now.fill, 'Fill')}${sw('stroke', now.stroke, 'Outline')}<span class="w">${now.stroke ? `<span class="hot" tabindex="0" role="spinbutton" data-file="${esc(f)}" data-pwidth="${i}" aria-label="${esc(names[i])} outline width" title="Outline width (drawing pixels): drag to change, click to type">${fmt(now.width)}</span>` : '—'}</span><span>${now.edited ? `<button class="nb" data-file="${esc(f)}" data-i="${i}" data-preset="1" title="Back to the colours it was drawn with">↺</button>` : ''}</span></div>`;
     });
   }
   const pal = Object.entries(paintEd().palette || {});
   const palRows = pal.map(([a, b]) => `<div class="palrow"><i style="background:${a}"></i>${a} → <i style="background:${b === 'none' ? 'transparent' : b}"></i>${b}<button class="nb" data-unswap="${a}" title="Undo this swap">✕</button></div>`).join('');
-  return `${rows}<div class="row" style="margin-top:6px"><button class="b" data-swap="1" title="Swap one colour for another everywhere in ${esc(D.name)} (rigkit parts ${esc(D.name)} palette)">Swap colour…</button></div>${palRows}`;
+  return `${rows}<div class="row" style="margin-top:6px"><button class="b" data-swap="1" title="Swap one colour for another everywhere in ${esc(D.name)}">Swap colour…</button></div>${palRows}`;
 }
 function setPaint(file, i, change) {
   const paint = JSON.parse(JSON.stringify(paintEd()));
@@ -1916,7 +1926,7 @@ function keyPanel() {
   const one = sel.length === 1 || sel.every((o) => o.p === sel[0].p && nearT(chanOf(o.p, o.c)[o.i].t, k0.t));
   box.innerHTML = `<div class="group">Keyframe${sel.length > 1 && !one ? 's' : ''}</div><p><b>${one ? `${esc(labelOf(sel[0].p))} · ${prop.label}` : `${sel.length} keys`}</b>${one ? ` at frame ${Math.round(k0.t * F)}` : ''}</p>
     ${one ? `<label class="inp">frame <input id="kFrame" type="number" min="0" max="${F}" value="${Math.round(k0.t * F)}" style="width:90px" aria-label="Keyframe's frame"></label>` : ''}
-    <label class="inp">easing to the next key <select id="kEase" aria-label="Easing">${EASES.map((e) => `<option ${e === (k0.ease || 'inout') ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
+    <label class="inp">easing to the next key <select id="kEase" aria-label="Easing">${EASES.map((e) => `<option value="${e}" ${e === (k0.ease || 'inout') ? 'selected' : ''}>${easeWord(e)}</option>`).join('')}</select></label>
     <div class="row"><button class="b" id="kDel" title="Delete (or Backspace)">Delete ${sel.length > 1 ? 'keys' : 'key'}</button></div>`;
   $('kEase').onchange = () => setEase($('kEase').value);
   $('kDel').onclick = deleteKeys;
@@ -2060,7 +2070,7 @@ $('aNew').onclick = async () => {
   const from = stateOf();
   const v = await UI.form({
     title: 'New state', ok: 'Make it',
-    intro: `A copy of another state to start from. The same as <code>rigkit anim ${esc(D.name)} new-state</code>.`,
+    intro: 'A copy of another animation to start from.',
     fields: [{ k: 'name', label: 'Name', placeholder: 'hop' }, { k: 'from', label: 'Start from', value: from.name, options: D.states.map((x) => x.name) }],
     check: ({ name }) => (!/^[\w-]+$/.test(name) ? 'Name it with letters, digits and -.' : D.art.meta.states.includes(name) ? `"${name}" exists already.` : null),
   });
@@ -2341,17 +2351,17 @@ async function aiStatus() {
 function aiLabel() {
   const c = AI && AI.chat, who = $('asstWho');
   if (who.classList.contains('busy')) return;
-  who.textContent = !c ? '' : c.kind === 'agent' ? 'your agent' : c.kind === 'command' ? 'project command' : c.ready ? (c.provider === 'openai' ? 'OpenAI' : c.provider === 'gemini' ? 'Gemini' : c.label) : `needs ${c.needs}`;
-  if (!AGENT) $('asstBtn').title = c ? `The assistant, for every step (generate, parts, animation, behavior). It uses ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${c.needs})` : ''}${AI.env.length ? `; keys from ${AI.env.join(', ')}` : ''}.` : 'The assistant needs a rigkit.config.js.';
+  who.textContent = !c ? '' : c.kind === 'agent' ? 'your agent' : c.kind === 'command' ? 'project command' : c.ready ? (c.provider === 'openai' ? 'OpenAI' : c.provider === 'gemini' ? 'Gemini' : c.label) : `needs ${keyWords(c.needs)}`;
+  if (!AGENT) $('asstBtn').title = c ? `The assistant, for every step (generate, parts, animation, behavior). It uses ${c.label}${c.kind === 'provider' && !c.ready ? ` (needs ${keyWords(c.needs)})` : ''}.` : 'The assistant needs a rigkit project.';
 }
 function chatHeader() {
   saveChats();
   const c = AI && AI.chat;
-  $('chatWho').innerHTML = !c ? 'The assistant needs a rigkit.config.js.'
-    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
-    : c.kind === 'command' ? 'Uses your project\'s chat command (chat: in rigkit.config.js).'
+  $('chatWho').innerHTML = !c ? 'The assistant needs a rigkit project.'
+    : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task: no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
+    : c.kind === 'command' ? 'Uses your project\'s own chat command (set in the project\'s settings).'
     : c.ready ? `${esc(c.label)}. Each message is one paid request to your ${c.provider === 'openai' ? 'OpenAI' : 'Gemini'} account; nothing changes until you Apply.`
-    : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key: a <code>.env</code> beside <code>rigkit.config.js</code>, <code>env:</code> in the config, or <code>rigkit editor --env &lt;file&gt;</code>. The page never sees it.`;
+    : `<b>No ${esc(keyWords(c.needs).replace(/^an? /, ''))} yet.</b> Add one in the <a href="#" onclick="show('project');return false">Project tab</a>; it stays on this computer and the page never sees it.`;
   $('chatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
   const log = $('chatLog'); log.innerHTML = '';
   for (const m of CHATS[cur.name] || []) log.append(bubble(m));
@@ -2564,9 +2574,9 @@ async function loadChats() {
 $('hExport').onclick = (e) => {
   if (!cur) return;
   const r = e.currentTarget.getBoundingClientRect();
-  const go = (history) => { const a = document.createElement('a'); a.href = U(`/studio/export?character=${encodeURIComponent(cur.name)}&history=${history ? 1 : 0}`); a.download = `${cur.name}.golzar`; document.body.append(a); a.click(); a.remove(); say(`Exported ${cur.name}.golzar`); };
+  const go = (history) => { const a = document.createElement('a'); a.href = U(`/studio/export?character=${encodeURIComponent(cur.name)}&history=${history ? 1 : 0}`); a.download = `${cur.name}.golzar`; document.body.append(a); a.click(); a.remove(); say(`Exported ${cur.name}: the file is in your downloads`); };
   UI.menu(r.left, r.bottom + 4, [
-    { note: `${cur.name} as a .golzar file` },
+    { note: `${cur.name} as one file to share or keep` },
     { label: 'With its history', title: 'Also its Generate gallery (prompts, test generations, imported references) and the assistant chats', run: () => go(true) },
     { label: 'Character only', title: 'Its drawing, rig, parts, poses and behavior: to share it', run: () => go(false) },
   ]);
@@ -2596,7 +2606,7 @@ $('hImportFile').onchange = async () => {
 function xHeader() {
   saveChats();
   const c = AI && AI.chat;
-  const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: ${esc(c.needs)} isn't set`) : `<b>${esc(c.label)}</b>`;
+  const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: it needs ${esc(keyWords(c.needs))} (Project tab)`) : `<b>${esc(c.label)}</b>`;
   $('xChatWho').innerHTML = `Across the whole project: it creates characters, asks Generate for images (your image provider, paid per image), and hands work to Parts, Animate and Behavior, which you can follow in their tabs. Answered by ${who}.`;
   $('xChatSend').disabled = !c || (c.kind === 'provider' && !c.ready); // open while it works: new messages reach the running task
   const log = $('xChatLog'); log.innerHTML = '';
@@ -2733,7 +2743,7 @@ async function runActions(actions, msg) {
         await $(btn).onclick({ fromCoordinator: true });
         note(`✓ asked ${AREA_NAME[a.area]} (${who}): ${a.message.slice(0, 80)}; its proposal is in its tab`);
       }
-    } catch (e) { note(`✗ ${a.do}: ${String(e.message || e)}`); }
+    } catch (e) { note(`✗ ${({ new_character: 'Starting the character', generate: 'Making images', import: 'Importing the image', use: 'Setting up the reference', ask: 'Asking the tab' })[a.do] || 'That step'} didn't work: ${String(e.message || e)}`); }
   }
 }
 // An iframe that has loaded its page (after a src change).
@@ -2823,10 +2833,10 @@ async function pOpen() {
   $('pView').onchange = () => { try { $('partsFrame').contentWindow.postMessage({ rigkit: 'show-view', view: $('pView').value }, location.origin); } catch (e) { /* not open */ } };
   if (D.views.includes(keep)) $('pView').value = keep;
   const c = AI && AI.chat;
-  $('pChatWho').innerHTML = !c ? '' : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task (rigkit mcp): no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
+  $('pChatWho').innerHTML = !c ? '' : c.kind === 'agent' ? `Sent to <b>${esc(c.label)}</b> as a task: no paid request. It shows in the header while your agent works on it; nothing changes until you Apply.`
     : c.kind === 'command' ? 'Uses your project\'s chat command.'
-    : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, splits (paths moved out of a part, exactly as drawn), redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as parts edits, never to draw.py.`
-    : `<b>${esc(c.needs)} isn't set.</b> Give the studio your project's key (a .env beside rigkit.config.js, env: in the config, or rigkit editor --env).`;
+    : c.ready ? `${esc(c.label)}: it sees this view's parts (and the reference image), and proposes moves, recolours, splits (paths moved out of a part, exactly as drawn), redrawn parts and new parts or expressions. Each message is one paid request; nothing changes until you Apply. Saved as part edits; the drawing code stays as it is.`
+    : `<b>No ${esc(keyWords(c.needs).replace(/^an? /, ''))} yet.</b> Add one in the <a href="#" onclick="show('project');return false">Project tab</a>.`;
   $('pChatSend').disabled = !c || (c.kind === 'provider' && !c.ready);
   pLog();
 }
@@ -3036,7 +3046,7 @@ async function refreshStatus() {
   $('tRive').hidden = !(has && cur.rive);
   $('tBuildName').textContent = has ? cur.name : '';
   $('tDraw').disabled = !(has && cur.draw); $('tPreview').disabled = !(has && cur.draw);
-  $('tDraw').title = has && cur.draw ? 'Run this character\'s draw.py and draw.py --parts' : 'This character has no draw.py next to its rig.json';
+  $('tDraw').title = has && cur.draw ? 'Redraw this character from its drawing code and refresh its parts' : 'This character has no drawing code to run';
 }
 let PROJECT = null;
 $('hStatus').onclick = () => { if (cur && !cur.noConfig) run('build', { character: cur.name }, reloadChar); };
@@ -3048,7 +3058,7 @@ function buildCards() {
   box.innerHTML = '';
   const row = (r) => {
     const d = document.createElement('div'); d.className = 'brow';
-    d.innerHTML = `<span>${r.problem ? '●' : r.note ? '·' : '✓'}</span><span>${esc(r.what)}</span><span class="f">${esc(r.file)}</span>${r.problem ? `<span class="p">${esc(r.problem)}</span>` : ''}${r.note ? `<span class="n">${esc(r.note)}</span>` : ''}`;
+    d.innerHTML = `<span>${r.problem ? '●' : r.note ? '·' : '✓'}</span><span>${esc(r.what)}</span>${r.problem ? `<span class="p">${esc(r.problem)}</span>` : ''}${r.note ? `<span class="n">${esc(r.note)}</span>` : ''}`;
     d.firstChild.style.color = r.problem ? 'var(--warn)' : r.note ? 'var(--muted)' : 'var(--ok)';
     return d;
   };
@@ -3079,11 +3089,11 @@ function buildCards() {
 }
 // The "?" window: what this tab checks (it was standing text), and the command behind each button.
 function buildHelp() {
-  UI.shortcuts('Build: what it checks, and the commands', [
+  UI.shortcuts('Build: what it checks, and the buttons', [
     'Status',
-    ['What rigkit check sees', "each character's art (and its copy in the app), and the project's runtime and behavior outputs"], ['needs Build', 'something it reads changed after it was built: Build brings it up to date'], ['Click a card\'s name', 'switch to that character'],
-    'The buttons, on the command line',
-    ['Build', 'rigkit build <character>'], ['Build all', 'rigkit build'], ['From drawing', 'python3 <character>/draw.py, then --parts'], ['Previews', 'draw.py --preview and --turn'], ['New character…', 'rigkit init'], ['Status', 'rigkit check'],
+    ['What is up to date', "each character's art (and its copy in the app), the player and the behaviors"], ['needs Build', 'something it reads changed after it was built: Build brings it up to date'], ['Click a card\'s name', 'switch to that character'],
+    'The buttons',
+    ['Build', "this character's animated art"], ['Build all', 'every character, the player and the behaviors'], ['From drawing', 'redraw from the drawing code and refresh the parts'], ['Previews', 'pictures of the drawing beside its reference, and every view at game size'], ['New character…', 'start a new character'],
     'Keys',
     ['?', 'this list'],
   ]);
@@ -3178,8 +3188,8 @@ async function projectForm({ first = false, focus = null } = {}) {
       <div class="row" style="margin:4px 0 8px"><button class="b" type="button" id="pjAddView">+ Add a view</button></div>
     </fieldset>
     <details class="pjMore"${req || st.make ? ' open' : ''}><summary>More settings</summary>
-      <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="every view above" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… Empty: every view above. rigkit project check reports who lacks one"></label>
-      <label>Build step <input id="pjMake" value="${esc(st.make || '')}" placeholder="none: draw.py makes the rigs" title="Only if this project makes its rigs from the drawings with its own command (e.g. node scripts/build-player.cjs). It runs after a character is drawn or imported, with RIGKIT_CHARACTER set."></label>
+      <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="every view above" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… Empty: every view above. The check below lists who lacks one"></label>
+      <label>Build step <input id="pjMake" value="${esc(st.make || '')}" placeholder="none: the drawings make the rigs" title="Only if this project makes its rigs from the drawings with its own command. It runs after a character is drawn or imported, for that character."></label>
     </details>`;
   // The characters: a section of its own (they aren't settings: no Save).
   const chEl = document.createElement('section');
@@ -3188,7 +3198,7 @@ async function projectForm({ first = false, focus = null } = {}) {
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
     const pv = $$('#pjProv').value, k = j.keys[pv];
-    $$('#pjKey').innerHTML = k.set ? `<p class="hint">✓ ${k.name} is set for this project. <button class="b" type="button" id="pjKeyChange">Replace it…</button></p>` : `<p class="hint">No ${pv === 'openai' ? 'OpenAI' : 'Gemini'} key yet. Make one on their page (your account is billed per image), then paste it here. It's saved in this project's .env, which git ignores, and never shown again.</p>`;
+    $$('#pjKey').innerHTML = k.set ? `<p class="hint">✓ ${k.name} is set for this project. <button class="b" type="button" id="pjKeyChange">Replace it…</button></p>` : `<p class="hint">No ${pv === 'openai' ? 'OpenAI' : 'Gemini'} key yet. Make one on their page (your account is billed per image), then paste it here. It's saved with this project, on this computer only, which git ignores, and never shown again.</p>`;
     if (!k.set || $$('#pjKeyChange')) {
       const box = document.createElement('div'); box.className = 'row'; if (k.set) box.style.display = 'none';
       box.innerHTML = `<button class="b" type="button" id="pjGet">Get a key ↗</button><input id="pjKeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key"><button class="b primary" type="button" id="pjSave">Save key</button>`;
@@ -3199,7 +3209,7 @@ async function projectForm({ first = false, focus = null } = {}) {
         const v = $$('#pjKeyIn').value; $$('#pjKeyIn').value = '';
         const r = await fetch(U('/studio/keys'), { method: 'POST', body: JSON.stringify({ provider: pv, value: v }) });
         if (!r.ok) return toast(await r.text());
-        j.keys[pv].set = true; keyRow(); toast(`${k.name} saved to .env (git-ignored).`);
+        j.keys[pv].set = true; keyRow(); toast(`${keyWords(k.name).replace(/^an? /, '').replace(/^./, (c) => c.toUpperCase())} saved for this project (never shared or committed).`);
       };
     }
   };
@@ -3232,7 +3242,7 @@ async function projectForm({ first = false, focus = null } = {}) {
   $$('#pjCopy').onclick = () => navigator.clipboard.writeText($$('#pjCmd').textContent).then(() => toast('Copied.'));
   chEl.addEventListener('click', async (e) => {
     const n = e.target.dataset && e.target.dataset.del; if (!n) return;
-    if (!(await UI.confirm(`Delete ${n}?`, `${n} leaves the project: its line comes out of rigkit.config.js, and its folder (drawing, gallery, history) moves to .rigkit/trash, where you can still get it back by hand.`, { ok: 'Delete', danger: true }))) return;
+    if (!(await UI.confirm(`Delete ${n}?`, `${n} leaves the project. Its drawing, gallery and history move to the project's trash, where they can still be got back.`, { ok: 'Delete', danger: true }))) return;
     const r = await fetch(U('/studio/project/remove'), { method: 'POST', body: JSON.stringify({ character: n }) });
     if (!r.ok) return toast(await r.text());
     const x = await r.json(); e.target.closest('tr').remove();
@@ -3285,7 +3295,7 @@ function variablesSection(j) {
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const kind = { slider: 'slider', switch: 'on/off', toggle: 'on/off', view: 'picks the view' };
   const draw = () => {
-    sec.innerHTML = `<h2>Variables</h2><p class="hint">What the game sets on every character (the preview inputs in Animate): the config's and its preset's. Drop the ones this project doesn't use; a character's own come from its edits.</p>` +
+    sec.innerHTML = `<h2>Variables</h2><p class="hint">What the game sets on every character (the preview inputs in Animate), from the project and its character kind. Drop the ones this project doesn't use; a character's own come from its edits.</p>` +
       (j.variables.length ? `<table class="pjChars"><thead><tr><th>name</th><th>kind</th><th>default</th><th>moves</th><th></th></tr></thead><tbody>${j.variables.map((v) => { const off = v.name in dropped; return `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(v.name)}</b></td><td>${esc(kind[v.kind] || v.kind)}</td><td>${esc(v.default)}</td><td>${esc(v.parts.join(', ') || '–')}</td><td><button class="b" type="button" data-var="${esc(v.name)}">${off ? 'Bring back' : 'Drop'}</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="hint">The config defines no variables.</p>');
   };
   sec.addEventListener('click', async (e) => {
@@ -3348,7 +3358,7 @@ async function versionsDialog(name) {
       const lab = (id) => (id === 'now' ? 'now' : `${when(byId(id).at)}${byId(id).note ? ' · ' + byId(id).note : ''}`);
       const d = j.data.diff, files = [...d.changed, ...d.added.map((f) => '+' + f), ...d.removed.map((f) => '- ' + f)];
       q('#vOut').innerHTML = `<div class="pair">${j.images.map((b, i) => `<figure><img alt="" src="data:image/png;base64,${b}"><figcaption>${esc(lab(i ? B : A))}</figcaption></figure>`).join('')}</div>
-        <p class="hint">${d.parts.length ? `Parts that differ: <b>${esc(d.parts.join(', '))}</b>. ` : ''}${files.length ? `Files: ${esc(files.join(', '))}` : 'No differences.'}</p>`;
+        <p class="hint">${d.parts.length ? `Parts that differ: <b>${esc(d.parts.join(', '))}</b>. ` : ''}${files.length ? `Changed: ${esc(fileWords(files))}` : 'No differences.'}</p>`;
     } catch (e) { q('#vOut').innerHTML = `<p class="warn">Couldn't compare: ${esc(e.message)}</p>`; }
   };
   q('#vRows').onclick = (e) => { const tr = e.target.closest('tr[data-id]'); if (!tr) return; if (e.shiftKey && A && tr.dataset.id !== A) B = tr.dataset.id; else { A = tr.dataset.id; B = 'now'; } paint(); compare(); };
@@ -3448,12 +3458,12 @@ async function onLive(ev) {
       // Parts follows its files on any tab (redrawn parts, a new layout), unless you have unsaved changes there.
       if (frame && frame.location.href !== 'about:blank' && !dirty && !editing) frame.location.reload();
       else if (dirty || editing) notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded: saving keeps your layout over the new change; reload Parts to take the new one instead');
-      if (files.some((f) => /\/draw\.py$/.test(f)) && !files.some((f) => /\/parts\/.*\.svg$/.test(f))) notes.push('draw.py changed: its parts show the new drawing once they are redrawn (python3 draw.py --parts, or Build)');
+      if (files.some((f) => /\/draw\.py$/.test(f)) && !files.some((f) => /\/parts\/.*\.svg$/.test(f))) notes.push('the drawing changed: press From drawing in the Build tab to see it in Parts');
     }
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded: saving keeps yours over the new one'); }
     // A change that met your unsaved work: always say so, even while the agent works.
     if (notes.length && AGL && AGL.working) toast(`Your agent changed ${cur ? cur.name : 'this character'} while you have unsaved work: ${notes.join('; ')}`);
-    else if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${files.slice(0, 3).join(', ')}${files.length > 3 ? '…' : ''}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
+    else if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${fileWords(files)}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
 }
 // A change from the project's change log (actions.js), made here, in another
 // studio, or by an agent over MCP: every page shows it, and the studio follows
@@ -3508,10 +3518,15 @@ function assistantWho(task) {
 }
 let AGL = null, AGL_AT = null; // AGL_AT: the last call already seen (null before the first message)
 const TOOL_TAB = { rigkit_anim: 'animate', rigkit_parts: 'parts', rigkit_rig: 'rig', rigkit_behavior: 'behavior', rigkit_build: 'build' }; // the rest follow their change (onChange)
+// What the agent is doing, in words: "animating cat" rather than its raw tool call.
+const TOOL_WORDS = { anim: 'animating', parts: 'editing parts of', rig: 'rigging', build: 'building', behavior: 'editing the behavior of', render_frame: 'looking at', verify: 'checking', status: 'checking', generate: 'making images for', reference: 'setting up a reference for', new_character: 'starting', source: 'working on images for', project: 'changing the project settings', import: 'importing', export: 'exporting' };
 function agentWhat(l) {
   if (!l) return '';
   const who = l.character || l.target || '';
-  return `${l.tool.replace(/^rigkit_/, '')}${who ? ' ' + who : ''}${l.args && l.args.length ? ' ' + l.args.slice(0, 3).join(' ') : ''}`;
+  const t = String(l.tool || '').replace(/^rigkit_/, '');
+  const verb = TOOL_WORDS[t] || 'working on';
+  const st = l.args && l.args.length > 1 && D && D.states && D.states.some((s) => s.name === l.args[1]) ? ` (${l.args[1]})` : '';
+  return `${verb}${who ? ' ' + who : ''}${st}`;
 }
 async function agentLive(a) {
   const was = AGL;
@@ -3659,7 +3674,7 @@ async function agentWatch() {
   if (BUSY) { BUSY.task = t; if (a.live && a.live.last && a.live.last.write) BUSY.lastWrite = a.live.last.at; busyRender(); }
   if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); for (const x of t.steps && t.steps.length ? t.steps : note ? [note] : []) if (!BUSY.steps.includes(x)) busyStep(x); }
   if (BUSY && a.live && a.live.last && a.live.last.write && a.live.last.at > (BUSY.since || 0)) { BUSY.since = a.live.last.at; busyStep(`${a.live.last.ok ? '✓' : '✗'} ${agentWhat(a.live.last)}`); }
-  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected through rigkit mcp: the assistant sends it the work; images come from your image provider.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected: the assistant sends it the work; images come from your image provider.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);

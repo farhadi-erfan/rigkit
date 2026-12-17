@@ -640,7 +640,7 @@ async function studio(req, res, p, configFile, root) {
     else if (a.step === 'draw') {
       if (!char || !fs.existsSync(drawPy)) throw new Error('this character has no draw.py next to its rig.json');
       const flags = (a.flags || []).filter((f) => ['--parts', '--preview', '--turn'].includes(f));
-      cmd = 'python3'; args = [drawPy, ...flags]; label = `draw.py ${flags.join(' ')}`.trim() + ` (${char.name})`;
+      cmd = 'python3'; args = [drawPy, ...flags]; label = flags.includes('--preview') || flags.includes('--turn') ? `Previews of ${char.name}` : flags.includes('--parts') ? `From drawing: ${char.name}` : `Draw ${char.name}`;
     } else if (a.step === 'init') {
       const name = String(a.name || '').toLowerCase();
       if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error('a name of lowercase letters, digits and -');
