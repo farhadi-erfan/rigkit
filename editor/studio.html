@@ -258,7 +258,9 @@
   .ver .pair img { max-width: 100%; max-height: 300px; }
   .ver .pair figcaption { font-size: 12px; color: var(--stage-ink); }
   .ver .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .pjChars { width: 100%; border-collapse: collapse; } .pjChars td { padding: 4px 6px; border-top: 1px solid var(--line); font-size: 13px; }
+  .pj details > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 4px 0; }
+  .pj details.pjMore { margin: 10px 0 4px; }
+  .pjChars { width: 100%; border-collapse: collapse; } .pjChars td.warn { background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 4px 6px; margin: 0; color: var(--warn-ink); } .pjChars td { padding: 4px 6px; border-top: 1px solid var(--line); font-size: 13px; }
   .asst-group:has(#agentPause:not([hidden])) .asst-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
   #agentPause { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 9px; }
   #agentPause[hidden] { display: none; }
@@ -3108,11 +3110,9 @@ $('tRive').onclick = async () => {
 };
 $('tNew').onclick = () => newCharacter();
 // ---- project settings (rigkit.project.json): asked once for a new project, then ⓘ ----
-const PJ_DIRS = { side: 'front, right', topdown: 'down, up, right, left', mixed: '' };
 async function projectForm({ first = false, focus = null } = {}) {
   const j = await (await fetch(U('/studio/project'))).json();
   const st = j.settings || {}, ai = { mode: 'harness', images: 'auto', provider: 'openai', harness: null, ...(st.ai || {}) };
-  const kinds = new Set(j.check.map((c) => c.setup));
   const req = ((st.views || {}).required || []).join(', ');
   const el = document.createElement('div'); el.className = 'pj';
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -3126,37 +3126,43 @@ async function projectForm({ first = false, focus = null } = {}) {
       <label><input type="radio" name="pjMode" value="keys"${ai.mode === 'keys' ? ' checked' : ''}> API keys only (every message is a paid request)</label>
       <label><input type="radio" name="pjMode" value="none"${ai.mode === 'none' ? ' checked' : ''}> No AI: I draw, rig and animate by hand</label>
       <div id="pjHarness"><label>Which agent <select id="pjH">${hs.list.map((h) => opt(h.id, ai.harness || (hs.connected ? '' : 'claude'), `${h.label}${h.installed === true ? ' (installed)' : h.installed === false ? ' (not found)' : ''}`)).join('')}</select></label>
-        <p class="hint" id="pjHState">${hs.connected ? `● Connected: ${esc(hs.connected.client)}` : '○ Not connected yet.'}</p>
-        <p class="hint">Easiest: paste this into your agent's chat. It connects itself and starts taking the studio's work:</p>
-        <div class="row"><code id="pjAsk"></code><button class="b" type="button" id="pjCopyAsk">Copy</button></div>
-        <p class="hint">Or run this once in a terminal, then ask it to watch the studio's tasks:</p>
-        <div class="row"><code id="pjCmd"></code><button class="b" type="button" id="pjCopy">Copy</button></div>
-        <p class="hint" id="pjHNote"></p></div>
+        <p class="hint" id="pjHState">${hs.connected ? `● Your agent is connected${hs.connected.client && hs.connected.client !== 'an agent' ? ` (${esc(hs.connected.client)})` : ''}.` : '○ Not connected yet: connect it below.'}</p>
+        <details id="pjHow"${hs.connected ? '' : ' open'}><summary>How to connect it</summary>
+          <p class="hint">Easiest: paste this into your agent's chat. It connects itself and starts taking the studio's work:</p>
+          <div class="row"><code id="pjAsk"></code><button class="b" type="button" id="pjCopyAsk">Copy</button></div>
+          <p class="hint">Or run this once in a terminal, then ask it to watch the studio's tasks:</p>
+          <div class="row"><code id="pjCmd"></code><button class="b" type="button" id="pjCopy">Copy</button></div>
+        </details></div>
     </fieldset>
     <fieldset id="pjImg"><legend>Images (Generate)</legend>
       <label>Make images with <select id="pjImages">${opt('auto', ai.images, 'My agent if it can, otherwise my image key')}${opt('provider', ai.images, 'Always my image key')}${opt('none', ai.images, 'Nothing: I import images myself')}</select></label>
       <label>Image key for <select id="pjProv">${opt('openai', ai.provider, 'OpenAI (GPT Image)')}${opt('gemini', ai.provider, 'Google Gemini')}</select></label>
+      <p class="hint" id="pjHNote"></p>
       <div id="pjKey"></div>
     </fieldset>
     <fieldset id="pjViews"><legend>Views</legend>
-      <p class="hint">The views every character is drawn in. New characters start with these, Generate asks for them, and an animation made for a view a character lacks plays on the nearest one it has (a side-only character does idle in profile).</p>
+      <p class="hint">The views every character is drawn in: new characters start with them and Generate asks for them. An animation made for a view a character lacks plays on the nearest one it has.</p>
       <label>Start from <select id="pjSet">${Object.entries(j.viewSets || {}).map(([k, v]) => opt(k, j.viewSet, esc(v.label))).join('')}${opt('custom', j.viewSet, 'My own list')}</select></label>
       <table class="pjChars" id="pjViewRows"><thead><tr><th>name</th><th>kind</th><th></th></tr></thead><tbody></tbody></table>
       <div class="row" style="margin:4px 0 8px"><button class="b" type="button" id="pjAddView">+ Add a view</button></div>
+    </fieldset>
+    <details class="pjMore"${req || st.make ? ' open' : ''}><summary>More settings</summary>
       <label>Directions every character must have <input id="pjReq" value="${esc(req)}" placeholder="every view above" title="Camera directions, comma-separated: front, back, down, up, right, left, downRight… Empty: every view above. rigkit project check reports who lacks one"></label>
       <label>Build step <input id="pjMake" value="${esc(st.make || '')}" placeholder="none: draw.py makes the rigs" title="Only if this project makes its rigs from the drawings with its own command (e.g. node scripts/build-player.cjs). It runs after a character is drawn or imported, with RIGKIT_CHARACTER set."></label>
-    </fieldset>
-    <fieldset><legend>Characters</legend><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${c.setup === 'topdown' ? 'top-down' : 'side'}: ${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table></fieldset>`;
+    </details>`;
+  // The characters: a section of its own (they aren't settings: no Save).
+  const chEl = document.createElement('section');
+  chEl.innerHTML = `<h2>Characters</h2><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table>`;
   const $$ = (q) => el.querySelector(q);
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
     const pv = $$('#pjProv').value, k = j.keys[pv];
-    $$('#pjKey').innerHTML = k.set ? `<p class="hint">✓ ${k.name} is set for this project.</p><button class="b" type="button" id="pjKeyChange">Replace it…</button>` : `<p class="hint">No ${pv === 'openai' ? 'OpenAI' : 'Gemini'} key yet. Make one on their page (your account is billed per image), then paste it here. It's saved in this project's .env, which git ignores, and never shown again.</p>`;
+    $$('#pjKey').innerHTML = k.set ? `<p class="hint">✓ ${k.name} is set for this project. <button class="b" type="button" id="pjKeyChange">Replace it…</button></p>` : `<p class="hint">No ${pv === 'openai' ? 'OpenAI' : 'Gemini'} key yet. Make one on their page (your account is billed per image), then paste it here. It's saved in this project's .env, which git ignores, and never shown again.</p>`;
     if (!k.set || $$('#pjKeyChange')) {
-      const box = document.createElement('div'); box.className = 'row'; box.hidden = !!k.set;
+      const box = document.createElement('div'); box.className = 'row'; if (k.set) box.style.display = 'none';
       box.innerHTML = `<button class="b" type="button" id="pjGet">Get a key ↗</button><input id="pjKeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key"><button class="b primary" type="button" id="pjSave">Save key</button>`;
       $$('#pjKey').append(box);
-      if (k.set) $$('#pjKeyChange').onclick = () => { box.hidden = false; $$('#pjKeyIn').focus(); };
+      if (k.set) $$('#pjKeyChange').onclick = () => { box.style.display = ''; $$('#pjKeyChange').hidden = true; $$('#pjKeyIn').focus(); };
       box.querySelector('#pjGet').onclick = () => window.open(k.page, '_blank', 'noopener');
       box.querySelector('#pjSave').onclick = async () => {
         const v = $$('#pjKeyIn').value; $$('#pjKeyIn').value = '';
@@ -3193,7 +3199,7 @@ async function projectForm({ first = false, focus = null } = {}) {
   $$('#pjProv').addEventListener('change', keyRow);
   $$('#pjCopyAsk').onclick = () => navigator.clipboard.writeText($$('#pjAsk').textContent).then(() => toast('Copied: paste it into your agent.'));
   $$('#pjCopy').onclick = () => navigator.clipboard.writeText($$('#pjCmd').textContent).then(() => toast('Copied.'));
-  el.addEventListener('click', async (e) => {
+  chEl.addEventListener('click', async (e) => {
     const n = e.target.dataset && e.target.dataset.del; if (!n) return;
     if (!(await UI.confirm(`Delete ${n}?`, `${n} leaves the project: its line comes out of rigkit.config.js, and its folder (drawing, gallery, history) moves to .rigkit/trash, where you can still get it back by hand.`, { ok: 'Delete', danger: true }))) return;
     const r = await fetch(U('/studio/project/remove'), { method: 'POST', body: JSON.stringify({ character: n }) });
@@ -3208,7 +3214,7 @@ async function projectForm({ first = false, focus = null } = {}) {
     return { name: $$('#pjName').value.trim() || undefined, ai: { mode: mode(), harness: mode() === 'harness' ? $$('#pjH').value : null, images: $$('#pjImages').value, provider: $$('#pjProv').value }, views: { ...(st.views || {}), required: reqs.length ? reqs : undefined, drawn: views.filter((v) => v.name) }, make: $$('#pjMake').value.trim() || null };
   };
   setTimeout(() => { const f = focus === 'keys' ? $$('#pjKeyIn') || $$('#pjProv') : focus === 'ai' ? $$('#pjImages') : null; if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 50);
-  return { el, collect, j };
+  return { el, chEl, collect, j };
 }
 // Save project settings (rigkit.project.json), asking first when the change has consequences.
 async function saveProject(v) {
@@ -3231,14 +3237,14 @@ async function projectTab() {
   const box = $('pjPage');
   box.innerHTML = '<p class="hint">Loading…</p>';
   let f; try { f = await projectForm({}); } catch (e) { box.innerHTML = ''; return say(`Project settings didn't load: ${e.message}`, true); }
-  const { el, collect, j } = f;
+  const { el, chEl, collect, j } = f;
   box.innerHTML = '<h2 style="margin-top:0">Project settings</h2>';
   box.append(el);
   const bar = document.createElement('div'); bar.className = 'row'; bar.style.margin = '10px 0 24px';
   const save = document.createElement('button'); save.className = 'b primary'; save.type = 'button'; save.textContent = 'Save settings';
   save.onclick = async () => { save.disabled = true; try { await saveProject(collect()); } finally { save.disabled = false; } };
   bar.append(save); box.append(bar);
-  box.append(variablesSection(j));
+  box.append(chEl, variablesSection(j));
 }
 // The project's variables: the inputs its config (and preset) define, what each
 // moves, and whether this project drops it (rigkit.project.json "inputs": {name: null}).
