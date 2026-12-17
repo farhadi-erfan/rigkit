@@ -490,7 +490,17 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     send(res, e.configError ? 422 : 500, e.message);
   }));
   if (!LOOPBACK.has(host)) console.warn(`rigkit: listening on ${host}: the studio has no login of its own and can run rigkit's steps and write files, so keep it behind an authenticating proxy.`);
-  server.listen(port, host, () => console.log(`rigkit: http://${host.includes(':') ? `[${host}]` : host}:${server.address().port}${BASE}/  (Ctrl+C to stop)`));
+  server.listen(port, host, () => {
+    console.log(`rigkit: http://${host.includes(':') ? `[${host}]` : host}:${server.address().port}${BASE}/  (Ctrl+C to stop)`);
+    // "localhost" is ::1 first in some browsers (Brave, Safari): answer there too,
+    // on the same port, when the studio is on the IPv4 loopback.
+    if (host !== '127.0.0.1') return;
+    const v6 = http.createServer((req, res) => server.emit('request', req, res));
+    v6.on('error', () => {}); // no IPv6 here, or the port is taken there: IPv4 still works
+    v6.listen(server.address().port, '::1');
+    const close = server.close.bind(server);
+    server.close = (cb) => { v6.close(); return close(cb); };
+  });
   return server;
 }
 
