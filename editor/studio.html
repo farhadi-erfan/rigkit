@@ -400,7 +400,7 @@
   <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
   <span id="jobs" role="status"></span>
   <nav>
-    <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="build">Build</button>
+    <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="scenarios" title="Scenarios: the project's characters together on a timeline, exported as a page or a video">Scenarios</button><button data-tab="build">Build</button>
   </nav>
   <a id="gitWho" class="chip" hidden target="_blank" rel="noopener" title="The studio's working copy: saves go to this draft branch"></a>
   <span id="status" role="status"></span>
@@ -525,6 +525,7 @@
     </aside>
   </div></section>
 
+  <section class="tab" id="tab-scenarios"><iframe id="scFrame" title="Scenarios: characters on a timeline"></iframe></section>
   <section class="tab" id="tab-build"><div class="work">
     <div class="tbar" role="toolbar" aria-label="Project steps">
       <button class="b primary" id="tBuild" title="Build this character's animated art (and its copy in the app, if the project has one)">Build <span id="tBuildName"></span></button>
@@ -708,6 +709,8 @@ async function show(name) {
   if (name === 'parts') { partsTab(); return say(''); }
   if (name === 'build') { buildCards(); refreshStatus(); remoteCards(); return say(''); }
   if (name === 'behavior') return behaviorTab();
+  // Scenarios are the project's, not one character's: the page loads once, and catches up when the tab comes back.
+  if (name === 'scenarios') { const f = $('scFrame'); if (!f.src || f.src === 'about:blank') f.src = U('/scenarios'); else { try { f.contentWindow.refresh(); } catch (e) { /* still loading */ } } return say(''); }
   if (cur.noConfig) { say(CONFIG_ERROR ? `The project's settings didn't load, so ${cur.dir.split('/').pop()} can't be rigged or animated here (see the notice at the top).` : `${cur.dir.split('/').pop()} isn't in the project yet: add it in the Project tab to rig and animate it.`, true); return; }
   if (!cur.built && !cur.draw) return say(`${cur.name} isn't drawn for this project yet: start a drawing in the Parts tab, or ask the assistant.`, true);
   if (!D) await loadChar();

@@ -18,6 +18,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              drawn in (views.drawn: name and kind), the AI setup,
                              required directions; check lists each character's
                              missing directions and its views by kind
+  rigkit scenario list | new <name> | show <name> | actor | clip | key | marker | caption | audio | export <name> --html f --mp4 f
+                             scenarios: several characters on one stage on a timeline
+                             (scenarios/<name>.json), like a video editor's sequences;
+                             export a standalone page or a video. rigkit scenario --help
   rigkit export <char> [--out f.golzar] [--no-history]
                              one character as a .golzar file (a zip): draw.py, rig,
                              parts, edits, poses, behavior, config entry; with its
@@ -682,6 +686,9 @@ try {
         r.images.forEach((png, i) => { const f = path.join(out, `${i ? 'b' : 'a'}-${String(r.data.diff[i ? 'b' : 'a']).replace(/[^\w.-]/g, '_')}.png`); fs.writeFileSync(f, png); console.log(path.relative(process.cwd(), f)); });
       }
     }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'scenario' || cmd === 'scenarios') {
+    require('../js/lib/scenario').cmd(cmd === 'scenarios' && !args[1] ? ['list', ...args.slice(1)] : args.slice(1)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();

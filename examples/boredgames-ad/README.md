@@ -76,6 +76,21 @@ This writes a 1920 x 1080, 24 fps H.264 MP4 with the sound mixed in and the
 captions off. It needs ffmpeg. You can also screen-record the page: press C
 to hide the captions, then R.
 
+## As a scenario (the studio's Scenarios tab)
+
+`scenarios/joke.json` (the everyday objects) and `scenarios/joke-beans.json` (the Beans) are the core joke as rigkit scenarios, so it opens in the studio's **Scenarios** tab. There you can scrub it, move characters, retime clips and keys, and export a page or a video:
+
+```bash
+node ../../bin/rigkit.js editor .                       # then the Scenarios tab
+node ../../bin/rigkit.js scenario export joke --html joke-scenario.html --mp4 joke-scenario.mp4
+```
+
+`node scene/to-scenario.js` remakes them from `scene/timeline.js` and `scene/joke.js`. These carry over: the cast, every state change, the moves and their eases, the camera's zoom, pan, tilt and shake, the cues (as markers) and the narration (as captions).
+
+These don't carry over yet, so they stay in the hand-written scene (`scene/joke.html`):
+- the synthesized sound;
+- the drawn effects: the spotlight's beam, the flash, the starburst, the cracks, the confetti, the grawlix balloon and the cut to black.
+
 ## Put your narration in
 
 All timing is in `scene/timeline-full.js`. Each narrator line has:

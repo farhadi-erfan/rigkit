@@ -766,6 +766,36 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   - Chromium never runs on the studio's server.
 - **Publish** (Build tab): an optional hook. With `publish: { url, tokenEnv: 'RIGKIT_PUBLISH_TOKEN', channel: 'beta', channels: ['beta', 'stable'] }` in `rigkit.config.js` (or `RIGKIT_PUBLISH_URL`), the button saves first, then POSTs `{repo, branch, base, commit, pr, channel}` to the URL with `Authorization: Bearer <token>`. Your server builds, signs and publishes; rigkit only calls it.
 
+### Scenarios: characters together on a timeline
+
+A scenario is a sequence, like one in a video editor: several of the project's built characters on one stage, each playing its animations on a timeline, with a camera, captions, sound and markers. Each lives in `scenarios/<name>.json`, with its pictures and sounds in `scenarios/<name>/`.
+
+- **In the studio:** the **Scenarios** tab shows the stage, the characters list, a properties panel and a timeline.
+  - Add a character from the list, and drag it on the stage to place it.
+  - Double-click its row to start an animation there; the animation plays until that character's next clip.
+  - ◆ keys a value (place, size, turn, opacity, front-to-back, or any of the character's variables) at the playhead. Keys ease into the next one: smooth, even, speeds up, slows down, overshoots, or holds.
+  - Clips, keys, markers, captions and sounds can be dragged along the timeline. Space plays; ← → step a frame; M adds a marker; Ctrl/⌘ Z undoes.
+- **Export:**
+  - **Open player** and **Export page** make one self-contained web page, with the characters, sound and all inlined. Play it full screen to record the screen, or put it on a site. `?t=2.5` opens it at a moment, `?captions=0` hides captions, and `window.show(t)` seeks it from a script.
+  - **Export video** draws every frame in Chromium and makes an MP4 with the sound, using ffmpeg. It needs `rigkit render --setup` once, plus ffmpeg on the PATH.
+- **Command line** (`rigkit scenario`):
+
+```bash
+rigkit scenario new intro --duration 8 --width 1920 --height 1080 --fps 24
+rigkit scenario actor intro add cat --x 600              # starts in idle; --y is where its feet stand
+rigkit scenario clip intro cat 2 wave                    # cat plays wave from 2s ("-" removes)
+rigkit scenario key intro cat x 3 1200 --ease back       # actor x y scale rot opacity z, or an input
+rigkit scenario key intro camera zoom 4 1.4              # camera x y zoom rot shake
+rigkit scenario caption intro 2 "Hello" --dur 2
+rigkit scenario audio intro add voice.mp3 --at 0.5
+rigkit scenario shift intro 3 1.5                        # make room: everything from 3s moves 1.5s later
+rigkit scenario frame intro 3.2 --out still.png
+rigkit scenario export intro --html intro.html --mp4 intro.mp4
+```
+
+- **Agents:** `rigkit_scenario` takes the same arguments. `["frame", name, t]` returns a picture of that moment, and an open studio follows the edits.
+- **In your own page:** `js/runtime/scenario.js` is the player, `rigkit.scenario(el, spec, { assets })`, with `play`, `pause`, `seek(t)` and `onTime`. Load it after `rigkit.js` and the characters' art modules.
+
 ### Editing from the command line
 
 Everything the studio edits can also be done from the terminal, by a script, or by an AI agent working in the project.
@@ -935,7 +965,7 @@ rigkit verify cat --rive                               # SVG against the Rive ex
 ### Driving rigkit from an agent (MCP)
 
 `rigkit mcp` is an MCP server (Model Context Protocol), so an agent or harness can work on a project directly.
-- **Tools:** `rigkit_characters`, `rigkit_status` (what `rigkit check` sees), `rigkit_build`, `rigkit_rig`, `rigkit_parts`, `rigkit_anim` and `rigkit_behavior`.
+- **Tools:** `rigkit_characters`, `rigkit_status` (what `rigkit check` sees), `rigkit_build`, `rigkit_rig`, `rigkit_parts`, `rigkit_anim`, `rigkit_behavior` and `rigkit_scenario`.
 - **Same code as the CLI:** the editing tools take the CLI's arguments (`{"character": "cat", "args": ["key", "wave", "armR", "--at", "30", "--rot", "-150"]}`) and run its code, so they write the same files the studio and CLI write.
 - **An open studio shows the edits as they land:** it watches the project's edit files and reloads, unless the view has unsaved changes. CLI edits show the same way.
 - **No paid calls:** the paid assistant calls (`rigkit ask`) aren't tools, since the connected agent is the assistant.

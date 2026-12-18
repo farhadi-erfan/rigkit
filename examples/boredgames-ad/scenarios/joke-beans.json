@@ -1,0 +1,724 @@
+{
+  "rigkit-scenario": 1,
+  "name": "joke-beans",
+  "title": "The joke (the Beans)",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24,
+  "duration": 19.5,
+  "background": "#F4E4C8",
+  "backdrop": "backdrop.svg",
+  "actors": [
+    {
+      "id": "spot",
+      "character": "spot",
+      "x": 190,
+      "y": -700,
+      "width": 450,
+      "scale": 0.8,
+      "rot": 0,
+      "opacity": 1,
+      "z": 1,
+      "flip": true,
+      "clips": [
+        {
+          "t": 0,
+          "state": "off"
+        },
+        {
+          "t": 3.55,
+          "state": "on"
+        }
+      ],
+      "keys": {
+        "y": [
+          [
+            1.95,
+            -700,
+            "in"
+          ],
+          [
+            2.3,
+            905,
+            "out"
+          ],
+          [
+            2.4,
+            880,
+            "in"
+          ],
+          [
+            2.5,
+            905
+          ]
+        ]
+      },
+      "inputs": {}
+    },
+    {
+      "id": "billboard",
+      "character": "billboard",
+      "x": 2600,
+      "y": 905,
+      "width": 900,
+      "scale": 0.78,
+      "rot": 0,
+      "opacity": 1,
+      "z": 2,
+      "flip": false,
+      "clips": [
+        {
+          "t": 0,
+          "state": "still"
+        },
+        {
+          "t": 0.3,
+          "state": "roll"
+        },
+        {
+          "t": 1.35,
+          "state": "stuck"
+        },
+        {
+          "t": 1.8,
+          "state": "roll"
+        },
+        {
+          "t": 2.4,
+          "state": "still"
+        }
+      ],
+      "keys": {
+        "x": [
+          [
+            0.3,
+            2600,
+            "out"
+          ],
+          [
+            1.35,
+            1700,
+            "hold"
+          ],
+          [
+            1.8,
+            1700,
+            "out"
+          ],
+          [
+            2.4,
+            1350
+          ]
+        ]
+      },
+      "inputs": {}
+    },
+    {
+      "id": "pro",
+      "character": "pro",
+      "x": 2900,
+      "y": 925,
+      "width": 525,
+      "scale": 0.85,
+      "rot": 0,
+      "opacity": 1,
+      "z": 4,
+      "flip": true,
+      "clips": [
+        {
+          "t": 0,
+          "state": "push"
+        },
+        {
+          "t": 2.45,
+          "state": "readyRope"
+        },
+        {
+          "t": 5.65,
+          "state": "nodBig"
+        },
+        {
+          "t": 6.77,
+          "state": "peak"
+        },
+        {
+          "t": 8.55,
+          "state": "poker"
+        },
+        {
+          "t": 12.25,
+          "state": "pokerBlink"
+        },
+        {
+          "t": 15.05,
+          "state": "stepAway"
+        }
+      ],
+      "keys": {
+        "x": [
+          [
+            0.3,
+            2930,
+            "out"
+          ],
+          [
+            1.35,
+            2030,
+            "hold"
+          ],
+          [
+            1.8,
+            2030,
+            "out"
+          ],
+          [
+            2.4,
+            1680
+          ],
+          [
+            2.75,
+            1650
+          ],
+          [
+            15.05,
+            1650
+          ],
+          [
+            16.65,
+            1910
+          ]
+        ]
+      },
+      "inputs": {
+        "lookX": [
+          [
+            0,
+            50,
+            "hold"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "cannon",
+      "character": "cannon",
+      "x": -260,
+      "y": 1000,
+      "width": 450,
+      "scale": 0.95,
+      "rot": 0,
+      "opacity": 1,
+      "z": 8,
+      "flip": false,
+      "clips": [
+        {
+          "t": 0,
+          "state": "idle"
+        },
+        {
+          "t": 0.8,
+          "state": "roll"
+        },
+        {
+          "t": 2.3,
+          "state": "idle"
+        },
+        {
+          "t": 3.8,
+          "state": "armed"
+        },
+        {
+          "t": 7.75,
+          "state": "idle"
+        }
+      ],
+      "keys": {
+        "x": [
+          [
+            0.8,
+            -260,
+            "out"
+          ],
+          [
+            2.3,
+            610
+          ]
+        ]
+      },
+      "inputs": {}
+    },
+    {
+      "id": "ang",
+      "character": "ang",
+      "x": -420,
+      "y": 1010,
+      "width": 525,
+      "scale": 1,
+      "rot": 0,
+      "opacity": 1,
+      "z": 9,
+      "flip": false,
+      "clips": [
+        {
+          "t": 0,
+          "state": "hustle"
+        },
+        {
+          "t": 2.35,
+          "state": "ready"
+        },
+        {
+          "t": 5.4,
+          "state": "nodBig"
+        },
+        {
+          "t": 6.71,
+          "state": "peak"
+        },
+        {
+          "t": 8.95,
+          "state": "poker"
+        },
+        {
+          "t": 13.15,
+          "state": "twitch"
+        },
+        {
+          "t": 14.45,
+          "state": "fume"
+        },
+        {
+          "t": 15.4,
+          "state": "charge"
+        },
+        {
+          "t": 16.31,
+          "state": "punch"
+        },
+        {
+          "t": 16.7,
+          "state": "charge"
+        },
+        {
+          "t": 16.91,
+          "state": "punch"
+        }
+      ],
+      "keys": {
+        "x": [
+          [
+            0.8,
+            -420,
+            "out"
+          ],
+          [
+            2.3,
+            450,
+            "hold"
+          ],
+          [
+            15.4,
+            450,
+            "in"
+          ],
+          [
+            16.45,
+            960
+          ]
+        ],
+        "y": [
+          [
+            15.4,
+            1010,
+            "in"
+          ],
+          [
+            16.45,
+            1620,
+            "hold"
+          ],
+          [
+            17.1,
+            1620,
+            "out"
+          ],
+          [
+            17.4,
+            1560
+          ]
+        ],
+        "scale": [
+          [
+            15.4,
+            1,
+            "in"
+          ],
+          [
+            16.43,
+            3.6,
+            "out"
+          ],
+          [
+            16.5,
+            4.4,
+            "out"
+          ],
+          [
+            16.85,
+            4.1
+          ],
+          [
+            17.03,
+            4.2,
+            "out"
+          ],
+          [
+            17.1,
+            4.8,
+            "out"
+          ],
+          [
+            17.5,
+            4.4
+          ]
+        ],
+        "z": [
+          [
+            0,
+            9,
+            "hold"
+          ],
+          [
+            15.4,
+            30
+          ]
+        ]
+      },
+      "inputs": {}
+    },
+    {
+      "id": "guy",
+      "character": "guy",
+      "x": 960,
+      "y": 1012,
+      "width": 525,
+      "scale": 1,
+      "rot": 0,
+      "opacity": 1,
+      "z": 10,
+      "flip": false,
+      "clips": [
+        {
+          "t": 0,
+          "state": "nodHope"
+        },
+        {
+          "t": 3.5,
+          "state": "nodBig"
+        },
+        {
+          "t": 5.15,
+          "state": "nodSpring"
+        },
+        {
+          "t": 6.65,
+          "state": "peak"
+        },
+        {
+          "t": 7.7,
+          "state": "settle"
+        },
+        {
+          "t": 8.2,
+          "state": "poker"
+        },
+        {
+          "t": 14.9,
+          "state": "flinch"
+        }
+      ],
+      "keys": {},
+      "inputs": {
+        "lookY": [
+          [
+            0,
+            40,
+            "hold"
+          ]
+        ],
+        "lookX": [
+          [
+            1.2,
+            30,
+            "hold"
+          ],
+          [
+            1.8,
+            75,
+            "hold"
+          ],
+          [
+            2.4,
+            50,
+            "hold"
+          ],
+          [
+            14.9,
+            10,
+            "hold"
+          ]
+        ]
+      }
+    }
+  ],
+  "camera": {
+    "keys": {
+      "zoom": [
+        [
+          3.5,
+          1
+        ],
+        [
+          6.65,
+          1.12,
+          "hold"
+        ],
+        [
+          17.1,
+          1.12,
+          "out"
+        ],
+        [
+          17.45,
+          1.3
+        ]
+      ],
+      "y": [
+        [
+          3.5,
+          540
+        ],
+        [
+          6.65,
+          600,
+          "hold"
+        ],
+        [
+          17.1,
+          600,
+          "out"
+        ],
+        [
+          17.45,
+          420,
+          "out"
+        ],
+        [
+          17.65,
+          450
+        ]
+      ],
+      "x": [
+        [
+          0,
+          960,
+          "hold"
+        ],
+        [
+          17.1,
+          960,
+          "out"
+        ],
+        [
+          17.45,
+          1080
+        ]
+      ],
+      "rot": [
+        [
+          0,
+          0,
+          "hold"
+        ],
+        [
+          17.1,
+          0,
+          "out"
+        ],
+        [
+          17.4,
+          -17,
+          "out"
+        ],
+        [
+          17.55,
+          -13
+        ],
+        [
+          17.7,
+          -14
+        ]
+      ],
+      "shake": [
+        [
+          0,
+          0,
+          "hold"
+        ],
+        [
+          15.4,
+          0,
+          "in"
+        ],
+        [
+          16.4,
+          3,
+          "hold"
+        ],
+        [
+          16.45,
+          26,
+          "out"
+        ],
+        [
+          16.95,
+          3,
+          "hold"
+        ],
+        [
+          17.05,
+          30,
+          "out"
+        ],
+        [
+          17.4,
+          6,
+          "out"
+        ],
+        [
+          18,
+          1.2
+        ]
+      ]
+    }
+  },
+  "markers": [
+    {
+      "t": 0,
+      "name": "opening"
+    },
+    {
+      "t": 0.3,
+      "name": "crew enter"
+    },
+    {
+      "t": 1.35,
+      "name": "wheel stuck"
+    },
+    {
+      "t": 2.5,
+      "name": "crew in place"
+    },
+    {
+      "t": 3.5,
+      "name": "dramatic buildup"
+    },
+    {
+      "t": 3.55,
+      "name": "lights on"
+    },
+    {
+      "t": 5.15,
+      "name": "extreme nodding"
+    },
+    {
+      "t": 6.65,
+      "name": "peak"
+    },
+    {
+      "t": 7.7,
+      "name": "punchline"
+    },
+    {
+      "t": 8.2,
+      "name": "faces fall"
+    },
+    {
+      "t": 9.65,
+      "name": "narrator laugh"
+    },
+    {
+      "t": 11.15,
+      "name": "awkward silence"
+    },
+    {
+      "t": 11.55,
+      "name": "confetti drop"
+    },
+    {
+      "t": 12.25,
+      "name": "slow blink"
+    },
+    {
+      "t": 13.15,
+      "name": "eye twitch"
+    },
+    {
+      "t": 14.45,
+      "name": "anger buildup"
+    },
+    {
+      "t": 15.4,
+      "name": "camera charge"
+    },
+    {
+      "t": 16.45,
+      "name": "first impact"
+    },
+    {
+      "t": 17.05,
+      "name": "second impact"
+    },
+    {
+      "t": 17.1,
+      "name": "camera fall"
+    },
+    {
+      "t": 18.5,
+      "name": "end"
+    }
+  ],
+  "captions": [
+    {
+      "t": 0.7,
+      "dur": 1.75,
+      "text": "یعنی می‌گی..."
+    },
+    {
+      "t": 3.5,
+      "dur": 1.45,
+      "text": "حوصله‌ت..."
+    },
+    {
+      "t": 5.15,
+      "dur": 1.95,
+      "text": "سر رفتــــــــــــه؟!"
+    },
+    {
+      "t": 7.7,
+      "dur": 1.95,
+      "text": "پس زیرشو خاموش کن که سر نره!"
+    },
+    {
+      "t": 9.65,
+      "dur": 1.65,
+      "text": "هار هار هار هار!"
+    },
+    {
+      "t": 15.75,
+      "dur": 1.05,
+      "text": "وایسا! وایسا!"
+    }
+  ],
+  "audio": []
+}
