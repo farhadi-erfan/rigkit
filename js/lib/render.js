@@ -397,4 +397,4 @@ function inputsFor(cfg, ch, raw) {
 }
 const RESVG_INPUTS = 'the resvg renderer draws inputs at their defaults; for an input override use the chromium engine (rigkit render --engine chromium, or engine "chromium")';
 
-module.exports = { forView, open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };
+module.exports = { launch, forView, open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };

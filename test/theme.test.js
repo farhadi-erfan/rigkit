@@ -60,7 +60,7 @@ assert.deepStrictEqual(bad, [], bad.join('\n'));
 // their styles (but the vector editor's handles, drawn on the art), and no
 // variable the themes don't define.
 const ALLOWED = new Set(['#e0382a', '#2b6cb0']); // Edit shapes: the selected path and its handles, over the art in any theme
-for (const page of ['studio.html', 'editor.html', 'source.html']) {
+for (const page of ['studio.html', 'editor.html', 'source.html', 'scenarios.html', 'scenario-monitor.html']) {
   const html = fs.readFileSync(path.join(ED, page), 'utf8');
   const head = html.slice(0, html.indexOf('</head>'));
   assert.ok(head.includes('/rigkit/editor/theme.css') && head.includes('/rigkit/editor/theme.js'), `${page} loads the theme`);
