@@ -10,6 +10,10 @@ It also handles top-down game characters, seen from three sides with a `facing` 
 
 ![A top-down character from the front, back and side, and a treasure chest](docs/topdown.png)
 
+And it scales up to multi-character animation: a 43-second cartoon commercial in which seven characters share one rig and one pose table, with props, a camera and sound, played live in the browser and rendered to video ([watch it with sound](docs/boredgames-ad.mp4), [the example](examples/boredgames-ad)):
+
+![A cartoon commercial made with rigkit: a beach ball, a matchstick, a ruler and a bendy straw nod harder and harder for a big reveal, stare blankly at a terrible pun, and the matchstick punches the camera](docs/boredgames-ad.gif)
+
 rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), whose cat and mouse are made this way and ship here as examples. It has five parts:
 
 - **Drawing** (Python): helpers for shapes that bend cleanly at the joints, a `Character` made of named parts and pivots, and previews beside your reference image.
