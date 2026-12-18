@@ -13,6 +13,9 @@ const FORMAT = 1;
 const NAME = /^[a-z][a-z0-9-]*$/;
 const PROPS = ['x', 'y', 'scale', 'rot', 'opacity', 'z', 'flip']; // flip: true faces the other way (steps, never eases)
 const CAMERA = ['x', 'y', 'zoom', 'rot', 'shake'];
+// Overlays (effects): pictures, text and boxes. These can be keyed; NUMERIC ease.
+const OVERLAY = ['x', 'y', 'width', 'height', 'scale', 'rot', 'opacity', 'z', 'text', 'size', 'color', 'fill', 'line', 'lineWidth', 'radius'];
+const OVERLAY_NUM = ['x', 'y', 'width', 'height', 'scale', 'rot', 'opacity', 'z', 'size', 'lineWidth'];
 const EASES = ['linear', 'in', 'out', 'inout', 'back', 'hold'];
 const KIT = path.join(__dirname, '..', '..');
 
@@ -26,7 +29,7 @@ function blank(name, o = {}) {
     'rigkit-scenario': FORMAT, name, title: o.title || name,
     width: +o.width || 1920, height: +o.height || 1080, fps: +o.fps || 24, duration: +o.duration || 10,
     background: o.background || '#ffffff', backdrop: null,
-    actors: [], camera: { keys: {} }, markers: [], captions: [], audio: [],
+    actors: [], overlays: [], camera: { keys: {} }, markers: [], captions: [], audio: [],
   };
 }
 
@@ -51,10 +54,11 @@ function normalize(s, name) {
   const b = blank(name || s.name);
   const out = { ...b, ...s, 'rigkit-scenario': FORMAT, name: name || s.name };
   out.camera = { keys: { ...((s.camera || {}).keys || {}) } };
-  for (const k of ['markers', 'captions', 'audio', 'actors']) out[k] = Array.isArray(s[k]) ? s[k] : [];
+  for (const k of ['markers', 'captions', 'audio', 'actors', 'overlays']) out[k] = Array.isArray(s[k]) ? s[k] : [];
   const sortKeys = (o) => { for (const k of Object.keys(o)) o[k] = (o[k] || []).filter((x) => Array.isArray(x) && x.length >= 2).sort((a, b) => a[0] - b[0]); return o; };
   sortKeys(out.camera.keys);
   out.actors = out.actors.map((a) => ({ ...a, clips: (a.clips || []).slice().sort((x, y) => x.t - y.t), keys: sortKeys({ ...(a.keys || {}) }), inputs: sortKeys({ ...(a.inputs || {}) }) }));
+  out.overlays = out.overlays.map((o) => ({ ...o, keys: sortKeys({ ...(o.keys || {}) }) }));
   for (const k of ['markers', 'captions', 'audio']) out[k].sort((a, b) => a.t - b.t);
   return out;
 }
@@ -76,6 +80,8 @@ function check(cfgFile, s) {
     if (states) for (const c of a.clips) if (!states.includes(c.state)) out.push(`${a.id} at ${c.t}s: ${a.character} has no animation called ${c.state}`);
   }
   for (const x of s.audio) if (x.file && !/^(https?:|data:)/.test(x.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), x.file))) out.push(`the sound ${x.file} isn't in the scenario's folder`);
+  for (const o of s.overlays) if (o.file && !/^(https?:|data:)/.test(o.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), o.file))) out.push(`${o.id}: the picture ${o.file} isn't in the scenario's folder`);
+  for (const o of s.overlays) if (ids.has(o.id)) out.push(`${o.id} names an actor and an effect`);
   if (s.backdrop && !/^(https?:|data:)/.test(s.backdrop) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), s.backdrop))) out.push(`the backdrop ${s.backdrop} isn't in the scenario's folder`);
   return out;
 }
@@ -110,6 +116,15 @@ function write(cfgFile, s) {
 
 // ---- operations (one change each; the studio, CLI and MCP share them) ----
 const num = (v, what) => { const x = +v; if (!Number.isFinite(x)) throw new Error(`${what} is a number`); return x; };
+const overlayOf = (s, id) => { const o = s.overlays.find((x) => x.id === id); if (!o) throw new Error(`there's no effect ${id} (${s.overlays.map((x) => x.id).join(', ') || 'none yet'})`); return o; };
+const taken = (s, id) => s.actors.some((a) => a.id === id) || s.overlays.some((o) => o.id === id);
+// An overlay setting's value: numbers for sizes and places, text as given.
+function oval(k, v) {
+  if (!OVERLAY.includes(k)) throw new Error(`${k} isn't an effect setting (${OVERLAY.join(', ')}, file, screen)`);
+  if (OVERLAY_NUM.includes(k)) return num(v, k);
+  if (k === 'radius') { const n = +v; return v !== '' && Number.isFinite(n) ? n : String(v); }
+  return v == null ? '' : String(v);
+}
 const actorOf = (s, id) => { const a = s.actors.find((x) => x.id === id); if (!a) throw new Error(`there's no actor ${id} (${s.actors.map((x) => x.id).join(', ') || 'none yet'})`); return a; };
 function setKey(keys, t, v, ease) {
   const i = keys.findIndex((k) => Math.abs(k[0] - t) < 1e-6);
@@ -146,7 +161,7 @@ function apply(s, op) {
     case 'actor-add': {
       const id = op.id || op.character;
       if (!NAME.test(id || '')) throw new Error('name an actor with lowercase letters, digits and -');
-      if (s.actors.some((a) => a.id === id)) throw new Error(`there's an actor called ${id} already`);
+      if (taken(s, id)) throw new Error(`there's an actor or effect called ${id} already`);
       s.actors.push({ id, character: op.character, x: op.x != null ? num(op.x, 'x') : Math.round(s.width / 2), y: op.y != null ? num(op.y, 'y') : Math.round(s.height * 0.85), width: op.width != null ? num(op.width, 'width') : Math.round(s.height * 0.35), scale: 1, z: s.actors.length, clips: op.state ? [{ t: 0, state: op.state }] : [], keys: {}, inputs: {} });
       return s;
     }
@@ -154,13 +169,40 @@ function apply(s, op) {
       const a = actorOf(s, op.id);
       for (const [k, v] of Object.entries(op.values || {})) {
         if (!['character', 'x', 'y', 'width', 'scale', 'rot', 'opacity', 'z', 'flip', 'blendMs', 'id'].includes(k)) throw new Error(`${k} isn't an actor setting`);
-        if (k === 'id') { if (!NAME.test(v) || s.actors.some((x) => x.id === v)) throw new Error(`can't rename ${a.id} to ${v}`); a.id = v; continue; }
+        if (k === 'id') { if (!NAME.test(v) || taken(s, v)) throw new Error(`can't rename ${a.id} to ${v}`); a.id = v; continue; }
         a[k] = k === 'character' ? v : k === 'flip' ? v === true || v === 'true' : num(v, k);
       }
       return s;
     }
     case 'actor-rm': { actorOf(s, op.id); s.actors = s.actors.filter((a) => a.id !== op.id); return s; }
     case 'actor-move': { const a = actorOf(s, op.id); const i = s.actors.indexOf(a); const j = Math.max(0, Math.min(s.actors.length - 1, i + (op.by || 0))); s.actors.splice(i, 1); s.actors.splice(j, 0, a); return s; }
+    // Effects: a picture (file), text, or a box (fill, line, radius), centred on (x, y).
+    case 'overlay-add': {
+      const id = op.id;
+      if (!NAME.test(id || '')) throw new Error('name an effect with lowercase letters, digits and -');
+      if (taken(s, id)) throw new Error(`there's an actor or effect called ${id} already`);
+      const o = { id, x: Math.round(s.width / 2), y: Math.round(s.height / 2), z: 100 };
+      if (op.file) o.file = String(op.file);
+      for (const [k, v] of Object.entries(op.values || {})) if (v != null && v !== '') o[k] = oval(k, v);
+      if (op.screen) { o.screen = true; o.z = op.values && op.values.z != null ? o.z : 0; }
+      if (!o.file && o.text == null && o.fill == null) o.fill = '#000000';
+      if (o.fill != null && !o.file && o.text == null && o.width == null) { o.width = s.width; o.height = s.height; }
+      o.keys = {};
+      s.overlays.push(o);
+      return s;
+    }
+    case 'overlay-set': {
+      const o = overlayOf(s, op.id);
+      for (const [k, v] of Object.entries(op.values || {})) {
+        if (k === 'id') { if (!NAME.test(v) || taken(s, v)) throw new Error(`can't rename ${o.id} to ${v}`); o.id = v; continue; }
+        if (k === 'screen') { o.screen = v === true || v === 'true'; continue; }
+        if (k === 'file') { o.file = String(v); delete o.text; continue; }
+        if (v == null || v === '') { delete o[k]; continue; }
+        o[k] = oval(k, v);
+      }
+      return s;
+    }
+    case 'overlay-rm': { overlayOf(s, op.id); s.overlays = s.overlays.filter((o) => o.id !== op.id); return s; }
     case 'clip': {
       const a = actorOf(s, op.actor);
       a.clips = a.clips.filter((c) => Math.abs(c.t - t) > 1e-6);
@@ -179,11 +221,20 @@ function apply(s, op) {
     }
     case 'key': case 'unkey': {
       const cam = op.target === 'camera';
-      const a = cam ? null : actorOf(s, op.target);
-      const input = !cam && !PROPS.includes(op.prop);
+      const ov = !cam && !s.actors.some((x) => x.id === op.target) && s.overlays.find((x) => x.id === op.target);
+      const a = cam || ov ? null : actorOf(s, op.target);
+      const input = !cam && !ov && !PROPS.includes(op.prop);
       if (cam && !CAMERA.includes(op.prop)) throw new Error(`the camera has ${CAMERA.join(', ')}`);
+      if (ov && !OVERLAY.includes(op.prop)) throw new Error(`an effect has ${OVERLAY.join(', ')}`);
       if (op.ease && !EASES.includes(op.ease)) throw new Error(`ease is one of ${EASES.join(', ')}`);
-      const into = cam ? s.camera.keys : input ? a.inputs : a.keys;
+      const into = cam ? s.camera.keys : ov ? ov.keys : input ? a.inputs : a.keys;
+      if (ov && op.do === 'key') {
+        // The first key on a setting keeps its value until then (a key at 0 holding it).
+        if (!(into[op.prop] || []).length && t > 0 && ov[op.prop] != null) into[op.prop] = [[0, ov[op.prop], OVERLAY_NUM.includes(op.prop) ? 'inout' : 'hold']].map((k) => (k[2] === 'inout' ? [k[0], k[1]] : k));
+        into[op.prop] = into[op.prop] || [];
+        setKey(into[op.prop], t, oval(op.prop, op.value), op.ease);
+        return s;
+      }
       into[op.prop] = into[op.prop] || [];
       if (op.do === 'unkey') { into[op.prop] = into[op.prop].filter((k) => Math.abs(k[0] - t) > 1e-6); if (!into[op.prop].length) delete into[op.prop]; return s; }
       const v = op.prop === 'flip' && !input ? flipOf(op.value) : input ? value(String(op.value)) : num(op.value, op.prop);
@@ -198,6 +249,7 @@ function apply(s, op) {
       const by = num(op.by, 'by'), mv = (x) => (x >= t ? r3(Math.max(0, x + by)) : x);
       const keys = (o) => { for (const k of Object.values(o)) for (const x of k) x[0] = mv(x[0]); };
       for (const a of s.actors) { for (const c of a.clips) c.t = mv(c.t); keys(a.keys); keys(a.inputs); }
+      for (const o of s.overlays) keys(o.keys);
       keys(s.camera.keys);
       for (const k of ['markers', 'captions', 'audio']) for (const x of s[k]) x.t = mv(x.t);
       if (by > 0) s.duration = r3(s.duration + by);
@@ -235,6 +287,7 @@ function html(cfgFile, s, { embed = true } = {}) {
     const inline = (f) => (f && !/^(https?:|data:)/.test(f) && fs.existsSync(path.join(dir, f)) ? dataUri(path.join(dir, f)) : f);
     spec.backdrop = inline(spec.backdrop);
     for (const a of spec.audio) a.file = inline(a.file);
+    for (const o of spec.overlays) if (o.file) o.file = inline(o.file);
   }
   const js = (f) => fs.readFileSync(f, 'utf8').replace(/<\/script/gi, '<\\/script');
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -360,12 +413,18 @@ rigkit scenario set <name> --title t | --width w | --height h | --fps n | --dura
 rigkit scenario actor <name> add <character> [--id id] [--x px] [--y px] [--width px] [--state s]
 rigkit scenario actor <name> set <id> [--x] [--y] [--width] [--scale] [--rot] [--opacity] [--z] [--flip true|false] [--character c] [--rename id]
 rigkit scenario actor <name> rm <id>
+rigkit scenario effect <name> add <id> --picture file | --text "…" | --box   [--x px] [--y px] [--width px] [--height px]
+                 [--size px] [--color c] [--fill c] [--line c] [--line-width px] [--radius px|50%] [--z n] [--screen]
+                 (a picture, text or box centred on x, y; --screen keeps it still above everything, for flashes and fades)
+rigkit scenario effect <name> set <id> [same settings] [--rename id] [--world]
+rigkit scenario effect <name> rm <id>
 rigkit scenario clip <name> <actor> <t> <state>          (the state from t until the next clip; state - removes it)
 rigkit scenario clip <name> <actor> --move <t> --to <t>
-rigkit scenario key <name> <actor|camera> <prop> <t> <value> [--ease linear|in|out|inout|back|hold]
+rigkit scenario key <name> <actor|effect|camera> <prop> <t> <value> [--ease linear|in|out|inout|back|hold]
                  (actor props: x y scale rot opacity z flip, or any input of its character; camera: x y zoom rot shake;
-                  flip is true or false and switches at its key, so an actor can turn round)
-rigkit scenario unkey <name> <actor|camera> <prop> <t>
+                  flip is true or false and switches at its key, so an actor can turn round;
+                  effect: x y width height scale rot opacity z text size color fill line lineWidth radius)
+rigkit scenario unkey <name> <actor|effect|camera> <prop> <t>
 rigkit scenario marker <name> <t> <label>            (label - removes it)
 rigkit scenario caption <name> <t> <text> [--dur s]  (text - removes it)
 rigkit scenario audio <name> add <file> [--at t] [--gain 1] | rm <file>   (the file is copied into scenarios/<name>/)
@@ -378,7 +437,7 @@ rigkit scenario frame <name> <t> --out frame.png`;
 async function cmd(argv, { config } = {}) {
   const C = require('./cli');
   const { pos, opt } = C.parseArgs(argv);
-  C.checkFlags(opt, new Set(['config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help']), 'rigkit scenario');
+  C.checkFlags(opt, new Set(['config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world']), 'rigkit scenario');
   const cfgFile = path.resolve(opt.config || config || 'rigkit.config.js');
   const [sub, name, ...rest] = pos;
   const say = (text, data) => (opt.json ? console.log(JSON.stringify(data !== undefined ? data : { ok: true, text }, null, 2)) : console.log(text));
@@ -412,6 +471,11 @@ async function cmd(argv, { config } = {}) {
     for (const [k, v] of Object.entries(s.camera.keys)) lines.push(`  camera ${k}: ${v.map((x) => `${x[0]}s=${x[1]}${x[2] ? ` (${x[2]})` : ''}`).join(', ')}`);
     if (s.markers.length) lines.push(`  markers: ${s.markers.map((m) => `${m.t}s ${m.name}`).join(', ')}`);
     if (s.captions.length) lines.push(`  captions: ${s.captions.map((m) => `${m.t}s "${m.text}"`).join(', ')}`);
+    for (const o of s.overlays) {
+      const what = o.file ? `picture ${o.file}` : o.text != null ? `text "${o.text}"` : `box ${o.fill || ''}`;
+      lines.push(`  effect ${o.id}: ${what} at ${o.x},${o.y}${o.width ? ` ${o.width}x${o.height || 'auto'}` : ''}${o.screen ? ' on the screen' : ` z ${o.z}`}`);
+      for (const [k, v] of Object.entries(o.keys)) lines.push(`    ${k}: ${v.map((x) => `${x[0]}s=${x[1]}${x[2] ? ` (${x[2]})` : ''}`).join(', ')}`);
+    }
     if (s.audio.length) lines.push(`  sound: ${s.audio.map((m) => `${m.t}s ${m.file}${m.gain !== 1 ? ` x${m.gain}` : ''}`).join(', ')}`);
     for (const w of check(cfgFile, s)) lines.push(`  note: ${w}`);
     return console.log(lines.join('\n'));
@@ -439,6 +503,32 @@ async function cmd(argv, { config } = {}) {
       return save(apply(s, { do: 'actor-set', id: who, values }), `${name}: ${who} set ${Object.keys(values).join(', ')}`);
     }
     throw new Error('rigkit scenario actor <name> add|set|rm …');
+  }
+  if (sub === 'effect' || sub === 'overlay') {
+    const [what, id] = rest;
+    const values = {};
+    const flag = { x: 'x', y: 'y', width: 'width', height: 'height', scale: 'scale', rot: 'rot', opacity: 'opacity', z: 'z', text: 'text', size: 'size', color: 'color', fill: 'fill', line: 'line', 'line-width': 'lineWidth', radius: 'radius' };
+    for (const [f, k] of Object.entries(flag)) if (opt[f] != null && opt[f] !== true) values[k] = opt[f];
+    // A picture is copied into the scenario's folder.
+    let file = opt.picture && opt.picture !== true ? String(opt.picture) : null;
+    if (file && fs.existsSync(path.resolve(file)) && path.dirname(path.resolve(file)) !== assetsOf(cfgFile, name)) {
+      fs.mkdirSync(assetsOf(cfgFile, name), { recursive: true });
+      fs.copyFileSync(path.resolve(file), path.join(assetsOf(cfgFile, name), path.basename(file)));
+      file = path.basename(file);
+    }
+    if (what === 'add') {
+      if (opt.box && values.fill == null) values.fill = '#000000';
+      return save(apply(s, { do: 'overlay-add', id, file, screen: !!opt.screen, values }), `${name}: added the effect ${id}`);
+    }
+    if (what === 'set') {
+      if (file) values.file = file;
+      if (opt.screen) values.screen = true;
+      if (opt.world) values.screen = false;
+      if (opt.rename) values.id = opt.rename;
+      return save(apply(s, { do: 'overlay-set', id, values }), `${name}: ${id} set ${Object.keys(values).join(', ') || 'nothing'}`);
+    }
+    if (what === 'rm') return save(apply(s, { do: 'overlay-rm', id }), `${name}: removed the effect ${id}`);
+    throw new Error('rigkit scenario effect <name> add|set|rm <id> …');
   }
   if (sub === 'clip') {
     const [actor, t, state] = rest;
@@ -473,4 +563,4 @@ async function cmd(argv, { config } = {}) {
   throw new Error(USAGE);
 }
 
-module.exports = { FORMAT, NAME, PROPS, CAMERA, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };
+module.exports = { FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };

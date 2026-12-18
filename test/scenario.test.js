@@ -67,6 +67,29 @@ assert.throws(() => SC.apply(s, { do: 'set', values: { backdropBox: '1, 2, 3' } 
 s = SC.apply(s, { do: 'set', values: { backdropBox: '' } });
 assert.strictEqual(s.backdropBox, null);
 
+// Effects (overlays): pictures, text and boxes, keyed like actors.
+s = SC.apply(s, { do: 'overlay-add', id: 'burst', file: 'burst.svg', values: { x: 900, y: 400, width: 300 } });
+assert.throws(() => SC.apply(s, { do: 'overlay-add', id: 'tri' }), /already/, 'effects and actors share names');
+s = SC.apply(s, { do: 'overlay-add', id: 'fade', screen: true });
+const fade = s.overlays.find((o) => o.id === 'fade');
+assert.deepStrictEqual([fade.fill, fade.width, fade.height, fade.screen, fade.z], ['#000000', 1920, 1080, true, 0], 'a bare effect is a black box over the whole screen');
+s = SC.apply(s, { do: 'overlay-add', id: 'bubble', values: { text: '#@!', size: '40', radius: '50%' } });
+assert.strictEqual(s.overlays[2].size, 40);
+assert.strictEqual(s.overlays[2].radius, '50%');
+s = SC.apply(s, { do: 'key', target: 'bubble', prop: 'text', t: 2, value: '&$!' });
+assert.deepStrictEqual(s.overlays[2].keys.text, [[0, '#@!', 'hold'], [2, '&$!']], 'the first key keeps the old value until then');
+s = SC.apply(s, { do: 'key', target: 'burst', prop: 'scale', t: 1, value: 2, ease: 'back' });
+assert.deepStrictEqual(s.overlays[0].keys.scale, [[1, 2, 'back']], 'nothing to keep when it had no value');
+assert.throws(() => SC.apply(s, { do: 'key', target: 'burst', prop: 'spin', t: 1, value: 2 }), /effect has/);
+s = SC.apply(s, { do: 'overlay-set', id: 'bubble', values: { id: 'balloon', color: 'red', screen: 'true' } });
+assert.strictEqual(s.overlays[2].id, 'balloon');
+assert.strictEqual(s.overlays[2].screen, true);
+s = SC.apply(s, { do: 'shift', t: 1.5, by: 1 });
+assert.strictEqual(s.overlays[2].keys.text[1][0], 3, 'shift moves effect keys too');
+s = SC.apply(s, { do: 'overlay-rm', id: 'fade' });
+assert.deepStrictEqual(s.overlays.map((o) => o.id), ['burst', 'balloon']);
+assert.deepStrictEqual(SC.normalize({ actors: [] }, 'x').overlays, [], 'older scenarios have none');
+
 // The CLI on a scratch project: files, old copies, checks, the one-page export.
 const K = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-scenario-'));
@@ -97,6 +120,18 @@ const run = async (...a) => {
   assert.ok(fs.readdirSync(path.join(tmp, '.rigkit', 'scenarios')).length >= 3, 'old copies are kept');
   assert.match(await run('list'), /intro\s+4s 1080x1080/);
   assert.match(await run('check', 'intro'), /isn't built/);
+  // Effects from the CLI: the picture is copied into the scenario's folder and inlined in the page.
+  fs.writeFileSync(path.join(tmp, 'star.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>');
+  await run('effect', 'intro', 'add', 'star', '--picture', path.join(tmp, 'star.svg'), '--x', '300', '--width', '120');
+  await run('effect', 'intro', 'add', 'flash', '--box', '--fill', '#ffffff', '--screen');
+  await run('key', 'intro', 'flash', 'opacity', '1', '0.9', '--ease', 'hold');
+  assert.ok(fs.existsSync(path.join(tmp, 'scenarios', 'intro', 'star.svg')));
+  assert.match(await run('show', 'intro'), /effect star: picture star\.svg at 300,540[\s\S]*effect flash: box #ffffff .* on the screen/);
+  fs.mkdirSync(path.join(tmp, 'build'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'build', 'tri.rigkit.js'), '/* stand-in art */');
+  assert.match(SC.html(cfgFile, SC.read(cfgFile, 'intro')), /"file":"data:image\/svg\+xml;base64,/);
+  await run('effect', 'intro', 'rm', 'star');
+  assert.doesNotMatch(await run('show', 'intro'), /effect star/);
   // Removing keeps it in the trash.
   await run('new', 'spare');
   await run('rm', 'spare');

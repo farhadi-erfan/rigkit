@@ -11,8 +11,8 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--media); }
   #fit { position: absolute; inset: 0; }
   #stage { transform-origin: 0 0; box-shadow: 0 0 0 1px var(--line); }
-  .rk-actor { cursor: grab; }
-  .rk-actor.sel { outline: 2px dashed var(--accent); outline-offset: 4px; }
+  .rk-actor, .rk-overlay { cursor: grab; pointer-events: auto; }
+  .rk-actor.sel, .rk-overlay.sel { outline: 2px dashed var(--accent); outline-offset: 4px; }
   #safe { position: absolute; inset: 5%; border: 1px dashed var(--faint); pointer-events: none; display: none; }
   body.safe #safe { display: block; }
 </style>
@@ -73,18 +73,20 @@ window.playing = () => !!(sc && sc.playing);
 window.safeArea = (on) => document.body.classList.toggle('safe', !!on);
 function select(id) {
   SEL = id;
-  for (const e of stage.querySelectorAll('.rk-actor')) e.classList.toggle('sel', e.dataset.actor === id);
+  for (const e of stage.querySelectorAll('.rk-actor, .rk-overlay')) e.classList.toggle('sel', (e.dataset.actor || e.dataset.overlay) === id);
 }
 window.select = select;
 
 // Click an actor to select it; drag it to move it (the tab keys x and y, or moves its place).
 let drag = null;
 stage.addEventListener('pointerdown', (e) => {
-  const box = e.target.closest('.rk-actor');
+  const box = e.target.closest('.rk-actor, .rk-overlay');
   if (!box) { tell('select', null); return; }
-  const id = box.dataset.actor;
+  const id = box.dataset.actor || box.dataset.overlay;
   tell('select', id);
-  const cam = (sc.spec.camera && sc.spec.camera.keys && sc.spec.camera.keys.zoom) ? rigkit.scenario.sample(sc.spec.camera.keys.zoom, sc.time, 1) : 1;
+  // An effect on the screen doesn't move with the camera.
+  const still = !!box.closest('.rk-screen');
+  const cam = !still && sc.spec.camera && sc.spec.camera.keys && sc.spec.camera.keys.zoom ? rigkit.scenario.sample(sc.spec.camera.keys.zoom, sc.time, 1) : 1;
   drag = { id, x: e.clientX, y: e.clientY, k: K * cam, moved: false };
   stage.setPointerCapture(e.pointerId);
   e.preventDefault();
