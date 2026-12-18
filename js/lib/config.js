@@ -48,7 +48,13 @@ const OWN = ['states', 'poses', 'switches', 'inputs', 'margin', 'anchor', 'state
 // require() a rigkit.config.js afresh, with an error that says what to do
 // when it doesn't load (most often: rigkit itself isn't installed there).
 function requireConfig(abs) {
-  delete require.cache[abs];
+  // The config and everything it pulls in from the project (its pose tables,
+  // say) load afresh, so a running studio sees a new character or state
+  // without a restart. Packages (node_modules) stay cached.
+  // require.cache is keyed by the real path (macOS's /var is /private/var).
+  const real = (() => { try { return fs.realpathSync(abs); } catch (e) { return abs; } })();
+  const dir = path.dirname(real) + path.sep;
+  for (const k of Object.keys(require.cache)) if (k === abs || k === real || (k.startsWith(dir) && !k.includes(`${path.sep}node_modules${path.sep}`))) delete require.cache[k];
   try { return require(abs); } catch (e) {
     const rel = path.basename(abs);
     const m = e && e.code === 'MODULE_NOT_FOUND' && /Cannot find module '([^']+)'/.exec(e.message);

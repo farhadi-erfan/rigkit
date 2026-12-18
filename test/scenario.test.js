@@ -54,6 +54,18 @@ assert.strictEqual(s.actors[0].id, 'twin');
 s = SC.apply(s, { do: 'actor-rm', id: 'twin' });
 assert.strictEqual(s.actors.length, 1);
 assert.throws(() => SC.apply(s, { do: 'set', values: { colour: 'red' } }), /setting/);
+// An actor can turn round: flip is a key that switches (no ease), true or false.
+s = SC.apply(s, { do: 'key', target: 'tri', prop: 'flip', t: 1, value: 'true', ease: 'out' });
+s = SC.apply(s, { do: 'key', target: 'tri', prop: 'flip', t: 2, value: false });
+assert.deepStrictEqual(s.actors[0].keys.flip, [[1, true], [2, false]], 'flip keys are true/false and carry no ease');
+// The backdrop can be placed: x, y, width, height, from text or an object; empty fills the frame.
+s = SC.apply(s, { do: 'set', values: { backdropBox: '10, -20, 1200, 1200' } });
+assert.deepStrictEqual(s.backdropBox, { x: 10, y: -20, width: 1200, height: 1200 });
+s = SC.apply(s, { do: 'set', values: { backdropBox: { x: 0, y: 0, width: 5, height: 5 } } });
+assert.strictEqual(s.backdropBox.width, 5);
+assert.throws(() => SC.apply(s, { do: 'set', values: { backdropBox: '1, 2, 3' } }), /x, y, width, height/);
+s = SC.apply(s, { do: 'set', values: { backdropBox: '' } });
+assert.strictEqual(s.backdropBox, null);
 
 // The CLI on a scratch project: files, old copies, checks, the one-page export.
 const K = path.resolve(__dirname, '..');
@@ -90,6 +102,14 @@ const run = async (...a) => {
   await run('rm', 'spare');
   assert.ok(!fs.existsSync(path.join(tmp, 'scenarios', 'spare.json')));
   assert.ok(fs.readdirSync(path.join(tmp, '.rigkit', 'trash')).some((f) => f.startsWith('scenario-spare')));
+  // A running studio sees a change to the project's own modules (a pose table) without a restart.
+  const extra = path.join(tmp, 'extra.js');
+  fs.writeFileSync(extra, "module.exports = { idle: {} };\n");
+  fs.writeFileSync(cfgFile, `const x = require('./extra');\nmodule.exports = { ...require(${JSON.stringify(path.join(K, 'js/presets/biped'))}), characters: [], out: 'build', extra: x };\n`);
+  const C = require('../js/lib/config');
+  assert.deepStrictEqual(Object.keys(C.load(cfgFile).extra), ['idle']);
+  fs.writeFileSync(extra, "module.exports = { idle: {}, wave: {} };\n");
+  assert.deepStrictEqual(Object.keys(C.load(cfgFile).extra), ['idle', 'wave'], 'the project\'s modules load afresh');
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('scenario: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
