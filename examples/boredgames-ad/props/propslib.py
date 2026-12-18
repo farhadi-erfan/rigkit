@@ -6,9 +6,10 @@ sys.path.insert(0, os.path.join(HERE, '..', 'characters'))
 from beanlib import P, stroke, blob, wobble, shape, SCALE, INK, WHITE  # noqa: E402
 from rigkit import Character, Part  # noqa: E402
 
-GOLD = '#F2B134'
-RED = '#D9463E'
-RED_DARK = '#A8302B'
+# Bored Games' palette (boredgame.cc): lime, pink and green.
+GOLD = '#DBFF7E'
+RED = '#2E7D5B'
+RED_DARK = '#1F5C4A'
 METAL = '#3A3F58'
 METAL_LIGHT = '#6A7192'
 
@@ -33,7 +34,7 @@ def billboard(here):
     shadow = P(wobble(shape('ellipse', 600, 1150, 820, 40), 2, 1), '#000', None, opacity=.13)
     base = [blob('rect', 600, 1075, 700, 44, METAL, 5, 2),
             blob('rect', 390, 950, 34, 250, METAL_LIGHT, 6, 1.5), blob('rect', 810, 950, 34, 250, METAL_LIGHT, 7, 1.5)]
-    board = [blob('rect', 600, 585, 800, 530, '#FFE9A8', 8, 3),
+    board = [blob('rect', 600, 585, 800, 530, '#F2A7C8', 8, 3),
              blob('rect', 600, 585, 720, 452, '#FFFDF6', 9, 2)]
     bulbs = [blob('ellipse', 240 + i * 60, 322, 26, 26, '#FFF3B0', 20 + i, .6) for i in range(13)]
     # The curtain hangs from the valance and gathers upward when pulled (sy about its top).
@@ -47,8 +48,8 @@ def billboard(here):
     curtain = [P(drape, RED), *folds, P(f'M196 856 {fringe} L1004 856 Z', GOLD), P(drape)]
     valance = [P('M180 320 L1020 320 L1020 380 Q960 420 900 380 Q840 420 780 380 Q720 420 660 380 Q600 420 540 380 '
                  'Q480 420 420 380 Q360 420 300 380 Q240 420 180 380 Z', RED_DARK)]
-    rope = [stroke('M1012 380 Q1030 560 1040 760', 9, GOLD), stroke('M1012 380 Q1030 560 1040 760', 3, '#B8862A'),
-            blob('ellipse', 1040, 790, 36, 60, GOLD, 30, 1.5), stroke('M1028 808 L1024 840 M1040 812 L1040 846 M1052 808 L1056 840', 5, '#B8862A')]
+    rope = [stroke('M1012 380 Q1030 560 1040 760', 9, GOLD), stroke('M1012 380 Q1030 560 1040 760', 3, '#8FB23E'),
+            blob('ellipse', 1040, 790, 36, 60, GOLD, 30, 1.5), stroke('M1028 808 L1024 840 M1040 812 L1040 846 M1052 808 L1056 840', 5, '#8FB23E')]
     root = Part('rig', F, [
         Part('shadow', F, [shadow]),
         Part('frame', (600, 1060), [
@@ -86,15 +87,15 @@ def cannon(here):
     W, H = 600, 600
     F = (300, 560)
     shadow = P(wobble(shape('ellipse', 300, 560, 330, 26), 2, 1), '#000', None, opacity=.13)
-    cart = [blob('rect', 300, 470, 260, 100, '#5BA3D9', 5, 2), stroke('M190 470 L410 470', 5, '#3F7FB0')]
+    cart = [blob('rect', 300, 470, 260, 100, '#F2A7C8', 5, 2), stroke('M190 470 L410 470', 5, '#E2739F')]
     stars = [P('M260 480 L268 496 L286 498 L272 508 L276 526 L260 516 L244 526 L248 508 L234 498 L252 496 Z', GOLD, INK, 4)]
     barrel_d = 'M260 450 L430 270 L500 336 L330 500 Z'
-    barrel = [P(barrel_d, '#F26B8A'), stroke('M300 410 L380 486', 6, '#C94A6A'), stroke('M360 350 L440 426', 6, '#C94A6A'),
+    barrel = [P(barrel_d, '#2E7D5B'), stroke('M300 410 L380 486', 6, '#1F5C4A'), stroke('M360 350 L440 426', 6, '#1F5C4A'),
               P(barrel_d), blob('ellipse', 466, 302, 70, 110, '#2B2233', 3, 1)]
     barrel_g = f'<g>{"".join(barrel)}</g>'
     rim = [P('M418 256 L516 350', 'none', INK, 18), P('M418 256 L516 350', 'none', GOLD, 10)]
     puff = [blob('ellipse', 520, 250, 60, 50, WHITE, 11, 3), blob('ellipse', 556, 224, 36, 30, WHITE, 12, 2)]
-    confetti = [P(f'M{530 + dx} {230 + dy} L{544 + dx} {234 + dy} L{541 + dx} {246 + dy} L{527 + dx} {242 + dy} Z', c, INK, 3) for dx, dy, c in ((0, 0, GOLD), (20, -20, '#58B4E0'))]
+    confetti = [P(f'M{530 + dx} {230 + dy} L{544 + dx} {234 + dy} L{541 + dx} {246 + dy} L{527 + dx} {242 + dy} Z', c, INK, 3) for dx, dy, c in ((0, 0, GOLD), (20, -20, '#F2A7C8'))]
     button = [blob('rect', 190, 412, 50, 30, METAL, 13, .5), blob('ellipse', 190, 392, 56, 34, RED, 14, 1)]
     root = Part('rig', F, [
         Part('shadow', F, [shadow]),

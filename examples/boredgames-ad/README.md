@@ -1,7 +1,8 @@
 # Example: an animated commercial (Bored Games ad)
 
-A 43-second cartoon commercial for Bored Games (a game platform on Telegram),
-played live in the browser: seven characters, three props, a camera, sound and
+A 43-second square cartoon commercial for [Bored Games](https://boredgame.cc)
+(play board games with friends in the browser, Telegram and Bale), played live in
+the browser: seven characters, three props, a camera, sound and
 a timeline you retime by editing narration lengths. It shows rigkit doing
 multi-character narrative animation.
 
@@ -26,9 +27,13 @@ What it demonstrates:
 - **Sound with no audio files.** Music and effects are synthesized with Web
   Audio (`scene/audio.js`), live or mixed offline for the video.
 
-Narration (Persian, recorded separately) is shown as captions for timing.
-The product card has marked placeholders for the real logo, gameplay, QR code
-and Telegram link.
+- **A generated background plate.** `scene/art/studio.jpg` is an empty cartoon
+  studio made with rigkit's Generate tab, placed behind the rigs.
+
+Narration (Persian, recorded separately) is shown as captions for timing. The
+last frame is the real Bored Games card: its colours, game icons (loaded from
+boredgame.cc), the Telegram bot and a QR code for it (`scene/qr-telegram.svg`,
+made with `npx qrcode -t svg https://t.me/Boredgbot`).
 
 ## Build
 
@@ -72,7 +77,7 @@ npm install            # playwright-core; uses your installed Chrome
 node scene/render.js full.html ad.mp4
 ```
 
-This writes a 1920 x 1080, 24 fps H.264 MP4 with the sound mixed in and the
+This writes a 1080 x 1080, 24 fps H.264 MP4 with the sound mixed in and the
 captions off. It needs ffmpeg. You can also screen-record the page: press C
 to hide the captions, then R.
 
@@ -101,8 +106,8 @@ Then render again, or lay your audio under the video in your editor, starting at
 - **Props** (billboard, spotlight, cannon): `props/` and `anim/props.js`.
 - **Sound effects and music:** `scene/audio.js`. The cue list is at the bottom of `scene/full.js`.
 
-## Placeholders still to replace
+## The card on the billboard
 
-The product card on the billboard (in `scene/full.js`, look for `PLACEHOLDERS`) has
-dashed boxes for the real logo, a gameplay picture, the QR code and the
-Telegram link. No link or QR code has been made up: put the real ones there.
+It's in `scene/full.js` (look for `const card`). Its game icons and logo load
+from boredgame.cc, so the page needs the network for them; everything else is
+local.

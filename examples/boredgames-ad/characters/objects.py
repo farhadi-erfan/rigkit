@@ -3,6 +3,8 @@ same acting plays on them): a beach ball, a folding ruler, a matchstick and a
 bendy straw. Each characters/<name>/draw.py calls build('<name>')."""
 import math, os
 from shapely.geometry import Polygon, Point
+# Bored Games' palette (boredgame.cc): lime, pink and green, with the plum ink.
+LIME, LIME_D, PINK, PINK_D, GREEN, GREEN_D = '#DBFF7E', '#B5D957', '#F2A7C8', '#E2739F', '#2E7D5B', '#1F5C4A'
 from beanlib import bean, face_spec, P, stroke, blob, wobble, shape, poly_d, INK, WHITE
 
 GLOVE = WHITE
@@ -22,7 +24,7 @@ def ball_skull(S, x, y, w, h):
     lumpy = Polygon(sample(d_body, 3)[0]).buffer(0)
     cx, cy = x + 40, y - h * .5                    # the valve; panels fan out from it
     out = [P(d_body, WHITE, None)]
-    for a0, a1, c in ((-40, 30, '#3D8FE0'), (30, 62, WHITE), (62, 98, '#E8473F'), (98, 132, '#F6C445'), (132, 175, WHITE), (175, 225, '#E8473F')):
+    for a0, a1, c in ((-40, 30, GREEN), (30, 62, WHITE), (62, 98, PINK_D), (98, 132, LIME), (132, 175, WHITE), (175, 225, PINK)):
         pts = [(cx, cy)] + [(cx + math.cos(math.radians(a)) * 900, cy + math.sin(math.radians(a)) * 900) for a in range(a0, a1 + 1, 5)]
         d = clip(Polygon(pts), lumpy)
         if d:
@@ -41,7 +43,7 @@ def ball_valve(S, x, y, w, h):
 
 
 # ---------------------------------------------------------------- the folding ruler
-YELLOW = '#F7C53B'
+YELLOW = LIME
 
 
 def ticks(x0, x1, y0, y1, step=18):
@@ -64,7 +66,7 @@ def ruler_torso(S, x, cy, w, h):
 
 def ruler_skull(S, x, y, w, h):
     r = shape('rect', x, y, w, h)
-    hinge = [blob('rect', x, y + h / 2 - 6, w * .9, 34, '#E7B23A', 71, 1), blob('ellipse', x, y + h / 2 - 6, 18, 18, '#B0B6C8', 72, .5)]
+    hinge = [blob('rect', x, y + h / 2 - 6, w * .9, 34, LIME_D, 71, 1), blob('ellipse', x, y + h / 2 - 6, 18, 18, '#B0B6C8', 72, .5)]
     return [P(wobble(r, 73, 1.5, 40), YELLOW)] + ticks(x - w / 2 + 4, x + w / 2 - 4, y - h / 2 + 140, y + h / 2 - 20) + [P(wobble(r, 73, 1.5, 40))] + hinge
 
 
@@ -91,7 +93,7 @@ def match_torso(S, x, cy, w, h):
 def match_skull(S, x, y, w, h):
     head = shape('egg', x, y, w, h)
     hi = shape('ellipse', x - w * .22, y - h * .26, w * .18, h * .16)
-    return [P(wobble(head, 81, 3, 44), '#E0453A'), P(wobble(hi, 82, .8, 16), '#F27A6E', None)]
+    return [P(wobble(head, 81, 3, 44), PINK_D), P(wobble(hi, 82, .8, 16), '#F7C2DA', None)]
 
 
 def match_flame(S, side, x, y, w, h):
@@ -114,7 +116,7 @@ def stripes(x, cy, w, h, seed):
         band = Polygon([(x - w, y0), (x + w, y0 - w * .9), (x + w, y0 - w * .9 + 18), (x - w, y0 + 18)])
         d = clip(band, tube)
         if d:
-            out.append(P(d, '#E8473F', None))
+            out.append(P(d, GREEN, None))
     out.append(P(wobble(tube, seed, 1, 40)))
     return out
 
@@ -142,8 +144,8 @@ def straw_tip(S, x, y, w, h):
     for k in range(3):
         t = .25 + k * .28
         px, py = ax + (bx - ax) * t, ay + (by - ay) * t
-        out.append(stroke(f'M{px - 18:.1f} {py + 14:.1f} L{px + 18:.1f} {py - 14:.1f}', 12, '#E8473F'))
-    out.append(blob('ellipse', bx + 4, by - 6, 46, 26, '#F4D6D6', 105, .6))
+        out.append(stroke(f'M{px - 18:.1f} {py + 14:.1f} L{px + 18:.1f} {py - 14:.1f}', 12, GREEN))
+    out.append(blob('ellipse', bx + 4, by - 6, 46, 26, PINK, 105, .6))
     return out
 
 
@@ -152,22 +154,22 @@ SPECS = {
                  arm=150, shoulder_x=150, shoulder_dy=-110, head_sink=6, head_colour=WHITE, body_colour=WHITE,
                  skull_art=ball_skull, hair=ball_valve, hip_sep=40,
                  face=face_spec(eye_sep=64, eye_rx=48, eye_ry=40, eye_y=-6, pupil=.48, mouth_y=74, mouth_w=78, brow_w=70, brow_gap=14,
-                                brow_thick=13, lid_colour='#E8473F')),
+                                brow_thick=13, lid_colour=PINK_D)),
     'ruler': dict(COMMON, seed=12, head='rect', head_w=112, head_h=370, body='rect', body_w=112, body_h=330, hip_in=0, neck=0, neck_in=0,
                   head_sink=0, leg=150, arm=200, shoulder_x=50, shoulder_dy=40, head_colour=YELLOW, body_colour=YELLOW,
                   torso_art=ruler_torso, skull_art=ruler_skull, gear=ruler_headset,
                   face=face_spec(eye_sep=30, eye_rx=26, eye_ry=29, eye_y=-104, pupil=.5, mouth_y=-38, mouth_w=44, brow_w=46, brow_gap=10,
-                                 brow_thick=14, lid_colour='#E0AE2E')),
+                                 brow_thick=14, lid_colour=LIME_D)),
     'match': dict(COMMON, seed=13, head='egg', head_w=150, head_h=176, body='rect', body_w=62, body_h=128, hip_in=0, neck=0, neck_in=0,
                   head_sink=26, leg=50, arm=96, shoulder_x=30, shoulder_dy=22, hand=21, foot=52, hip_sep=18, fists=True,
-                  head_colour='#E0453A', body_colour=WOOD, torso_art=match_torso, skull_art=match_skull, steam_art=match_flame,
+                  head_colour=PINK_D, body_colour=WOOD, torso_art=match_torso, skull_art=match_skull, steam_art=match_flame,
                   face=face_spec(eye_sep=30, eye_rx=20, eye_ry=22, eye_y=-6, pupil=.55, mouth_y=42, mouth_w=56, brow_w=40, brow_gap=8,
-                                 brow_thick=13, lid_colour='#C93A30')),
+                                 brow_thick=13, lid_colour='#C4558A')),
     'straw': dict(COMMON, seed=14, head='rect', head_w=70, head_h=300, body='rect', body_w=70, body_h=330, hip_in=0, neck=0, neck_in=0,
                   head_sink=0, leg=112, arm=172, shoulder_x=32, shoulder_dy=34, head_colour=WHITE, body_colour=WHITE,
                   torso_art=straw_torso, skull_art=straw_skull, hair=straw_tip,
                   face=face_spec(eye_sep=26, eye_rx=22, eye_ry=27, eye_y=-50, pupil=.5, mouth_y=12, mouth_w=40, brow_w=34, brow_gap=8,
-                                 brow_thick=10, lid_colour='#F1E4E4')),
+                                 brow_thick=10, lid_colour='#DCEBE3')),
 }
 
 
