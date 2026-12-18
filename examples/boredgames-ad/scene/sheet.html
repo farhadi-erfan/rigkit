@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0;background:#ddd}</style>
+<div id="stage"></div>
+<script src="../../../js/runtime/rigkit.js"></script>
+<script src="../build/guy.rigkit.js"></script><script src="../build/pro.rigkit.js"></script><script src="../build/ang.rigkit.js"></script><script src="../build/ball.rigkit.js"></script><script src="../build/ruler.rigkit.js"></script><script src="../build/match.rigkit.js"></script><script src="../build/straw.rigkit.js"></script>
+<script src="engine.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const states = (q.get('states') || 'idle,nodHope,nodBig,nodSpring,peak,settle,poker').split(',');
+const chars = (q.get('chars') || 'guy,pro,ang').split(',');
+const t = +(q.get('t') || 0.5);
+const CW = 260, CH = 380;
+const actors = {};
+chars.forEach((c, i) => states.forEach((s, j) => {
+  actors[`${c}_${s}`] = { art: c, width: 180, state: s, x: 130 + j * CW, y: 40 + (i + 1) * CH - 30, blendMs: 0 };
+}));
+let labels = states.map((s, j) => `<div style="position:absolute;left:${j*CW+20}px;top:6px;font:20px sans-serif">${s}</div>`).join('');
+window.scene = new Scene(document.getElementById('stage'), { width: CW * states.length, height: 40 + CH * chars.length, background: '#F4EAD5', actors, events: [], tracks: {}, overlayHtml: labels });
+scene.seek(t);
+window.ready = true;
+</script>

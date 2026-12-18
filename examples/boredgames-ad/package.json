@@ -1,0 +1,13 @@
+{
+  "name": "rigkit-example-boredgames-ad",
+  "private": true,
+  "description": "rigkit example: a multi-character animated commercial played live in the browser",
+  "scripts": {
+    "build": "node ../../bin/rigkit.js build",
+    "serve": "python3 scene/serve.py 8812",
+    "video": "node scene/render.js full.html ad.mp4"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}
