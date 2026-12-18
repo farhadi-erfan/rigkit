@@ -998,8 +998,9 @@ editor/            the parts editor (served by `rigkit editor`)
 demo/              the demo page (served by `rigkit demo`)
 skill/rigkit/      the Claude Code skill
 templates/         the starter characters `rigkit init` writes (draw.py; topdown.py for --topdown)
-examples/          the TomStretch cat and mouse, the top-down scout, and a chest prop;
-                   rigkit.config.js builds them
+examples/          the TomStretch cat and mouse, the top-down scout, and a chest prop,
+                   which rigkit.config.js builds; boredgames-ad, a multi-character
+                   animated commercial, is its own project with its own config
 test/              npm test (draw the examples' parts once first: npm run parts, which
                    needs Python 3 and shapely)
 ```

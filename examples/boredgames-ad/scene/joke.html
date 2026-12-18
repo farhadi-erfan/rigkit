@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fa">
+<meta charset="utf-8">
+<title>Bored Games: the joke</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body.playing, body.playing * { cursor: none !important; }
+  #fit { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+  #caption { position: absolute; left: 0; right: 0; bottom: 46px; text-align: center; font: 700 54px/1.3 "Vazirmatn", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif;
+             color: #fff; -webkit-text-stroke: 10px #2B2233; paint-order: stroke fill; transition: opacity .08s; }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+           background: rgba(0,0,0,.55); color: #fff; font: 600 28px system-ui, sans-serif; z-index: 10; }
+  #start small { font-size: 18px; opacity: .8; font-weight: 400; }
+  #debug { position: fixed; left: 0; right: 0; bottom: 0; display: none; gap: 12px; align-items: center; padding: 8px 14px;
+           background: rgba(20,16,26,.9); color: #eee; font: 14px ui-monospace, monospace; z-index: 11; }
+  #debug input { flex: 1; }
+  body.debug #debug { display: flex; }
+  body.playing #debug { opacity: 0; } body.playing.debug:hover #debug { opacity: 1; }
+</style>
+<div id="fit"><div id="stage"></div></div>
+<div id="start">Press Space or click to play
+  <small>?cast=beans for the first cast · R restart · C captions on/off · M mute · D timeline · Esc stop</small></div>
+<div id="debug"><span id="time">0.00</span><input id="scrub" type="range" min="0" step="0.01"><span id="cue"></span></div>
+
+<script src="../../../js/runtime/rigkit.js"></script>
+<script src="../build/guy.rigkit.js"></script><script src="../build/pro.rigkit.js"></script><script src="../build/ang.rigkit.js"></script>
+<script src="../build/billboard.rigkit.js"></script><script src="../build/spot.rigkit.js"></script><script src="../build/cannon.rigkit.js"></script>
+<script src="../build/ball.rigkit.js"></script><script src="../build/ruler.rigkit.js"></script><script src="../build/match.rigkit.js"></script><script src="../build/straw.rigkit.js"></script>
+<script src="engine.js"></script><script src="audio.js"></script><script src="timeline.js"></script><script src="joke.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  window.SHOW_CAPTIONS = q.get('captions') !== '0';
+  const fit = document.getElementById('fit');
+  const stage = document.getElementById('stage');
+  const scene = new Scene(stage, JOKE);
+  const scrub = document.getElementById('scrub');
+  scrub.max = JOKE.end;
+
+  // The 1920x1080 stage, scaled to fit the window (letterboxed).
+  function resize() {
+    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    fit.style.transform = `scale(${s}) translate(-960px, -540px)`;
+  }
+  addEventListener('resize', resize); resize();
+
+  let playing = false, t0 = 0, t = 0, soundAt = 0;
+  function show(time) {
+    t = Math.max(0, Math.min(JOKE.end, time));
+    scene.seek(t);
+    scrub.value = t;
+    document.getElementById('time').textContent = t.toFixed(2);
+    const cues = Object.entries(TIMELINE.cues).filter(([, v]) => v <= t);
+    document.getElementById('cue').textContent = cues.length ? cues[cues.length - 1][0] : '';
+  }
+  function fireSound(a, b) {
+    for (const s of JOKE.sound) {
+      if (s.t < a || s.t >= b) continue;
+      if (s.music === 'play') Sound.music.play(s.span - (b - s.t), s.peakAt - (b - s.t));
+      else if (s.music === 'cut') Sound.music.cut();
+      else Sound.sfx(s.name, s.opts);
+    }
+  }
+  function frame() {
+    if (!playing) return;
+    const now = (performance.now() - t0) / 1000;
+    fireSound(soundAt, now);
+    soundAt = now;
+    show(now);
+    if (now >= JOKE.end) { playing = false; document.body.classList.remove('playing'); return; }
+    requestAnimationFrame(frame);
+  }
+  function play(from = 0) {
+    Sound.init();
+    if (from === 0) Sound.music.cut();
+    playing = true;
+    document.getElementById('start').style.display = 'none';
+    document.body.classList.add('playing');
+    t0 = performance.now() - from * 1000;
+    soundAt = from;
+    requestAnimationFrame(frame);
+  }
+  function stop() { playing = false; Sound.music.cut(); document.body.classList.remove('playing'); }
+  function restart() { stop(); show(0); play(0); }
+
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); playing ? stop() : play(t >= JOKE.end ? 0 : t); }
+    else if (e.key === 'r' || e.key === 'R') restart();
+    else if (e.key === 'c' || e.key === 'C') { window.SHOW_CAPTIONS = !window.SHOW_CAPTIONS; show(t); }
+    else if (e.key === 'm' || e.key === 'M') Sound.muted = !Sound.muted;
+    else if (e.key === 'd' || e.key === 'D') document.body.classList.toggle('debug');
+    else if (e.key === 'Escape') { stop(); document.getElementById('start').style.display = 'flex'; }
+    else if (e.key === 'ArrowRight' && !playing) show(t + (e.shiftKey ? 1 : 1 / 24));
+    else if (e.key === 'ArrowLeft' && !playing) show(t - (e.shiftKey ? 1 : 1 / 24));
+  });
+  document.getElementById('start').addEventListener('click', () => play(t >= JOKE.end ? 0 : t));
+  scrub.addEventListener('input', () => { stop(); show(+scrub.value); });
+
+  show(+(q.get('t') || 0));
+  window.ready = true;
+  window.show = show;
+</script>
+</html>

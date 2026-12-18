@@ -1,0 +1,8 @@
+build/
+node_modules/
+package-lock.json
+**/parts/
+**/preview-*.png
+**/reference-*.png
+**/source/
+*.mp4
