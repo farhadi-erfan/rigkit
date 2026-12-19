@@ -21,6 +21,10 @@
 
   // Final positions of the set (world px). The frame is square, 1080 x 1080; at the
   // wide shot (zoom 0.8) it shows x 310-1660, y -140-1210.
+  // The screen on the studio wall (inside its frame, world px) and the zoom at
+  // which it fills the frame's width.
+  const MON = { x: 1547.7, y: 225.3, w: 209.6, h: 76.1 };
+  MON.zoom = 1080 / MON.w;
   const X = { spot: 440, bill: 1270, rope: 1530, cannon: 690, ang: 560, guy: 900, int: 1110, away: 1650 };
 
   // ---- who is on stage ----------------------------------------------------------
@@ -134,7 +138,9 @@
   const P = C.crew_preparation, B = { a: C.wheel_stuck, b: C.wheel_stuck + 0.45 };
   const tracks = {
     guy: { sy: [[C.boom_bonk - 0.02, 1, 'out'], [C.boom_bonk + 0.04, 0.86, 'out'], [C.boom_bonk + 0.25, 1.04, 'inout'], [C.boom_bonk + 0.4, 1]] },
-    billboard: { x: [[P, 2600, 'out'], [B.a, 1700, 'hold'], [B.b, 1700, 'out'], [C.crew_in_place - 0.1, X.bill]] },
+    billboard: { x: [[P, 2600, 'out'], [B.a, 1700, 'hold'], [B.b, 1700, 'out'], [C.crew_in_place - 0.1, X.bill]],
+      // its curtain cord would cross the wall screen in the last close-up
+      opacity: [[0, 1, 'hold'], [C.site_on - 0.2, 0, 'hold']] },
     pro: {
       x: [[C.friends_enter + 0.1, 1480, 'out'], [C.friends_enter + 0.6, 1270, 'hold'], [C.crew_exit + 0.1, 1270, 'in'], [C.crew_exit + 0.6, 2000, 'hold'],
           [P, 2600 + 330, 'out'], [B.a, 1700 + 330, 'hold'], [B.b, 1700 + 330, 'out'], [C.crew_in_place - 0.1, X.bill + 330, 'inout'],
@@ -170,15 +176,16 @@
       // Medium shot on the ball; widen as the crew arrives; push in for the build-up;
       // dead still in the silence; the fall; a tilted view of the floor.
       zoom: [[0, 1.25, 'hold'], [P, 1.25, 'inout'], [C.crew_in_place + 0.3, 0.8, 'hold'], [C.dramatic_buildup, 0.8, 'inout'], [C.peak, 0.85, 'hold'],
-             [C.camera_fall, 0.85, 'out'], [C.camera_fall + 0.35, 1.05, 'hold'], [C.product_reveal + 0.3, 1.05, 'inout'], [C.product_reveal + 1.6, 1.45]],
+             [C.camera_fall, 0.85, 'out'], [C.camera_fall + 0.35, 1.05, 'hold'], [C.product_reveal + 0.3, 1.05, 'inout'], [C.product_reveal + 1.6, 1.45, 'hold'],
+             [C.monitor_zoom, 1.45, 'inout'], [C.site_on - 0.1, MON.zoom, 'hold'], [C.site_open, MON.zoom, 'in'], [C.site_open + 0.35, MON.zoom * 1.8]],
       x: [[0, 900, 'hold'], [P, 900, 'inout'], [C.crew_in_place + 0.3, 985, 'hold'], [C.camera_fall, 985, 'out'], [C.camera_fall + 0.35, 1130, 'hold'],
-          [C.product_reveal + 0.3, 1130, 'inout'], [C.product_reveal + 1.6, 1290]],
+          [C.product_reveal + 0.3, 1130, 'inout'], [C.product_reveal + 1.6, 1290, 'hold'], [C.monitor_zoom, 1290, 'inout'], [C.site_on - 0.1, MON.x]],
       y: [[0, 720, 'hold'], [P, 720, 'inout'], [C.crew_in_place + 0.3, 535, 'hold'], [C.dramatic_buildup, 535, 'inout'], [C.peak, 590, 'hold'],
-          [C.camera_fall, 590, 'out'], [C.camera_fall + 0.35, 470, 'out'], [C.camera_fall + 0.55, 500, 'hold'], [C.product_reveal + 0.3, 500, 'inout'], [C.product_reveal + 1.6, 580]],
-      rot: [[0, 0, 'hold'], [C.camera_fall, 0, 'out'], [C.camera_fall + 0.3, -17, 'out'], [C.camera_fall + 0.45, -12, 'inout'], [C.camera_fall + 0.6, -13, 'hold'], [C.product_reveal + 0.3, -13, 'inout'], [C.product_reveal + 1.6, -9]],
+          [C.camera_fall, 590, 'out'], [C.camera_fall + 0.35, 470, 'out'], [C.camera_fall + 0.55, 500, 'hold'], [C.product_reveal + 0.3, 500, 'inout'], [C.product_reveal + 1.6, 580, 'hold'], [C.monitor_zoom, 580, 'inout'], [C.site_on - 0.1, MON.y]],
+      rot: [[0, 0, 'hold'], [C.camera_fall, 0, 'out'], [C.camera_fall + 0.3, -17, 'out'], [C.camera_fall + 0.45, -12, 'inout'], [C.camera_fall + 0.6, -13, 'hold'], [C.product_reveal + 0.3, -13, 'inout'], [C.product_reveal + 1.6, -9, 'hold'], [C.monitor_zoom, -9, 'inout'], [C.site_on - 0.1, 0]],
       shake: [[0, 0, 'hold'], [C.camera_charge, 0, 'in'], [C.first_impact - 0.05, 3, 'hold'], [C.first_impact, 26, 'out'], [C.first_impact + 0.5, 3, 'hold'],
               [C.second_impact, 30, 'out'], [C.camera_fall + 0.3, 6, 'out'], [C.camera_fall + 0.9, 1.2, 'out'], [C.camera_fall + 2.5, 0.4, 'hold'],
-              [C.final_punch, 9, 'out'], [C.final_punch + 0.4, 1]],
+              [C.final_punch, 9, 'out'], [C.final_punch + 0.4, 1, 'out'], [C.site_on - 0.1, 0]],
     },
   };
 
@@ -240,6 +247,7 @@
   sfx(C.product_reveal + 0.95, 'puff');
   // 10
   sfx(C.final_punch - 0.1, 'whoosh'); sfx(C.final_punch, 'punch'); sfx(C.final_punch + 0.05, 'thud', { vol: 0.3 });
+  sfx(C.monitor_zoom + 0.05, 'whoosh'); sfx(C.site_on, 'click'); sfx(C.site_on + 0.08, 'click'); sfx(C.site_open, 'whoosh');
   sound.sort((a, b) => a.t - b.t);
 
   // ---- backdrop and effects ----------------------------------------------------------
@@ -252,6 +260,7 @@
     <rect x="-2000" y="940" width="6000" height="2000" fill="#E6AC84"/>
     <rect x="-2000" y="934" width="6000" height="12" fill="#964A68"/>
     <image href="art/studio.jpg" x="250" y="-140" width="1470" height="1470" preserveAspectRatio="none"/>
+    <image id="site-strip" href="art/site-strip.png" x="${MON.x - MON.w / 2}" y="${MON.y - MON.h / 2}" width="${MON.w}" height="${MON.h}" preserveAspectRatio="none" opacity="0"/>
     <g id="beam" opacity="0"><path d="M486 520 L 370 -200 L 810 -200 Z" fill="#FFF3A6" opacity=".35"/></g>
     <g id="light" opacity="0">
       <path d="M486 520 L 560 960 L 1260 960 Z" fill="#FFF3A6" opacity=".35"/>
@@ -275,6 +284,7 @@
       <path d="M980 560 L1120 420 L1190 440 L1330 260"/><path d="M980 560 L860 690 L880 760 L760 930"/><path d="M980 560 L1160 640 L1340 630"/><path d="M980 560 L800 470 L700 500"/>
     </g></svg>
   </div>
+  <img id="site" src="art/site.png" style="position:absolute;inset:0;width:1080px;height:1080px;opacity:0">
   <div id="black" style="position:absolute;inset:0;background:#000;opacity:0"></div>
   <div id="caption" dir="rtl"></div>`;
 
@@ -398,8 +408,14 @@
     $('flash').style.opacity = Math.max(hit(C.first_impact), hit(C.second_impact), hit(C.final_punch) * 0.5) * 0.9;
     const burst = (t >= C.first_impact && t < C.first_impact + 0.13) || (t >= C.second_impact && t < C.second_impact + 0.13);
     $('burst').style.opacity = burst ? 1 : 0;
-    $('cracks').style.opacity = t >= C.first_impact + 0.04 ? (t >= C.product_reveal ? 0.28 : 1) : 0;
-    $('black').style.opacity = t >= C.end ? 1 : 0;
+    $('cracks').style.opacity = t >= C.first_impact + 0.04 ? (t >= C.site_on ? 0 : t >= C.product_reveal ? 0.28 : 1) : 0;
+    $('black').style.opacity = 0;
+    // The end: the wall screen flickers on with boredgame.cc, then the page comes
+    // out of it and fills the frame.
+    $('site-strip').setAttribute('opacity', siteStrip(t));
+    const so = siteOpen(t);
+    $('site').style.opacity = so.opacity;
+    $('site').style.transform = `scale(${so.scale})`;
 
     // Captions (the narrator's line, for timing; C hides them).
     const line = T.LINES.find((l) => t >= l.start && t < l.end + 0.15);
@@ -408,5 +424,14 @@
     cap.style.opacity = cap.textContent ? 1 : 0;
   }
 
-  g.AD = { width: 1080, height: 1080, background: '#FADFC2', backdrop, overlayHtml: overlay, actors, events: ev, tracks, fx, sound, end: C.end + 1 };
+  function siteStrip(t) {
+    if (t < C.site_on) return 0;
+    const k = Math.floor((t - C.site_on) * 24);  // a few frames of flicker as it comes on
+    return k < 6 ? [1, 0.15, 0.9, 0, 1, 0.6][k] : 1;
+  }
+  function siteOpen(t) {
+    const u = Math.max(0, Math.min(1, (t - C.site_open) / 0.35)), e = u * u * (3 - 2 * u);
+    return { opacity: e, scale: 0.4 + 0.6 * e };
+  }
+  g.AD = { width: 1080, height: 1080, background: '#FADFC2', backdrop, overlayHtml: overlay, actors, events: ev, tracks, fx, sound, end: C.end, MON, siteStrip, siteOpen };
 })(window);

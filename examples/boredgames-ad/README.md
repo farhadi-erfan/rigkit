@@ -1,6 +1,6 @@
 # Example: an animated commercial (Bored Games ad)
 
-A 43-second square cartoon commercial for [Bored Games](https://boredgame.cc)
+A 48-second square cartoon commercial for [Bored Games](https://boredgame.cc)
 (play board games with friends in the browser, Telegram and Bale), played live in
 the browser: seven characters, three props, a camera, sound and
 a timeline you retime by editing narration lengths. It shows rigkit doing
@@ -31,9 +31,12 @@ What it demonstrates:
   studio made with rigkit's Generate tab, placed behind the rigs.
 
 Narration (Persian, recorded separately) is shown as captions for timing. The
-last frame is the real Bored Games card: its colours, game icons (loaded from
+reveal is the real Bored Games card: its colours, game icons (loaded from
 boredgame.cc), the Telegram bot and a QR code for it (`scene/qr-telegram.svg`,
-made with `npx qrcode -t svg https://t.me/Boredgbot`).
+made with `npx qrcode -t svg https://t.me/Boredgbot`). At the end the last punch
+knocks the camera into the screen on the studio wall, which lights up with
+boredgame.cc's landing page (`scene/art/site.png`, a screenshot of the Persian
+page); the page then comes out of the screen and fills the frame.
 
 ## Build
 
@@ -82,6 +85,11 @@ captions off. It needs ffmpeg. You can also screen-record the page: press C
 to hide the captions, then R.
 
 ## As a scenario (the studio's Scenarios tab)
+
+`scenarios/ad.json` is the whole commercial as a rigkit scenario: all its
+actors, the camera, the sound, the captions, the card and every drawn effect
+(the beam, the confetti, the grawlix balloon, the flash, the cracks, the screen
+at the end). `node scene/full-to-scenario.js` remakes it from `scene/full.js`.
 
 `scenarios/joke.json` (the everyday objects) and `scenarios/joke-beans.json` (the Beans) are the core joke as rigkit scenarios, so it opens in the studio's **Scenarios** tab. There you can scrub it, move characters, retime clips and keys, and export a page or a video:
 
