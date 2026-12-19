@@ -774,6 +774,9 @@ A scenario is a sequence, like one in a video editor: several of the project's b
   - Add a character from the list, and drag it on the stage to place it.
   - Double-click its row to start an animation there; the animation plays until that character's next clip.
   - ◆ keys a value (place, size, turn, opacity, front-to-back, or any of the character's variables) at the playhead. Keys ease into the next one: smooth, even, speeds up, slows down, overshoots, or holds.
+  - **Effects** are pictures, text and boxes on the stage, added from the scenario's settings (+ Picture, + Text, + Box). Use them for props, a light beam, a speech balloon, a burst, a flash or a fade to black.
+    - Each one gets a timeline row and is keyed like a character: place, size, turn and opacity. Its text, colours and corners can be keyed too, and those switch at their keys.
+    - **On the screen** keeps it still above everything, which suits a flash or a fade. Otherwise it's in the world and moves with the camera.
   - Clips, keys, markers, captions and sounds can be dragged along the timeline. Space plays; ← → step a frame; M adds a marker; Ctrl/⌘ Z undoes.
 - **Export:**
   - **Open player** and **Export page** make one self-contained web page, with the characters, sound and all inlined. Play it full screen to record the screen, or put it on a site. `?t=2.5` opens it at a moment, `?captions=0` hides captions, and `window.show(t)` seeks it from a script.
@@ -787,6 +790,9 @@ rigkit scenario clip intro cat 2 wave                    # cat plays wave from 2
 rigkit scenario key intro cat x 3 1200 --ease back       # actor x y scale rot opacity z, or an input
 rigkit scenario key intro camera zoom 4 1.4              # camera x y zoom rot shake
 rigkit scenario caption intro 2 "Hello" --dur 2
+rigkit scenario effect intro add burst --picture burst.svg --x 900 --y 400 --width 300
+rigkit scenario effect intro add fade --box --fill "#000" --screen    # a whole-screen box
+rigkit scenario key intro fade opacity 7 1                            # effects key like actors
 rigkit scenario audio intro add voice.mp3 --at 0.5
 rigkit scenario shift intro 3 1.5                        # make room: everything from 3s moves 1.5s later
 rigkit scenario frame intro 3.2 --out still.png

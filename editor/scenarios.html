@@ -107,6 +107,12 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const PROPS = { x: 'Across', y: 'Down', scale: 'Size', rot: 'Turn', opacity: 'Opacity', z: 'In front', flip: 'Mirrored' };
 const CAMS = { x: 'Look at across', y: 'Look at down', zoom: 'Zoom', rot: 'Tilt', shake: 'Shake' };
+// Effects: pictures, text and boxes on the stage.
+const OVS = { x: 'Across', y: 'Down', width: 'Width', height: 'Height', scale: 'Size', rot: 'Turn', opacity: 'Opacity', z: 'In front', text: 'Text', size: 'Text size', color: 'Text colour', fill: 'Fill', line: 'Outline', lineWidth: 'Outline width', radius: 'Corners' };
+const OV_TEXT = ['text', 'color', 'fill', 'line', 'radius'];
+const ovOf = (id) => S && (S.overlays || []).find((o) => o.id === id);
+const keysOf = (target) => { if (target === 'camera') return S.camera.keys; const o = ovOf(target); if (o) return o.keys; const a = S.actors.find((x) => x.id === target); return a ? { ...a.keys, ...a.inputs } : {}; };
+const freeId = (base) => { let id = base, n = 1; while (S.actors.some((a) => a.id === id) || (S.overlays || []).some((o) => o.id === id)) id = `${base}-${++n}`; return id; };
 const EASES = { inout: 'smooth', linear: 'even', in: 'speeds up', out: 'slows down', back: 'overshoots', hold: 'holds, then jumps' };
 let LIST = [], CHARS = {}, NAME = null, S = null, WARN = [], ASSETS = '', SEL = null, T = 0, PX = 110, OWN = 0, HIST = [], FUT = [], MON = null, DUR = 10, VIDEO = null;
 const sample = (keys, t, d) => (window.rigkit && rigkit.scenario ? rigkit.scenario.sample(keys, t, d) : d);
@@ -203,14 +209,14 @@ window.monitorSaid = (kind, a, b, c, done) => {
   if (kind === 'ready') { MON = $('mon').contentWindow; MON.safeArea($('safe').checked); if (S) mount(); else empty(); return; }
   if (kind === 'time') { T = r3(a); $('tc').textContent = `${T.toFixed(2)} s · frame ${Math.round(T * S.fps)}`; const ph = $('ph'); if (ph) ph.style.left = (130 + T * PX) + 'px'; follow(); return; }
   if (kind === 'ended') { $('play').textContent = '▶ Play'; return; }
-  if (kind === 'select') { SEL = a ? { kind: 'actor', actor: a } : null; MON.select(a); timeline(); props(); return; }
+  if (kind === 'select') { SEL = !a ? null : ovOf(a) ? { kind: 'overlay', id: a } : { kind: 'actor', actor: a }; MON.select(a); timeline(); props(); return; }
   if (kind === 'drag') {
-    const actor = S.actors.find((x) => x.id === a);
-    if (!actor) return;
-    const box = $('mon').contentDocument.querySelector(`.rk-actor[data-actor="${CSS.escape(a)}"]`);
+    const actor = S.actors.find((x) => x.id === a), ov = !actor && ovOf(a);
+    if (!actor && !ov) return;
+    const box = $('mon').contentDocument.querySelector(`[data-actor="${CSS.escape(a)}"], [data-overlay="${CSS.escape(a)}"]`);
     if (!done) { if (box) box.style.translate = `${b}px ${c}px`; return; }
     if (box) box.style.translate = '';
-    moveActor(actor, b, c);
+    if (actor) moveActor(actor, b, c); else moveOverlay(ov, b, c);
   }
 };
 // A drag on the stage: keys x and y at the playhead when the actor moves over time, else moves its place.
@@ -225,6 +231,12 @@ function moveActor(a, dx, dy) {
   }
   else ops.push({ do: 'actor-set', id: a.id, values: { x: Math.round(x), y: Math.round(y) } });
   op({ do: 'batch', ops });
+}
+// The same for an effect (its first key keeps its old place until then).
+function moveOverlay(o, dx, dy) {
+  const x = Math.round(sample(o.keys.x, T, o.x) + dx), y = Math.round(sample(o.keys.y, T, o.y) + dy);
+  if ((o.keys.x || []).length || (o.keys.y || []).length) op({ do: 'batch', ops: [{ do: 'key', target: o.id, prop: 'x', t: T, value: x }, { do: 'key', target: o.id, prop: 'y', t: T, value: y }] });
+  else op({ do: 'overlay-set', id: o.id, values: { x, y } });
 }
 function follow() {
   const tl = $('tl'), x = 130 + T * PX;
@@ -248,6 +260,11 @@ function timeline() {
     const clips = a.clips.map((c, i) => `<div class="clip${SEL && SEL.kind === 'clip' && SEL.actor === a.id && SEL.t === c.t ? ' sel' : ''}" data-clip="${c.t}" data-actor="${esc(a.id)}" style="left:${c.t * PX}px;width:${Math.max(8, (end(a, i) - c.t) * PX - 2)}px" title="${esc(c.state)} from ${c.t}s">${esc(c.state)}</div>`).join('');
     row(`actor${selA ? ' selrow' : ''}`, `<b>${esc(a.id)}</b><span class="hint">${a.id !== a.character ? esc(a.character) : ''}</span>`, clips, `data-row="${esc(a.id)}" data-kind="clips"`, 30);
     row(`keys${selA ? ' selrow' : ''}`, '<span class="hint">keys</span>', keyDiamonds(a.id, { ...a.keys, ...a.inputs }), `data-row="${esc(a.id)}" data-kind="keys"`, 22);
+  }
+  for (const o of S.overlays || []) {
+    const selO = SEL && (SEL.id === o.id || SEL.target === o.id);
+    const what = o.file ? 'picture' : o.text != null ? 'text' : 'box';
+    row(`ov${selO ? ' selrow' : ''}`, `<span title="An effect: a ${what}${o.screen ? ' on the screen' : ''}">✦ <b>${esc(o.id)}</b></span><span class="hint">${what}</span>`, keyDiamonds(o.id, o.keys), `data-row="${esc(o.id)}" data-kind="keys"`, 22);
   }
   row('cam', '<b>Camera</b>', keyDiamonds('camera', S.camera.keys), 'data-row="camera" data-kind="keys"', 22);
   row('caps', '<b>Captions</b>', S.captions.map((c) => `<div class="clip cap${SEL && SEL.kind === 'caption' && SEL.t === c.t ? ' sel' : ''}" data-caption="${c.t}" style="left:${c.t * PX}px;width:${Math.max(8, (c.dur || 2) * PX - 2)}px" title="${esc(c.text)}">${esc(c.text)}</div>`).join(''), 'data-row="captions"', 26);
@@ -281,7 +298,7 @@ $('tl').addEventListener('pointerdown', (ev) => {
   const twice = Date.now() - LAST.at < 450 && Math.abs(ev.clientX - LAST.x) < 6;
   LAST = { at: twice ? 0 : Date.now(), x: ev.clientX };
   if (twice) { ev.preventDefault(); return dbl(ev); }
-  if (el.closest('.lab')) { const r = el.closest('.trow'); const id = r && r.dataset.row; if (id && S.actors.some((a) => a.id === id)) { SEL = { kind: 'actor', actor: id }; MON && MON.select(id); timeline(); props(); } else if (id === 'camera') { SEL = { kind: 'camera' }; timeline(); props(); } return; }
+  if (el.closest('.lab')) { const r = el.closest('.trow'); const id = r && r.dataset.row; if (id && S.actors.some((a) => a.id === id)) { SEL = { kind: 'actor', actor: id }; MON && MON.select(id); timeline(); props(); } else if (id && ovOf(id)) { SEL = { kind: 'overlay', id }; MON && MON.select(id); timeline(); props(); } else if (id === 'camera') { SEL = { kind: 'camera' }; timeline(); props(); } return; }
   const item = el.closest('.clip, .key, .marker');
   if (!item) {
     if (el.closest('#ruler') || el.closest('.lane')) {
@@ -314,7 +331,7 @@ $('tl').addEventListener('pointerdown', (ev) => {
 });
 // Every key of a target at one time moves together (a diamond stands for all of them).
 function moveKeys(target, from, to) {
-  const keys = target === 'camera' ? S.camera.keys : (() => { const a = S.actors.find((x) => x.id === target); return { ...a.keys, ...a.inputs }; })();
+  const keys = keysOf(target);
   const ops = [];
   for (const [prop, list] of Object.entries(keys)) for (const k of list) if (k[0] === from) { ops.push({ do: 'unkey', target, prop, t: from }); ops.push({ do: 'key', target, prop, t: to, value: k[1], ease: k[2] }); }
   op({ do: 'batch', ops });
@@ -362,17 +379,17 @@ function props() {
     return;
   }
   if (sel.kind === 'key') {
-    const target = sel.target, keys = target === 'camera' ? S.camera.keys : a ? { ...a.keys, ...a.inputs } : {};
+    const target = sel.target, keys = keysOf(target);
     const here = Object.entries(keys).map(([prop, l]) => [prop, l.find((k) => k[0] === sel.t)]).filter(([, k]) => k);
     if (!here.length) { SEL = null; return props(); }
     $('pTitle').textContent = `Keys at ${sel.t}s: ${target === 'camera' ? 'camera' : target}`;
-    P.innerHTML = `<div class="props">${here.map(([prop, k]) => `<label>${esc((target === 'camera' ? CAMS : PROPS)[prop] || prop)}</label><input data-kp="${esc(prop)}" type="${typeof k[1] === 'number' ? 'number' : 'text'}" step="any" value="${esc(k[1])}"><select data-ke="${esc(prop)}" title="How it moves to the next key">${Object.entries(EASES).map(([e, l]) => `<option value="${e}"${(k[2] || 'inout') === e ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}
+    P.innerHTML = `<div class="props">${here.map(([prop, k]) => `<label>${esc((target === 'camera' ? CAMS : ovOf(target) ? OVS : PROPS)[prop] || prop)}</label><input data-kp="${esc(prop)}" type="${typeof k[1] === 'number' ? 'number' : 'text'}" step="any" value="${esc(k[1])}"><select data-ke="${esc(prop)}" title="How it moves to the next key">${Object.entries(EASES).map(([e, l]) => `<option value="${e}"${(k[2] || 'inout') === e ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}
       <label>At (s)</label><input id="kT" type="number" step="0.042" min="0" value="${sel.t}"><span></span>
       <button class="b full" id="kRm" type="button">Remove these keys</button></div>`;
     for (const i of P.querySelectorAll('[data-kp]')) i.onchange = () => { const k = keys[i.dataset.kp].find((x) => x[0] === sel.t); op({ do: 'key', target, prop: i.dataset.kp, t: sel.t, value: i.type === 'number' ? +i.value : i.value, ease: k[2] }); };
     for (const i of P.querySelectorAll('[data-ke]')) i.onchange = () => { const k = keys[i.dataset.ke].find((x) => x[0] === sel.t); op({ do: 'key', target, prop: i.dataset.ke, t: sel.t, value: k[1], ease: i.value }); };
     $('kT').onchange = () => { const to = r3(+$('kT').value); moveKeys(target, sel.t, to); SEL.t = to; };
-    $('kRm').onclick = () => { const t = sel.t; SEL = target === 'camera' ? { kind: 'camera' } : { kind: 'actor', actor: target }; op({ do: 'batch', ops: here.map(([prop]) => ({ do: 'unkey', target, prop, t })) }); };
+    $('kRm').onclick = () => { const t = sel.t; SEL = target === 'camera' ? { kind: 'camera' } : ovOf(target) ? { kind: 'overlay', id: target } : { kind: 'actor', actor: target }; op({ do: 'batch', ops: here.map(([prop]) => ({ do: 'unkey', target, prop, t })) }); };
     return;
   }
   if (sel.kind === 'marker' || sel.kind === 'caption' || sel.kind === 'audio') {
@@ -385,6 +402,35 @@ function props() {
     P.innerHTML = `<div class="props">${sel.kind === 'audio' ? `<span class="full hint">${esc(it.file)}</span>` : ''}${[['t', 'At (s)', 'number'], ...f].map(([k, l, ty]) => `<label>${l}</label><input data-f="${k}" type="${ty}" step="any" value="${esc(it[k])}"><span></span>`).join('')}<button class="b full" id="xRm" type="button">Remove</button></div>`;
     for (const i of P.querySelectorAll('[data-f]')) i.onchange = () => { const ch = { ...it, [i.dataset.f]: i.type === 'number' ? +i.value : i.value }; if (sel.kind !== 'audio') SEL.t = r3(ch.t); put(ch); };
     $('xRm').onclick = () => { SEL = null; op(rm); };
+    return;
+  }
+  if (sel.kind === 'overlay') {
+    const o = ovOf(sel.id); if (!o) { SEL = null; return props(); }
+    const what = o.file ? 'picture' : o.text != null ? 'text' : 'box';
+    $('pTitle').textContent = `Effect: ${o.id}`;
+    const base = { x: o.x, y: o.y, width: o.width != null ? o.width : 0, height: o.height != null ? o.height : 0, scale: o.scale != null ? o.scale : 1, rot: o.rot || 0, opacity: o.opacity != null ? o.opacity : 1, z: o.z != null ? o.z : 0, text: o.text != null ? o.text : '', size: o.size || 48, color: o.color || '#000000', fill: o.fill || '', line: o.line || '', lineWidth: o.lineWidth || 0, radius: o.radius != null ? o.radius : 0 };
+    const shown = Object.fromEntries(Object.entries(OVS).filter(([k]) => (what === 'text' ? true : !['text', 'size', 'color'].includes(k))));
+    P.innerHTML = `<div class="props">
+      <label>Name</label><input id="oId" type="text" value="${esc(o.id)}"><span></span>
+      <label>On the screen</label><input id="oScreen" type="checkbox" ${o.screen ? 'checked' : ''} style="width:auto;justify-self:start" title="Stays still above everything (a flash, a fade); otherwise it's in the world and moves with the camera"><span></span>
+      ${o.file ? `<label>Picture</label><span class="hint">${esc(/^data:/.test(o.file) ? 'a picture' : o.file)}</span><button class="b sm" id="oPic" type="button" title="Use another picture">…</button>` : ''}</div>
+      <h2>Look and place</h2>${keyRows(o.id, o.keys, shown, base)}
+      <p class="hint">Drag it on the stage to move it. A width or height of 0 sizes it to fit. ◆ keys a value at the playhead; text, colours and corners switch at their keys.</p>
+      <div class="props"><button class="b full" id="oRm" type="button">Remove ${esc(o.id)}</button></div><input type="file" id="file" hidden>`;
+    $('oId').onchange = () => { const v = $('oId').value.trim(); SEL = { kind: 'overlay', id: v }; op({ do: 'overlay-set', id: o.id, values: { id: v } }); };
+    $('oScreen').onchange = () => op({ do: 'overlay-set', id: o.id, values: { screen: $('oScreen').checked } });
+    if ($('oPic')) $('oPic').onclick = () => uploadTo('image/*', (file) => op({ do: 'overlay-set', id: o.id, values: { file } }));
+    $('oRm').onclick = () => { SEL = null; op({ do: 'overlay-rm', id: o.id }); };
+    for (const i of P.querySelectorAll('[data-v]')) i.onchange = () => {
+      const p = i.dataset.v, v = OV_TEXT.includes(p) ? i.value : +i.value;
+      if ((o.keys[p] || []).length) op({ do: 'key', target: o.id, prop: p, t: T, value: v });
+      else op({ do: 'overlay-set', id: o.id, values: { [p]: v } });
+    };
+    for (const b of P.querySelectorAll('[data-k]')) b.onclick = () => {
+      const p = b.dataset.k, list = o.keys[p] || [];
+      if (list.some((k) => Math.abs(k[0] - T) < 1e-3)) return op({ do: 'unkey', target: o.id, prop: p, t: T });
+      op({ do: 'key', target: o.id, prop: p, t: T, value: list.length ? sample(list, T, base[p]) : base[p] });
+    };
     return;
   }
   if (sel.kind === 'camera') {
@@ -433,17 +479,46 @@ function props() {
     <button class="b full" id="mkPick" type="button" title="A named moment on the timeline (M)">+ Marker at the playhead…</button>
     <button class="b full" id="capPick" type="button">+ Caption at the playhead…</button>
     <button class="b full" id="camPick" type="button" title="The camera's position, zoom, tilt and shake over time">Camera…</button>
+    <span class="full hint" style="margin-top:6px">Effects</span>
+    <button class="b" id="ovPic" type="button" title="A picture on the stage: a prop, a light, a burst, a balloon…">+ Picture…</button><button class="b" id="ovText" type="button" title="Words on the stage: a sign, a speech balloon, a title">+ Text…</button><span></span>
+    <button class="b full" id="ovBox" type="button" title="A coloured box: a flash, a fade to black, a frame">+ Box (flash or fade)…</button>
   </div>
   <p class="hint">Add characters from the list on the left. Click one on the stage or its row to see its settings.</p>
   <input type="file" id="file" hidden>`;
   for (const i of P.querySelectorAll('[data-s]')) i.onchange = () => op({ do: 'set', values: { [i.dataset.s]: i.value } });
-  const upload = (accept, then) => { const f = $('file'); f.accept = accept; f.onchange = async () => { const x = f.files[0]; if (!x) return; try { const r = await fetch(U(`/studio/scenario-asset?name=${encodeURIComponent(NAME)}&file=${encodeURIComponent(x.name)}`), { method: 'POST', body: x }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); then(j.file); } catch (e) { say(e.message); } }; f.click(); };
+  const upload = uploadTo;
+  $('ovPic').onclick = () => upload('image/*', (file) => { const id = freeId(file.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || 'picture'); SEL = { kind: 'overlay', id }; op({ do: 'overlay-add', id, file, values: { width: Math.round(S.width * 0.2) } }); });
+  $('ovText').onclick = async () => {
+    const v = await UI.form({ title: 'Text on the stage', ok: 'Add', fields: [{ k: 'text', label: 'Text', value: '' }, { k: 'look', label: 'Look', value: 'balloon', options: [['balloon', 'In a balloon (white, outlined)'], ['plain', 'Plain']] }] });
+    if (!v || !v.text) return;
+    const id = freeId('text');
+    SEL = { kind: 'overlay', id };
+    op({ do: 'overlay-add', id, values: v.look === 'balloon' ? { text: v.text, size: 56, color: '#000000', fill: '#ffffff', line: '#000000', lineWidth: 5, radius: 36 } : { text: v.text, size: 72, color: '#000000' } });
+  };
+  $('ovBox').onclick = async () => {
+    const v = await UI.form({ title: 'A box', ok: 'Add', intro: 'Key its opacity to flash or fade.', fields: [{ k: 'fill', label: 'Colour', value: '#000000', options: [['#000000', 'Black (a fade)'], ['#ffffff', 'White (a flash)']] }, { k: 'where', label: 'Where', value: 'screen', options: [['screen', 'The whole screen, still'], ['world', 'On the stage, with the camera']] }] });
+    if (!v) return;
+    const id = freeId(v.fill === '#ffffff' ? 'flash' : 'fade');
+    SEL = { kind: 'overlay', id };
+    const ops = [{ do: 'overlay-add', id, screen: v.where === 'screen', values: v.where === 'screen' ? { fill: v.fill } : { fill: v.fill, width: 300, height: 200 } }];
+    // A whole-screen box starts hidden, shown at the playhead.
+    if (v.where === 'screen') { ops.push({ do: 'key', target: id, prop: 'opacity', t: 0, value: 0, ease: 'hold' }); if (T > 0) ops.push({ do: 'key', target: id, prop: 'opacity', t: T, value: 1 }); }
+    op({ do: 'batch', ops });
+  };
   $('bdPick').onclick = () => upload('image/*', (file) => op({ do: 'set', values: { backdrop: file } }));
   $('bdClear').onclick = () => op({ do: 'set', values: { backdrop: '' } });
   $('sndPick').onclick = () => upload('audio/*', (file) => op({ do: 'audio', file, t: T }));
   $('mkPick').onclick = addMarker;
   $('capPick').onclick = () => addCaption(T);
   $('camPick').onclick = () => { SEL = { kind: 'camera' }; timeline(); props(); };
+}
+// Pick a file and put it in the scenario's folder.
+function uploadTo(accept, then) {
+  let f = $('file');
+  if (!f) { f = document.createElement('input'); f.type = 'file'; f.id = 'file'; f.hidden = true; document.body.appendChild(f); }
+  f.accept = accept;
+  f.onchange = async () => { const x = f.files[0]; if (!x) return; f.value = ''; try { const r = await fetch(U(`/studio/scenario-asset?name=${encodeURIComponent(NAME)}&file=${encodeURIComponent(x.name)}`), { method: 'POST', body: x }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); then(j.file); } catch (e) { say(e.message); } };
+  f.click();
 }
 // A row per property: its value at the playhead, and ◆ (keyed here: filled; has keys: dark).
 function keyRows(target, keys, labels, base, inputs) {
@@ -452,7 +527,8 @@ function keyRows(target, keys, labels, base, inputs) {
     const here = list.some((k) => Math.abs(k[0] - T) < 1e-3);
     const v = list.length ? sample(list, T, base[p]) : base[p];
     const bool = p === 'flip' && !(inputs && inputs[p]) ? true : inputs && inputs[p] && inputs[p].type === 'boolean';
-    const field = bool ? `<input data-v="${esc(p)}" type="checkbox" ${v ? 'checked' : ''} style="width:auto;justify-self:start">` : `<input data-v="${esc(p)}" type="number" step="any" value="${typeof v === 'number' ? r3(v) : esc(v)}">`;
+    const text = typeof v === 'string' || (OV_TEXT.includes(p) && ovOf(target));
+    const field = bool ? `<input data-v="${esc(p)}" type="checkbox" ${v ? 'checked' : ''} style="width:auto;justify-self:start">` : `<input data-v="${esc(p)}" type="${text ? 'text' : 'number'}" step="any" value="${typeof v === 'number' ? r3(v) : esc(v == null ? '' : v)}">`;
     return `<label title="${esc(p)}">${esc(l)}</label>${field}<button class="kb${here ? ' here' : list.length ? ' has' : ''}" data-k="${esc(p)}" type="button" title="${here ? 'Remove the key at the playhead' : 'Key this value at the playhead'}">◆</button>`;
   }).join('')}</div>`;
 }
@@ -536,10 +612,11 @@ addEventListener('keydown', (e) => {
   if ((e.key === 'Delete' || e.key === 'Backspace') && SEL) {
     const s = SEL;
     if (s.kind === 'clip') { SEL = { kind: 'actor', actor: s.actor }; return op({ do: 'clip', actor: s.actor, t: s.t, state: null }); }
-    if (s.kind === 'key') { const keys = s.target === 'camera' ? S.camera.keys : (() => { const a = S.actors.find((x) => x.id === s.target); return { ...a.keys, ...a.inputs }; })(); SEL = null; return op({ do: 'batch', ops: Object.entries(keys).filter(([, l]) => l.some((k) => k[0] === s.t)).map(([prop]) => ({ do: 'unkey', target: s.target, prop, t: s.t })) }); }
+    if (s.kind === 'key') { const keys = keysOf(s.target); SEL = null; return op({ do: 'batch', ops: Object.entries(keys).filter(([, l]) => l.some((k) => k[0] === s.t)).map(([prop]) => ({ do: 'unkey', target: s.target, prop, t: s.t })) }); }
     if (s.kind === 'marker') { SEL = null; return op({ do: 'marker', t: s.t, name: null }); }
     if (s.kind === 'caption') { SEL = null; return op({ do: 'caption', t: s.t, text: null }); }
     if (s.kind === 'audio') { const a = S.audio[s.i]; SEL = null; return op({ do: 'audio', file: a.file, t: a.t, remove: true }); }
+    if (s.kind === 'overlay') { SEL = null; return op({ do: 'overlay-rm', id: s.id }); }
   }
 });
 

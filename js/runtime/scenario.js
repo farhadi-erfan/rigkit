@@ -12,8 +12,15 @@
 //                clips: [{ t, state }],                   // the state from t until the next clip
 //                keys: { x|y|scale|rot|opacity|z|flip: [[t, v, ease?], …] },   // flip steps (true/false)
 //                inputs: { name: [[t, v, ease?], …] } }],   // numbers ease, others switch
+//     overlays: [{ id, x, y, width, height, scale, rot, opacity, z, screen,     // effects: pictures, text, boxes
+//                  file | text, size, color, fill, line, lineWidth, radius,
+//                  keys: { any of those but id, file and screen: [[t, v, ease?], …] } }],
 //     camera: { keys: { x|y|zoom|rot|shake: [[t, v, ease?], …] } },
 //     captions: [{ t, dur, text }], audio: [{ t, file, gain }], markers: [{ t, name }] }
+//
+// An overlay is a picture (file), text, or a box (fill, line, radius), centred on
+// (x, y). One in the world shares the actors' z and moves with the camera; one on
+// the screen (screen: true) stays put above them (a flash, a fade to black).
 //
 // (x, y) is where an actor's feet stand (its anchor), in stage pixels. A key's
 // ease shapes the stretch that starts at that key: linear, in, out, inout
@@ -57,6 +64,7 @@
     let end = 0;
     const keys = (o) => { for (const k of Object.values(o || {})) for (const x of k || []) end = Math.max(end, x[0]); };
     for (const a of spec.actors || []) { keys(a.keys); keys(a.inputs); for (const c of a.clips || []) end = Math.max(end, c.t); }
+    for (const o of spec.overlays || []) keys(o.keys);
     keys((spec.camera || {}).keys);
     for (const c of spec.captions || []) end = Math.max(end, c.t + (c.dur || 0));
     for (const m of spec.markers || []) end = Math.max(end, m.t);
@@ -110,6 +118,17 @@
         const p = rk.puppet(inner, art, { blendMs: a.blendMs != null ? a.blendMs : undefined });
         const h = inner.offsetHeight || (a.width || 300); // layout size: a scaled stage (a monitor) doesn't change it
         this.actors.push({ spec: a, box, inner, puppet: p, h, anchor: (art.meta && art.meta.anchor) || 'bottom' });
+      }
+      // Effects: in the world (with the camera) or on the screen (above everything, still).
+      this.screen = el('div', 'rk-screen', this.root, `position:absolute;left:0;top:0;width:${this.W}px;height:${this.H}px;pointer-events:none`);
+      this.overlays = [];
+      for (const o of S.overlays || []) {
+        const box = el('div', 'rk-overlay', o.screen ? this.screen : this.world, 'position:absolute;left:0;top:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;overflow:visible');
+        box.dataset.overlay = o.id;
+        let img = null;
+        if (o.file) { img = el('img', '', box, 'display:block;width:100%;height:100%;object-fit:contain;pointer-events:none'); img.src = this.url(o.file); img.draggable = false; }
+        else box.dir = 'auto';
+        this.overlays.push({ spec: o, box, img, last: {} });
       }
       this.captionEl = el('div', 'rk-caption', this.root, 'position:absolute;left:5%;right:5%;bottom:5%;text-align:center;font:600 44px/1.3 system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px #000;pointer-events:none');
       this.captionEl.dir = 'auto'; // right-to-left text reads right
@@ -171,6 +190,7 @@
           try { A.puppet.set(name, val, { blendMs: 0 }); } catch (e) { /* not an input of this character */ }
         }
       }
+      for (const O of this.overlays) this.placeOverlay(O, t);
       const ck = (this.spec.camera || {}).keys || {};
       const c = (n, d) => sample(ck[n], t, d);
       const zoom = c('zoom', 1), cx = c('x', this.W / 2), cy = c('y', this.H / 2), rot = c('rot', 0), shake = c('shake', 0);
@@ -180,6 +200,36 @@
       const cap = (this.spec.captions || []).find((x) => t >= x.t && t < x.t + (x.dur || 2));
       const text = cap ? cap.text : '';
       if (this.captionEl.textContent !== text) this.captionEl.textContent = text;
+    }
+
+    placeOverlay(O, t) {
+      const o = O.spec, k = o.keys || {};
+      const v = (n, d) => sample(k[n], t, o[n] != null ? o[n] : d);
+      const w = v('width', o.file ? 200 : 0), h = v('height', 0), x = v('x', this.W / 2), y = v('y', this.H / 2);
+      const b = O.box, st = b.style;
+      // Size: a picture keeps its shape when only its width is given; text sizes to fit.
+      st.width = w ? w + 'px' : 'auto';
+      st.height = h ? h + 'px' : 'auto';
+      if (O.img) O.img.style.height = h ? '100%' : 'auto';
+      if (!O.img) {
+        const text = v('text', '');
+        if (O.last.text !== text) { b.textContent = text == null ? '' : String(text); O.last.text = text; }
+        st.font = `800 ${v('size', 48)}px/1.15 system-ui,sans-serif`;
+        st.color = v('color', '#000');
+        st.padding = text ? `${Math.round(v('size', 48) * 0.25)}px ${Math.round(v('size', 48) * 0.45)}px` : '0';
+      }
+      const lw = v('lineWidth', o.line ? 4 : 0);
+      st.background = v('fill', 'transparent');
+      st.border = lw ? `${lw}px solid ${v('line', '#000')}` : 'none';
+      const r = v('radius', 0);
+      st.borderRadius = typeof r === 'number' ? r + 'px' : r;
+      // Centred on (x, y): measure after the size is set.
+      const bw = w || b.offsetWidth, bh = h || b.offsetHeight;
+      st.transformOrigin = '50% 50%';
+      st.transform = `translate(${x - bw / 2}px, ${y - bh / 2}px) rotate(${v('rot', 0)}deg) scale(${v('scale', 1)})`;
+      st.opacity = v('opacity', 1);
+      st.zIndex = Math.round(v('z', o.screen ? 0 : 100));
+      st.display = v('opacity', 1) <= 0 ? 'none' : 'flex';
     }
 
     // Sound plays in the page while it plays (exports mix it into the video instead).
