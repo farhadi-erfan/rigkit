@@ -210,6 +210,10 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  in every state, or with --expression <name>
                                  [--state <state>] only in that look (a shape
                                  variant of the part, made if new)
+      key <part> <name> [--drop] | keys
+                                 a dynamic layer: a key shape of the part (a
+                                 copy whose points you move with path --key
+                                 <name>), blended in by anim key --shape
       variant <part> <name> [--state <state>] [--drop] | variants
                                  a part's look for some states: make one (a copy
                                  to edit), show it in a state (drawn: the part

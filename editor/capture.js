@@ -106,7 +106,7 @@
           <button class="b" type="button" data-k="cam">Webcam</button>
           <button class="b" type="button" data-k="file">A video…</button>
           <input type="file" accept="video/*" hidden>
-          <label class="tick" title="Also capture the face: mouth, eyes and brows pick the character's expressions"><input type="checkbox" data-k="face" ${face ? 'checked' : ''}> Face too</label>
+          <label class="tick" title="Also capture the face: mouth, eyes and brows pick the character's expressions and move its key shapes (a mouth's ah, ee, oo, oh, m and f follow your lips)"><input type="checkbox" data-k="face" ${face ? 'checked' : ''}> Face too</label>
           <span class="grow"></span>
           <button class="b primary" type="button" data-k="rec" disabled>Record</button>
           <button class="b primary" type="button" data-k="track" hidden>Track</button>

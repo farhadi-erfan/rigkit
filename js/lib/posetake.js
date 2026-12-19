@@ -228,4 +228,71 @@ function faceKeys(info, switches, span, { hold = 3 } = {}) {
   return { keys, used, notes };
 }
 
-module.exports = { RE, LM, read, steady, seenPoints, skeleton, faceKeys, meaningOf, FACE };
+// Lip sync: a mouth's key shapes, by the mouth shapes people name them for
+// (visemes): each follows the lips the camera saw, smoothly.
+const LIPS = {
+  open: (f) => f.jawOpen || 0,                                                       // ah
+  wide: (f) => Math.max(avg(f, 'mouthStretchLeft', 'mouthStretchRight') * 1.5, avg(f, 'mouthSmileLeft', 'mouthSmileRight') * 0.8), // ee
+  round: (f) => f.mouthPucker || 0,                                                  // oo
+  funnel: (f) => f.mouthFunnel || 0,                                                 // oh
+  closed: (f) => Math.max(f.mouthClose || 0, avg(f, 'mouthPressLeft', 'mouthPressRight'), avg(f, 'mouthRollLower', 'mouthRollUpper')), // m, b, p
+  bite: (f) => Math.max(f.mouthRollLower || 0, ((f.mouthUpperUpLeft || 0) + (f.mouthUpperUpRight || 0)) / 2) * (1 - (f.jawOpen || 0)), // f, v
+  smile: (f) => avg(f, 'mouthSmileLeft', 'mouthSmileRight'),
+  frown: (f) => avg(f, 'mouthFrownLeft', 'mouthFrownRight') * 1.6,
+};
+const LIP_NAMES = [
+  ['open', /^(open|ah|aa|a|jaw|talk)$/i],
+  ['wide', /^(wide|ee|e|i|stretch|teeth)$/i],
+  ['round', /^(oo|u|w|q|round|pucker|kiss)$/i],
+  ['funnel', /^(oh|o|funnel)$/i],
+  ['closed', /^(closed?|m|b|p|mbp|press|shut)$/i],
+  ['bite', /^(f|v|fv|bite)$/i],
+  ['smile', /smile|grin|happy/i],
+  ['frown', /frown|sad/i],
+];
+const MOUTH = /mouth|lip|jaw|^m[A-Z]/;
+// What a key shape follows: a mouth's by its viseme name, others like expressions.
+function shapeAction(part, key) {
+  if (MOUTH.test(part)) { const m = LIP_NAMES.find(([, re]) => re.test(key)); if (m) return { score: LIPS[m[0]], name: m[0] === 'open' ? 'jaw open' : `lips ${m[0]}` }; }
+  const a = (meaningOf([key])[key] || [])[0];
+  return a ? { score: FACE[a], name: a } : null;
+}
+
+// Dynamic layers: key shapes named like a face action (open, smile, wide...;
+// on a mouth: ah, ee, oo, oh, m: lip sync) follow its score smoothly, not as
+// a switch. shapes: [{part, key}].
+// -> { keys: {part: {'k:<key>': [{t, v, ease: 'linear'}]}}, used: {part: {key: action}}, notes }
+function shapeKeys(info, shapes, span, { perSecond = 15 } = {}) {
+  const keys = {}, used = {}, notes = [];
+  if (!info || !info.faces || !shapes || !shapes.length) return { keys, used, notes };
+  const f0 = Math.max(0, Math.round(span[0] * info.fps)), f1 = Math.min(info.frames.length - 1, Math.round(span[1] * info.fps));
+  const len = Math.max(1, f1 - f0);
+  // Each frame's face (the last one seen where none was).
+  const faces = [];
+  let last = {};
+  for (let i = f0; i <= f1; i++) { last = (info.frames[i] || {}).f || last; faces.push(last); }
+  const step = Math.max(1, Math.round(info.fps / perSecond));
+  for (const { part, key } of shapes) {
+    const act = shapeAction(part, key);
+    if (!act) { notes.push(`${part}'s key shape "${key}": no face movement goes by that name (open, wide, smile; on a mouth also ee, oo, oh, m, f), so it keeps its keys`); continue; }
+    // A score of 0.7 is about all a face gives: that shows the whole key shape.
+    const raw = faces.map((f) => Math.min(1, act.score(f) / 0.7));
+    const smooth = raw.map((v, i) => (raw[Math.max(0, i - 1)] + v * 2 + raw[Math.min(raw.length - 1, i + 1)]) / 4);
+    const ks = [];
+    for (let i = 0; i < smooth.length; i += step) ks.push({ t: +(i / len).toFixed(4), v: +smooth[i].toFixed(3), ease: 'linear' });
+    if (ks[ks.length - 1].t < 1) ks.push({ t: 1, v: +smooth[smooth.length - 1].toFixed(3), ease: 'linear' });
+    // Drop keys a straight line through their neighbours already gives.
+    const out = [ks[0]];
+    for (let i = 1; i < ks.length - 1; i++) {
+      const a = out[out.length - 1], b = ks[i + 1], v = a.v + (b.v - a.v) * ((ks[i].t - a.t) / (b.t - a.t || 1));
+      if (Math.abs(v - ks[i].v) > 0.02) out.push(ks[i]);
+    }
+    out.push(ks[ks.length - 1]);
+    if (out.every((k) => k.v < 0.02)) continue; // the face never did it
+    (keys[part] = keys[part] || {})[`k:${key}`] = out;
+    (used[part] = used[part] || {})[key] = act.name;
+  }
+  return { keys, used, notes };
+}
+
+module.exports = { RE, LM, read, steady, seenPoints, skeleton, faceKeys, shapeKeys, meaningOf, FACE };

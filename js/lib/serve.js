@@ -820,7 +820,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|ours))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|shapekey|ours))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -858,6 +858,25 @@ async function studio(req, res, p, configFile, root) {
     else if (option === 'drawn') { if (!state) throw new Error('drawn: in which state?'); OPS.pickVariant(cfg, ch, file, 'drawn', state); r = { group: file, option, state }; }
     else r = OPS.makeVariant(cfg, ch, file, option, { state });
     return json({ ...r, variants: OPS.variantList(cfg, ch) });
+  }
+  // Key shapes (a dynamic layer's: shapekeys.js): make one (a copy of the
+  // part's art, its points to move), drop one, or check one after an edit.
+  // {file, key, drop?, check?} -> {name, keys, problem?}
+  if (m[2] === 'shapekey') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const file = String(a.file || ''), key = String(a.key || '');
+    let r = {};
+    if (a.drop) r = { name: OPS.dropKey(cfg, ch, file, key), dropped: true };
+    else if (!a.check) r = OPS.makeKey(cfg, ch, file, key);
+    // Whether it blends: the build's note about it, if any.
+    const notes = [];
+    readRig(ch, { warn: (m) => notes.push(m) });
+    const problem = notes.find((n) => n.includes(`key shape "${key}"`)) || null;
+    // In the studio's words: what's wrong (the studio gives its own advice).
+    const count = problem && problem.match(/ has (\d+ shapes where the drawing has \d+)/);
+    const diff = problem && problem.match(/doesn't match the drawing \((.*)\): move/);
+    return json({ ...r, keys: OPS.keyList(cfg, ch), problem: !problem ? null : count ? `it has ${count[1]}` : diff ? `its points differ (${diff[1]})` : "it doesn't match the drawing" });
   }
   // ---- Parts: the assistant, and the whole parts-edit set (apply / undo) ----
   const PA = require('./partassist');

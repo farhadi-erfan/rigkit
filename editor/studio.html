@@ -999,6 +999,12 @@ let A = { state: null, playing: true, t: 0, inputs: {}, zoom: 8, open: new Set()
 const HIST = {}; // per character: {past: [], future: []} of {poses, inputs} snapshots
 const CHATS = {}; // per character: [{role, text}] for this page session
 const CHS = ['rot', 'x', 'y', 'sx', 'sy', 'opacity'];
+// A dynamic layer's key shapes are properties of their part too: "Shape: open",
+// 0 to 100% (how much of the key shape shows), keyed like any other.
+const keysOfPart = (p) => ((D && D.art && D.art.meta && D.art.meta.dynamic && D.art.meta.dynamic[p]) || {}).keys || [];
+const keyProp = (k) => ({ id: `k:${k}`, label: `Shape: ${k}`, key: '', chans: [`k:${k}`], unit: '%', scale: 100, step: 1, title: `How much of the key shape "${k}" shows: 0% is the part as drawn, 100% the key shape` });
+const propOf = (id) => PR.propOf(id) || (/^k:/.test(id) ? keyProp(id.slice(2)) : null);
+const propsOf = (p) => [...PR.PROPS, ...keysOfPart(p).map(keyProp)];
 const EASES = ['inout', 'in', 'out', 'linear', 'hold'];
 // Easings and channels in words (the values stay as saved).
 const EASE_WORDS = { inout: 'ease in and out', in: 'ease in', out: 'ease out', linear: 'steady', hold: 'hold' };
@@ -1148,14 +1154,15 @@ function tick() {
     else A.t = st.loop || A.loop ? (ms % durMs()) / durMs() : Math.min(1, ms / durMs());
     if (A.loop && !st.loop && ms >= durMs()) for (const x of anims()) x.currentTime = 0; // replay one-shot states
   }
+  if (window.rigkit && rigkit.reshapeAll) rigkit.reshapeAll(); // dynamic layers: shaped for this moment now
   const f = A.t * st.frames;
   $('aTime').textContent = `frame ${f.toFixed(0)} / ${st.frames} · ${(f / 60).toFixed(2)} s`;
   const ph = $('playhead'); if (ph) ph.style.left = LABW + A.t * st.frames * A.zoom + 'px';
   document.querySelectorAll('select[data-gshape]').forEach((s) => { const g = grpOf(s.dataset.gshape); if (g && document.activeElement !== s) s.value = grpAt(g, A.t); });
   drawStage();
-  for (const h of document.querySelectorAll('#tab-animate .hot[data-chan]:not(.drag)')) h.textContent = fmt(PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
+  for (const h of document.querySelectorAll('#tab-animate .hot[data-chan]:not(.drag)')) h.textContent = fmt(PR.show(propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
   for (const c of document.querySelectorAll('#tab-animate .pctl[data-prop]')) {
-    const prop = PR.propOf(c.dataset.prop), ts = PR.keyTimes(propChans(c.dataset.part, prop), st.frames);
+    const prop = propOf(c.dataset.prop), ts = PR.keyTimes(propChans(c.dataset.part, prop), st.frames);
     const [pv, kd, nx] = c.querySelectorAll('.knav button');
     if (!kd) continue;
     pv.disabled = PR.prevKey(ts, A.t, st.frames) === undefined; nx.disabled = PR.nextKey(ts, A.t, st.frames) === undefined;
@@ -1309,8 +1316,8 @@ A.reveal = null; // {props: Set(ids, or 'keyed'), layer: name | null}
 function rowsOf(p, chs, open) {
   const rv = A.reveal && (!A.reveal.layer || A.reveal.layer === p);
   if (rv) {
-    if (A.reveal.props.has('keyed')) { const ids = PR.PROPS.filter((x) => x.chans.some((c) => PR.keyed(chs[c]))).map((x) => x.id); return ids.length ? ids : null; }
-    return ['anchor', ...PR.PROPS.map((x) => x.id)].filter((id) => A.reveal.props.has(id));
+    if (A.reveal.props.has('keyed')) { const ids = propsOf(p).filter((x) => x.chans.some((c) => PR.keyed(chs[c]))).map((x) => x.id); return ids.length ? ids : null; }
+    return ['anchor', ...propsOf(p).map((x) => x.id)].filter((id) => A.reveal.props.has(id));
   }
   return open ? 'all' : null;
 }
@@ -1337,10 +1344,10 @@ function timeline() {
     if (!rows) continue;
     const pad = `padding-left:${22 + l.depth * 12}px`;
     if (rows === 'all') html += `<div class="tlrow grp"><div class="tllab" style="${pad}">Transform</div><div class="tltrack" style="width:${W}px"></div></div>`;
-    for (const id of rows === 'all' ? ['anchor', ...PR.PROPS.map((x) => x.id)] : rows) {
+    for (const id of rows === 'all' ? ['anchor', ...propsOf(p).map((x) => x.id)] : rows) {
       html += id === 'anchor'
         ? `<div class="tlrow ch prop"><div class="tllab" style="${pad}">${anchorCtl(p)}</div><div class="tltrack" style="width:${W}px"></div></div>`
-        : `<div class="tlrow ch prop"><div class="tllab" style="${pad}">${propCtl(p, PR.propOf(id))}</div><div class="tltrack" style="width:${W}px">${propTrack(p, PR.propOf(id), W)}</div></div>`;
+        : `<div class="tlrow ch prop"><div class="tllab" style="${pad}">${propCtl(p, propOf(id))}</div><div class="tltrack" style="width:${W}px">${propTrack(p, propOf(id), W)}</div></div>`;
     }
   }
   if (!L.length) html += '<div class="empty">This state shows no parts.</div>';
@@ -1399,11 +1406,11 @@ function wireProps(box) {
     if (d.gtog) return grpToggleKey(grpOf(d.gtog));
     if (d.ggo) { const [g, dir] = d.ggo.split('|'); return grpGo(grpOf(g), +dir); }
     if (d.toggle) { const was = d.toggle && b.getAttribute('aria-expanded') === 'true'; A.reveal = null; was ? A.open.delete(d.toggle) : A.open.add(d.toggle); return timeline(); }
-    if (d.sw) { const [p, id] = d.sw.split('|'); return toggleStopwatch(p, PR.propOf(id)); }
+    if (d.sw) { const [p, id] = d.sw.split('|'); return toggleStopwatch(p, propOf(id)); }
     if (d.chain) { linked(d.chain) ? A.unlinked.add(d.chain) : A.unlinked.delete(d.chain); return timeline(); }
-    if (d.ktog) { const [p, id] = d.ktog.split('|'); return toggleKey(p, PR.propOf(id)); }
-    if (d.kgo) { const [p, id, dir] = d.kgo.split('|'); return goKey(p, PR.propOf(id), +dir); }
-    if (d.reset) { const [p, id] = d.reset.split('|'); return resetChannels(PR.propOf(id).chans.map((c) => `${p}|${c}`)); }
+    if (d.ktog) { const [p, id] = d.ktog.split('|'); return toggleKey(p, propOf(id)); }
+    if (d.kgo) { const [p, id, dir] = d.kgo.split('|'); return goKey(p, propOf(id), +dir); }
+    if (d.reset) { const [p, id] = d.reset.split('|'); return resetChannels(propOf(id).chans.map((c) => `${p}|${c}`)); }
     if (d.rename) return renameLayer(d.rename, box.querySelector('.phead .lname'));
   });
   box.addEventListener('change', (ev) => {
@@ -1433,8 +1440,8 @@ wireProps($('tlGrid'));
 wireProps($('aProps'));
 
 // Hot text: drag to scrub, click to type. Anchor points edit the joint.
-const stepOf = (h) => (h.dataset.anchor != null || h.dataset.pwidth != null ? 0.1 : PR.propOf(h.dataset.chan).step);
-const hotValue = (h) => (h.dataset.pwidth != null ? pathPaint(h.dataset.file, +h.dataset.pwidth).width : h.dataset.anchor != null ? anchorOf(h.dataset.part)[+h.dataset.anchor] : PR.show(PR.propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
+const stepOf = (h) => (h.dataset.anchor != null || h.dataset.pwidth != null ? 0.1 : propOf(h.dataset.chan).step);
+const hotValue = (h) => (h.dataset.pwidth != null ? pathPaint(h.dataset.file, +h.dataset.pwidth).width : h.dataset.anchor != null ? anchorOf(h.dataset.part)[+h.dataset.anchor] : PR.show(propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
 // The shared hot text (editor/ui.js) with Animate's values.
 const HOT = { value: hotValue, step: stepOf, set: (h, v) => hotSet(h, v), fmt: (v) => fmt(v), cancel: () => timeline(), clamp: (h, v) => (h.dataset.chan === 'opacity' ? Math.max(0, Math.min(100, v)) : v) };
 const hotDown = (ev, h) => UI.scrub(ev, h, HOT);
@@ -1443,8 +1450,9 @@ function hotSet(h, v) { if (h.dataset.pwidth != null) return setPaint(h.dataset.
 
 // A new value at the playhead (editor/props.js decides: key or hold).
 function setProp(part, chan, shown) {
-  const prop = PR.propOf(chan), st = stateOf(), F = st.frames;
+  const prop = propOf(chan), st = stateOf(), F = st.frames;
   const next = { [chan]: PR.unshow(prop, shown) };
+  if (/^k:/.test(chan)) next[chan] = Math.max(0, Math.min(1, next[chan])); // a key shape shows 0 to 100%
   if (prop.id === 'scale' && linked(part)) { const o = chan === 'sx' ? 'sy' : 'sx'; next[o] = PR.linkedScale(valueNow(part, chan), valueNow(part, o), next[chan]); }
   // An animated property keys all its channels together, as After Effects does.
   const on = prop.chans.some((c) => PR.keyed(chanOf(part, c)));
@@ -1610,8 +1618,8 @@ const lookName = (state) => (LOOK_RE.test(state) && state !== 'drawn' ? state : 
 async function askScope(what, label) {
   return UI.win({
     title: `Edit ${label}'s ${what}`,
-    body: `Should this change ${label} only in "${A.state}", or in every animation?\n\nThis animation only adds a look of ${label} for ${A.state} (an expression option you can pick for other states too). All animations changes ${label} as drawn.`,
-    buttons: [{ label: 'All animations', value: 'all' }, { label: 'This animation only', value: 'this', primary: true }],
+    body: `Should this change ${label} only in "${A.state}", or in every animation?\n\nThis animation only adds a look of ${label} for ${A.state} (an expression option you can pick for other states too). All animations changes ${label} as drawn.${what === 'shape' ? `\n\nA key shape makes ${label} a dynamic layer: you move its points into another shape (a mouth wide open, say), and animations blend between the drawing and it smoothly, keyed like any property.` : ''}`,
+    buttons: [...(what === 'shape' ? [{ label: 'A key shape', value: 'key' }] : []), { label: 'All animations', value: 'all' }, { label: 'This animation only', value: 'this', primary: true }],
   });
 }
 // The rest of the character for the shape editor, dimmed where it is now:
@@ -1637,6 +1645,50 @@ function stageContext(part, runs, svgText) {
   copy.setAttribute('overflow', 'visible');
   return { node: copy, matrix: toRoot.multiply(P).inverse() };
 }
+// A part that is a dynamic layer: edit one of its key shapes, make one, or the drawing.
+async function keyScope(label, keys) {
+  return UI.win({
+    title: `Edit ${label}'s shape`,
+    body: `${label} is a dynamic layer: animations blend its drawing toward its key shapes (${keys.join(', ')}). Edit a key shape, add one, or change the drawing itself in every animation.`,
+    buttons: [...keys.map((k) => ({ label: `Key shape: ${k}`, value: `key:${k}` })), { label: 'New key shape…', value: 'key' }, { label: 'The drawing', value: 'all', primary: true }],
+  });
+}
+// A key shape: a copy of the part whose points move (the same points: none added
+// or removed, so it blends). New ones start as the drawing.
+async function editKeyShape(part, file, label, key) {
+  if (!key) {
+    const v = await UI.form({
+      title: `New key shape for ${label}`,
+      intro: 'A name for the shape you will move the points into (open, wide, smile, puff). Its amount is a property in Animate, 0 to 100%.',
+      fields: [{ k: 'key', label: 'Name', placeholder: 'open' }],
+      ok: 'Make it',
+      check: (x) => (/^[a-zA-Z][a-zA-Z0-9-]*$/.test(x.key) ? null : 'Letters, digits and -, starting with a letter'),
+    });
+    if (!v) return;
+    key = v.key;
+  }
+  const post = async (body) => { const r = await fetch(U(`/studio/${encodeURIComponent(cur.name)}/shapekey`), { method: 'POST', body: JSON.stringify({ file, key, ...body }) }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+  let made;
+  try { made = await post({}); } catch (e) { return say(String(e.message || e), true); }
+  const svg = await (await fetch(U(`/edit/${encodeURIComponent(cur.dir)}/${made.name}.svg?t=${Date.now()}`))).text();
+  const ed = ShapeEditor.open({
+    mount: $('aWork'), svg, title: `${label}: ${key}`,
+    context: stageContext(part, [`${file}_drawn`], svg),
+    crumbs: [cap1(D.name), label, `key shape ${key}`],
+    scope: { value: 'key', options: [{ value: 'key', label: `Key shape: ${key}` }], text: () => `Editing: ${label}'s key shape "${key}": move points, don't add or remove them` },
+    appearance: () => openAppearance(part),
+    done: async (text) => {
+      const r = await fetch(U(`/svg/${encodeURIComponent(cur.dir)}/${made.name}`), { method: 'POST', body: text });
+      if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      const c = await post({ check: true });
+      await reloadAnim(); refreshStatus();
+      if (c.problem) { say(`Saved, but ${label} can't blend into "${key}": ${c.problem}. Keep the same points as the drawing.`, true); return true; }
+      say(`Saved: ${label}'s key shape "${key}". Key how much of it shows with the "Shape: ${key}" property. Build puts it in the app.`);
+      return true;
+    },
+  });
+  ed.say(made.created ? `"${key}" starts as ${label}'s drawing: move its points into the new shape. Adding or removing points stops it blending.` : `${label}'s key shape "${key}": move its points.`);
+}
 async function isolatePart(part, file = null) {
   if (!cur.parts) return say(`${cur.name} has no parts to edit yet: press From drawing in the Build tab.`, true);
   if (A.playing && A.p) pause();
@@ -1648,8 +1700,10 @@ async function isolatePart(part, file = null) {
   }
   file = file || runs[0];
   const label = labelOf(part);
-  let look = lookIn(file, A.state), scope = look ? 'this' : await askScope('shape', label);
+  const keyed = keysOfPart(part);
+  let look = lookIn(file, A.state), scope = look ? 'this' : keyed.length ? await keyScope(label, keyed) : await askScope('shape', label);
   if (!scope) return;
+  if (scope === 'key' || scope.startsWith('key:')) return editKeyShape(part, file, label, scope.slice(4) || null);
   if (scope === 'this' && !look) look = lookName(A.state);
   const load = async (f) => (await fetch(U(`/edit/${encodeURIComponent(cur.dir)}/${f}.svg?t=${Date.now()}`))).text();
   const hasLook = (o) => !!D.paths[`${file}_${o}`];
@@ -1948,7 +2002,7 @@ function propsPanel() {
       <div class="pid">id ${esc(p)}${lab.auto === false ? ` · was “${esc(lab.made)}”` : ''}</div>
       <div class="group">Transform · ${esc(A.state)}</div>
       <div class="prow">${anchorCtl(p)}</div>` +
-      PR.PROPS.map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + appearanceButton(p);
+      propsOf(p).map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + appearanceButton(p);
   }
   keyPanel();
 }
@@ -1957,7 +2011,7 @@ function keyPanel() {
   const box = $('aKey');
   const sel = [...A.sel].map((s) => { const [p, c, i] = s.split('|'); return { p, c, i: +i }; }).filter((o) => { const v = chanOf(o.p, o.c); return Array.isArray(v) && v[o.i]; });
   if (!sel.length) { box.innerHTML = ''; return; }
-  const k0 = chanOf(sel[0].p, sel[0].c)[sel[0].i], F = stateOf().frames, prop = PR.propOf(sel[0].c);
+  const k0 = chanOf(sel[0].p, sel[0].c)[sel[0].i], F = stateOf().frames, prop = propOf(sel[0].c);
   const one = sel.length === 1 || sel.every((o) => o.p === sel[0].p && nearT(chanOf(o.p, o.c)[o.i].t, k0.t));
   box.innerHTML = `<div class="group">Keyframe${sel.length > 1 && !one ? 's' : ''}</div><p><b>${one ? `${esc(labelOf(sel[0].p))} · ${prop.label}` : `${sel.length} keys`}</b>${one ? ` at frame ${Math.round(k0.t * F)}` : ''}</p>
     ${one ? `<label class="inp">frame <input id="kFrame" type="number" min="0" max="${F}" value="${Math.round(k0.t * F)}" style="width:90px" aria-label="Keyframe's frame"></label>` : ''}

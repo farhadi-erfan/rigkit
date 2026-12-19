@@ -237,7 +237,8 @@ function animationRml(build, name, id, frames, loop, pose, pad) {
   let out = `${pad}<LinearAnimation loopValue="${loop ? 'loop' : 'oneShot'}" duration="${frames}" name="${esc(name)}" id="${id}">\n`;
   for (const partName of Object.keys(pose)) {
     if (!build.parts[partName]) continue; // this character has no such part
-    const channels = pose[partName];
+    // Key shape amounts (k:<key>, dynamic layers) are the SVG's: the Rive export keeps the drawing.
+    const channels = Object.fromEntries(Object.entries(pose[partName]).filter(([ch]) => CHANNELS[ch]));
     if (!Object.keys(channels).length) continue;
     out += `${pad}    <KeyedObject objectId="${build.parts[partName].id}">\n`;
     for (const ch of Object.keys(channels)) out += channelRml(build, partName, ch, channels[ch], frames, pad + '        ');

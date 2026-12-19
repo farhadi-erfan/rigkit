@@ -144,14 +144,14 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   return { ...out, states };
 }
 
-function readRig(ch, { edits = true, paint = true } = {}) {
+function readRig(ch, { edits = true, paint = true, warn: tell = null } = {}) {
   if (!fs.existsSync(ch.rig)) throw new Error(`${ch.rig} not found: run the character's draw script first`);
   const rig = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
   if (rig.rigkit !== 1) throw new Error(`${ch.rig} is not a rigkit rig (expected "rigkit": 1)`);
   // The character's studio edits (edits/pivots.json beside its rig) go on top.
   if (!edits) return { ...rig, name: ch.name };
   // Parts-layout edits (edits/parts.json, edited shapes), then pivot overrides.
-  const warn = (m) => { if (!WARNED.has(m)) { WARNED.add(m); console.warn(`rigkit: ${ch.name}: ${m}`); } };
+  const warn = tell || ((m) => { if (!WARNED.has(m)) { WARNED.add(m); console.warn(`rigkit: ${ch.name}: ${m}`); } });
   const withParts = require('./partedits').apply(rig, path.dirname(ch.rig), warn);
   // Renames (edits/names.json), then pivots (by the new names).
   const N = require('./names');

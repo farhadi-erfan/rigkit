@@ -104,7 +104,7 @@ function validate(kind, data) {
     if (e.frames != null && !(Number.isInteger(e.frames) && e.frames > 0)) throw new Error(`poses.${state}.frames: a whole number`);
     for (const [part, chs] of Object.entries(e.parts || {})) {
       for (const [ch, v] of Object.entries(chs)) {
-        if (!CHANNELS.includes(ch)) throw new Error(`poses.${state}.${part}: unknown channel "${ch}"`);
+        if (!CHANNELS.includes(ch) && !/^k:[a-zA-Z][a-zA-Z0-9-]*$/.test(ch)) throw new Error(`poses.${state}.${part}: unknown channel "${ch}" (rot, x, y, sx, sy, opacity, or k:<key shape> for a dynamic layer)`);
         if (typeof v !== 'number' && !isKeys(v)) throw new Error(`poses.${state}.${part}.${ch}: a number or keys [{t, v, ease}]`);
       }
     }

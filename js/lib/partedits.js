@@ -89,7 +89,7 @@ function drawing(charDir, pe = read(charDir)) {
   const out = {};
   for (const [file, e] of Object.entries(pe.parts)) {
     if (!e.shapes) continue;
-    const made = !!(e.split || e.add || e.variant);
+    const made = !!(e.split || e.add || e.variant || e.keyOf);
     const now = made ? null : drawnHash(charDir, file);
     out[file] = { changed: made || !e.drawn || !now ? null : now !== e.drawn, made, hash: e.drawn || null };
   }
@@ -188,7 +188,7 @@ function merge(fresh, pe) {
   const out = fresh.map((e) => e.slice());
   const at = new Map(out.map((e, i) => [fileName(e[0]), e]));
   for (const [file, edit] of Object.entries(pe.parts)) {
-    if (edit.split || edit.variant || (edit.add && !at.has(file))) continue; // added parts are placed below
+    if (edit.split || edit.variant || edit.keyOf || (edit.add && !at.has(file))) continue; // added parts are placed below
     const e = at.get(file);
     if (!e) { warnings.push(`${file}: no such part in parts/ any more (draw.py changed?); its edit is kept but not shown`); continue; }
     if (edit.layout) {
@@ -315,7 +315,7 @@ function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
   for (const run of runs.values()) run.next = run.node.children[run.to] || null;
   const drew = drawing(charDir, pe);
   for (const [file, edit] of Object.entries(pe.parts)) {
-    if (edit.split || edit.add || edit.variant) continue;
+    if (edit.split || edit.add || edit.variant || edit.keyOf) continue;
     const run = runs.get(file);
     if (!run) { warn(`edits/parts.json: "${file}" isn't a part of this rig any more; skipped`); continue; }
     if (drew[file] && drew[file].changed) warn(`edits/parts/${file}.svg: draw.py draws ${file} differently since its shapes were edited; the edit is kept. rigkit parts <char> revert ${file} goes back to the drawing, keep ${file} keeps the edit and stops this note`);
@@ -344,6 +344,26 @@ function apply(rig, charDir, warn = () => {}, pe = read(charDir)) {
       nodes.push({ kind: 'part', name: o.name, pivot: run.node.pivot, opacity: 0, variant: { of: file, option: o.option }, children: shapes });
     }
     r[1] = nodes;
+  }
+  // Key shapes (shapekeys.js): each run's drawing (as edited and moved) gets
+  // its key shapes, moved the same, for the dynamic layer to blend.
+  const SK = require('./shapekeys');
+  for (const [file, keys] of Object.entries(SK.keysOf(pe))) {
+    const run = runs.get(file);
+    if (!run) { warn(`edits/parts.json: key shapes of "${file}", which isn't a part of this rig any more; skipped`); continue; }
+    if (vars[file]) { warn(`edits/parts.json: ${file} has shape variants and key shapes; a part can have one or the other, so its key shapes are skipped`); continue; }
+    const r = replaced.find((x) => x[0] === run);
+    const base = r ? r[1] : run.node.children.slice(run.from, run.to);
+    const edit = pe.parts[file] || {};
+    const A = edit.layout && edit.base ? moveOf(edit) : null;
+    const keyed = {};
+    for (const k of keys) {
+      let shapes = shapesFor(k.name, run.view);
+      if (!shapes) { warn(`edits/parts.json: "${k.name}" has no shapes (edits/parts/${k.name}.svg); skipped`); continue; }
+      if (A && !identity(A)) shapes = xform(shapes, rigMove(A, run.view), A.a * A.d - A.b * A.c);
+      keyed[k.key] = shapes;
+    }
+    SK.attach(run.node.name, base, keyed, require('./svg').shapeSvg, warn);
   }
   replaced.sort((x, y) => y[0].from - x[0].from);
   for (const [run, shapes] of replaced) run.node.children.splice(run.from, run.to - run.from, ...shapes);
