@@ -3,7 +3,8 @@
 // from: the Rive file (rive.js) and the animated SVG (svg.js).
 //
 // A pose is {partName: {channel: value}}. Channels: rot (degrees, clockwise),
-// x, y (offsets from rest, rig units), sx, sy (scale), opacity. A value is a
+// x, y (offsets from rest, rig units), sx, sy (scale), opacity, and k:<key>
+// (how much of a dynamic layer's key shape shows, 0..1: shapekeys.js). A value is a
 // number (held) or keys from motion.js (swing, keys, repeat).
 'use strict';
 
@@ -182,7 +183,7 @@ function resolve(rig, setup, opts = {}) {
   // Every animated property keyed in every state: a property a state doesn't
   // key would otherwise keep whatever the previous state left (Rive), or
   // jump (CSS).
-  const rest = (part, ch) => (ch === 'opacity' ? parts[part].opacity : REST[ch]);
+  const rest = (part, ch) => (ch === 'opacity' ? parts[part].opacity : ch.startsWith('k:') ? 0 : REST[ch]);
   for (const s of states) {
     const full = {};
     for (const [part, chs] of Object.entries(used)) {

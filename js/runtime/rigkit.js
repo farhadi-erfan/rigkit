@@ -28,6 +28,9 @@
   rk.art = rk.art || {};
 
   const styled = new WeakMap(); // root (document or shadow root) -> Set(names)
+  // Puppets with dynamic layers: reshapeAll() draws them at once after a seek.
+  const shaped = new Set();
+  rk.reshapeAll = () => { for (const p of shaped) p.reshape(); };
   function addStyle(root, art) {
     const seen = styled.get(root) || new Set();
     styled.set(root, seen);
@@ -93,6 +96,44 @@
       this.state = art.meta.states[0];
       this.blendMs = opts.blendMs; // override meta.blendMs (0: snap)
       for (const [name, def] of Object.entries(art.meta.inputs)) if (def.default != null) this.set(name, def.default);
+      // Dynamic layers (meta.dynamic): parts whose drawing blends key shapes by
+      // amounts the CSS animates (--rk-k-<key> on the part); reshaped each frame.
+      this._dyn = [];
+      for (const [part, d] of Object.entries(art.meta.dynamic || {})) {
+        const el = this.svg.querySelector(`g.p-${part}`);
+        if (!el) continue;
+        const shapes = [];
+        for (const [i, attrs] of Object.entries(d.shapes)) {
+          const sh = this.svg.querySelector(`[data-rk-s="${part}:${i}"]`);
+          if (sh) shapes.push({ el: sh, attrs: Object.entries(attrs).map(([a, g]) => ({ a, bits: g.tmpl.split('#'), base: g.base, keys: g.keys })) });
+        }
+        if (shapes.length) this._dyn.push({ el, keys: d.keys, shapes, was: '' });
+      }
+      if (this._dyn.length) shaped.add(this);
+      if (this._dyn.length && typeof requestAnimationFrame === 'function') {
+        const tick = () => { if (!this._dyn) return; this.reshape(); this._raf = requestAnimationFrame(tick); };
+        this._raf = requestAnimationFrame(tick);
+      }
+    }
+    // Dynamic layers to the amounts the CSS shows now (each frame by itself;
+    // call it after seeking paused animations to draw that moment at once).
+    reshape() {
+      for (const d of this._dyn || []) {
+        const cs = getComputedStyle(d.el);
+        const w = d.keys.map((k) => { const v = parseFloat(cs.getPropertyValue(`--rk-k-${k}`)); return Number.isFinite(v) ? v : 0; });
+        const sig = w.map((v) => v.toFixed(4)).join(',');
+        if (sig === d.was) continue;
+        d.was = sig;
+        for (const sh of d.shapes) for (const at of sh.attrs) {
+          let out = at.bits[0];
+          for (let i = 0; i < at.base.length; i++) {
+            let v = at.base[i];
+            for (let j = 0; j < d.keys.length; j++) { const kn = at.keys[d.keys[j]]; if (w[j] && kn) v += (kn[i] - at.base[i]) * w[j]; }
+            out += Math.round(v * 1000) / 1000 + at.bits[i + 1];
+          }
+          sh.el.setAttribute(at.a, out);
+        }
+      }
     }
     // Colour slots (rigkit parts <char> slot): {hair: 'red'} picks an option,
     // {hair: ['#b8432f', '#7a2a1d']} gives colours; null puts a slot back as drawn.
@@ -170,6 +211,9 @@
       }
     }
     destroy() {
+      if (this._raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._raf);
+      this._dyn = null;
+      shaped.delete(this);
       this.svg.remove();
     }
   }

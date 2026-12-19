@@ -165,6 +165,64 @@ function dropVariant(cfg, ch, file, option) {
   if (changed) E.write(ch, 'poses', poses);
   return name;
 }
+// ---- key shapes: a dynamic layer's shapes (shapekeys.js) -------------------------
+// A key shape of a run's art: edits/parts/<file>__<key>.svg, a copy of its art
+// as it is now (so it starts the same: move its points). -> {name, file, key, created}
+function makeKey(cfg, ch, file, key) {
+  const SK = require('./shapekeys');
+  const charDir = path.dirname(ch.rig);
+  key = String(key || '').trim();
+  if (!SK.KEY_RE.test(key)) throw new Error(`a key shape's name: letters, digits and -, starting with a letter (open, smile, puff): got "${key}"`);
+  const pe = PE.read(charDir);
+  const e = pe.parts[file] || {};
+  if (e.variant || e.keyOf) throw new Error(`${file} is itself a ${e.variant ? 'look' : 'key shape'} of ${e.variant || e.keyOf}: give ${e.variant || e.keyOf} the key shape`);
+  if (PE.variantsOf(pe)[file]) throw new Error(`${file} has expression looks (shape variants): a part has looks or key shapes, not both`);
+  const svg = svgText(charDir, file);
+  if (!svg) throw new Error(`${ch.name} has no part "${file}" (rigkit parts ${ch.name} list)`);
+  const name = SK.keyName(file, key);
+  const created = !pe.parts[name];
+  if (created) {
+    if (fs.existsSync(path.join(partsDirOf(charDir), name + '.svg'))) throw new Error(`"${name}" is already a part`);
+    fs.mkdirSync(path.dirname(PE.svgOf(charDir, name)), { recursive: true });
+    fs.writeFileSync(PE.svgOf(charDir, name), svg);
+    pe.parts[name] = { keyOf: file, key, shapes: true };
+    PE.write(charDir, pe);
+  } else if (pe.parts[name].keyOf !== file) throw new Error(`"${name}" is already a part`);
+  return { name, file, key, created };
+}
+// Drop a key shape: its drawing, and every state's keys for it.
+function dropKey(cfg, ch, file, key) {
+  const SK = require('./shapekeys');
+  const charDir = path.dirname(ch.rig), name = SK.keyName(file, key);
+  const pe = PE.read(charDir);
+  if (!pe.parts[name] || pe.parts[name].keyOf !== file) throw new Error(`${file} has no key shape "${key}"`);
+  delete pe.parts[name];
+  fs.rmSync(PE.svgOf(charDir, name), { force: true });
+  PE.write(charDir, pe);
+  // Its amounts go too (on whichever part holds the run).
+  const E = require('./edits');
+  const poses = E.read(ch, 'poses');
+  let changed = false;
+  for (const e of Object.values(poses)) for (const chs of Object.values(e.parts || {})) if (chs[`k:${key}`] !== undefined && !Object.keys(SK.keysOf(pe)).some((f) => SK.keysOf(pe)[f].some((x) => x.key === key))) { delete chs[`k:${key}`]; changed = true; }
+  if (changed) E.write(ch, 'poses', poses);
+  return name;
+}
+// Every key shape: [{name, file, key, part (the part it reshapes), states: [states that key it]}].
+function keyList(cfg, ch) {
+  const SK = require('./shapekeys');
+  const charDir = path.dirname(ch.rig);
+  const { setupFor, readRig } = require('./config');
+  const rig = readRig(ch);
+  const owner = {};
+  const walk = (n) => { if (n.kind !== 'part') return; for (const c of n.children) { if (c.kind === 'part') walk(c); else if (c.keys) for (const k of Object.keys(c.keys)) (owner[k] = owner[k] || new Set()).add(n.name); } };
+  Object.values(rig.views).forEach(walk);
+  const poses = setupFor(cfg, ch).poses;
+  const table = typeof poses === 'function' ? poses(ch.options || {}) : poses || {};
+  return Object.entries(SK.keysOf(PE.read(charDir))).flatMap(([file, ks]) => ks.map((k) => {
+    const parts = [...(owner[k.key] || [])];
+    return { name: k.name, file, key: k.key, part: parts[0] || null, works: parts.length > 0, states: Object.keys(table).filter((s) => parts.some((p) => ((table[s].parts || {})[p] || {})[`k:${k.key}`] !== undefined)) };
+  }));
+}
 // Every variant: [{name, group (the part's file), option, states: [states showing it]}].
 function variantList(cfg, ch) {
   const charDir = path.dirname(ch.rig);
@@ -253,7 +311,7 @@ function layers(cfg, ch) {
   const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
   const pe = PE.read(d);
   // The parts as the Parts tab edits them: shape variants (per-state looks) aren't layers of their own.
-  const withParts = PE.apply(raw, d, () => {}, { ...pe, parts: Object.fromEntries(Object.entries(pe.parts).filter(([, e]) => !e.variant)) });
+  const withParts = PE.apply(raw, d, () => {}, { ...pe, parts: Object.fromEntries(Object.entries(pe.parts).filter(([, e]) => !e.variant && !e.keyOf)) });
   const map = N.read(d);
   const runs = PE.runsOf(withParts);
   const filesOf = {};
@@ -484,4 +542,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };
+module.exports = { makeKey, dropKey, keyList, makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };

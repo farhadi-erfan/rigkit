@@ -343,9 +343,30 @@ function partsCmd(argv) {
       const f = OPS.setPathD(charDir, v.name, +i, String(opt.d));
       return say(`${file} path ${i} in the "${v.option}" look only${v.created ? ' (new: a copy of the part to start from)' : ''}; saved to ${rel(f)}.${v.state ? ` ${v.state} shows it.` : ` No state shows it yet (rigkit parts ${ch.name} variant ${file} ${v.option} --state <state>).`} rigkit build puts it in the app.`);
     }
+    // --key <name>: move the points of a key shape (a dynamic layer's), made from the part if new.
+    if (opt.key !== undefined) {
+      if (opt.key === true) throw new Error('--key <name>: the key shape\'s name (open)');
+      const k = OPS.makeKey(cfg, ch, file, String(opt.key));
+      const f = OPS.setPathD(charDir, k.name, +i, String(opt.d));
+      return say(`${file} path ${i} in its "${k.key}" key shape${k.created ? ' (new: a copy of the part to start from)' : ''}; saved to ${rel(f)}. Keep the same points (move them, don't add or remove); key how much shows with rigkit anim ${ch.name} key <state> <part> --at <t> --shape ${k.key}:1`);
+    }
     if (opt.state !== undefined) throw new Error('--state goes with --expression <name> (the look that state shows)');
     const f = OPS.setPathD(charDir, file, +i, String(opt.d));
     return say(`${file} path ${i}: new outline in every state; saved to ${rel(f)}. Its shapes are now this edit, not draw.py's (rigkit parts ${ch.name} revert ${file} goes back). rigkit build puts it in the app.`);
+  }
+  // Key shapes: a dynamic layer's shapes, blended by amounts the states key.
+  if (sub === 'keys') {
+    const list = OPS.keyList(cfg, ch);
+    return out(list, opt.json, () => list.length ? list.map((k) => `${k.file}: ${k.key} (${k.name})  ${k.works ? `reshapes ${k.part}; ${k.states.length ? `keyed in ${k.states.join(', ')}` : 'no state keys it yet'}` : 'NOT USED: it doesn\'t match the drawing (rigkit build says why)'}`).join('\n') : `${ch.name} has no key shapes (rigkit parts ${ch.name} key <part> <name> makes one)`);
+  }
+  if (sub === 'key') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    const file = p.files[0], name = pos[3];
+    if (!name) throw new Error('key <part> <name> [--drop]: a key shape of the part (a dynamic layer: open, smile...), a copy of its drawing whose points you move');
+    if (opt.drop) { const n = OPS.dropKey(cfg, ch, file, name); return say(`dropped ${n} and its keys`); }
+    const k = OPS.makeKey(cfg, ch, file, name);
+    return say(`${file}: key shape ${k.key}${k.created ? ` made (${rel(require('./partedits').svgOf(charDir, k.name))}, a copy of ${file}: move its points, keep their number)` : ' exists'}. Edit it: rigkit parts ${ch.name} path ${pos[2]} <i> --d "M..." --key ${k.key}; show it: rigkit anim ${ch.name} key <state> <part> --at <t> --shape ${k.key}:1`);
   }
   // Shape variants: a part's look for some states only.
   if (sub === 'variants') {
@@ -427,7 +448,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its
@@ -546,9 +567,19 @@ function animCmd(argv) {
     const vals = {};
     for (const [flag, c] of Object.entries(CH)) if (opt[flag] !== undefined) vals[c] = num(opt[flag], flag);
     if (opt.scale !== undefined) { vals.sx = num(opt.scale, 'scale'); vals.sy = vals.sx; }
+    // A dynamic layer's key shapes: --shape open:0.8,smile:0.3 (how much of each shows, 0..1).
+    if (opt.shape !== undefined) {
+      for (const pair of String(opt.shape).split(',')) {
+        const [k, v] = pair.split(/[:=]/);
+        if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(k || '') || v === undefined) throw new Error('--shape <key>:<0..1>[,<key>:<0..1>] (rigkit parts <char> keys lists the key shapes)');
+        const x = num(v, 'shape');
+        if (x < 0 || x > 1) throw new Error(`--shape ${k}: 0 (the drawing) to 1 (all of the key shape)`);
+        vals[`k:${k}`] = x;
+      }
+    }
     const near = (k) => Math.abs(k.t - t) < 0.5 / e.frames;
     if (sub === 'key') {
-      if (!Object.keys(vals).length) throw new Error('key: give values (--rot, --x, --y, --sx, --sy, --scale, --opacity)');
+      if (!Object.keys(vals).length) throw new Error('key: give values (--rot, --x, --y, --sx, --sy, --scale, --opacity, --shape key:0..1)');
       if (opt.ease && !EASES.includes(opt.ease)) throw new Error(`--ease is one of ${EASES.join(', ')}`);
       for (const [c, v] of Object.entries(vals)) {
         const ks = keysOf(c).filter((k) => !near(k));
@@ -559,7 +590,7 @@ function animCmd(argv) {
         // animate away from it), never a second key at 0.
         if (ks.length === 1) {
           if (ks[0].t < 0.5 / e.frames) ks.push({ t: 1, v });
-          else ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 });
+          else ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 }); // k:<key> rests at 0 (the drawing)
         }
         pp[c] = ks.length === 1 ? ks[0].v : ks;
       }
@@ -822,6 +853,10 @@ function animCmd(argv) {
       const fk = require('./posetake').faceKeys(bvh.take, setup.switches || {}, r.span);
       if (Object.keys(fk.keys).length) res.switches = fk.keys;
       res.face = fk.used;
+      // Dynamic layers whose key shapes a face can show (open, smile...): smoothly.
+      const sk = require('./posetake').shapeKeys(bvh.take, require('./ops').keyList(cfg, ch).filter((k) => k.works).map((k) => ({ part: k.part, key: k.key })), r.span);
+      for (const [part, chans] of Object.entries(sk.keys)) r.keys[part] = { ...(r.keys[part] || {}), ...chans };
+      if (Object.keys(sk.used).length) res.shapes = sk.used;
       // What the camera didn't see is said once (not as joints the rig lacks).
       if (bvh.take.missing && bvh.take.missing.length) for (let i = r.notes.length - 1; i >= 0; i--) if (/^no joint for|^no thigh with/.test(r.notes[i])) r.notes.splice(i, 1);
       r.notes.push(...bvh.take.notes, ...fk.notes);
@@ -846,6 +881,7 @@ function animCmd(argv) {
       `${res.clip.file}: ${res.clip.joints} joints, ${res.clip.frames} frames at ${res.clip.fps} fps (${res.clip.seconds}s); using ${r.span[0]}s-${r.span[1]}s as ${r.frames} frames at 60 fps, seen from the ${view} view`,
       ...Object.entries(r.map).map(([p, j]) => `  ${p.padEnd(12)} <- ${j}`),
       ...(r.travel != null ? [`the actor travels ${r.travel} rig units over the span (in place here): move the character that far per loop so the feet don't skate${res.applied ? '; saved as the state\'s ground for rigkit gait' : ''}`] : []),
+      ...Object.entries(res.shapes || {}).flatMap(([p, ks]) => Object.entries(ks).map(([k, a]) => `  ${p}'s key shape ${k} <- ${a}, every frame`)),
       ...r.notes.map((n) => `note: ${n}`),
       res.applied ? `keyed ${res.applied.parts.length} parts in ${st}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))} (rigkit gait ${ch.name} checks the feet; undo with rigkit anim ${ch.name} reset ${st} <part>)` : '(--apply --state S writes these as keys)',
     ].join('\n'));

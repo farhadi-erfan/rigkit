@@ -151,6 +151,7 @@
         a.pause();
         a.currentTime = Math.max(0, (T - this.births.get(a)) * 1000);
       }
+      if (rk.reshapeAll) rk.reshapeAll(); // dynamic layers drawn for this moment
     }
 
     seek(t) {
