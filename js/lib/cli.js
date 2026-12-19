@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
+const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'no-body', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -784,7 +784,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--no-body] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -857,6 +857,24 @@ function animCmd(argv) {
       const sk = require('./posetake').shapeKeys(bvh.take, require('./ops').keyList(cfg, ch).filter((k) => k.works).map((k) => ({ part: k.part, key: k.key })), r.span);
       for (const [part, chans] of Object.entries(sk.keys)) r.keys[part] = { ...(r.keys[part] || {}), ...chans };
       if (Object.keys(sk.used).length) res.shapes = sk.used;
+      // A dynamic layer that is one option of an expression group (a mouth that
+      // lip syncs among other mouths): the group shows it throughout, as the
+      // key shapes do the moving.
+      for (const part of Object.keys(sk.used)) {
+        for (const [group, g] of Object.entries(setup.switches || {})) {
+          const opt = Object.entries((g && g.options) || {}).find(([, ps]) => ps.includes(part));
+          if (!opt) continue;
+          res.switches = { ...(res.switches || {}), [group]: [{ t: 0, v: opt[0] }] };
+          res.face = { ...(res.face || {}), [group]: { [opt[0]]: 'held: its key shapes move' } };
+        }
+      }
+      // --no-body (lip sync): only the face: key shapes and expressions.
+      if (opt['no-body']) {
+        for (const [part, chans] of Object.entries(r.keys)) { for (const c of Object.keys(chans)) if (!c.startsWith('k:')) delete chans[c]; if (!Object.keys(chans).length) delete r.keys[part]; }
+        delete r.travel;
+        for (let i = r.notes.length - 1; i >= 0; i--) if (!/face|expression|key shape/.test(r.notes[i])) r.notes.splice(i, 1);
+        r.notes.push('only the face is used (--no-body): the body keeps its own motion');
+      }
       // What the camera didn't see is said once (not as joints the rig lacks).
       if (bvh.take.missing && bvh.take.missing.length) for (let i = r.notes.length - 1; i >= 0; i--) if (/^no joint for|^no thigh with/.test(r.notes[i])) r.notes.splice(i, 1);
       r.notes.push(...bvh.take.notes, ...fk.notes);

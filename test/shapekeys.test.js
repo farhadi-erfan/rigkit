@@ -89,6 +89,7 @@ try {
   fs.writeFileSync(take, JSON.stringify({ 'rigkit-pose': 1, fps: 30, width: 640, height: 480, frames: fr }));
   const res = json('anim', 'cat', 'from-mocap', take, '--state', 'idle', '--keys');
   assert.deepStrictEqual(res.shapes, { mOpen: { ah: 'jaw open' } });
+  assert.deepStrictEqual(res.switches.mouth, [{ t: 0, v: 'open' }], 'the lip-syncing mouth is the one shown');
   const ks = res.keys.mOpen['k:ah'];
   assert.ok(ks.length > 4 && Math.max(...ks.map((k) => k.v)) > 0.9 && Math.min(...ks.map((k) => k.v)) < 0.05, JSON.stringify(ks));
   // By name: a mouth's visemes; elsewhere expressions; unknown names left alone.
@@ -96,6 +97,39 @@ try {
   const sk = T.shapeKeys(info, [{ part: 'mOpen', key: 'oo' }, { part: 'mOpen', key: 'zork' }, { part: 'browL', key: 'angry' }], [0, 1.9]);
   assert.deepStrictEqual(Object.keys(sk.keys), [], 'nothing moved but the jaw');
   assert.ok(sk.notes.some((n) => /zork/.test(n)));
+  // --no-body: only the face (lip sync); a take with a body keys no body part.
+  const withBody = JSON.parse(fs.readFileSync(take, 'utf8'));
+  const nb = json('anim', 'cat', 'from-mocap', take, '--state', 'idle', '--keys', '--no-body');
+  assert.deepStrictEqual(Object.keys(nb.keys), ['mOpen']);
+  assert.deepStrictEqual(Object.keys(nb.keys.mOpen), ['k:ah']);
+  assert.ok(withBody.frames.length);
+
+  // The Animate assistant: a part's own key shapes are channels, 0..1.
+  const AS = require(path.join(tmp, 'js/lib/assistant'));
+  const actx = { name: 'cat', box: [100, 100], anchor: 'feet', tree: { front: [{ name: 'mOpen', depth: 1, pivot: [0, 0] }] }, states: [{ name: 'idle', frames: 60, loop: true }], state: { name: 'idle', frames: 60, loop: true, parts: {} }, switches: [], inputs: [], views: ['front'], shapeKeys: { mOpen: ['ah'] } };
+  assert.ok(AS.animSchema(actx).properties.states.items.properties.channels.items.properties.channel.enum.includes('k:ah'));
+  assert.ok(/lip|sounds/.test(AS.animPrompt(actx, 'make it talk', [])));
+  const an = AS.animNormalize({ reply: '', changed: [], inputs: [], states: [{ name: 'idle', existing: true, view: '', expressions: [], frames: 0, loop: true, channels: [{ part: 'mOpen', channel: 'k:ah', keys: [{ t: 0, v: 0, ease: 'linear' }, { t: 0.5, v: 7, ease: 'linear' }, { t: 1, v: 0, ease: 'linear' }] }, { part: 'mOpen', channel: 'k:nope', keys: [{ t: 0, v: 1, ease: 'linear' }] }] }] }, actx);
+  assert.deepStrictEqual(an.poses.idle.parts.mOpen['k:ah'].map((k) => k.v), [0, 1, 0]);
+  assert.ok(an.notes.some((n) => /nope/.test(n)));
+
+  // The Parts assistant: key shapes drawn with the part (a redraw in cubics),
+  // kept when they match it, skipped with the reason when not.
+  const PA = require(path.join(tmp, 'js/lib/partassist'));
+  const cfg2 = C.load(path.join(tmp, 'rigkit.config.js')), ch2 = cfg2.characters.find((c) => c.name === 'cat');
+  const { ctx: pctx, state: pst } = PA.context(cat, ch2, C.readRig(ch2), 'front', C.setupFor(cfg2, ch2));
+  assert.deepStrictEqual(pctx.keys, { mOpen: ['ah'] });
+  assert.ok(/Dynamic layers/.test(AS.partsPrompt(pctx, 'a mouth that can lip sync', [])));
+  const ell = (cx, cy, rx, ry) => { const k = 0.5523; return `M${cx - rx} ${cy} C${cx - rx} ${cy - ry * k} ${cx - rx * k} ${cy - ry} ${cx} ${cy - ry} C${cx + rx * k} ${cy - ry} ${cx + rx} ${cy - ry * k} ${cx + rx} ${cy} C${cx + rx} ${cy + ry * k} ${cx + rx * k} ${cy + ry} ${cx} ${cy + ry} C${cx - rx * k} ${cy + ry} ${cx - rx} ${cy + ry * k} ${cx - rx} ${cy} Z`; };
+  const P = (d) => ({ d, fill: '#5A2430', stroke: '#3B2A20', stroke_width: 4 });
+  const raw = { reply: '', changed: [], transforms: [], restyles: [], splits: [], shapes: [{ part: 'mWavy', new: false, parent: '', group: '', option: '', base_part: '', base_option: '', paths: [P(ell(372, 332, 16, 6))] }], key_shapes: [{ part: 'mWavy', key: 'ee', paths: [P(ell(372, 332, 26, 5))] }, { part: 'mWavy', key: 'oo', paths: [P('M360 330 L380 330 L370 340 Z')] }] };
+  const norm = AS.partsNormalize(raw, pctx);
+  const prop = PA.propose(norm, cat, pst, C.setupFor(cfg2, ch2));
+  assert.ok(prop.summary.includes('key shape ee for mWavy'), prop.summary.join('; '));
+  assert.ok(norm.notes.some((n) => /oo doesn't match/.test(n)), norm.notes.join('; '));
+  PA.writeSet(cat, prop.set);
+  assert.ok(json('parts', 'cat', 'keys').some((k) => k.key === 'ee' && k.part === 'mWavy' && k.works));
+
   console.log('shapekeys ok');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

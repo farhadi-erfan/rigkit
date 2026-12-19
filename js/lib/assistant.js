@@ -120,9 +120,11 @@ async function ask(set, prompt, schema, name = 'rigkit_change', image = null, { 
 }
 
 // ---- animation: schema, prompt, checking ---------------------------------------
-function animSchema() {
+// ctx (optional): the character's dynamic layers add their k:<key> channels.
+const keyChannels = (ctx) => [...new Set(Object.values((ctx && ctx.shapeKeys) || {}).flat().map((k) => `k:${k}`))];
+function animSchema(ctx = null) {
   const key = { type: 'object', properties: { t: { type: 'number' }, v: { type: 'number' }, ease: { type: 'string', enum: EASES } }, required: ['t', 'v', 'ease'], additionalProperties: false };
-  const channel = { type: 'object', properties: { part: { type: 'string' }, channel: { type: 'string', enum: CHANNELS }, keys: { type: 'array', items: key } }, required: ['part', 'channel', 'keys'], additionalProperties: false };
+  const channel = { type: 'object', properties: { part: { type: 'string' }, channel: { type: 'string', enum: [...CHANNELS, ...keyChannels(ctx)] }, keys: { type: 'array', items: key } }, required: ['part', 'channel', 'keys'], additionalProperties: false };
   const held = { type: 'object', properties: { part: { type: 'string' }, channel: { type: 'string', enum: CHANNELS }, value: { type: 'number' } }, required: ['part', 'channel', 'value'], additionalProperties: false };
   return {
     type: 'object',
@@ -179,7 +181,7 @@ function animPrompt(ctx, message, history) {
 Parts (a tree; each turns about its pivot, in rig units; children move with their parent):
 ${parts}
 
-Channels: rot (degrees, positive = clockwise), x and y (offset from rest in rig units; negative y is up), sx and sy (scale, 1 = rest), opacity (0..1). A channel is keys {t, v, ease} with t from 0 to 1 over the state (60 frames a second); ease shapes the segment that starts at the key (inout, in, out, linear, hold). Parts you don't give stay as they are.
+Channels: rot (degrees, positive = clockwise), x and y (offset from rest in rig units; negative y is up), sx and sy (scale, 1 = rest), opacity (0..1).${Object.keys(ctx.shapeKeys || {}).length ? ` Dynamic layers (parts whose shape blends smoothly into key shapes): ${Object.entries(ctx.shapeKeys).map(([p, ks]) => `${p}: ${ks.join(', ')}`).join('; ')}. Their channel k:<key> (0 = as drawn, 1 = all of that key shape; several can mix) changes the shape itself: use it for a mouth talking or opening, a cheek puffing, a chest breathing. To make a mouth say words, key its shapes along the sounds (ah/open for a, ee/wide for e and i, oo for u and w, oh for o, m for m b p, f for f v), a key every 4-8 frames, back to 0 between words.` : ''} A channel is keys {t, v, ease} with t from 0 to 1 over the state (60 frames a second); ease shapes the segment that starts at the key (inout, in, out, linear, hold). Parts you don't give stay as they are.
 
 States (in order): ${ctx.states.map((s) => `${s.name}${s.view ? ` [${s.view}]` : ''} ${s.frames}f${s.loop ? ' loop' : ''}`).join(', ')}.
 ${ctx.switches.length ? `Expression groups a state can pick: ${ctx.switches.map((s) => `${s.name}: ${s.options.join(', ')}`).join('; ')}.\n` : ''}Inputs: ${ctx.inputs.map((i) => `${i.name} (${i.kind}${i.kind === 'blend' ? ` ${i.from}..${i.to}` : ''})`).join(', ') || 'none'}.
@@ -200,7 +202,10 @@ function animNormalize(raw, ctx) {
   const allParts = new Set(Object.values(ctx.tree).flat().map((p) => p.name));
   const big = Math.max(ctx.box[0], ctx.box[1]);
   const LIMITS = { rot: [-400, 400], x: [-big, big], y: [-big, big], sx: [0.05, 4], sy: [0.05, 4], opacity: [0, 1] };
+  for (const k of keyChannels(ctx)) LIMITS[k] = [0, 1];
   const rest = (ch) => (ch === 'sx' || ch === 'sy' || ch === 'opacity' ? 1 : 0);
+  // A part's own key shapes only (k:open on a part without one does nothing).
+  const fits = (part, ch) => CHANNELS.includes(ch) || (ch.startsWith('k:') && ((ctx.shapeKeys || {})[part] || []).includes(ch.slice(2)));
   const known = new Map(ctx.states.map((s) => [s.name, s]));
   const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
   const poses = {};
@@ -212,7 +217,7 @@ function animNormalize(raw, ctx) {
     const parts = {};
     for (const c of st.channels || []) {
       if (!allParts.has(c.part)) { notes.push(`no part "${c.part}"; skipped`); continue; }
-      if (!CHANNELS.includes(c.channel)) continue;
+      if (!fits(c.part, c.channel)) { if (String(c.channel).startsWith('k:')) notes.push(`${c.part} has no key shape "${String(c.channel).slice(2)}"; skipped`); continue; }
       const [lo, hi] = LIMITS[c.channel];
       const keys = (c.keys || []).slice(0, 40).map((k) => ({ t: num(k.t, 0, 1, 0), v: +num(k.v, lo, hi, rest(c.channel)).toFixed(3), ease: EASES.includes(k.ease) ? k.ease : 'inout' })).sort((a, b) => a.t - b.t);
       if (!keys.length) continue;
@@ -235,7 +240,7 @@ function animNormalize(raw, ctx) {
   const pose = (list) => {
     const out = {};
     for (const c of list || []) {
-      if (!allParts.has(c.part) || !CHANNELS.includes(c.channel)) continue;
+      if (!allParts.has(c.part) || !fits(c.part, c.channel)) continue;
       const [lo, hi] = LIMITS[c.channel];
       (out[c.part] = out[c.part] || {})[c.channel] = +num(c.value, lo, hi, rest(c.channel)).toFixed(3);
     }
@@ -278,13 +283,18 @@ function partsSchema() {
           additionalProperties: false,
         },
       },
+      key_shapes: {
+        type: 'array',
+        description: 'make a part a dynamic layer: each key shape is the part\'s paths with their points moved into another shape (a mouth saying ah, ee, oo), blended in smoothly by animations',
+        items: { type: 'object', properties: { part: { type: 'string', description: 'an existing part, or one added in shapes in this answer' }, key: { type: 'string', description: 'the key shape\'s name: for a mouth that lip syncs ah, ee, oo, oh, m, f; else open, smile, puff...' }, paths: { type: 'array', items: pathT, description: 'the part\'s paths in the same order, each with exactly the same commands and number of points as the drawing, only the coordinates moved; same paint' } }, required: ['part', 'key', 'paths'], additionalProperties: false },
+      },
       splits: {
         type: 'array',
         description: 'move some of a part\'s paths, exactly as drawn, into a new part of their own (a child of that part, turning about its own middle)',
         items: { type: 'object', properties: { part: { type: 'string', description: 'the part to split' }, paths: { type: 'array', items: { type: 'integer' }, description: 'indices of its paths (as listed) that go to the new part' }, name: { type: 'string', description: 'the new part\'s short camelCase name' } }, required: ['part', 'paths', 'name'], additionalProperties: false },
       },
     },
-    required: ['reply', 'changed', 'transforms', 'restyles', 'shapes', 'splits'],
+    required: ['reply', 'changed', 'transforms', 'restyles', 'shapes', 'key_shapes', 'splits'],
     additionalProperties: false,
   };
 }
@@ -302,6 +312,7 @@ Parts, back to front (box = x y width height; a part's paths are listed by index
 ${lines.join('\n')}
 
 Expression groups (a state shows one option): ${ctx.groups.map((g) => `${g.name}: ${g.options.join(', ')}`).join('; ') || 'none'}.
+Dynamic layers (key shapes a part blends into): ${Object.entries(ctx.keys || {}).map(([p, ks]) => `${p}: ${ks.join(', ')}`).join('; ') || 'none'}.
 
 ${history.length ? 'Earlier in this conversation:\n' + history.map((h) => `${h.role}: ${h.text}`).join('\n') + '\n\n' : ''}The user asks: ${message}
 
@@ -309,6 +320,7 @@ Answer with changes only:
 - transforms: move (dx, dy), scale (scale_x, scale_y, 1 = same) and rotate parts, relative to where they are now.
 - restyles: recolour (fill_from -> fill_to, applied to fills and outlines of that colour) or change outline width.
 - shapes: redraw an existing part (new false, all its paths), or add a new part (new true) with a short camelCase name, the part it hangs on (parent), and for an expression option its group and option. A new option of an existing group (a frowning mouth) goes on the same parent as the group's other options and sits where they sit. For a NEW group (e.g. eyes: open / wink) give base_part (the existing part that is the default) and base_option.
+- key_shapes: make a part a dynamic layer whose shape animations blend smoothly (not swap): for each key shape, the part's paths again in the same order with the same commands and number of points, only the points moved. A mouth that should lip sync gets ah (open), ee (wide), oo (small round), oh (round), m (closed, lips pressed) and f (lower lip tucked), each in the same paths as the mouth at rest; draw it so every shape is made of the same points (a closed outline of the lips, plus its inside if any), e.g. a mouth of 8 cubic segments in one path. Draw a new mouth in shapes and its key shapes here in the same answer when asked for a mouth that can talk or lip sync. Prefer key shapes to expression options when the user wants smooth movement, talking or lip sync. If the part's drawing uses commands you may not write (arcs, relative ones) or has too few points to bend, redraw it in shapes in the same answer (the same look, in M/L/C/Q/Z with enough points) and match the key shapes to that.
 - splits: when things drawn together in one part should move apart (a brow and whiskers inside the head), move their paths (by index) into a new part, exactly as drawn: give the part, the path indices and a new name. Prefer this to redrawing when the user asks to separate or break out a piece. To split several pieces out, give one split per piece (a path goes to one new part only).
 Paths: absolute M, L, C, Q and Z only, at most 200 points per path, inside the stage. Fill "none" for an open stroke.
 If the request is unclear, change nothing and ask in "reply".`;
@@ -396,7 +408,25 @@ function partsNormalize(raw, ctx) {
     taken.add(name);
     splits.push({ part: p.name, paths: idx, name });
   }
-  return { reply: String(raw.reply || '').slice(0, 600), changed: changedOf(raw), transforms, restyles, shapes, splits, notes };
+  // Key shapes: paths like a shape's, checked; whether they match the drawing is checked on proposing.
+  const keyShapes = [];
+  const newParts = new Set(shapes.filter((x) => x.new).map((x) => x.part));
+  for (const k of (raw.key_shapes || []).slice(0, 12)) {
+    const part = String(k.part || ''), key = String(k.key || '');
+    if (!have.has(part) && !newParts.has(part)) { notes.push(`key shape ${key} of "${part}": no such part in this view; skipped`); continue; }
+    if (!/^[a-zA-Z][a-zA-Z0-9-]{0,20}$/.test(key)) { notes.push(`key shape "${key}" of ${part}: a name of letters, digits and -; skipped`); continue; }
+    if (keyShapes.some((x) => x.part === part && x.key === key)) continue;
+    const paths = [];
+    for (const p of (k.paths || []).slice(0, 24)) {
+      const bad = checkPath(p.d, ctx.stage);
+      if (bad) { paths.length = 0; notes.push(`${part}'s key shape ${key}: a path is unusable (${bad}); skipped`); break; }
+      const fill = p.fill === 'none' || HEX.test(p.fill || '') ? p.fill : 'none';
+      const stroke = p.stroke === 'none' || HEX.test(p.stroke || '') ? p.stroke : 'none';
+      paths.push({ d: String(p.d).trim().replace(/\s+/g, ' '), fill, stroke, width: stroke === 'none' ? 0 : num(p.stroke_width, 0.5, 40, ctx.line) });
+    }
+    if (paths.length) keyShapes.push({ part, key, paths });
+  }
+  return { reply: String(raw.reply || '').slice(0, 600), changed: changedOf(raw), transforms, restyles, shapes, keyShapes, splits, notes };
 }
 
 module.exports = { withEffort, effortNow, EFFORTS, settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };
