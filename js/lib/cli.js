@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'no-body', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
+const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'no-body', 'no-reach', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -784,7 +784,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--no-body] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--no-body] [--no-reach] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -849,6 +849,14 @@ function animCmd(argv) {
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
     if (detected) { res.detected = detected; r.notes.unshift(`the ${view} view, picked because ${detected.why}`); }
     res.loop = loops;
+    // A captured take on a front view: where the person touched their head or
+    // brought their hands together, the character's hands go there too.
+    if (bvh.take && bvh.take.body && !faceOnly && !opt['no-reach'] && ['front', 'back', 'quarter'].includes(kindOf(view))) {
+      const take = { ...bvh.take, width: bvh.take.width, height: bvh.take.height };
+      const rr = require('./reach').reach(r.keys, { take, span: r.span, frames: r.frames, map: r.map, root: rig.views[view] });
+      r.notes.push(...rr.notes);
+      if (rr.contacts.head || rr.contacts.hands) res.reach = rr.contacts;
+    }
     // A captured take's face: the character's expressions over the same span.
     if (bvh.take && !opt['no-face']) {
       const fk = require('./posetake').faceKeys(bvh.take, setup.switches || {}, r.span);

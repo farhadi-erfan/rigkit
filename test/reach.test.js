@@ -1,0 +1,60 @@
+// Reaching: a short-armed, big-headed figure's hands land on its head where
+// the person's did (copying angles alone leaves them at the chin).
+'use strict';
+const assert = require('assert');
+const R = require('../js/lib/reach');
+
+// Two-bone solve reaches a point in range, elbow on the side it was.
+{
+  const S = [0, 0], T = [3, 4];
+  const [u, v] = R.solve(S, T, 3, 3, 0);
+  const E = [3 * Math.cos(u * Math.PI / 180), 3 * Math.sin(u * Math.PI / 180)];
+  const H = [E[0] + 3 * Math.cos(v * Math.PI / 180), E[1] + 3 * Math.sin(v * Math.PI / 180)];
+  assert.ok(Math.hypot(H[0] - 3, H[1] - 4) < 1e-3, 'the hand reaches the target');
+}
+
+// A figure: torso, a big head (radius 20 at [50, 20]), short arms from the shoulders at y 45.
+const rect = (x0, y0, x1, y1) => ({ kind: 'svg', paths: [{ closed: true, start: [x0, y0], segs: [{ p: [x1, y0] }, { p: [x1, y1] }, { p: [x0, y1] }] }] });
+const part = (name, pivot, shapes, children = []) => ({ kind: 'part', name, pivot, children: [...shapes, ...children] });
+const root = part('rig', [50, 100], [], [part('torso', [50, 80], [rect(48, 40, 52, 80)], [
+  part('head', [50, 40], [rect(30, 0, 70, 40)]),
+  part('armL', [46, 45], [rect(45, 45, 47, 58)], [part('foreL', [46, 58], [rect(45, 58, 47, 70)])]),
+  part('armR', [54, 45], [rect(53, 45, 55, 58)], [part('foreR', [54, 58], [rect(53, 58, 55, 70)])]),
+])]);
+const map = { armL: 'LeftArm', foreL: 'LeftForeArm', armR: 'RightArm', foreR: 'RightForeArm', head: 'Head' };
+
+// The person (picture 0..1, square): head between the ears at y 0.3, both
+// wrists on top of the head, shoulders at y 0.5.
+const pts = Array.from({ length: 33 }, () => [0.5, 0.5]);
+const set = (k, x, y) => { pts[k] = [x, y]; };
+set(7, 0.45, 0.3); set(8, 0.55, 0.3); // ears (the person's left ear is picture right of the right one: mirrored, fine)
+set(11, 0.6, 0.5); set(12, 0.4, 0.5); // shoulders
+set(15, 0.52, 0.24); set(16, 0.48, 0.24); // wrists on top of the head
+const take = { fps: 30, width: 100, height: 100, frames: Array.from({ length: 30 }, (_, k) => ({ t: k / 30, i: pts })) };
+
+// The copied angles: arms hanging (rot 0) -> hands far below the head.
+const keys = { armL: { rot: 0 }, foreL: { rot: 0 }, armR: { rot: 0 }, foreR: { rot: 0 } };
+const r = R.reach(keys, { take, span: [0, 0.97], frames: 58, map, root });
+assert.ok(r.contacts.head > 0.9, 'a hand on the head the whole time');
+assert.ok(r.notes.some((n) => /reaching/.test(n)));
+
+// Where the hands end up: forward kinematics from the keyed angles.
+const geo = R.geometry(root);
+for (const [arm, fore] of [['armL', 'foreL'], ['armR', 'foreR']]) {
+  const g = R.armOf(geo, arm, fore);
+  const rA = keys[arm].rot[10].v, rF = keys[fore].rot[10].v;
+  const up = (g.restA + rA) * Math.PI / 180, fo = (g.restF + rA + rF) * Math.PI / 180;
+  const H = [g.S[0] + g.a * Math.cos(up) + g.b * Math.cos(fo), g.S[1] + g.a * Math.sin(up) + g.b * Math.sin(fo)];
+  // The head is 0..40 high; the arms (25 long, from y 45) reach y 20 at most:
+  // the hand gets as high as it can, near the head's middle, not left at the hip.
+  assert.ok(H[1] < 25, `${arm}: the hand goes up to the head (y ${H[1].toFixed(1)})`);
+  assert.ok(Math.abs(H[0] - 50) < 12, `${arm}: and over it (x ${H[0].toFixed(1)})`);
+}
+
+// Nothing near the head or each other: the keys are left alone.
+const far = pts.map((p) => p.slice()); far[15] = [0.75, 0.8]; far[16] = [0.25, 0.8];
+const k2 = { armL: { rot: 5 }, foreL: { rot: 0 }, armR: { rot: -5 }, foreR: { rot: 0 } };
+const r2 = R.reach(k2, { take: { ...take, frames: take.frames.map((f) => ({ ...f, i: far })) }, span: [0, 0.97], frames: 58, map, root });
+assert.strictEqual(r2.notes.length, 0);
+assert.strictEqual(k2.armL.rot, 5, 'untouched');
+console.log('reach ok');
