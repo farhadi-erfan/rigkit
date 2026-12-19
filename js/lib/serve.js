@@ -49,7 +49,7 @@ function inside(root, rel) {
 // A file the server may hand out from the project or rigkit's folder: inside
 // it, no dotfile or dot-directory on the way (.env, .git, .rigkit), and a
 // type the pages use (art, images, video, pages, scripts, data, Rive).
-const PUBLIC = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm', '.m4v', '.riv', '.wasm', '.map']);
+const PUBLIC = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm', '.m4v', '.mp3', '.wav', '.ogg', '.m4a', '.riv', '.wasm', '.map']);
 function publicFile(root, rel) {
   const segs = String(rel).split(/[\\/]+/).filter(Boolean);
   if (segs.some((x) => x.startsWith('.'))) return null;
@@ -441,6 +441,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (p === '/') return pageFile(res, path.join(KIT, page), B);
     if (p === '/source') return pageFile(res, path.join(KIT, 'editor', 'source.html'), B);
     if (p === '/parts') return pageFile(res, path.join(KIT, 'editor', 'editor.html'), B);
+    if (p === '/scenarios') return pageFile(res, path.join(KIT, 'editor', 'scenarios.html'), B);
+    if (p === '/scenario-monitor') return pageFile(res, path.join(KIT, 'editor', 'scenario-monitor.html'), B);
     if (p.startsWith('/studio/')) return studio(req, res, p, config, root).catch((e) => (e.status === 409 ? send(res, 409, JSON.stringify({ error: e.message, fallback: e.fallback, fallbackKind: e.fallbackKind }), 'application/json') : send(res, e.configError ? 422 : 400, e.message)));
     if (p === '/source-dirs') return send(res, 200, JSON.stringify(findSources(root)), 'application/json');
     let s = p.match(/^\/source\/([^/]+)$/);
@@ -582,11 +584,11 @@ async function studio(req, res, p, configFile, root) {
   if (p === '/studio/motion-upload') {
     if (req.method !== 'POST') throw new Error('POST the file');
     const name = String(new URL(req.url, 'http://x').searchParams.get('name') || '');
-    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv)$/i) || [])[0];
-    if (!ext) throw new Error('a .bvh, .fbx, .glb, .gltf, .dae, Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file');
+    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv|pose\.json)$/i) || [])[0];
+    if (!ext) throw new Error('a .bvh, .fbx, .glb, .gltf, .dae, Stick Nodes .nodemc/.stknds/.nodes, Pivot .piv file or a captured take');
     const buf = await new Promise((ok, no) => { const c = []; let n = 0; req.on('data', (d) => { n += d.length; if (n > 64 << 20) { no(new Error('over 64 MB')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); });
     fs.mkdirSync(motionDir, { recursive: true });
-    const token = `${Date.now().toString(36)}-${name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').slice(0, 60)}${ext.toLowerCase()}`;
+    const token = `${Date.now().toString(36)}-${name.slice(0, -ext.length).replace(/[^\w-]+/g, '_').slice(0, 60)}${ext.toLowerCase()}`;
     fs.writeFileSync(path.join(motionDir, token), buf);
     return json({ token });
   }
@@ -626,6 +628,65 @@ async function studio(req, res, p, configFile, root) {
     let out = r.stdout; try { out = JSON.parse(r.stdout); } catch (e) { /* text */ }
     return json({ out });
   }
+  // Scenarios (scenario.js): the Scenarios tab reads, edits and exports them.
+  if (p.startsWith('/studio/scenario')) {
+    const SC = require('./scenario');
+    const q = new URL(req.url, 'http://x').searchParams;
+    const body = async () => (req.method === 'POST' ? JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}') : {});
+    const out = path.join(path.dirname(configFile), 'exports');
+    if (p === '/studio/scenarios') {
+      // The scenarios, and what they can use: each character's animations and inputs, and its built art.
+      const chars = cfg.characters.map((ch) => {
+        let states = [], inputs = {};
+        try { const st = require('./config').setupFor(cfg, ch); states = Object.keys(st.states); const d = typeof st.inputs === 'function' ? st.inputs(ch.options || {}) : st.inputs || {}; inputs = Object.fromEntries(Object.entries(d).filter(([, x]) => x && !x.views).map(([k, x]) => [k, { type: x.type || (typeof x.default === 'boolean' ? 'boolean' : 'number'), default: x.default, min: x.min, max: x.max }])); } catch (e) { /* not drawn yet */ }
+        const art = path.join(cfg.out, ch.name + '.rigkit.js');
+        return { name: ch.name, states, inputs, art: fs.existsSync(art) ? '/' + rel(art) + '?v=' + Math.round(fs.statSync(art).mtimeMs) : null };
+      });
+      return json({ scenarios: SC.list(configFile), characters: chars, eases: SC.EASES });
+    }
+    if (p === '/studio/scenario' && req.method === 'GET') {
+      const s = SC.read(configFile, q.get('name'));
+      const vid = path.join(out, s.name + '.mp4');
+      return json({ scenario: s, warnings: SC.check(configFile, s), assets: '/' + rel(SC.assetsOf(configFile, s.name)) + '/', video: fs.existsSync(vid) ? { at: fs.statSync(vid).mtimeMs } : null });
+    }
+    if (p === '/studio/scenario' && req.method === 'POST') {
+      // {name, op} one change, {name, scenario} the whole thing (undo), {name, create: {…settings}}, {name, remove: true}.
+      const a = await body();
+      if (a.create) {
+        if (!SC.NAME.test(a.name || '')) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
+        if (fs.existsSync(SC.fileOf(configFile, a.name))) throw new Error(`there's a scenario called ${a.name} already`);
+        const n = SC.write(configFile, SC.blank(a.name, a.create));
+        return json({ scenario: n, warnings: SC.check(configFile, n) });
+      }
+      if (a.remove) { require('child_process').execFileSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'scenario', 'rm', a.name, '--config', configFile]); return json({ ok: true }); }
+      const s = a.scenario ? SC.normalize(a.scenario, a.name) : SC.apply(SC.read(configFile, a.name), a.op || {});
+      s.name = a.name;
+      const n = SC.write(configFile, s);
+      return json({ scenario: n, warnings: SC.check(configFile, n) });
+    }
+    if (p === '/studio/scenario-asset' && req.method === 'POST') {
+      // A picture or sound for a scenario (raw body, ?name=&file=), into scenarios/<name>/.
+      const name = q.get('name'), f = path.basename(String(q.get('file') || ''));
+      SC.read(configFile, name);
+      if (!/^[\w .()-]+\.(png|jpe?g|webp|svg|gif|mp3|wav|ogg|m4a)$/i.test(f)) throw new Error('a picture (png, jpg, webp, svg, gif) or a sound (mp3, wav, ogg, m4a)');
+      const buf = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); });
+      fs.mkdirSync(SC.assetsOf(configFile, name), { recursive: true });
+      fs.writeFileSync(path.join(SC.assetsOf(configFile, name), f), buf);
+      return json({ file: f });
+    }
+    if (p === '/studio/scenario-html') {
+      const s = SC.read(configFile, q.get('name'));
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...(q.get('download') ? { 'Content-Disposition': `attachment; filename="${s.name}.html"` } : {}) });
+      return res.end(SC.html(configFile, s));
+    }
+    if (p === '/studio/scenario-video') {
+      const s = SC.read(configFile, q.get('name'));
+      const f = path.join(out, s.name + '.mp4');
+      if (!fs.existsSync(f)) throw new Error('no video yet: make one with Export video');
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store', 'Content-Length': fs.statSync(f).size, ...(q.get('download') ? { 'Content-Disposition': `attachment; filename="${s.name}.mp4"` } : {}) });
+      return fs.createReadStream(f).pipe(res);
+    }
+  }
   if (p === '/studio/run') {
     if (req.method !== 'POST') throw new Error('POST a step');
     const a = JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}');
@@ -646,7 +707,12 @@ async function studio(req, res, p, configFile, root) {
       if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error('a name of lowercase letters, digits and -');
       if (fs.existsSync(path.join(cfgDir, 'characters', name))) throw new Error(`characters/${name} exists already`);
       cmd = process.execPath; args = [kit, 'init', name, ...(a.topdown ? ['--topdown'] : [])]; label = `New character ${name}`;
-    } else throw new Error('unknown step (build, rive, draw, init)');
+    } else if (a.step === 'scenario-video') {
+      const SC = require('./scenario');
+      SC.read(configFile, a.name);
+      fs.mkdirSync(path.join(cfgDir, 'exports'), { recursive: true });
+      cmd = process.execPath; args = [kit, 'scenario', 'export', a.name, '--mp4', path.join(cfgDir, 'exports', a.name + '.mp4'), '--config', configFile]; label = `Video of ${a.name}`;
+    } else throw new Error('unknown step (build, rive, draw, init, scenario-video)');
     const id = ++JOB_ID;
     const shown = cmd === process.execPath ? ['rigkit', ...args.slice(1)] : [path.basename(cmd), ...args];
     const job = { label, log: [`$ ${shown.map((x) => (x.includes(path.sep) ? path.relative(cfgDir, x) : x)).join(' ')}\n`], done: false, code: null };
@@ -754,7 +820,7 @@ async function studio(req, res, p, configFile, root) {
     }
     return json(await OPS.askBehavior(cfg, e, a.doc, a.message, { history: a.history || [], expect: a.expect }));
   }
-  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|ours))?$/);
+  const m = p.match(/^\/studio\/([\w-]+)(?:\/(edits\/(?:pivots|poses|inputs|labels|paint)|assist|preview|parts-assist|partset|apply-anim|variant|shapekey|ours))?$/);
   const ch = m && cfg.characters.find((c) => c.name === m[1]);
   if (!ch) throw new Error('no such character');
   if (m[2] && m[2].startsWith('edits/')) {
@@ -792,6 +858,25 @@ async function studio(req, res, p, configFile, root) {
     else if (option === 'drawn') { if (!state) throw new Error('drawn: in which state?'); OPS.pickVariant(cfg, ch, file, 'drawn', state); r = { group: file, option, state }; }
     else r = OPS.makeVariant(cfg, ch, file, option, { state });
     return json({ ...r, variants: OPS.variantList(cfg, ch) });
+  }
+  // Key shapes (a dynamic layer's: shapekeys.js): make one (a copy of the
+  // part's art, its points to move), drop one, or check one after an edit.
+  // {file, key, drop?, check?} -> {name, keys, problem?}
+  if (m[2] === 'shapekey') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const file = String(a.file || ''), key = String(a.key || '');
+    let r = {};
+    if (a.drop) r = { name: OPS.dropKey(cfg, ch, file, key), dropped: true };
+    else if (!a.check) r = OPS.makeKey(cfg, ch, file, key);
+    // Whether it blends: the build's note about it, if any.
+    const notes = [];
+    readRig(ch, { warn: (m) => notes.push(m) });
+    const problem = notes.find((n) => n.includes(`key shape "${key}"`)) || null;
+    // In the studio's words: what's wrong (the studio gives its own advice).
+    const count = problem && problem.match(/ has (\d+ shapes where the drawing has \d+)/);
+    const diff = problem && problem.match(/doesn't match the drawing \((.*)\): move/);
+    return json({ ...r, keys: OPS.keyList(cfg, ch), problem: !problem ? null : count ? `it has ${count[1]}` : diff ? `its points differ (${diff[1]})` : "it doesn't match the drawing" });
   }
   // ---- Parts: the assistant, and the whole parts-edit set (apply / undo) ----
   const PA = require('./partassist');

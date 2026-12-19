@@ -55,7 +55,9 @@ function markup(rig, prefix, blendParts) {
     }
     const masks = p.children.filter((c) => c.maskName);
     for (const m of masks) defs.push(`<clipPath id="${prefix}-${m.maskName}" clipPathUnits="userSpaceOnUse"><polygon class="p-${p.name}" points="${m.points.map(pt).join(' ')}"/></clipPath>`);
-    let inner = p.children.map(node).join('');
+    // A dynamic layer's shapes carry data-rk-s="<part>:<i>" for the runtime to reshape.
+    let k = 0;
+    let inner = p.children.map((c) => (c.kind !== 'part' && !c.maskName && c.keys ? shapeSvg(c).replace(/^<(\w+)/, `<$1 data-rk-s="${p.name}:${k++}"`) : node(c))).join('');
     if (blendParts.has(p.name)) inner = `<g class="b-${p.name}">${inner}</g>`;
     let g = `<g class="p-${p.name}">${inner}</g>`;
     if (p.clipBy) g = `<g clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
@@ -126,6 +128,8 @@ const declOf = (c) => {
     s += `translate:${n(c.x || 0)}px ${n(c.y || 0)}px;rotate:${n(c.rot || 0)}deg;scale:${n(c.sx == null ? 1 : c.sx)} ${n(c.sy == null ? 1 : c.sy)};`;
   }
   if ('opacity' in c) s += `opacity:${n(c.opacity)};`;
+  // A dynamic layer's key shape amounts (k:<key>): read by the runtime.
+  for (const [ch, v] of Object.entries(c)) if (ch.startsWith('k:')) s += `--rk-k-${ch.slice(2)}:${n(v)};`;
   return s;
 };
 
@@ -155,6 +159,10 @@ function css(rig, R, prefix, blendParts, blendMs = 110) {
   const root = `.${prefix}`;
   const out = [];
   out.push(`${root} { overflow: visible; }`, `${root} g, ${root} polygon { transform-box: view-box; }`);
+  // Key shape amounts are numbers, so their keyframes ease (not jump halfway).
+  const keyNames = new Set();
+  for (const s of R.states) for (const chs of Object.values(s.full)) for (const ch of Object.keys(chs)) if (ch.startsWith('k:')) keyNames.add(ch.slice(2));
+  for (const k of keyNames) out.push(`@property --rk-k-${k} { syntax: '<number>'; inherits: false; initial-value: 0; }`);
   for (const [name, p] of Object.entries(R.parts)) {
     out.push(`${root} .p-${name}${blendParts.has(name) ? `, ${root} .b-${name}` : ''} { transform-origin: ${n(p.pivot[0])}px ${n(p.pivot[1])}px; }`);
   }
@@ -257,10 +265,22 @@ function poseFrame(rig, setup, ch, state, frame) {
   }
   const defs = [];
   const prefix = `rk-${rig.name}`;
-  const node = (p) => {
-    if (p.kind !== 'part') return p.maskName ? '' : shapeSvg(p);
+  const SK = require('./shapekeys');
+  const weightsOf = (part) => {
+    const w = {};
+    for (const [chn, v] of Object.entries((s.full && s.full[part]) || {})) if (chn.startsWith('k:')) w[chn.slice(2)] = valueAt(v, t, s.entry.frames);
+    return w;
+  };
+  const shapeAt = (c, part) => {
+    if (!c.keys) return shapeSvg(c);
+    const m = shapeSvg(c);
+    const keys = Object.fromEntries(Object.entries(c.keys).map(([k, ks]) => [k, SK.geometry(shapeSvg(ks))]));
+    return SK.withAttrs(m, SK.blend(SK.geometry(m), keys, weightsOf(part)));
+  };
+  const node = (p, part) => {
+    if (p.kind !== 'part') return p.maskName ? '' : shapeAt(p, part);
     for (const m of p.children.filter((c) => c.maskName)) defs.push(`<clipPath id="${prefix}-${m.maskName}" clipPathUnits="userSpaceOnUse"><polygon points="${m.points.map(pt).join(' ')}"${(attrs[p.name] || '').replace(/ opacity="[^"]*"/, '')}/></clipPath>`);
-    let g = `<g${attrs[p.name] || ''}>${p.children.map(node).join('')}</g>`;
+    let g = `<g${attrs[p.name] || ''}>${p.children.map((c) => node(c, p.name)).join('')}</g>`;
     if (p.clipBy) g = `<g clip-path="url(#${prefix}-${p.clipBy})">${g}</g>`;
     return g;
   };
@@ -289,6 +309,24 @@ function build(rig, setup, ch, frame, scene = null) {
     if (def.views) inputs[name].views = def.views.map((v) => ({ view: v.view, mirror: !!v.mirror }));
     if (typeof def.blendMs === 'number' && def.blendMs >= 0) inputs[name].blendMs = def.blendMs; // its own transition (0: snap), apart from state changes
   }
+  // Dynamic layers: for each part with key shapes, each reshaped shape's
+  // geometry (the drawing's numbers and each key shape's) for the runtime.
+  const SK = require('./shapekeys');
+  const dynamic = {};
+  const walkDyn = (p) => {
+    if (p.kind !== 'part') return;
+    let k = 0;
+    for (const c of p.children) {
+      if (c.kind === 'part') { walkDyn(c); continue; }
+      if (c.maskName || !c.keys) continue;
+      const d = (dynamic[p.name] = dynamic[p.name] || { keys: [], shapes: {} });
+      const base = SK.geometry(shapeSvg(c));
+      const keys = Object.fromEntries(Object.entries(c.keys).map(([kk, ks]) => [kk, SK.geometry(shapeSvg(ks))]));
+      for (const kk of Object.keys(keys)) if (!d.keys.includes(kk)) d.keys.push(kk);
+      d.shapes[k++] = Object.fromEntries(Object.entries(base.attrs).map(([a, g]) => [a, { tmpl: g.tmpl, base: g.nums, keys: Object.fromEntries(Object.entries(keys).map(([kk, kg]) => [kk, kg.attrs[a].nums])) }]));
+    }
+  };
+  Object.values(rig.views).forEach(walkDyn);
   const meta = {
     name: rig.name,
     box: rig.box,
@@ -299,6 +337,7 @@ function build(rig, setup, ch, frame, scene = null) {
     blendMs: setup.blendMs != null ? setup.blendMs : 110, // how long a state change eases
     scene, // the hash of the scene it was built from (rigkit check)
     inputs,
+    ...(Object.keys(dynamic).length ? { dynamic } : {}),
     colors: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, { colors: v.colors, options: v.options }])),
     rive: { artboard: ch.artboard, stateMachine: setup.stateMachine, viewModel: setup.viewModel || setup.stateMachine, frame, scene },
   };
@@ -306,4 +345,4 @@ function build(rig, setup, ch, frame, scene = null) {
   return { svg, css: css(rig, R, prefix, blendParts, meta.blendMs) + (extra ? '\n' + extra : ''), meta };
 }
 
-module.exports = { build, valueAt, poseFrame };
+module.exports = { build, valueAt, poseFrame, shapeSvg };

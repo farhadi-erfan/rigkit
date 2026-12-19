@@ -60,7 +60,7 @@ assert.deepStrictEqual(bad, [], bad.join('\n'));
 // their styles (but the vector editor's handles, drawn on the art), and no
 // variable the themes don't define.
 const ALLOWED = new Set(['#e0382a', '#2b6cb0']); // Edit shapes: the selected path and its handles, over the art in any theme
-for (const page of ['studio.html', 'editor.html', 'source.html']) {
+for (const page of ['studio.html', 'editor.html', 'source.html', 'scenarios.html', 'scenario-monitor.html']) {
   const html = fs.readFileSync(path.join(ED, page), 'utf8');
   const head = html.slice(0, html.indexOf('</head>'));
   assert.ok(head.includes('/rigkit/editor/theme.css') && head.includes('/rigkit/editor/theme.js'), `${page} loads the theme`);
@@ -73,7 +73,7 @@ for (const page of ['studio.html', 'editor.html', 'source.html']) {
 }
 // The shared look (ui.css, ui.js): theme variables only, and the studio and
 // Parts pages load it.
-for (const f of ['ui.css', 'ui.js']) {
+for (const f of ['ui.css', 'ui.js', 'capture.js']) {
   const src = fs.readFileSync(path.join(ED, f), 'utf8');
   assert.deepStrictEqual([...src.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]), [], `${f}: colours outside the theme`);
   assert.ok(!/rgba?\(/.test(src), `${f}: rgba() outside the theme`);

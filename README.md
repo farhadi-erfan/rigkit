@@ -591,6 +591,7 @@ The tabs:
     - Each message is one paid request; by default the studio asks first.
   - **New expression options are usable in Animate.** They're shapes of their group's layer ("Mouth", "Eyes"), and the Animate assistant knows the new options.
   - **Each expression group is one layer on the timeline** (*Mouth*, *Eyes*, or *Tail shape* for a part's shape variants) with its shape picker at the playhead. With its stopwatch off, the shape holds through the state; turn it on (or Auto-key) and each pick keys a shape at the playhead, held until the next key, so a state can blink or open its mouth halfway through. ◀ ◆ ▶ move between, add and remove keys. Open the layer (▸) to move or scale one of its shapes.
+  - **Dynamic layers (key shapes).** A layer can change its *shape* smoothly instead of switching drawings: edit a part's shape and pick **A key shape** (or, on a part that has some, **Key shape: …** / **New key shape…**). A key shape starts as a copy of the drawing; move its points (don't add or remove any) into the other shape, a mouth wide open, say. The part then gets a **Shape: <name>** property, 0% (as drawn) to 100% (the key shape), keyed like Opacity, and in-between values are real in-between shapes. A key shape whose points don't match the drawing is left out with a note saying why. The animated SVG blends them as it plays (`--rk-k-<name>` on the part, reshaped each frame by `rigkit.js`; still frames and videos too); the Rive export keeps the drawing. From the command line: `rigkit parts cat key mOpen ah` makes one, `rigkit parts cat path mOpen 0 --d "M..." --key ah` edits it, `rigkit parts cat keys` lists them, and `rigkit anim cat key talk mOpen --at 0.5t --shape ah:1` keys it.
 - **Rig:** the joints. The built character at rest has a handle on every joint's pivot. Drag a handle to move the pivot its part turns about, and bend or wiggle any part to check its joint. Saved to `edits/pivots.json`.
 - **Animate:** the character playing through the SVG runtime, laid out like After Effects or Animate: **States** on the left (like Animate's scene list), the stage with a timeline under it, and **Properties** on the right.
   - **View** (top of the pane): *All*, or one view's animations only (*Front*, *Side*…), remembered in the browser. **Plays on** (under the list) sets the view the selected state plays on, saved like any edit; a state keyed on side parts belongs on *Side*. Characters whose views come from an input (top-down `facing`) pick it there instead.
@@ -766,6 +767,42 @@ GITHUB_TOKEN=... rigkit editor --repo https://github.com/you/project.git --branc
   - Chromium never runs on the studio's server.
 - **Publish** (Build tab): an optional hook. With `publish: { url, tokenEnv: 'RIGKIT_PUBLISH_TOKEN', channel: 'beta', channels: ['beta', 'stable'] }` in `rigkit.config.js` (or `RIGKIT_PUBLISH_URL`), the button saves first, then POSTs `{repo, branch, base, commit, pr, channel}` to the URL with `Authorization: Bearer <token>`. Your server builds, signs and publishes; rigkit only calls it.
 
+### Scenarios: characters together on a timeline
+
+A scenario is a sequence, like one in a video editor: several of the project's built characters on one stage, each playing its animations on a timeline, with a camera, captions, sound and markers. Each lives in `scenarios/<name>.json`, with its pictures and sounds in `scenarios/<name>/`.
+
+- **In the studio:** the **Scenarios** tab shows the stage, the characters list, a properties panel and a timeline.
+  - Add a character from the list, and drag it on the stage to place it.
+  - Double-click its row to start an animation there; the animation plays until that character's next clip.
+  - ◆ keys a value (place, size, turn, opacity, front-to-back, or any of the character's variables) at the playhead. Keys ease into the next one: smooth, even, speeds up, slows down, overshoots, or holds.
+  - **Effects** are pictures, text and boxes on the stage, added from the scenario's settings (+ Picture, + Text, + Box). Use them for props, a light beam, a speech balloon, a burst, a flash or a fade to black.
+    - Each one gets a timeline row and is keyed like a character: place, size, turn and opacity. Its text, colours and corners can be keyed too, and those switch at their keys.
+    - **On the screen** keeps it still above everything, which suits a flash or a fade. Otherwise it's in the world and moves with the camera.
+  - Clips, keys, markers, captions and sounds can be dragged along the timeline. Space plays; ← → step a frame; M adds a marker; Ctrl/⌘ Z undoes.
+- **Export:**
+  - **Open player** and **Export page** make one self-contained web page, with the characters, sound and all inlined. Play it full screen to record the screen, or put it on a site. `?t=2.5` opens it at a moment, `?captions=0` hides captions, and `window.show(t)` seeks it from a script.
+  - **Export video** draws every frame in Chromium and makes an MP4 with the sound, using ffmpeg. It needs `rigkit render --setup` once, plus ffmpeg on the PATH.
+- **Command line** (`rigkit scenario`):
+
+```bash
+rigkit scenario new intro --duration 8 --width 1920 --height 1080 --fps 24
+rigkit scenario actor intro add cat --x 600              # starts in idle; --y is where its feet stand
+rigkit scenario clip intro cat 2 wave                    # cat plays wave from 2s ("-" removes)
+rigkit scenario key intro cat x 3 1200 --ease back       # actor x y scale rot opacity z, or an input
+rigkit scenario key intro camera zoom 4 1.4              # camera x y zoom rot shake
+rigkit scenario caption intro 2 "Hello" --dur 2
+rigkit scenario effect intro add burst --picture burst.svg --x 900 --y 400 --width 300
+rigkit scenario effect intro add fade --box --fill "#000" --screen    # a whole-screen box
+rigkit scenario key intro fade opacity 7 1                            # effects key like actors
+rigkit scenario audio intro add voice.mp3 --at 0.5
+rigkit scenario shift intro 3 1.5                        # make room: everything from 3s moves 1.5s later
+rigkit scenario frame intro 3.2 --out still.png
+rigkit scenario export intro --html intro.html --mp4 intro.mp4
+```
+
+- **Agents:** `rigkit_scenario` takes the same arguments. `["frame", name, t]` returns a picture of that moment, and an open studio follows the edits.
+- **In your own page:** `js/runtime/scenario.js` is the player, `rigkit.scenario(el, spec, { assets })`, with `play`, `pause`, `seek(t)` and `onTime`. Load it after `rigkit.js` and the characters' art modules.
+
 ### Editing from the command line
 
 Everything the studio edits can also be done from the terminal, by a script, or by an AI agent working in the project.
@@ -871,6 +908,21 @@ rigkit anim cat from-mocap walk.bvh --state walk --cycle --apply    # your own f
 - **Range:** `--cycle` finds one loop of a walk or run, or `--from`/`--to` (in seconds) picks a range. Without either, an opening calibration T-pose (CMU clips have one) is skipped; `--from 0` keeps it.
 - **What gets keyed:** each limb's angle, measured against the part's own rest direction (the torso's from the hips to the head), and the hips' bob. Travel is taken out, and the distance the actor covered becomes the state's `ground`, so `rigkit gait` can check the feet. Parts with no joint, like a tail or ears, keep their own motion.
 
+**Capture from a person (body and face).** In **Animate → Motion library → Capture…**, record yourself on the webcam (a 3-second count-in, then Record / Stop) or pick a video of a person (scrub it, set a start and an end, and drag a box round the person to track only them, for a shot with other people in it; then Track); it's tracked right in the page by Google's MediaPipe pose and face landmarkers (free, Apache-2.0: the tracker and its two models, about 20 MB, download once from jsDelivr and Google's model storage, and the video never leaves your computer). The take then plays on the character like any clip and **Keep** saves it as a state. The body goes through the same steps as a 3D clip (side or front picked from the motion, `--cycle`, `--from`/`--to`); the face drives the character's expressions over time: each expression option is matched by its name (open, talk, shout → the jaw; smile, happy, laugh → a smile; frown, sad; blink, closed; wide, surprised; angry, mad; squint; o, ooh → puckered lips; flat, neutral, rest → the resting face), and a change must last 3 frames so it doesn't flicker. A take is saved as a `.pose.json` file (33 body points in metres, their places in the picture for travel, and the face's 52 scores per frame), so `rigkit anim cat from-mocap take.pose.json --state talk --apply` works on one too; `--no-face` keys only the body. Only what the camera really saw is keyed (MediaPipe guesses the rest, so a point counts when it's inside the picture and marked visible for at least half the take): someone at a desk gives the arms, head and torso, a hand out of the frame leaves the forearm and hand alone, a close-up gives the arms and head without the torso, and a face with no body drives only the expressions. The parts not seen keep their own motion, and the notes say which they were. A person filmed side on gives the best side-view walks.
+
+**From the command line (agents and scripts):**
+
+```bash
+rigkit capture dance.mp4                                            # -> dance.pose.json next to it
+rigkit capture talk.mov --from 2 --to 8 --crop 0.3,0,0.4,1 --out talk.pose.json   # a part of it, one person
+rigkit anim cat from-mocap talk.pose.json --state talk --apply      # onto a character
+rigkit anim cat from-mocap dance.mp4 --state dance --apply          # or straight from the video (tracked first)
+```
+
+**Lip sync.** A captured face also drives a character's dynamic layers (key shapes) smoothly, every frame, by their names: on a mouth, `open`/`ah` follows the jaw, `wide`/`ee` the stretched lips, `oo` the pucker, `oh` the funnel, `m`/`closed` pressed lips and `f`/`v` the lower lip; elsewhere `open`, `smile`, `frown`, `blink`, `wide`, `angry` and `squint` follow the face. Give a mouth a few of those key shapes, act the lines on the webcam or a video, and the mouth moves with your lips (the camera reads lips, not sound).
+
+`rigkit capture` runs the studio's own tracking code in headless Chrome (set up once with `rigkit render --setup`) on frames ffmpeg cuts from the video (`--fps`, default 30; at most 3,600 frames). `--crop x,y,w,h` is the box's left, top, width and height, as fractions of the picture or in pixels; `--no-face` skips the face. The tracker downloads once into `~/.cache/rigkit/capture` (or `RIGKIT_CAPTURE_CACHE`); after that the page it runs in can't reach the network.
+
 **The library.** rigkit ships with 232 clips (8 MB), each trimmed to a single loop or action. You can apply one by name, and an agent can find one with the `rigkit_mocap` MCP tool. They include:
 - 193 styled walks and runs from 100STYLE, such as `chicken-walk`, `old-walk`, `robot-run`, `penguin-walk`, `akimbo-walk`, `neutral-run` and `zombie-run`;
 - 18 walks from CMU: plain, drunk, too cool, sad, depressed, shy, scared, happy, confident, heavy, careful, zombie, limp, march, sneak and backwards, plus a run;
@@ -935,7 +987,7 @@ rigkit verify cat --rive                               # SVG against the Rive ex
 ### Driving rigkit from an agent (MCP)
 
 `rigkit mcp` is an MCP server (Model Context Protocol), so an agent or harness can work on a project directly.
-- **Tools:** `rigkit_characters`, `rigkit_status` (what `rigkit check` sees), `rigkit_build`, `rigkit_rig`, `rigkit_parts`, `rigkit_anim` and `rigkit_behavior`.
+- **Tools:** `rigkit_characters`, `rigkit_status` (what `rigkit check` sees), `rigkit_build`, `rigkit_rig`, `rigkit_parts`, `rigkit_anim`, `rigkit_behavior` and `rigkit_scenario`.
 - **Same code as the CLI:** the editing tools take the CLI's arguments (`{"character": "cat", "args": ["key", "wave", "armR", "--at", "30", "--rot", "-150"]}`) and run its code, so they write the same files the studio and CLI write.
 - **An open studio shows the edits as they land:** it watches the project's edit files and reloads, unless the view has unsaved changes. CLI edits show the same way.
 - **No paid calls:** the paid assistant calls (`rigkit ask`) aren't tools, since the connected agent is the assistant.

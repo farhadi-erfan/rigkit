@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['drop', 'json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
+const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -343,9 +343,30 @@ function partsCmd(argv) {
       const f = OPS.setPathD(charDir, v.name, +i, String(opt.d));
       return say(`${file} path ${i} in the "${v.option}" look only${v.created ? ' (new: a copy of the part to start from)' : ''}; saved to ${rel(f)}.${v.state ? ` ${v.state} shows it.` : ` No state shows it yet (rigkit parts ${ch.name} variant ${file} ${v.option} --state <state>).`} rigkit build puts it in the app.`);
     }
+    // --key <name>: move the points of a key shape (a dynamic layer's), made from the part if new.
+    if (opt.key !== undefined) {
+      if (opt.key === true) throw new Error('--key <name>: the key shape\'s name (open)');
+      const k = OPS.makeKey(cfg, ch, file, String(opt.key));
+      const f = OPS.setPathD(charDir, k.name, +i, String(opt.d));
+      return say(`${file} path ${i} in its "${k.key}" key shape${k.created ? ' (new: a copy of the part to start from)' : ''}; saved to ${rel(f)}. Keep the same points (move them, don't add or remove); key how much shows with rigkit anim ${ch.name} key <state> <part> --at <t> --shape ${k.key}:1`);
+    }
     if (opt.state !== undefined) throw new Error('--state goes with --expression <name> (the look that state shows)');
     const f = OPS.setPathD(charDir, file, +i, String(opt.d));
     return say(`${file} path ${i}: new outline in every state; saved to ${rel(f)}. Its shapes are now this edit, not draw.py's (rigkit parts ${ch.name} revert ${file} goes back). rigkit build puts it in the app.`);
+  }
+  // Key shapes: a dynamic layer's shapes, blended by amounts the states key.
+  if (sub === 'keys') {
+    const list = OPS.keyList(cfg, ch);
+    return out(list, opt.json, () => list.length ? list.map((k) => `${k.file}: ${k.key} (${k.name})  ${k.works ? `reshapes ${k.part}; ${k.states.length ? `keyed in ${k.states.join(', ')}` : 'no state keys it yet'}` : 'NOT USED: it doesn\'t match the drawing (rigkit build says why)'}`).join('\n') : `${ch.name} has no key shapes (rigkit parts ${ch.name} key <part> <name> makes one)`);
+  }
+  if (sub === 'key') {
+    const p = findPart(cfg, ch, pos[2]);
+    if (p.files.length !== 1) throw new Error(`${pos[2]} is drawn in ${p.files.length} runs (${p.files.join(', ')}): name one`);
+    const file = p.files[0], name = pos[3];
+    if (!name) throw new Error('key <part> <name> [--drop]: a key shape of the part (a dynamic layer: open, smile...), a copy of its drawing whose points you move');
+    if (opt.drop) { const n = OPS.dropKey(cfg, ch, file, name); return say(`dropped ${n} and its keys`); }
+    const k = OPS.makeKey(cfg, ch, file, name);
+    return say(`${file}: key shape ${k.key}${k.created ? ` made (${rel(require('./partedits').svgOf(charDir, k.name))}, a copy of ${file}: move its points, keep their number)` : ' exists'}. Edit it: rigkit parts ${ch.name} path ${pos[2]} <i> --d "M..." --key ${k.key}; show it: rigkit anim ${ch.name} key <state> <part> --at <t> --shape ${k.key}:1`);
   }
   // Shape variants: a part's look for some states only.
   if (sub === 'variants') {
@@ -427,7 +448,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its
@@ -546,9 +567,19 @@ function animCmd(argv) {
     const vals = {};
     for (const [flag, c] of Object.entries(CH)) if (opt[flag] !== undefined) vals[c] = num(opt[flag], flag);
     if (opt.scale !== undefined) { vals.sx = num(opt.scale, 'scale'); vals.sy = vals.sx; }
+    // A dynamic layer's key shapes: --shape open:0.8,smile:0.3 (how much of each shows, 0..1).
+    if (opt.shape !== undefined) {
+      for (const pair of String(opt.shape).split(',')) {
+        const [k, v] = pair.split(/[:=]/);
+        if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(k || '') || v === undefined) throw new Error('--shape <key>:<0..1>[,<key>:<0..1>] (rigkit parts <char> keys lists the key shapes)');
+        const x = num(v, 'shape');
+        if (x < 0 || x > 1) throw new Error(`--shape ${k}: 0 (the drawing) to 1 (all of the key shape)`);
+        vals[`k:${k}`] = x;
+      }
+    }
     const near = (k) => Math.abs(k.t - t) < 0.5 / e.frames;
     if (sub === 'key') {
-      if (!Object.keys(vals).length) throw new Error('key: give values (--rot, --x, --y, --sx, --sy, --scale, --opacity)');
+      if (!Object.keys(vals).length) throw new Error('key: give values (--rot, --x, --y, --sx, --sy, --scale, --opacity, --shape key:0..1)');
       if (opt.ease && !EASES.includes(opt.ease)) throw new Error(`--ease is one of ${EASES.join(', ')}`);
       for (const [c, v] of Object.entries(vals)) {
         const ks = keysOf(c).filter((k) => !near(k));
@@ -559,7 +590,7 @@ function animCmd(argv) {
         // animate away from it), never a second key at 0.
         if (ks.length === 1) {
           if (ks[0].t < 0.5 / e.frames) ks.push({ t: 1, v });
-          else ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 });
+          else ks.unshift({ t: 0, v: c === 'sx' || c === 'sy' || c === 'opacity' ? 1 : 0 }); // k:<key> rests at 0 (the drawing)
         }
         pp[c] = ks.length === 1 ? ks[0].v : ks;
       }
@@ -753,7 +784,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -776,10 +807,22 @@ function animCmd(argv) {
     let bvh;
     // Stick Nodes: --drawn front for a figure drawn face on (default side); --clip, --figure pick one.
     const stickOpts = { drawn: opt.drawn === 'front' ? 'front' : 'side', clip: opt.clip !== undefined && opt.clip !== true ? +opt.clip : null, figure: opt.figure !== undefined && opt.figure !== true ? +opt.figure : null };
-    try { bvh = M.load(file, tmp, stickOpts); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    try {
+      // A video: tracked first (rigkit capture), the take then read like any clip.
+      if (require('./videotrack').VIDEO.test(file)) {
+        const takeFile = path.join(tmp, 'video.pose.json');
+        const cap = ['capture', file, '--out', takeFile, ...(opt.crop && opt.crop !== true ? ['--crop', String(opt.crop)] : []), ...(opt['no-face'] ? ['--no-face'] : [])];
+        const rc = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'rigkit.js'), ...cap], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+        if (rc.status !== 0) throw new Error((rc.stderr || '').trim().split('\n').pop().replace(/^rigkit: /, '') || 'capture failed');
+        bvh = M.load(takeFile, tmp, stickOpts);
+      } else bvh = M.load(file, tmp, stickOpts);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     // --view auto: side for motion forward and back, front for motion sideways.
     let detected = null;
-    if (auto) {
+    // A take with no body in it (a face close up): only the face is keyed, on the view played.
+    const faceOnly = bvh.take && !bvh.take.body;
+    if (faceOnly && auto) view = played || (st && (setup.states[st] || {}).view) || ofKind('front', 'quarter', 'side') || vnames[0];
+    if (auto && !faceOnly) {
       detected = M.detectView(bvh, { from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null });
       view = (detected.view === 'front' ? ofKind('front', 'quarter', 'back', 'side') : ofKind('side', 'quarter', 'front')) || vnames[0];
     }
@@ -790,7 +833,12 @@ function animCmd(argv) {
     // Loops: the state's setting, else the library clip's (a kick plays once), else yes.
     const loops = opt['no-loop'] ? false : e ? !!e.loop : libClip && libClip.loop !== undefined ? !!libClip.loop : true;
     if (bvh.stick && loops && !opt.cycle && bvh.frames > 2) { bvh.positions.push(bvh.positions[0]); bvh.frames++; }
-    const r = M.retarget(bvh, list, {
+    const r = faceOnly ? (() => {
+      const secs = bvh.take.seconds;
+      const f0 = opt.from !== undefined ? Math.max(0, num(opt.from, 'from')) : 0, f1 = opt.to !== undefined ? Math.min(secs, num(opt.to, 'to')) : secs;
+      if (f1 <= f0) throw new Error('--from/--to: an empty span');
+      return { map: {}, keys: {}, frames: Math.max(2, Math.round((f1 - f0) * 60)), seconds: +(f1 - f0).toFixed(3), span: [f0, f1], travel: null, scale: null, notes: [] };
+    })() : M.retarget(bvh, list, {
       facing: opt.facing === 'left' ? 'left' : 'right', map,
       from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null,
       cycle: !!opt.cycle, frames: opt.frames !== undefined ? Math.round(num(opt.frames, 'frames')) : null,
@@ -800,6 +848,19 @@ function animCmd(argv) {
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
     if (detected) { res.detected = detected; r.notes.unshift(`the ${view} view, picked because ${detected.why}`); }
     res.loop = loops;
+    // A captured take's face: the character's expressions over the same span.
+    if (bvh.take && !opt['no-face']) {
+      const fk = require('./posetake').faceKeys(bvh.take, setup.switches || {}, r.span);
+      if (Object.keys(fk.keys).length) res.switches = fk.keys;
+      res.face = fk.used;
+      // Dynamic layers whose key shapes a face can show (open, smile...): smoothly.
+      const sk = require('./posetake').shapeKeys(bvh.take, require('./ops').keyList(cfg, ch).filter((k) => k.works).map((k) => ({ part: k.part, key: k.key })), r.span);
+      for (const [part, chans] of Object.entries(sk.keys)) r.keys[part] = { ...(r.keys[part] || {}), ...chans };
+      if (Object.keys(sk.used).length) res.shapes = sk.used;
+      // What the camera didn't see is said once (not as joints the rig lacks).
+      if (bvh.take.missing && bvh.take.missing.length) for (let i = r.notes.length - 1; i >= 0; i--) if (/^no joint for|^no thigh with/.test(r.notes[i])) r.notes.splice(i, 1);
+      r.notes.push(...bvh.take.notes, ...fk.notes);
+    }
     if (opt.keys) res.keys = r.keys; // the keys themselves (the studio previews them before saving)
     if (bvh.stick) { res.stick = bvh.stick; r.notes.unshift(...bvh.stick.notes, `${bvh.stick.format || 'Stick Nodes'} ${bvh.stick.drawn}-drawn figure facing ${bvh.stick.facing}; body nodes: spine ${bvh.stick.body.spine.join(',')}, head ${bvh.stick.body.head.join(',') || '(none)'}, legs ${bvh.stick.body.legL.join(',')} / ${bvh.stick.body.legR.join(',')}, arms ${bvh.stick.body.armL.join(',')} / ${bvh.stick.body.armR.join(',')}`); }
     if (opt.apply) {
@@ -810,15 +871,17 @@ function animCmd(argv) {
       pe.parts = pe.parts || {};
       for (const [part, chans] of Object.entries(r.keys)) pe.parts[part] = { ...(pe.parts[part] || {}), ...chans };
       if (r.travel != null) pe.ground = r.travel;
+      if (res.switches) pe.switches = { ...(pe.switches || {}), ...res.switches };
       // The parts keyed belong to this view: a state without one plays in it.
       if (!pe.view && !(setup.states[st] || {}).view) pe.view = view;
       E.write(ch, 'poses', poses);
-      res.applied = { state: st, parts: Object.keys(r.keys) };
+      res.applied = { state: st, parts: Object.keys(r.keys), expressions: Object.keys(res.switches || {}) };
     }
     return out(res, opt.json, () => [
       `${res.clip.file}: ${res.clip.joints} joints, ${res.clip.frames} frames at ${res.clip.fps} fps (${res.clip.seconds}s); using ${r.span[0]}s-${r.span[1]}s as ${r.frames} frames at 60 fps, seen from the ${view} view`,
       ...Object.entries(r.map).map(([p, j]) => `  ${p.padEnd(12)} <- ${j}`),
       ...(r.travel != null ? [`the actor travels ${r.travel} rig units over the span (in place here): move the character that far per loop so the feet don't skate${res.applied ? '; saved as the state\'s ground for rigkit gait' : ''}`] : []),
+      ...Object.entries(res.shapes || {}).flatMap(([p, ks]) => Object.entries(ks).map(([k, a]) => `  ${p}'s key shape ${k} <- ${a}, every frame`)),
       ...r.notes.map((n) => `note: ${n}`),
       res.applied ? `keyed ${res.applied.parts.length} parts in ${st}; saved to ${rel(path.join(E.dirOf(ch), 'poses.json'))} (rigkit gait ${ch.name} checks the feet; undo with rigkit anim ${ch.name} reset ${st} <part>)` : '(--apply --state S writes these as keys)',
     ].join('\n'));

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenario monitor</title>
+<link rel="stylesheet" href="/rigkit/editor/theme.css">
+<script src="/rigkit/editor/theme.js"></script>
+<style>
+  /* The Scenarios tab's program monitor: the stage alone in its own page, so
+     seeking (which pauses every animation on the page) touches nothing else. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--media); }
+  #fit { position: absolute; inset: 0; }
+  #stage { transform-origin: 0 0; box-shadow: 0 0 0 1px var(--line); }
+  .rk-actor, .rk-overlay { cursor: grab; pointer-events: auto; }
+  .rk-actor.sel, .rk-overlay.sel { outline: 2px dashed var(--accent); outline-offset: 4px; }
+  #safe { position: absolute; inset: 5%; border: 1px dashed var(--faint); pointer-events: none; display: none; }
+  body.safe #safe { display: block; }
+</style>
+</head>
+<body>
+<div id="fit"><div id="stage"></div></div>
+<script src="/rigkit/js/runtime/rigkit.js"></script>
+<script src="/rigkit/js/runtime/scenario.js"></script>
+<script>
+'use strict';
+// The tab (the parent page) calls mount(spec, arts, assets, t) after each change
+// and seek(t) while scrubbing; it hears back through parent.monitorSaid(kind, …).
+const B = window.RIGKIT_BASE || '';
+const loaded = new Map(); // url -> Promise
+const script = (url) => {
+  if (!loaded.has(url)) loaded.set(url, new Promise((ok) => { const s = document.createElement('script'); s.src = B + url; s.onload = ok; s.onerror = ok; document.head.append(s); }));
+  return loaded.get(url);
+};
+let sc = null, K = 1, SEL = null;
+const URLS = {};
+const stage = document.getElementById('stage');
+const tell = (...a) => { try { parent.monitorSaid && parent.monitorSaid(...a); } catch (e) { /* standalone */ } };
+
+function fit() {
+  if (!sc) return;
+  K = Math.min((innerWidth - 16) / sc.W, (innerHeight - 16) / sc.H);
+  stage.style.left = (innerWidth - sc.W * K) / 2 + 'px';
+  stage.style.top = (innerHeight - sc.H * K) / 2 + 'px';
+  stage.style.transform = `scale(${K})`;
+}
+addEventListener('resize', fit);
+
+// arts: {character: url of its built art module}
+window.mount = async (spec, arts, assets, t) => {
+  // A rebuilt character comes back under a new ?v=: start this page afresh (its old
+  // styles would stay), and the tab mounts again when it says ready.
+  for (const [name, url] of Object.entries(arts || {})) if (url && URLS[name] && URLS[name] !== url) { location.reload(); return 0; }
+  for (const [name, url] of Object.entries(arts || {})) if (url) { URLS[name] = url; await script(url); }
+  const playing = sc && sc.playing;
+  if (sc) sc.destroy();
+  stage.innerHTML = '';
+  const safe = document.createElement('div'); safe.id = 'safe';
+  stage.style.position = 'absolute';
+  sc = rigkit.scenario(stage, spec, { assets: B + assets });
+  stage.append(safe);
+  sc.onTime = (x) => tell('time', x);
+  sc.onEnd = () => tell('ended');
+  fit();
+  sc.seek(t || 0);
+  select(SEL);
+  if (playing) sc.play();
+  return sc.duration;
+};
+window.seek = (t) => (sc ? sc.seek(t) : 0);
+window.play = () => sc && sc.play();
+window.pause = () => sc && sc.pause();
+window.playing = () => !!(sc && sc.playing);
+window.safeArea = (on) => document.body.classList.toggle('safe', !!on);
+function select(id) {
+  SEL = id;
+  for (const e of stage.querySelectorAll('.rk-actor, .rk-overlay')) e.classList.toggle('sel', (e.dataset.actor || e.dataset.overlay) === id);
+}
+window.select = select;
+
+// Click an actor to select it; drag it to move it (the tab keys x and y, or moves its place).
+let drag = null;
+stage.addEventListener('pointerdown', (e) => {
+  const box = e.target.closest('.rk-actor, .rk-overlay');
+  if (!box) { tell('select', null); return; }
+  const id = box.dataset.actor || box.dataset.overlay;
+  tell('select', id);
+  // An effect on the screen doesn't move with the camera.
+  const still = !!box.closest('.rk-screen');
+  const cam = !still && sc.spec.camera && sc.spec.camera.keys && sc.spec.camera.keys.zoom ? rigkit.scenario.sample(sc.spec.camera.keys.zoom, sc.time, 1) : 1;
+  drag = { id, x: e.clientX, y: e.clientY, k: K * cam, moved: false };
+  stage.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = (e.clientX - drag.x) / drag.k, dy = (e.clientY - drag.y) / drag.k;
+  if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+  drag.moved = true;
+  tell('drag', drag.id, dx, dy, false);
+});
+stage.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  if (drag.moved) tell('drag', drag.id, (e.clientX - drag.x) / drag.k, (e.clientY - drag.y) / drag.k, true);
+  drag = null;
+});
+tell('ready');
+</script>
+</body>
+</html>

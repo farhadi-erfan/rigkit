@@ -17,7 +17,7 @@ const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true })
 
 // Calls that only read (they never wait for a pause).
 const READ_TOOLS = new Set(['rigkit_export', 'rigkit_characters', 'rigkit_status', 'rigkit_render_frame', 'rigkit_verify', 'rigkit_gait', 'rigkit_mocap', 'rigkit_build', 'rigkit_agent_tasks', 'rigkit_agent_claim', 'rigkit_agent_progress', 'rigkit_agent_complete', 'rigkit_agent_fail', 'rigkit_agent_show', 'rigkit_agent_say']);
-const READ_ARGS = { rigkit_versions: ['', 'list', 'compare'], rigkit_anim: ['states', 'show', 'timing'], rigkit_parts: ['list', 'show', 'tree'], rigkit_rig: ['show'], rigkit_behavior: ['show', 'graph', 'validate', 'run'] };
+const READ_ARGS = { rigkit_versions: ['', 'list', 'compare'], rigkit_anim: ['states', 'show', 'timing'], rigkit_parts: ['list', 'show', 'tree'], rigkit_rig: ['show'], rigkit_behavior: ['show', 'graph', 'validate', 'run'], rigkit_scenario: ['', 'list', 'show', 'check', 'frame', 'export'] };
 function isWrite(tool, args) {
   if (READ_TOOLS.has(tool)) return false;
   if (tool === 'rigkit_project') return ['set', 'remove', 'start'].includes(args && args.action);
@@ -45,6 +45,8 @@ function watchedFiles(config) {
       for (const sub of ['edits', path.join('edits', 'parts')]) { const e = path.join(d, sub); if (fs.existsSync(e)) for (const f of fs.readdirSync(e)) if (/\.(json|svg)$/.test(f)) add(path.join(e, f)); }
     }
     for (const e of require('./behavior').files(cfg)) if (e.project) add(e.file);
+    // Scenarios (scenarios/<name>.json): the Scenarios tab follows outside edits.
+    { const sd = path.join(path.dirname(config), 'scenarios'); if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd)) if (f.endsWith('.json')) add(path.join(sd, f)); }
   } catch (e) { /* no config */ }
   return new Map(files);
 }

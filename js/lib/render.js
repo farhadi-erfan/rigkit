@@ -166,6 +166,7 @@ async function openChromium({ root, size = 240, virtual = true, browser: browser
           // The art's CSS animations, paused at the frame's time.
           await new Promise((r) => setTimeout(r, 0));
           for (const a of document.getAnimations()) { a.pause(); a.currentTime = ms; }
+          if (window.rigkit.reshapeAll) window.rigkit.reshapeAll(); // dynamic layers: shaped for this moment
         }
         await new Promise((r) => setTimeout(r, 30));
         return true;
@@ -397,4 +398,4 @@ function inputsFor(cfg, ch, raw) {
 }
 const RESVG_INPUTS = 'the resvg renderer draws inputs at their defaults; for an input override use the chromium engine (rigkit render --engine chromium, or engine "chromium")';
 
-module.exports = { forView, open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };
+module.exports = { launch, forView, open, openChromium, openResvg, setup, pinsFor, find, framesOf, cacheDir, inputsFor, RESVG_INPUTS, SETUP_HINT, PINS };

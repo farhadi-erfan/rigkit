@@ -18,6 +18,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              drawn in (views.drawn: name and kind), the AI setup,
                              required directions; check lists each character's
                              missing directions and its views by kind
+  rigkit scenario list | new <name> | show <name> | actor | clip | key | marker | caption | audio | export <name> --html f --mp4 f
+                             scenarios: several characters on one stage on a timeline
+                             (scenarios/<name>.json), like a video editor's sequences;
+                             export a standalone page or a video. rigkit scenario --help
   rigkit export <char> [--out f.golzar] [--no-history]
                              one character as a .golzar file (a zip): draw.py, rig,
                              parts, edits, poses, behavior, config entry; with its
@@ -59,6 +63,8 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              that point sideways, feet hidden behind the body.
                              Each finding says what to change. --strict: exit 1
   rigkit mocap [list | search <words> | get <clip> | credits] [--folder dir]
+  rigkit capture <video> [--out take.pose.json] [--from s] [--to s] [--crop x,y,w,h] [--fps 30] [--no-face]
+                                     track a person in a video (body and face) for anim from-mocap
                              the motion library for anim from-mocap: clips that
                              ship with rigkit (walks in many styles, runs, jumps,
                              dances...; 232), CMU's 2,435 clips (an id like 91_09
@@ -204,6 +210,10 @@ commands prints JSON, for scripts and agents. --config <file> for another config
                                  in every state, or with --expression <name>
                                  [--state <state>] only in that look (a shape
                                  variant of the part, made if new)
+      key <part> <name> [--drop] | keys
+                                 a dynamic layer: a key shape of the part (a
+                                 copy whose points you move with path --key
+                                 <name>), blended in by anim key --shape
       variant <part> <name> [--state <state>] [--drop] | variants
                                  a part's look for some states: make one (a copy
                                  to edit), show it in a state (drawn: the part
@@ -589,7 +599,7 @@ function skill() {
 
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
-if (['build', 'check', 'gait', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp'].includes(cmd)) {
+if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp'].includes(cmd)) {
   const src = fs.readFileSync(__filename, 'utf8');
   const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
   const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
@@ -608,6 +618,16 @@ try {
     const r = G.check(process.cwd(), { config: o.config && path.resolve(o.config), only: pos.length ? pos : null, states: o.states ? String(o.states).split(',') : null });
     console.log(o.json ? JSON.stringify(r, null, 2) : G.report(r) + (o.info ? '\n\n' + r.map((x) => x.info.map((i) => `${x.character}: ${i}`).join('\n')).join('\n') : ''));
     if (o.strict && r.some((x) => x.error || x.findings.some((f) => f.kind !== 'ground'))) process.exit(1);
+  }
+  else if (cmd === 'capture') {
+    // A video of a person tracked (body and face) into a take for from-mocap.
+    const C = require('../js/lib/cli');
+    const { pos, opt: o } = C.parseArgs(args.slice(1));
+    if (!pos[0]) { console.error('rigkit capture <video> [--out take.pose.json] [--from s] [--to s] [--crop x,y,w,h] [--fps 30] [--no-face] [--json]'); process.exit(1); }
+    const num = (k) => (o[k] != null && o[k] !== true ? +o[k] : null);
+    require('../js/lib/videotrack').capture(pos[0], { out: o.out && o.out !== true ? path.resolve(o.out) : null, from: num('from'), to: num('to'), crop: o.crop && o.crop !== true ? o.crop : null, fps: num('fps') || 30, face: !o['no-face'], say: (m) => console.error(m) })
+      .then((r) => console.log(o.json ? JSON.stringify({ file: r.file, seconds: r.seconds, frames: r.frames, body: r.body, face: r.faces }) : `${path.relative(process.cwd(), r.file)}: ${r.seconds} s, ${r.frames} frames; a body in ${Math.round(r.body * 100)}%, a face in ${Math.round(r.faces * 100)}%\nput it on a character: rigkit anim <character> from-mocap ${path.relative(process.cwd(), r.file)} --state <state> --apply`))
+      .catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'mocap') {
     // The motion library (clips that ship with rigkit, CMU's catalog, BVH folders).
@@ -682,6 +702,9 @@ try {
         r.images.forEach((png, i) => { const f = path.join(out, `${i ? 'b' : 'a'}-${String(r.data.diff[i ? 'b' : 'a']).replace(/[^\w.-]/g, '_')}.png`); fs.writeFileSync(f, png); console.log(path.relative(process.cwd(), f)); });
       }
     }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'scenario' || cmd === 'scenarios') {
+    require('../js/lib/scenario').cmd(cmd === 'scenarios' && !args[1] ? ['list', ...args.slice(1)] : args.slice(1)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();

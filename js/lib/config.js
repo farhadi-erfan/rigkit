@@ -45,10 +45,22 @@ const DEFAULTS = {
 // What a character can set for itself instead of taking the project's.
 const OWN = ['states', 'poses', 'switches', 'inputs', 'margin', 'anchor', 'stateMachine', 'viewModel', 'blendMs'];
 
+// rigkit's own code stays cached even when it sits inside the project (a copy
+// of rigkit in the project, or a project inside rigkit's repo): its modules
+// hold live state, such as whether an agent is connected.
+const KIT_ROOT = (() => { const d = path.resolve(__dirname, '..', '..'); try { return fs.realpathSync(d); } catch (e) { return d; } })();
+const OWN_CODE = ['js', 'bin', 'python', 'editor'].map((d) => path.join(KIT_ROOT, d) + path.sep);
+
 // require() a rigkit.config.js afresh, with an error that says what to do
 // when it doesn't load (most often: rigkit itself isn't installed there).
 function requireConfig(abs) {
-  delete require.cache[abs];
+  // The config and everything it pulls in from the project (its pose tables,
+  // say) load afresh, so a running studio sees a new character or state
+  // without a restart. Packages (node_modules) stay cached.
+  // require.cache is keyed by the real path (macOS's /var is /private/var).
+  const real = (() => { try { return fs.realpathSync(abs); } catch (e) { return abs; } })();
+  const dir = path.dirname(real) + path.sep;
+  for (const k of Object.keys(require.cache)) if (k === abs || k === real || (k.startsWith(dir) && !k.includes(`${path.sep}node_modules${path.sep}`) && !OWN_CODE.some((d) => k.startsWith(d)))) delete require.cache[k];
   try { return require(abs); } catch (e) {
     const rel = path.basename(abs);
     const m = e && e.code === 'MODULE_NOT_FOUND' && /Cannot find module '([^']+)'/.exec(e.message);
@@ -132,14 +144,14 @@ function setupFor(cfg, ch, { edits = true } = {}) {
   return { ...out, states };
 }
 
-function readRig(ch, { edits = true, paint = true } = {}) {
+function readRig(ch, { edits = true, paint = true, warn: tell = null } = {}) {
   if (!fs.existsSync(ch.rig)) throw new Error(`${ch.rig} not found: run the character's draw script first`);
   const rig = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
   if (rig.rigkit !== 1) throw new Error(`${ch.rig} is not a rigkit rig (expected "rigkit": 1)`);
   // The character's studio edits (edits/pivots.json beside its rig) go on top.
   if (!edits) return { ...rig, name: ch.name };
   // Parts-layout edits (edits/parts.json, edited shapes), then pivot overrides.
-  const warn = (m) => { if (!WARNED.has(m)) { WARNED.add(m); console.warn(`rigkit: ${ch.name}: ${m}`); } };
+  const warn = tell || ((m) => { if (!WARNED.has(m)) { WARNED.add(m); console.warn(`rigkit: ${ch.name}: ${m}`); } });
   const withParts = require('./partedits').apply(rig, path.dirname(ch.rig), warn);
   // Renames (edits/names.json), then pivots (by the new names).
   const N = require('./names');
