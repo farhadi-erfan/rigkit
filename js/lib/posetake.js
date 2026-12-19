@@ -162,7 +162,7 @@ function skeleton(take) {
   if (S.lost && body) notes.push(`${S.lost} of ${take.frames.length} frames had no body found; they hold the frame before`);
   return {
     joints: J, positions, frames: S.frames.length, frameTime: 1 / S.fps,
-    take: { facing, source: take.source || 'camera', seconds: +S.seconds.toFixed(2), faces: S.faces, frames: S.frames, fps: S.fps, notes, body: J.length > 0, missing },
+    take: { facing, width: take.width, height: take.height, source: take.source || 'camera', seconds: +S.seconds.toFixed(2), faces: S.faces, frames: S.frames, fps: S.fps, notes, body: J.length > 0, missing },
   };
 }
 
