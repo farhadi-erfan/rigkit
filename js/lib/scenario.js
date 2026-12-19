@@ -11,7 +11,7 @@ const path = require('path');
 
 const FORMAT = 1;
 const NAME = /^[a-z][a-z0-9-]*$/;
-const PROPS = ['x', 'y', 'scale', 'rot', 'opacity', 'z'];
+const PROPS = ['x', 'y', 'scale', 'rot', 'opacity', 'z', 'flip']; // flip: true faces the other way (steps, never eases)
 const CAMERA = ['x', 'y', 'zoom', 'rot', 'shake'];
 const EASES = ['linear', 'in', 'out', 'inout', 'back', 'hold'];
 const KIT = path.join(__dirname, '..', '..');
@@ -117,6 +117,17 @@ function setKey(keys, t, v, ease) {
   if (i >= 0) keys[i] = k; else keys.push(k);
   keys.sort((a, b) => a[0] - b[0]);
 }
+// Where the backdrop picture goes on the stage: {x, y, width, height} (from an
+// object or "x, y, width, height"); empty or null fills the frame.
+function box(v) {
+  if (v == null || v === '') return null;
+  const a = typeof v === 'string' ? v.split(/[\s,]+/).filter(Boolean) : [v.x, v.y, v.width, v.height];
+  if (a.length !== 4) throw new Error('backdropBox is x, y, width, height (stage pixels), or empty to fill the frame');
+  const [x, y, width, height] = a.map((n, i) => num(n, ['x', 'y', 'width', 'height'][i]));
+  if (width <= 0 || height <= 0) throw new Error("the backdrop's width and height are more than 0");
+  return { x, y, width, height };
+}
+const flipOf = (v) => v === true || v === 'true' || v === 1 || v === '1' || v === -1 || v === '-1';
 function value(v) { if (v === 'true') return true; if (v === 'false') return false; const n = +v; return v !== '' && Number.isFinite(n) ? n : v; }
 
 // op: {do, ...} -> the changed scenario (not saved).
@@ -127,8 +138,8 @@ function apply(s, op) {
     case 'batch': { for (const o of op.ops || []) s = apply(s, o); return s; }
     case 'set': {
       for (const [k, v] of Object.entries(op.values || {})) {
-        if (!['title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop'].includes(k)) throw new Error(`${k} isn't a scenario setting (title, width, height, fps, duration, background, backdrop)`);
-        s[k] = ['width', 'height', 'fps', 'duration'].includes(k) ? num(v, k) : v === '' ? null : v;
+        if (!['title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdropBox'].includes(k)) throw new Error(`${k} isn't a scenario setting (title, width, height, fps, duration, background, backdrop, backdropBox)`);
+        s[k] = k === 'backdropBox' ? box(v) : ['width', 'height', 'fps', 'duration'].includes(k) ? num(v, k) : v === '' ? null : v;
       }
       return s;
     }
@@ -172,10 +183,11 @@ function apply(s, op) {
       const input = !cam && !PROPS.includes(op.prop);
       if (cam && !CAMERA.includes(op.prop)) throw new Error(`the camera has ${CAMERA.join(', ')}`);
       if (op.ease && !EASES.includes(op.ease)) throw new Error(`ease is one of ${EASES.join(', ')}`);
-      const box = cam ? s.camera.keys : input ? a.inputs : a.keys;
-      box[op.prop] = box[op.prop] || [];
-      if (op.do === 'unkey') { box[op.prop] = box[op.prop].filter((k) => Math.abs(k[0] - t) > 1e-6); if (!box[op.prop].length) delete box[op.prop]; return s; }
-      setKey(box[op.prop], t, input ? value(String(op.value)) : num(op.value, op.prop), op.ease);
+      const into = cam ? s.camera.keys : input ? a.inputs : a.keys;
+      into[op.prop] = into[op.prop] || [];
+      if (op.do === 'unkey') { into[op.prop] = into[op.prop].filter((k) => Math.abs(k[0] - t) > 1e-6); if (!into[op.prop].length) delete into[op.prop]; return s; }
+      const v = op.prop === 'flip' && !input ? flipOf(op.value) : input ? value(String(op.value)) : num(op.value, op.prop);
+      setKey(into[op.prop], t, v, op.prop === 'flip' && !input ? null : op.ease);
       return s;
     }
     case 'marker': { s.markers = s.markers.filter((m) => Math.abs(m.t - t) > 1e-6); if (op.name) s.markers.push({ t, name: op.name }); return s; }
@@ -344,13 +356,15 @@ const USAGE = `rigkit scenario list
 rigkit scenario new <name> [--title t] [--width 1920] [--height 1080] [--fps 24] [--duration 10] [--background "#fff"]
 rigkit scenario show <name> [--json]
 rigkit scenario set <name> --title t | --width w | --height h | --fps n | --duration s | --background c | --backdrop file
+                 | --backdrop-box "x,y,width,height" (where the picture goes, stage px; "" fills the frame)
 rigkit scenario actor <name> add <character> [--id id] [--x px] [--y px] [--width px] [--state s]
 rigkit scenario actor <name> set <id> [--x] [--y] [--width] [--scale] [--rot] [--opacity] [--z] [--flip true|false] [--character c] [--rename id]
 rigkit scenario actor <name> rm <id>
 rigkit scenario clip <name> <actor> <t> <state>          (the state from t until the next clip; state - removes it)
 rigkit scenario clip <name> <actor> --move <t> --to <t>
 rigkit scenario key <name> <actor|camera> <prop> <t> <value> [--ease linear|in|out|inout|back|hold]
-                 (actor props: x y scale rot opacity z, or any input of its character; camera: x y zoom rot shake)
+                 (actor props: x y scale rot opacity z flip, or any input of its character; camera: x y zoom rot shake;
+                  flip is true or false and switches at its key, so an actor can turn round)
 rigkit scenario unkey <name> <actor|camera> <prop> <t>
 rigkit scenario marker <name> <t> <label>            (label - removes it)
 rigkit scenario caption <name> <t> <text> [--dur s]  (text - removes it)
@@ -364,7 +378,7 @@ rigkit scenario frame <name> <t> --out frame.png`;
 async function cmd(argv, { config } = {}) {
   const C = require('./cli');
   const { pos, opt } = C.parseArgs(argv);
-  C.checkFlags(opt, new Set(['config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help']), 'rigkit scenario');
+  C.checkFlags(opt, new Set(['config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help']), 'rigkit scenario');
   const cfgFile = path.resolve(opt.config || config || 'rigkit.config.js');
   const [sub, name, ...rest] = pos;
   const say = (text, data) => (opt.json ? console.log(JSON.stringify(data !== undefined ? data : { ok: true, text }, null, 2)) : console.log(text));
@@ -406,6 +420,7 @@ async function cmd(argv, { config } = {}) {
   if (sub === 'set') {
     const values = {};
     for (const k of ['title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop']) if (opt[k] != null) values[k] = opt[k];
+    if (opt['backdrop-box'] != null) values.backdropBox = opt['backdrop-box'] === true ? '' : opt['backdrop-box'];
     if (opt.backdrop && opt.backdrop !== true && fs.existsSync(path.resolve(opt.backdrop)) && path.dirname(path.resolve(opt.backdrop)) !== assetsOf(cfgFile, name)) {
       fs.mkdirSync(assetsOf(cfgFile, name), { recursive: true });
       fs.copyFileSync(path.resolve(opt.backdrop), path.join(assetsOf(cfgFile, name), path.basename(opt.backdrop)));

@@ -105,7 +105,7 @@ const U = (p) => (window.RIGKIT_BASE || '') + p;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const PROPS = { x: 'Across', y: 'Down', scale: 'Size', rot: 'Turn', opacity: 'Opacity', z: 'In front' };
+const PROPS = { x: 'Across', y: 'Down', scale: 'Size', rot: 'Turn', opacity: 'Opacity', z: 'In front', flip: 'Mirrored' };
 const CAMS = { x: 'Look at across', y: 'Look at down', zoom: 'Zoom', rot: 'Tilt', shake: 'Shake' };
 const EASES = { inout: 'smooth', linear: 'even', in: 'speeds up', out: 'slows down', back: 'overshoots', hold: 'holds, then jumps' };
 let LIST = [], CHARS = {}, NAME = null, S = null, WARN = [], ASSETS = '', SEL = null, T = 0, PX = 110, OWN = 0, HIST = [], FUT = [], MON = null, DUR = 10, VIDEO = null;
@@ -396,13 +396,12 @@ function props() {
   if (a) {
     $('pTitle').textContent = `Actor: ${a.id}`;
     const ch = CHARS[a.character] || { states: [], inputs: {} };
-    const base = { x: a.x, y: a.y, scale: a.scale != null ? a.scale : 1, rot: a.rot || 0, opacity: a.opacity != null ? a.opacity : 1, z: a.z || 0 };
+    const base = { x: a.x, y: a.y, scale: a.scale != null ? a.scale : 1, rot: a.rot || 0, opacity: a.opacity != null ? a.opacity : 1, z: a.z || 0, flip: !!a.flip };
     const inDefaults = Object.fromEntries(Object.entries(ch.inputs || {}).map(([k, d]) => [k, d.default != null ? d.default : 0]));
     P.innerHTML = `<div class="props">
       <label>Name</label><input id="aId" type="text" value="${esc(a.id)}"><span></span>
       <label>Character</label><select id="aChar">${Object.keys(CHARS).map((n) => `<option${n === a.character ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><span></span>
       <label>Width (px)</label><input id="aW" type="number" step="1" value="${a.width}"><span></span>
-      <label>Mirrored</label><input id="aFlip" type="checkbox" ${a.flip ? 'checked' : ''} style="width:auto;justify-self:start"><span></span>
       <label>Plays now</label><select id="aPlay"><option value="">(choose to start one here)</option>${ch.states.map((s) => `<option>${esc(s)}</option>`).join('')}</select><span></span></div>
       <h2>Place and look</h2>${keyRows(a.id, a.keys, PROPS, base)}
       ${Object.keys(ch.inputs || {}).length ? `<h2>Its variables</h2>${keyRows(a.id, a.inputs, Object.fromEntries(Object.keys(ch.inputs).map((k) => [k, k])), inDefaults, ch.inputs)}` : ''}
@@ -411,7 +410,6 @@ function props() {
     $('aId').onchange = () => { const v = $('aId').value.trim(); SEL = { kind: 'actor', actor: v }; op({ do: 'actor-set', id: a.id, values: { id: v } }); };
     $('aChar').onchange = () => op({ do: 'actor-set', id: a.id, values: { character: $('aChar').value } });
     $('aW').onchange = () => op({ do: 'actor-set', id: a.id, values: { width: +$('aW').value } });
-    $('aFlip').onchange = () => op({ do: 'actor-set', id: a.id, values: { flip: $('aFlip').checked } });
     $('aPlay').onchange = () => { if ($('aPlay').value) op({ do: 'clip', actor: a.id, t: T, state: $('aPlay').value }); };
     $('aUp').onclick = () => op({ do: 'actor-move', id: a.id, by: -1 });
     $('aDown').onclick = () => op({ do: 'actor-move', id: a.id, by: 1 });
@@ -430,6 +428,7 @@ function props() {
     <label>Background</label><input data-s="background" type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(S.background) ? S.background : '#ffffff')}"><span></span>
     <label>Backdrop</label><span class="hint">${S.backdrop ? esc(/^data:/.test(S.backdrop) ? 'a picture' : S.backdrop) : 'none'}</span><span></span>
     <button class="b" id="bdPick" type="button">Picture…</button><button class="b" id="bdClear" type="button" ${S.backdrop ? '' : 'disabled'}>No picture</button><span></span>
+    ${S.backdrop ? `<label title="Where the picture goes on the stage: across, down, width, height in pixels. Empty fills the frame.">Placed at</label><input data-s="backdropBox" type="text" placeholder="fills the frame" value="${S.backdropBox ? [S.backdropBox.x, S.backdropBox.y, S.backdropBox.width, S.backdropBox.height].map(r3).join(', ') : ''}"><span class="hint">x, y, w, h</span>` : ''}
     <button class="b full" id="sndPick" type="button" title="A sound or a voice line, starting at the playhead">+ Sound at the playhead…</button>
     <button class="b full" id="mkPick" type="button" title="A named moment on the timeline (M)">+ Marker at the playhead…</button>
     <button class="b full" id="capPick" type="button">+ Caption at the playhead…</button>
@@ -452,7 +451,7 @@ function keyRows(target, keys, labels, base, inputs) {
     const list = (keys || {})[p] || [];
     const here = list.some((k) => Math.abs(k[0] - T) < 1e-3);
     const v = list.length ? sample(list, T, base[p]) : base[p];
-    const bool = inputs && inputs[p] && inputs[p].type === 'boolean';
+    const bool = p === 'flip' && !(inputs && inputs[p]) ? true : inputs && inputs[p] && inputs[p].type === 'boolean';
     const field = bool ? `<input data-v="${esc(p)}" type="checkbox" ${v ? 'checked' : ''} style="width:auto;justify-self:start">` : `<input data-v="${esc(p)}" type="number" step="any" value="${typeof v === 'number' ? r3(v) : esc(v)}">`;
     return `<label title="${esc(p)}">${esc(l)}</label>${field}<button class="kb${here ? ' here' : list.length ? ' has' : ''}" data-k="${esc(p)}" type="button" title="${here ? 'Remove the key at the playhead' : 'Key this value at the playhead'}">◆</button>`;
   }).join('')}</div>`;

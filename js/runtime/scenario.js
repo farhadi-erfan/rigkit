@@ -7,9 +7,10 @@
 //
 // spec (a scenario file, scenarios/<name>.json):
 //   { width, height, fps, duration, background, backdrop,
+//   { …, backdropBox: { x, y, width, height }?   // where the backdrop goes (default: it fills the frame)
 //     actors: [{ id, character, x, y, width, scale, rot, opacity, z, flip,
 //                clips: [{ t, state }],                   // the state from t until the next clip
-//                keys: { x|y|scale|rot|opacity|z: [[t, v, ease?], …] },
+//                keys: { x|y|scale|rot|opacity|z|flip: [[t, v, ease?], …] },   // flip steps (true/false)
 //                inputs: { name: [[t, v, ease?], …] } }],   // numbers ease, others switch
 //     camera: { keys: { x|y|zoom|rot|shake: [[t, v, ease?], …] } },
 //     captions: [{ t, dur, text }], audio: [{ t, file, gain }], markers: [{ t, name }] }
@@ -97,7 +98,8 @@
       this.root.style.height = this.H + 'px';
       this.root.style.background = S.background || '#ffffff';
       this.world = el('div', 'rk-world', this.root, `position:absolute;left:0;top:0;width:${this.W}px;height:${this.H}px;transform-origin:0 0`);
-      if (S.backdrop) el('img', 'rk-backdrop', this.world, `position:absolute;left:0;top:0;width:${this.W}px;height:${this.H}px;object-fit:cover`).src = this.url(S.backdrop);
+      const bb = S.backdropBox || { x: 0, y: 0, width: this.W, height: this.H };
+      if (S.backdrop) el('img', 'rk-backdrop', this.world, `position:absolute;left:${bb.x}px;top:${bb.y}px;width:${bb.width}px;height:${bb.height}px;object-fit:cover`).src = this.url(S.backdrop);
       this.actors = [];
       for (const a of S.actors || []) {
         const art = (rk.art || {})[a.character];
@@ -154,10 +156,12 @@
         const a = A.spec, k = a.keys || {};
         const v = (n, d) => sample(k[n], t, a[n] != null ? a[n] : d);
         const x = v('x', this.W / 2), y = v('y', this.H * 0.85), s = v('scale', 1), r = v('rot', 0), o = v('opacity', 1);
+        const fk = k.flip, f = fk && fk.length ? fk.filter((x) => x[0] <= t).pop() : null;   // flip steps: the last key at or before t
+        const flip = f ? f[1] === true || f[1] === 1 || f[1] === -1 : fk && fk.length ? fk[0][1] === true || fk[0][1] === 1 || fk[0][1] === -1 : a.flip;
         const w = a.width || 300;
         const top = A.anchor === 'center' ? A.h / 2 : A.h;
         A.box.style.transformOrigin = `${w / 2}px ${top}px`;
-        A.box.style.transform = `translate(${x - w / 2}px, ${y - top}px) rotate(${r}deg) scale(${s * (a.flip ? -1 : 1)}, ${s})`;
+        A.box.style.transform = `translate(${x - w / 2}px, ${y - top}px) rotate(${r}deg) scale(${s * (flip ? -1 : 1)}, ${s})`;
         A.box.style.opacity = o;
         A.box.style.zIndex = Math.round(v('z', a.z || 0));
         if (A.puppet) for (const [name, keys] of Object.entries(a.inputs || {})) {
