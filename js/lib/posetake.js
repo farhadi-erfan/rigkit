@@ -29,23 +29,29 @@ function read(file) {
 }
 
 // The take at a steady frame rate: each output frame takes the nearest tracked
-// frame (a lost frame keeps the last one found).
+// frame. A frame counts if it has a body or a face; a frame that lost the body
+// keeps the last body found (and the face likewise).
 function steady(take) {
   const fps = take.fps || 30;
-  const got = take.frames.map((f, i) => ({ t: f && f.t != null ? f.t : i / fps, f })).filter((x) => x.f && Array.isArray(x.f.w) && x.f.w.length >= 33);
-  if (got.length < 2) throw new Error('the take has no body in it: stand where the camera sees you, head to feet');
+  const has = (f) => f && ((Array.isArray(f.w) && f.w.length >= 33) || (f.f && Object.keys(f.f).length));
+  const got = take.frames.map((f, i) => ({ t: f && f.t != null ? f.t : i / fps, f })).filter((x) => has(x.f));
+  if (got.length < 2) throw new Error('nobody in the take: the camera found no body and no face');
   const t0 = got[0].t, t1 = got[got.length - 1].t;
   const n = Math.max(2, Math.round((t1 - t0) * fps) + 1);
   const out = [];
-  let k = 0;
-  for (let i = 0; i < n; i++) {
-    const t = t0 + i / fps;
+  let k = 0, w = null, i = null, fc = null;
+  for (const x of got) if (x.f.w && x.f.w.length >= 33) { w = x.f.w; i = x.f.i; break; }
+  for (let s = 0; s < n; s++) {
+    const t = t0 + s / fps;
     while (k < got.length - 1 && Math.abs(got[k + 1].t - t) <= Math.abs(got[k].t - t)) k++;
-    out.push(got[k].f);
+    const f = got[k].f;
+    if (f.w && f.w.length >= 33) { w = f.w; i = f.i; }
+    if (f.f && Object.keys(f.f).length) fc = f.f;
+    out.push({ w, i, f: fc });
   }
-  // How much of the take had a face in it.
+  const bodies = got.filter((x) => x.f.w && x.f.w.length >= 33).length;
   const faces = got.filter((x) => x.f.f && Object.keys(x.f.f).length).length / got.length;
-  return { fps, frames: out, seconds: (n - 1) / fps, lost: take.frames.length - got.length, faces };
+  return { fps, frames: out, seconds: (n - 1) / fps, lost: take.frames.length - bodies, bodies, faces };
 }
 
 const mid = (a, b) => a.map((v, d) => (v + b[d]) / 2);
@@ -59,47 +65,92 @@ function smooth(seq, r = 2) {
   });
 }
 
+// Which body points the camera really saw: in the picture and with
+// MediaPipe's visibility over SEEN, for at least half the take. (MediaPipe
+// guesses the rest: legs under a desk, a hand out of the frame.)
+const SEEN = 0.5;
+function seenPoints(frames) {
+  const withBody = frames.filter((f) => f.w);
+  const count = new Array(33).fill(0);
+  for (const f of withBody) for (let k = 0; k < 33; k++) {
+    const vis = f.w[k][3] == null ? 1 : f.w[k][3];
+    const p = f.i && f.i[k];
+    const inside = !p || (p[0] > -0.02 && p[0] < 1.02 && p[1] > -0.02 && p[1] < 1.02);
+    if (vis >= SEEN && inside) count[k]++;
+  }
+  return count.map((c) => withBody.length > 0 && c / withBody.length >= 0.5);
+}
+
 // The skeleton the mocap code reads: joints (BVH names, so the usual roles
-// apply) and their positions per frame, y up, metres. The hips' travel across
-// the picture is put back (world landmarks are centred on the hips), scaled
-// from the picture to metres by the person's torso.
+// apply) and their positions per frame, y up, metres. Only what the camera saw
+// is in it: a limb goes as far as its points were seen (an arm whose hand left
+// the frame keeps its upper arm), the torso needs the hips, the head the
+// shoulders and ears. Parts with no joint keep their own motion. The body's
+// travel across the picture is put back (world landmarks are centred on the
+// hips), scaled from the picture to metres by the person's shoulders.
+// No body at all (a face close up): joints is empty and only the face is used.
 function skeleton(take) {
   const S = steady(take);
-  const names = [['Hips', -1], ['Spine', 0], ['Head', 1], ['Head_end', 2, true],
-    ['LeftUpLeg', 0], ['LeftLeg', 4], ['LeftFoot', 5], ['LeftFoot_end', 6, true],
-    ['RightUpLeg', 0], ['RightLeg', 8], ['RightFoot', 9], ['RightFoot_end', 10, true],
-    ['LeftArm', 1], ['LeftForeArm', 12], ['LeftHand', 13], ['LeftHand_end', 14, true],
-    ['RightArm', 1], ['RightForeArm', 16], ['RightHand', 17], ['RightHand_end', 18, true]];
-  const joints = names.map(([name, parent, end]) => ({ name, parent, end: !!end, offset: [0, 0, 0], channels: [] }));
+  const L = LM;
+  const seen = seenPoints(S.frames);
+  const ok = (...ks) => ks.every((k) => seen[k]);
+  const J = [], at = []; // joints, and how to place each: (P) => [x, y, z]
+  const add = (name, parent, f, end = false) => { J.push({ name, parent, end, offset: [0, 0, 0], channels: [] }); at.push(f); return J.length - 1; };
+  const notes = [];
+  const missing = [];
+  const body = S.bodies >= 2 && ok(L.shoulderL, L.shoulderR);
+  if (body) {
+    const hipsSeen = ok(L.hipL, L.hipR);
+    const neck = (P) => mid(P(L.shoulderL), P(L.shoulderR));
+    // The root: the hips when seen; else a point under the shoulders that only
+    // anchors the arms (named so it drives no part).
+    const root = hipsSeen ? add('Hips', -1, (P) => mid(P(L.hipL), P(L.hipR))) : add('Base', -1, (P) => neck(P).map((v, d) => v - (d === 1 ? 0.5 : 0)));
+    const chest = hipsSeen ? add('Spine', root, (P) => mid(P(L.hipL), P(L.hipR))) : add('Upper', root, neck);
+    if (!hipsSeen) missing.push('the torso');
+    if (ok(L.earL, L.earR) || ok(L.nose)) {
+      const headAt = (P) => (ok(L.earL, L.earR) ? mid(P(L.earL), P(L.earR)) : P(L.nose));
+      const head = add('Head', chest, neck);
+      add('Head_end', head, (P) => { const h = headAt(P), n = neck(P); return h.map((v, d) => v + (v - n[d]) * 0.35); }, true);
+    } else { add('Upper_end', chest, neck, true); missing.push('the head'); }
+    // A limb, as far as it was seen: joint k stands at point k when point k+1 was seen.
+    // bones: what each piece is called in a note (the person's own left and right).
+    const limb = (side, pts, names, parent, bones) => {
+      let p = parent, k = 0;
+      for (; k < names.length && ok(pts[k], pts[k + 1]); k++) { const pt = pts[k]; p = add(side + names[k], p, (P) => P(pt)); }
+      if (k) { const last = pts[k]; add(side + names[k - 1] + '_end', p, (P) => P(last), true); }
+      if (k < names.length) missing.push(k ? `the ${side.toLowerCase()} ${bones.slice(k).join(' and ')}` : `the ${side.toLowerCase()} ${bones[bones.length - 1] === 'hand' ? 'arm' : 'leg'}`);
+    };
+    limb('Left', [L.shoulderL, L.elbowL, L.wristL, L.indexL], ['Arm', 'ForeArm', 'Hand'], chest, ['upper arm', 'forearm', 'hand']);
+    limb('Right', [L.shoulderR, L.elbowR, L.wristR, L.indexR], ['Arm', 'ForeArm', 'Hand'], chest, ['upper arm', 'forearm', 'hand']);
+    if (hipsSeen) {
+      limb('Left', [L.hipL, L.kneeL, L.ankleL, L.toeL], ['UpLeg', 'Leg', 'Foot'], root, ['thigh', 'shin', 'foot']);
+      limb('Right', [L.hipR, L.kneeR, L.ankleR, L.toeR], ['UpLeg', 'Leg', 'Foot'], root, ['thigh', 'shin', 'foot']);
+    } else missing.push('the legs');
+  } else missing.push('the body');
+  if (!body) notes.push('no body in the take: only the face is used');
+  if (missing.length && body) notes.push(`the camera didn't see ${missing.join(', ')}: ${missing.length > 1 ? 'those parts keep their' : 'that part keeps its'} own motion`);
+
   const aspect = (take.width || 16) / (take.height || 9);
-  const torso = (w) => Math.hypot(...mid(w[LM.shoulderL], w[LM.shoulderR]).slice(0, 3).map((v, d) => v - mid(w[LM.hipL], w[LM.hipR])[d]));
-  const torsoImg = (i) => { const s = mid(i[LM.shoulderL], i[LM.shoulderR]), h = mid(i[LM.hipL], i[LM.hipR]); return Math.hypot((s[0] - h[0]) * aspect, s[1] - h[1]); };
-  // Metres per picture height: the median over the take (steadier than per frame).
-  const ratios = S.frames.filter((f) => Array.isArray(f.i) && f.i.length >= 33).map((f) => torso(f.w) / (torsoImg(f.i) || 1e-9)).sort((a, b) => a - b);
+  // Metres per picture height, from the shoulders' width (seen whenever there's a body).
+  const span = (f) => Math.hypot(...[0, 1, 2].map((d) => f.w[L.shoulderL][d] - f.w[L.shoulderR][d]));
+  const spanImg = (f) => Math.hypot((f.i[L.shoulderL][0] - f.i[L.shoulderR][0]) * aspect, f.i[L.shoulderL][1] - f.i[L.shoulderR][1]);
+  const ratios = body ? S.frames.filter((f) => f.w && f.i && f.i.length >= 33).map((f) => span(f) / (spanImg(f) || 1e-9)).sort((a, b) => a - b) : [];
   const m = ratios.length ? ratios[ratios.length >> 1] : 0;
-  const hip0 = S.frames[0].i ? mid(S.frames[0].i[LM.hipL], S.frames[0].i[LM.hipR]) : [0.5, 0.5];
-  const raw = S.frames.map((f) => {
+  const anchor = (f) => (ok(L.hipL, L.hipR) ? mid(f.i[L.hipL], f.i[L.hipR]) : mid(f.i[L.shoulderL], f.i[L.shoulderR]));
+  const first = S.frames.find((f) => f.i && f.i.length >= 33);
+  const a0 = first ? anchor(first) : [0.5, 0.5];
+  const raw = !J.length ? [] : S.frames.map((f) => {
     // MediaPipe: x right on the picture, y down, z away from the camera. Here: y up, z towards it.
     const P = (k) => [f.w[k][0], -f.w[k][1], -f.w[k][2]];
-    const hipImg = f.i && f.i.length >= 33 ? mid(f.i[LM.hipL], f.i[LM.hipR]) : hip0;
-    const move = [(hipImg[0] - hip0[0]) * aspect * m, -(hipImg[1] - hip0[1]) * m, 0];
-    const at = (p) => p.map((v, d) => v + move[d]);
-    const hips = mid(P(LM.hipL), P(LM.hipR)), neck = mid(P(LM.shoulderL), P(LM.shoulderR)), head = mid(P(LM.earL), P(LM.earR));
-    // The head bone: from the neck up through the ears, a little past them.
-    const top = head.map((v, d) => v + (v - neck[d]) * 0.35);
-    return [hips, hips, neck, top,
-      P(LM.hipL), P(LM.kneeL), P(LM.ankleL), P(LM.toeL),
-      P(LM.hipR), P(LM.kneeR), P(LM.ankleR), P(LM.toeR),
-      P(LM.shoulderL), P(LM.elbowL), P(LM.wristL), P(LM.indexL),
-      P(LM.shoulderR), P(LM.elbowR), P(LM.wristR), P(LM.indexR)].map(at);
+    const a = f.i && f.i.length >= 33 ? anchor(f) : a0;
+    const move = [(a[0] - a0[0]) * aspect * m, -(a[1] - a0[1]) * m, 0];
+    return at.map((g) => g(P).map((v, d) => v + move[d]));
   });
-  const positions = smooth(raw);
-  const notes = [];
-  if (S.lost) notes.push(`${S.lost} of ${take.frames.length} frames had no body found; they hold the frame before`);
-  if (!m) notes.push('no travel: the take has no picture positions');
+  const positions = raw.length ? smooth(raw) : [];
+  if (S.lost && body) notes.push(`${S.lost} of ${take.frames.length} frames had no body found; they hold the frame before`);
   return {
-    joints, positions, frames: positions.length, frameTime: 1 / S.fps,
-    take: { source: take.source || 'camera', seconds: +S.seconds.toFixed(2), faces: S.faces, frames: S.frames, fps: S.fps, notes },
+    joints: J, positions, frames: S.frames.length, frameTime: 1 / S.fps,
+    take: { source: take.source || 'camera', seconds: +S.seconds.toFixed(2), faces: S.faces, frames: S.frames, fps: S.fps, notes, body: J.length > 0, missing },
   };
 }
 
@@ -177,4 +228,4 @@ function faceKeys(info, switches, span, { hold = 3 } = {}) {
   return { keys, used, notes };
 }
 
-module.exports = { RE, LM, read, steady, skeleton, faceKeys, meaningOf, FACE };
+module.exports = { RE, LM, read, steady, seenPoints, skeleton, faceKeys, meaningOf, FACE };

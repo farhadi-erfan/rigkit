@@ -753,7 +753,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--apply]; clip: a .bvh/.fbx file, a take captured in the studio (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -776,10 +776,22 @@ function animCmd(argv) {
     let bvh;
     // Stick Nodes: --drawn front for a figure drawn face on (default side); --clip, --figure pick one.
     const stickOpts = { drawn: opt.drawn === 'front' ? 'front' : 'side', clip: opt.clip !== undefined && opt.clip !== true ? +opt.clip : null, figure: opt.figure !== undefined && opt.figure !== true ? +opt.figure : null };
-    try { bvh = M.load(file, tmp, stickOpts); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    try {
+      // A video: tracked first (rigkit capture), the take then read like any clip.
+      if (require('./videotrack').VIDEO.test(file)) {
+        const takeFile = path.join(tmp, 'video.pose.json');
+        const cap = ['capture', file, '--out', takeFile, ...(opt.crop && opt.crop !== true ? ['--crop', String(opt.crop)] : []), ...(opt['no-face'] ? ['--no-face'] : [])];
+        const rc = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'rigkit.js'), ...cap], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+        if (rc.status !== 0) throw new Error((rc.stderr || '').trim().split('\n').pop().replace(/^rigkit: /, '') || 'capture failed');
+        bvh = M.load(takeFile, tmp, stickOpts);
+      } else bvh = M.load(file, tmp, stickOpts);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     // --view auto: side for motion forward and back, front for motion sideways.
     let detected = null;
-    if (auto) {
+    // A take with no body in it (a face close up): only the face is keyed, on the view played.
+    const faceOnly = bvh.take && !bvh.take.body;
+    if (faceOnly && auto) view = played || (st && (setup.states[st] || {}).view) || ofKind('front', 'quarter', 'side') || vnames[0];
+    if (auto && !faceOnly) {
       detected = M.detectView(bvh, { from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null });
       view = (detected.view === 'front' ? ofKind('front', 'quarter', 'back', 'side') : ofKind('side', 'quarter', 'front')) || vnames[0];
     }
@@ -790,7 +802,12 @@ function animCmd(argv) {
     // Loops: the state's setting, else the library clip's (a kick plays once), else yes.
     const loops = opt['no-loop'] ? false : e ? !!e.loop : libClip && libClip.loop !== undefined ? !!libClip.loop : true;
     if (bvh.stick && loops && !opt.cycle && bvh.frames > 2) { bvh.positions.push(bvh.positions[0]); bvh.frames++; }
-    const r = M.retarget(bvh, list, {
+    const r = faceOnly ? (() => {
+      const secs = bvh.take.seconds;
+      const f0 = opt.from !== undefined ? Math.max(0, num(opt.from, 'from')) : 0, f1 = opt.to !== undefined ? Math.min(secs, num(opt.to, 'to')) : secs;
+      if (f1 <= f0) throw new Error('--from/--to: an empty span');
+      return { map: {}, keys: {}, frames: Math.max(2, Math.round((f1 - f0) * 60)), seconds: +(f1 - f0).toFixed(3), span: [f0, f1], travel: null, scale: null, notes: [] };
+    })() : M.retarget(bvh, list, {
       facing: opt.facing === 'left' ? 'left' : 'right', map,
       from: opt.from !== undefined ? num(opt.from, 'from') : null, to: opt.to !== undefined ? num(opt.to, 'to') : null,
       cycle: !!opt.cycle, frames: opt.frames !== undefined ? Math.round(num(opt.frames, 'frames')) : null,
@@ -805,6 +822,8 @@ function animCmd(argv) {
       const fk = require('./posetake').faceKeys(bvh.take, setup.switches || {}, r.span);
       if (Object.keys(fk.keys).length) res.switches = fk.keys;
       res.face = fk.used;
+      // What the camera didn't see is said once (not as joints the rig lacks).
+      if (bvh.take.missing && bvh.take.missing.length) for (let i = r.notes.length - 1; i >= 0; i--) if (/^no joint for|^no thigh with/.test(r.notes[i])) r.notes.splice(i, 1);
       r.notes.push(...bvh.take.notes, ...fk.notes);
     }
     if (opt.keys) res.keys = r.keys; // the keys themselves (the studio previews them before saving)

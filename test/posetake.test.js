@@ -92,6 +92,43 @@ fs.writeFileSync(path.join(tmp, 'nf.pose.json'), JSON.stringify(takeOf(file)));
 const nf = T.faceKeys(M.load(path.join(tmp, 'nf.pose.json'), tmp).take, switches, [0, 1]);
 assert.deepStrictEqual(nf.keys, {});
 assert.match(nf.notes.join(' '), /no face/);
-assert.throws(() => T.skeleton({ 'rigkit-pose': 1, fps: 30, frames: [null, null] }), /no body/);
+assert.throws(() => T.skeleton({ 'rigkit-pose': 1, fps: 30, frames: [null, null] }), /nobody/);
+// Only what the camera saw: legs under a desk, the right hand out of the frame.
+const L = T.LM;
+const hide = (t, ks, how = 'vis') => ({ ...t, frames: t.frames.map((f) => ({ ...f, w: f.w.map((p, k) => (ks.includes(k) && how === 'vis' ? [p[0], p[1], p[2], 0.1] : p)), i: f.i.map((p, k) => (ks.includes(k) && how === 'out' ? [p[0], 1.3] : p)) })) });
+const desk = hide(hide(take, [L.kneeL, L.kneeR, L.ankleL, L.ankleR, L.toeL, L.toeR]), [L.wristR, L.indexR], 'out');
+fs.writeFileSync(path.join(tmp, 'desk.pose.json'), JSON.stringify(desk));
+const dk = M.load(path.join(tmp, 'desk.pose.json'), tmp);
+const names = dk.joints.filter((j) => !j.end).map((j) => j.name);
+assert.ok(names.includes('LeftArm') && names.includes('LeftForeArm') && names.includes('RightArm'), names.join());
+assert.ok(!names.includes('RightForeArm') && !names.includes('LeftUpLeg') && !names.includes('RightLeg'), names.join());
+assert.match(dk.take.notes.join(' '), /didn't see the right forearm and hand, the left leg, the right leg: those parts keep their own motion/);
+const dr = M.retarget(dk, parts, { front: true });
+assert.ok(dr.keys.sArmN && dr.keys.sArmF && dr.keys.sForeN, 'seen arms are keyed');
+assert.ok(!dr.keys.sLegN && !dr.keys.sShinN && !dr.keys.sLegF, 'unseen legs keep their own motion');
+// Hips out of the frame too (a close webcam): arms and head only, no torso lean.
+const close = hide(desk, [L.hipL, L.hipR], 'out');
+fs.writeFileSync(path.join(tmp, 'close.pose.json'), JSON.stringify(close));
+const ck = M.load(path.join(tmp, 'close.pose.json'), tmp);
+const cn = ck.joints.filter((j) => !j.end).map((j) => j.name);
+assert.ok(!cn.includes('Hips') && !cn.includes('Spine') && cn.includes('Head') && cn.includes('LeftArm'), cn.join());
+const cr = M.retarget(ck, parts, { front: true });
+assert.ok(cr.keys.sArmN && cr.keys.sHead && !cr.keys.sTorso, Object.keys(cr.keys).join());
+// A face and no body: only the face.
+const faceOnly = { ...take, frames: take.frames.map((f) => ({ t: f.t, f: f.f })) };
+fs.writeFileSync(path.join(tmp, 'face.pose.json'), JSON.stringify(faceOnly));
+const fo = M.load(path.join(tmp, 'face.pose.json'), tmp);
+assert.strictEqual(fo.take.body, false);
+assert.deepStrictEqual(T.faceKeys(fo.take, switches, [0, fo.take.seconds]).keys.mouth.map((k) => k.v), ['smile', 'open']);
+assert.throws(() => T.skeleton({ 'rigkit-pose': 1, fps: 30, frames: [{ t: 0 }, { t: 0.1 }] }), /nobody/);
+
+// rigkit capture's crop: fractions or pixels, kept inside the picture, even sizes.
+const VT = require('../js/lib/videotrack');
+assert.deepStrictEqual(VT.parseCrop('0.25,0,0.5,1', 1000, 600), [250, 0, 500, 600]);
+assert.deepStrictEqual(VT.parseCrop('100,50,2000,300', 1000, 600), [100, 50, 900, 300]);
+assert.throws(() => VT.parseCrop('0.1,0.1', 1000, 600), /x,y,w,h/);
+assert.throws(() => VT.parseCrop('0,0,0.01,0.01', 1000, 600), /too small/);
+assert.ok(VT.VIDEO.test('me.MOV') && !VT.VIDEO.test('walk.bvh'));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('pose takes: ok');
