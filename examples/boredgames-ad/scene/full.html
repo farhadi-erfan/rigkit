@@ -38,8 +38,8 @@
 
   // The 1920x1080 stage, scaled to fit the window (letterboxed).
   function resize() {
-    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-    fit.style.transform = `scale(${s}) translate(-960px, -540px)`;
+    const s = Math.min(innerWidth / AD.width, innerHeight / AD.height);
+    fit.style.transform = `scale(${s}) translate(${-AD.width / 2}px, ${-AD.height / 2}px)`;
   }
   addEventListener('resize', resize); resize();
 

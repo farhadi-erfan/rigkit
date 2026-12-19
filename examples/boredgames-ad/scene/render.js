@@ -9,7 +9,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
   const FPS = 24;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-frames-'));
   const b = await chromium.launch({ channel: 'chrome' });
-  const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });  // the stage keeps its own size (1:1) inside
   p.on('pageerror', (e) => console.error('page error:', e.message));
   await p.goto('file://' + path.join(__dirname, page) + '?t=0&captions=0' + (extra ? '&' + extra : ''));
   await p.waitForFunction('window.ready === true');

@@ -57,4 +57,11 @@ const cannon = {
   switches: {}, inputs: {}, margin: { x: 20, top: 20, bottom: 10 }, blendMs: 100,
 };
 
-module.exports = { billboard, spot, cannon };
+// The end card (shown and hidden by the scene): one still state.
+const card = {
+  states: { still: {} },
+  poses: () => ({ still: { frames: 60, loop: true, parts: {} } }),
+  switches: {}, inputs: {}, margin: { x: 0, top: 0, bottom: 0 }, blendMs: 0,
+};
+
+module.exports = { billboard, spot, cannon, card };
