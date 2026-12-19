@@ -73,7 +73,7 @@ for (const page of ['studio.html', 'editor.html', 'source.html', 'scenarios.html
 }
 // The shared look (ui.css, ui.js): theme variables only, and the studio and
 // Parts pages load it.
-for (const f of ['ui.css', 'ui.js']) {
+for (const f of ['ui.css', 'ui.js', 'capture.js']) {
   const src = fs.readFileSync(path.join(ED, f), 'utf8');
   assert.deepStrictEqual([...src.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]), [], `${f}: colours outside the theme`);
   assert.ok(!/rgba?\(/.test(src), `${f}: rgba() outside the theme`);

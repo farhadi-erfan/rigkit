@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['drop', 'json', 'apply', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
+const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -753,7 +753,7 @@ function animCmd(argv) {
   // view, or a front view (--view front: sideways moves like a wave show).
   if (sub === 'from-mocap') {
     const M = require('./mocap');
-    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--apply]; clip: a .bvh/.fbx file, a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
+    if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--apply]; clip: a .bvh/.fbx file, a take captured in the studio (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
     const { file, clip: libClip } = require('./mocaplib').resolve(pos[2], cfg.root, { say: (m) => console.error(m) });
     const rig = readRig(ch);
     const st = opt.state && opt.state !== true ? opt.state : null;
@@ -800,6 +800,13 @@ function animCmd(argv) {
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
     if (detected) { res.detected = detected; r.notes.unshift(`the ${view} view, picked because ${detected.why}`); }
     res.loop = loops;
+    // A captured take's face: the character's expressions over the same span.
+    if (bvh.take && !opt['no-face']) {
+      const fk = require('./posetake').faceKeys(bvh.take, setup.switches || {}, r.span);
+      if (Object.keys(fk.keys).length) res.switches = fk.keys;
+      res.face = fk.used;
+      r.notes.push(...bvh.take.notes, ...fk.notes);
+    }
     if (opt.keys) res.keys = r.keys; // the keys themselves (the studio previews them before saving)
     if (bvh.stick) { res.stick = bvh.stick; r.notes.unshift(...bvh.stick.notes, `${bvh.stick.format || 'Stick Nodes'} ${bvh.stick.drawn}-drawn figure facing ${bvh.stick.facing}; body nodes: spine ${bvh.stick.body.spine.join(',')}, head ${bvh.stick.body.head.join(',') || '(none)'}, legs ${bvh.stick.body.legL.join(',')} / ${bvh.stick.body.legR.join(',')}, arms ${bvh.stick.body.armL.join(',')} / ${bvh.stick.body.armR.join(',')}`); }
     if (opt.apply) {
@@ -810,10 +817,11 @@ function animCmd(argv) {
       pe.parts = pe.parts || {};
       for (const [part, chans] of Object.entries(r.keys)) pe.parts[part] = { ...(pe.parts[part] || {}), ...chans };
       if (r.travel != null) pe.ground = r.travel;
+      if (res.switches) pe.switches = { ...(pe.switches || {}), ...res.switches };
       // The parts keyed belong to this view: a state without one plays in it.
       if (!pe.view && !(setup.states[st] || {}).view) pe.view = view;
       E.write(ch, 'poses', poses);
-      res.applied = { state: st, parts: Object.keys(r.keys) };
+      res.applied = { state: st, parts: Object.keys(r.keys), expressions: Object.keys(res.switches || {}) };
     }
     return out(res, opt.json, () => [
       `${res.clip.file}: ${res.clip.joints} joints, ${res.clip.frames} frames at ${res.clip.fps} fps (${res.clip.seconds}s); using ${r.span[0]}s-${r.span[1]}s as ${r.frames} frames at 60 fps, seen from the ${view} view`,

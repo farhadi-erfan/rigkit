@@ -477,7 +477,7 @@
       <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">Play on</span><span class="seg" id="libView" role="group" aria-label="Play on which view"></span></div>
       <div id="libInfo" class="hint" aria-live="polite"></div>
       <div class="row" style="margin:0;gap:4px"><input id="libName" placeholder="state name" aria-label="Keep it as the state" style="flex:1"><button class="b primary" id="libKeep" disabled title="Save it as this state (a version is saved first)">Keep</button><button class="b" id="libDrop" disabled title="Drop the preview">Discard</button></div>
-      <div class="row" style="margin:0;gap:6px"><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
+      <div class="row" style="margin:0;gap:6px"><button class="b" id="libCap" title="Record yourself on the webcam, or pick a video of a person: the body and face go onto this character">Capture…</button><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
     </aside>
     <aside id="aSide" aria-label="Properties">
       <h2>Properties</h2>
@@ -597,6 +597,7 @@
 <script src="/rigkit/js/runtime/behavior.js"></script>
 <script src="/rigkit/js/lib/timing.js"></script>
 <script src="/rigkit/editor/props.js"></script>
+<script src="/rigkit/editor/capture.js"></script>
 <script>
 // A file the studio heard about, as the thing it holds ("animations", not edits/poses.json).
 const FILE_WORDS = [[/draw\.py$/, 'the drawing'], [/\/parts\/[^/]+\.svg$/, 'parts'], [/edits\/parts\/[^/]+\.svg$|edits\/parts\.json$/, 'part edits'], [/poses\.json$/, 'animations'], [/pivots\.json$/, 'joints'], [/labels\.json$/, 'layer names'], [/inputs\.json$/, 'inputs'], [/expressions\.json$/, 'expressions'], [/paint\.json$/, 'colours'], [/names\.json$/, 'renames'], [/views\.json$/, 'copied views'], [/\.rig\.json$/, 'the rig'], [/source\.json$|\.(png|jpe?g|webp)$/, 'images'], [/behaviou?r[^/]*\.json$/, 'behavior'], [/rigkit\.config\.js$/, "the project's settings"], [/rigkit\.project\.json$/, "the project's settings"], [/\.rigkit\.js$/, 'the built art']];
@@ -2180,6 +2181,7 @@ async function libPreview(id, label) {
     const out = await editCmd({ tool: 'anim', character: cur.name, json: true, args });
     if (seq !== LIB.seq) return; // a later click won
     const pose = { frames: out.frames, loop: !!out.loop, view: out.view, parts: out.keys };
+    if (out.switches) pose.switches = out.switches; // a captured face: the expressions over time
     if (out.travel != null) pose.ground = out.travel;
     LIB.live = { id, label: label || id, name, out, proposal: { poses: { [name]: pose } } };
     const known = (LIB.clips || []).find((c) => c.id === id); // measured now: its row says so from here on
@@ -2189,7 +2191,9 @@ async function libPreview(id, label) {
     if (seq !== LIB.seq) return;
     $('libKeep').disabled = false; $('libDrop').disabled = false;
     const why = out.detected ? ` (auto: ${out.detected.why})` : '';
-    $('libInfo').innerHTML = `<b>${escH(label || id)}</b>: ${out.frames} frames${out.loop ? ', loops' : ', plays once'}, the <b>${escH(out.view)}</b> view${escH(why)}.${out.travel != null ? ` Travels ${out.travel} per loop.` : ''} <span title="${escH(out.notes.join('\n'))}">ⓘ</span>`;
+    // A captured face: which expressions it changes, in order.
+    const faceSay = out.switches ? ` Face: ${Object.entries(out.switches).map(([g, ks]) => `${escH(g)} ${ks.map((k) => escH(k.v)).join(' → ')}`).join('; ')}.` : '';
+    $('libInfo').innerHTML = `<b>${escH(label || id)}</b>: ${out.frames} frames${out.loop ? ', loops' : ', plays once'}, the <b>${escH(out.view)}</b> view${escH(why)}.${out.travel != null ? ` Travels ${out.travel} per loop.` : ''}${faceSay} <span title="${escH(out.notes.join('\n'))}">ⓘ</span>`;
   } catch (e) { if (seq === LIB.seq) $('libInfo').textContent = `Couldn't play ${label || id}: ${e.message}`; }
 }
 async function libDiscard() {
@@ -2281,6 +2285,20 @@ $('libKeep').onclick = () => libKeep();
 $('libDrop').onclick = async () => { await libDiscard(); $('libInfo').textContent = 'Discarded.'; };
 $('libName').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); libKeep(); } };
 $('libFile').onclick = () => $('libFileIn').click();
+// Capture: a webcam recording or a video of a person, tracked in the page; it
+// plays on the character like any clip (Keep saves it).
+$('libCap').onclick = async () => {
+  if (!D || !cur) return;
+  const take = await RigCapture.open({ face: true });
+  if (!take) return;
+  try {
+    $('libInfo').textContent = 'Reading the capture…';
+    const r = await fetch(U('/studio/motion-upload?name=capture.pose.json'), { method: 'POST', body: JSON.stringify(take) });
+    const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (err) { j = { error: t }; } if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+    LIB.sel = null; libPaint();
+    await libPreview(`upload:${j.token}`, take.source === 'webcam' ? 'capture' : 'video capture');
+  } catch (e) { $('libInfo').textContent = `Couldn't use the capture: ${e.message}`; }
+};
 $('libFileIn').onchange = async () => {
   const f = $('libFileIn').files[0]; if (!f) return;
   $('libFileIn').value = '';

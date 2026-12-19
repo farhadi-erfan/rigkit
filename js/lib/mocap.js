@@ -493,6 +493,8 @@ function detectView(bvh, { from = null, to = null } = {}) {
 }
 
 function load(file, tmpDir, opts = {}) {
+  // A take captured from a camera (the studio's Capture): tracked joints, and the face.
+  if (require('./posetake').RE.test(file)) { const T = require('./posetake'); return T.skeleton(T.read(file)); }
   if (STICK.test(file)) return loadStick(file, opts);
   const f = /\.bvh$/i.test(file) ? file : toBvh(file, tmpDir);
   return parse(fs.readFileSync(f, 'utf8'));
