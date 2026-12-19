@@ -2,28 +2,35 @@
 // recording or a chosen video is tracked here in the page by MediaPipe's pose
 // and face landmarkers (free, Apache-2.0; the code and models download once,
 // then the browser keeps them), and nothing leaves the computer except to this
-// studio's own server. RigCapture.open({face}) -> a take (posetake.js) or null.
+// studio's own server. A video can be trimmed (start and end) and cropped (a
+// box dragged on the picture: only that part is tracked, for a shot with other
+// people in it). RigCapture.open({face}) -> a take (posetake.js) or null.
+// rigkit capture (videotrack.js) runs the same load() and track() headless.
 (function () {
   'use strict';
   const VER = '1.5.0';
-  const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
-  const POSE = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
-  const FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task';
+  const URLS = {
+    cdn: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`,
+    pose: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task',
+    face: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task',
+  };
   // The bones drawn over the picture.
   const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [27, 31], [24, 26], [26, 28], [28, 32], [7, 8]];
   let tracker = null; // {pose, face}, made once
 
-  async function load(say) {
+  // urls: where the tracker comes from (rigkit capture serves its cached copy); delegates: tried in order.
+  async function load(say, { urls = URLS, delegates = ['GPU', 'CPU'] } = {}) {
     if (tracker) return tracker;
-    say('Loading the tracker (the first time downloads about 20 MB)…');
-    const V = await import(`${CDN}/vision_bundle.mjs`);
-    const files = await V.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+    if (say) say('Loading the tracker (the first time downloads about 20 MB)…');
+    const V = await import(`${urls.cdn}/vision_bundle.mjs`);
+    const files = await V.FilesetResolver.forVisionTasks(`${urls.cdn}/wasm`);
     const make = async (delegate) => ({
-      pose: await V.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: POSE, delegate }, runningMode: 'VIDEO', numPoses: 1 }),
-      face: await V.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: FACE, delegate }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true }),
+      pose: await V.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: urls.pose, delegate }, runningMode: 'VIDEO', numPoses: 1 }),
+      face: await V.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: urls.face, delegate }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true }),
     });
-    try { tracker = await make('GPU'); } catch (e) { tracker = await make('CPU'); }
-    return tracker;
+    let err = null;
+    for (const d of delegates) { try { tracker = await make(d); return tracker; } catch (e) { err = e; } }
+    throw err;
   }
 
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -43,19 +50,29 @@
     return fr;
   }
 
-  function draw(cv, el, fr, mirror) {
-    const W = (cv.width = el.videoWidth || 640), H = (cv.height = el.videoHeight || 480);
+  // The overlay: the crop box (outside it dimmed) and the bones. box: [x, y, w, h] as fractions.
+  function draw(cv, W, H, fr, { mirror = false, box = null } = {}) {
+    cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H);
-    if (!fr || !fr.i) return;
     const css = getComputedStyle(cv);
-    g.lineWidth = Math.max(2, W / 200); g.lineCap = 'round';
-    g.strokeStyle = css.getPropertyValue('--accent').trim() || 'currentColor';
-    const at = (k) => [(mirror ? 1 - fr.i[k][0] : fr.i[k][0]) * W, fr.i[k][1] * H];
+    const accent = css.getPropertyValue('--accent').trim() || 'currentColor';
+    const [bx, by, bw, bh] = box || [0, 0, 1, 1];
+    if (box) {
+      g.fillStyle = css.getPropertyValue('--scrim').trim() || 'gray';
+      g.beginPath(); g.rect(0, 0, W, H); g.rect(bx * W, by * H, bw * W, bh * H); g.fill('evenodd');
+      g.strokeStyle = accent; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(bx * W, by * H, bw * W, bh * H); g.setLineDash([]);
+    }
+    if (!fr || !fr.i) return;
+    g.lineWidth = Math.max(2, W / 200); g.lineCap = 'round'; g.strokeStyle = accent;
+    // Picture positions are within the box.
+    const at = (k) => { const x = bx + fr.i[k][0] * bw, y = by + fr.i[k][1] * bh; return [(mirror ? 1 - x : x) * W, y * H]; };
     g.beginPath();
     for (const [a, b] of BONES) { const p = at(a), q = at(b); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); }
     g.stroke();
   }
+
+  const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
   function open({ face = true } = {}) {
     return new Promise((done) => {
@@ -63,18 +80,28 @@
       dlg.className = 'rk-capture';
       dlg.innerHTML = `
         <style>
-          .rk-capture { width: min(760px, 94vw); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 14px; }
+          .rk-capture { width: min(780px, 94vw); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 14px; }
           .rk-capture::backdrop { background: var(--scrim); }
           .rk-capture h3 { margin: 0 0 8px; font-size: 15px; }
-          .rk-capture .stage { position: relative; background: var(--stage-bg); border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; display: grid; place-items: center; }
-          .rk-capture video, .rk-capture canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+          .rk-capture .stage { position: relative; background: var(--stage-bg); border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; max-height: 56vh; margin: 0 auto; display: grid; place-items: center; }
+          .rk-capture video, .rk-capture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+          .rk-capture canvas.crop { cursor: crosshair; }
           .rk-capture .mirror { transform: scaleX(-1); }
           .rk-capture .big { position: absolute; font-size: 64px; font-weight: 800; color: var(--accent); }
           .rk-capture .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
           .rk-capture .grow { flex: 1; }
+          .rk-capture input[type=range] { flex: 1; min-width: 160px; }
+          .rk-capture input[type=number] { width: 70px; }
         </style>
         <h3>Capture motion from a person</h3>
         <div class="stage"><video playsinline muted></video><canvas></canvas><div class="big" hidden></div><div class="hint msg">Use your webcam, or pick a video of a person moving.</div></div>
+        <div class="row" data-k="trim" hidden>
+          <input type="range" min="0" step="0.01" value="0" aria-label="Where in the video">
+          <span class="hint now">0:00.0</span>
+          <label>Start <input type="number" data-k="from" min="0" step="0.1" value="0"></label><button class="b" type="button" data-k="fromHere" title="Start where the video is now">here</button>
+          <label>End <input type="number" data-k="to" min="0" step="0.1"></label><button class="b" type="button" data-k="toHere" title="End where the video is now">here</button>
+          <button class="b" type="button" data-k="uncrop" title="Track the whole picture" hidden>Clear the crop</button>
+        </div>
         <div class="row">
           <button class="b" type="button" data-k="cam">Webcam</button>
           <button class="b" type="button" data-k="file">A video…</button>
@@ -82,16 +109,19 @@
           <label class="tick" title="Also capture the face: mouth, eyes and brows pick the character's expressions"><input type="checkbox" data-k="face" ${face ? 'checked' : ''}> Face too</label>
           <span class="grow"></span>
           <button class="b primary" type="button" data-k="rec" disabled>Record</button>
+          <button class="b primary" type="button" data-k="track" hidden>Track</button>
         </div>
-        <div class="row"><span class="hint say grow" aria-live="polite">Stand back so the camera sees you from head to feet.</span>
+        <div class="row"><span class="hint say grow" aria-live="polite">Show as much of yourself as you can: parts the camera doesn't see keep their own motion.</span>
           <button class="b" type="button" data-k="cancel">Cancel</button>
           <button class="b primary" type="button" data-k="use" disabled>Use it</button></div>`;
       document.body.appendChild(dlg);
       const $ = (s) => dlg.querySelector(s);
-      const video = $('video'), cv = $('canvas'), big = $('.big'), msg = $('.msg'), say = (t) => { $('.say').textContent = t; };
-      let stream = null, mode = null, take = null, rec = null, live = false, last = -1, url = null;
+      const video = $('video'), cv = $('canvas'), big = $('.big'), msg = $('.msg'), stage = $('.stage'), say = (t) => { $('.say').textContent = t; };
+      const scrub = $('input[type=range]'), fromIn = $('[data-k=from]'), toIn = $('[data-k=to]');
+      let stream = null, mode = null, take = null, rec = null, live = false, last = -1, url = null, box = null, busy = false, name = 'video';
       const withFace = () => $('[data-k=face]').checked;
       const stamp = (ms) => { last = Math.max(last + 1, Math.round(ms)); return last; };
+      const fit = () => { if (video.videoWidth) stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`; };
 
       function stop() {
         live = false;
@@ -99,29 +129,31 @@
         video.pause(); video.removeAttribute('src'); video.srcObject = null;
         if (url) { URL.revokeObjectURL(url); url = null; }
       }
-      function finish(v) { stop(); dlg.close(); dlg.remove(); done(v); }
+      function finish(v) { busy = false; stop(); dlg.close(); dlg.remove(); done(v); }
       dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
       $('[data-k=cancel]').onclick = () => finish(null);
       $('[data-k=use]').onclick = () => finish(take);
+      const fileMode = (on) => { $('[data-k=trim]').hidden = !on; $('[data-k=track]').hidden = !on; $('[data-k=rec]').hidden = on; cv.classList.toggle('crop', on); };
 
       const ready = async () => { try { await load(say); return true; } catch (e) { say(`Couldn't load the tracker: ${e.message}. It needs the internet the first time.`); return false; } };
 
       // Webcam: tracked live (the bones show it's working); Record keeps the frames.
       $('[data-k=cam]').onclick = async () => {
-        stop(); take = null; $('[data-k=use]').disabled = true;
+        if (busy) return;
+        stop(); take = null; box = null; $('[data-k=use]').disabled = true; fileMode(false);
         if (!(await ready())) return;
         try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false }); } catch (e) { return say(/denied|allowed|permission/i.test(e.message) ? 'The camera wasn\'t allowed: allow it for this page in the browser, then try again.' : `No webcam: ${e.message}`); }
         mode = 'cam'; msg.hidden = true;
-        video.classList.add('mirror'); video.srcObject = stream; await video.play();
+        video.classList.add('mirror'); video.srcObject = stream; await video.play(); fit();
         $('[data-k=rec]').disabled = false; $('[data-k=rec]').textContent = 'Record';
-        say('Stand back so the camera sees you from head to feet, then Record (3 s to get ready).');
+        say('Show as much of yourself as you can (parts the camera doesn\'t see keep their own motion), then Record: 3 s to get ready.');
         live = true;
         const tick = () => {
           if (!live) return;
           if (video.readyState >= 2) {
             const now = performance.now();
             const fr = track(video, stamp(now), withFace() && !!rec);
-            draw(cv, video, fr, true);
+            draw(cv, video.videoWidth, video.videoHeight, fr, { mirror: true });
             if (rec && rec.on) { if (rec.t0 == null) rec.t0 = now; rec.frames.push({ t: r4((now - rec.t0) / 1000), ...fr }); say(`Recording: ${((now - rec.t0) / 1000).toFixed(1)} s`); }
           }
           requestAnimationFrame(tick);
@@ -133,11 +165,12 @@
         if (rec && rec.on) { // stop
           rec.on = false;
           const n = rec.frames.length, secs = n ? rec.frames[n - 1].t : 0;
-          take = n > 5 ? { 'rigkit-pose': 1, fps: Math.round((n - 1) / Math.max(secs, 0.1)), width: video.videoWidth, height: video.videoHeight, source: 'webcam', frames: rec.frames.map((f) => ({ ...f, i: f.i && f.i.map(([x, y]) => [r4(1 - x), y]) })) } : null;
+          // The picture was shown mirrored; the take keeps it as the camera saw it.
+          take = n > 5 ? { 'rigkit-pose': 1, fps: Math.round((n - 1) / Math.max(secs, 0.1)), width: video.videoWidth, height: video.videoHeight, source: 'webcam', frames: rec.frames } : null;
           rec = null; $('[data-k=rec]').textContent = 'Record again';
-          const body = take ? take.frames.filter((f) => f.w).length : 0;
-          say(take ? `${secs.toFixed(1)} s, a body in ${Math.round((body / n) * 100)}% of it. Use it, or record again.` : 'Too short: record again.');
-          $('[data-k=use]').disabled = !take || !body;
+          const body = take ? take.frames.filter((f) => f.w).length : 0, faces = take ? take.frames.filter((f) => f.f).length : 0;
+          say(take ? `${secs.toFixed(1)} s: a body in ${Math.round((body / n) * 100)}%, a face in ${Math.round((faces / n) * 100)}%. Use it, or record again.` : 'Too short: record again.');
+          $('[data-k=use]').disabled = !take || !(body || faces);
           return;
         }
         take = null; $('[data-k=use]').disabled = true; $('[data-k=rec]').disabled = true;
@@ -147,45 +180,81 @@
         $('[data-k=rec]').disabled = false; $('[data-k=rec]').textContent = 'Stop';
       };
 
-      // A video: played through once, every frame tracked.
-      $('[data-k=file]').onclick = () => $('input[type=file]').click();
+      // A video: shown paused; scrub, set the start and end, drag a box to crop; Track.
+      const show = () => { draw(cv, video.videoWidth, video.videoHeight, null, { box }); $('.now').textContent = fmt(video.currentTime); };
+      const seek = (t) => new Promise((ok) => { if (Math.abs(video.currentTime - t) < 1e-4) return ok(); video.onseeked = () => ok(); video.currentTime = t; });
+      $('[data-k=file]').onclick = () => { if (!busy) $('input[type=file]').click(); };
       $('input[type=file]').onchange = async () => {
         const f = $('input[type=file]').files[0]; $('input[type=file]').value = '';
         if (!f) return;
-        stop(); take = null; $('[data-k=use]').disabled = true; $('[data-k=rec]').disabled = true;
-        if (!(await ready())) return;
-        mode = 'file'; msg.hidden = true;
+        stop(); take = null; box = null; $('[data-k=use]').disabled = true; $('[data-k=rec]').disabled = true;
+        mode = 'file'; msg.hidden = true; name = f.name.replace(/\.[^.]+$/, '');
         video.classList.remove('mirror'); url = URL.createObjectURL(f); video.src = url;
-        await new Promise((ok, no) => { video.onloadeddata = ok; video.onerror = () => no(new Error('the browser can\'t play that video')); }).catch((e) => say(e.message));
-        if (!video.videoWidth) return;
-        const frames = [], face = withFace();
-        say(`Tracking ${f.name.replace(/\.[^.]+$/, '')}…`);
-        const base = last + 1;
-        // Step through it at 30 frames a second, seeking to each: every frame is
-        // read, at any speed the computer manages, even in a background tab.
-        const RATE = 30, dur = video.duration || 0;
-        const total = Math.max(1, Math.floor(dur * RATE));
-        for (let n = 0; n < total; n++) {
-          if (!dlg.open) return;
-          const t = n / RATE;
-          await new Promise((ok) => { video.onseeked = ok; video.currentTime = Math.min(t, Math.max(0, dur - 0.001)); });
-          const fr = track(video, stamp(base + t * 1000), face);
-          draw(cv, video, fr, false);
-          frames.push({ t: r4(t), ...fr });
+        const ok = await new Promise((res) => { video.onloadeddata = () => res(true); video.onerror = () => res(false); });
+        if (!ok || !video.videoWidth) return say('The browser can\'t play that video.');
+        fit(); fileMode(true);
+        scrub.max = video.duration; scrub.value = 0; fromIn.value = 0; toIn.value = video.duration.toFixed(1); toIn.max = fromIn.max = video.duration.toFixed(1);
+        $('[data-k=uncrop]').hidden = true;
+        await seek(Math.min(0.01, video.duration / 2)); // a paused video paints once it has seeked
+        show();
+        say(`${fmt(video.duration)}. Set where it starts and ends, drag a box round the person to track only them, then Track.`);
+      };
+      scrub.oninput = async () => { await seek(+scrub.value); show(); };
+      $('[data-k=fromHere]').onclick = () => { fromIn.value = video.currentTime.toFixed(1); };
+      $('[data-k=toHere]').onclick = () => { toIn.value = video.currentTime.toFixed(1); };
+      // Crop: drag a box on the picture.
+      let drag = null;
+      const frac = (e) => { const r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+      cv.addEventListener('pointerdown', (e) => { if (mode !== 'file' || busy) return; drag = frac(e); cv.setPointerCapture(e.pointerId); });
+      cv.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const p = frac(e);
+        box = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])];
+        show();
+      });
+      cv.addEventListener('pointerup', () => {
+        if (!drag) return;
+        drag = null;
+        if (box && (box[2] < 0.05 || box[3] < 0.05)) box = null; // a click, not a box
+        $('[data-k=uncrop]').hidden = !box; show();
+      });
+      $('[data-k=uncrop]').onclick = () => { box = null; $('[data-k=uncrop]').hidden = true; show(); };
+
+      // Track: every frame from the start to the end, seeking to each (30 a
+      // second; every frame is read even in a background tab), the crop drawn
+      // into a canvas of its own and tracked.
+      $('[data-k=track]').onclick = async () => {
+        if (busy || mode !== 'file') return;
+        const from = Math.max(0, +fromIn.value || 0), to = Math.min(video.duration, +toIn.value || video.duration);
+        if (to - from < 0.2) return say('The end must come after the start.');
+        if (!(await ready())) return;
+        busy = true; take = null; $('[data-k=use]').disabled = true; $('[data-k=track]').disabled = true;
+        const [bx, by, bw, bh] = box || [0, 0, 1, 1];
+        const W = Math.max(2, Math.round(video.videoWidth * bw)), H = Math.max(2, Math.round(video.videoHeight * bh));
+        const work = document.createElement('canvas'); work.width = W; work.height = H;
+        const g = work.getContext('2d');
+        const RATE = 30, total = Math.max(1, Math.floor((to - from) * RATE));
+        const frames = [], face = withFace(), base = last + 1;
+        for (let n = 0; n <= total; n++) {
+          if (!busy) return;
+          const t = Math.min(to, from + n / RATE);
+          await seek(Math.min(t, video.duration - 0.001));
+          g.drawImage(video, bx * video.videoWidth, by * video.videoHeight, W, H, 0, 0, W, H);
+          const fr = track(work, stamp(base + (t - from) * 1000), face);
+          draw(cv, video.videoWidth, video.videoHeight, fr, { box });
+          frames.push({ t: r4(t - from), ...fr });
           if (n % 5 === 0) say(`Tracking… ${Math.round((n / total) * 100)}%`);
         }
-        if (!frames.length) return;
-        const t0 = frames[0].t, secs = frames[frames.length - 1].t - t0;
-        frames.forEach((x) => { x.t = r4(x.t - t0); });
-        const body = frames.filter((x) => x.w).length;
-        take = { 'rigkit-pose': 1, fps: RATE, width: video.videoWidth, height: video.videoHeight, source: 'video', frames };
-        $('[data-k=use]').disabled = !body;
-        say(body ? `${secs.toFixed(1)} s, a body in ${Math.round((body / frames.length) * 100)}% of it.` : 'No person found in that video.');
+        busy = false; $('[data-k=track]').disabled = false;
+        const body = frames.filter((x) => x.w).length, faces = frames.filter((x) => x.f).length;
+        take = { 'rigkit-pose': 1, fps: RATE, width: W, height: H, source: 'video', name, frames };
+        $('[data-k=use]').disabled = !(body || faces);
+        say(body || faces ? `${(to - from).toFixed(1)} s: a body in ${Math.round((body / frames.length) * 100)}%, a face in ${Math.round((faces / frames.length) * 100)}%.` : 'No person found there: try a box round them, or another part of the video.');
       };
 
       dlg.showModal();
     });
   }
 
-  window.RigCapture = { open };
+  window.RigCapture = { open, load, track, URLS };
 })();
