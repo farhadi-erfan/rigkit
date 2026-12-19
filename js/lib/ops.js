@@ -480,7 +480,7 @@ function coordinatorSchema() {
     additionalProperties: false,
   };
 }
-async function coordinate(cfg, { message, character, tab, state, history = [], expect } = {}) {
+async function coordinate(cfg, { message, character, tab, state, history = [], expect, motion = null } = {}) {
   const set = chatFor(cfg, expect);
   const text = String(message || '').trim().slice(0, 4000);
   if (!text) throw new Error('say what to do');
@@ -512,6 +512,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
     'A choice that costs or downloads says so in its words ("Make 2 more (2 paid images)", "Import the poster (48 KB, from Wikipedia)"). Before moving to the next stage (Generate to Parts, Parts to Animate), ask first and offer a way to look and change ("Change something"); the studio also adds one. Mention which images to check by id (g7:1) so the user can open them big.',
     agent ? 'You can also do work yourself with rigkit\'s MCP tools on this project (rigkit_new_character, rigkit_generate: images from the project\'s image provider, which is paid; rigkit_parts, rigkit_rig, rigkit_anim, rigkit_behavior, rigkit_source, rigkit_build, rigkit_render_frame). List what you did in "changed", and return actions only for what you leave to the studio. Never draw images yourself: use rigkit_generate or a generate action.' : '',
     past ? `The conversation so far:\n${past}` : '',
+    motion && agent ? importBrief(motion, character) : '',
     `The user asks: ${text}`,
     'Ask instead of acting when the request is unclear. Keep to what was asked.',
   ].filter(Boolean).join('\n\n');
@@ -532,6 +533,19 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), choices: [].concat(j.choices || []).map(String).filter(Boolean).slice(0, 4), actions, by: set.label };
 }
 
+// Motion import done by the agent, as an animator would: preview, look,
+// fix, apply. motion: {clip: a library id or a file's path, label, state}.
+function importBrief(motion, character) {
+  const c = JSON.stringify;
+  return [
+    `Motion to import onto "${character}": ${motion.label}, given to rigkit_anim from-mocap as ${c(motion.clip)}${motion.state ? `, for the state "${motion.state}"` : ''}. Do the import yourself with rigkit's tools, and look at the result before calling it done:`,
+    `1. Preview: rigkit_anim ${c(['from-mocap', motion.clip, '--view', 'auto', '--keys', '--json'])}. Read its notes: the view picked and why, the parts that weren't seen (they keep their own motion), the touches (hands to the head, face, hips, each other), the face.`,
+    `2. Look: apply it to ${motion.state ? `"${motion.state}"` : 'the state the user named, or a new one named for the motion (rigkit_anim ["new-state", name, "--from", "idle"])'} with --state S --apply (the studio keeps a version from before), rigkit_build, then rigkit_render_frame a few moments and compare with what the person did (a capture's picture is mirrored on the front view: the person's left arm moves the character's arm on screen left).`,
+    '3. Fix what\'s off with the options: --view (side or front), --from/--to seconds to trim, --cycle for one loop of a walk, --loop or --no-loop, --no-face or --no-body, --no-reach (copy the angles only), --facing left|right. A part following the wrong body part, or a part that should follow one (a tail, a second pair of arms), is the character\'s limbs: rigkit_anim ["limbs", "--view", v] lists them, ["limbs", part, "forearm L"|"none"|"auto", "--view", v] changes one. Limbs are kept for every later import, so change them only when the character\'s build calls for it, and say so.',
+    '4. Apply again with the fixes (it replaces the keys it made), look again, rigkit_build, and say in the reply what you changed and what you couldn\'t fix.',
+  ].join('\n');
+}
+
 // The Behavior tab's Save.
 function saveBehavior(entry, doc) {
   if (!doc || typeof doc !== 'object' || doc['rigkit-behavior'] !== 1 || typeof doc.nodes !== 'object') throw new Error('not a behavior (rigkit-behavior 1 with nodes)');
@@ -546,4 +560,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { makeKey, dropKey, keyList, makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };
+module.exports = { importBrief, makeKey, dropKey, keyList, makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };

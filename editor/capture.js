@@ -90,6 +90,7 @@
           .rk-capture .big { position: absolute; font-size: 64px; font-weight: 800; color: var(--accent); }
           .rk-capture .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
           .rk-capture .grow { flex: 1; }
+          .rk-capture [hidden] { display: none !important; }
           .rk-capture input[type=range] { flex: 1; min-width: 160px; }
           .rk-capture input[type=number] { width: 70px; }
         </style>
@@ -101,6 +102,13 @@
           <label>Start <input type="number" data-k="from" min="0" step="0.1" value="0"></label><button class="b" type="button" data-k="fromHere" title="Start where the video is now">here</button>
           <label>End <input type="number" data-k="to" min="0" step="0.1"></label><button class="b" type="button" data-k="toHere" title="End where the video is now">here</button>
           <button class="b" type="button" data-k="uncrop" title="Track the whole picture" hidden>Clear the crop</button>
+        </div>
+        <div class="row" data-k="review" hidden>
+          <button class="b" type="button" data-k="play" title="Play or pause what was captured (space)">Play</button>
+          <input type="range" min="0" step="0.01" value="0" data-k="at" aria-label="Where in the capture">
+          <span class="hint rnow">0:00.0</span>
+          <label class="tick" title="Play it round and round"><input type="checkbox" data-k="loop" checked> Loop</label>
+          <button class="b" type="button" data-k="retrim" title="Change the start, end or crop, then track again" hidden>Trim again</button>
         </div>
         <div class="row">
           <button class="b" type="button" data-k="cam">Webcam</button>
@@ -119,13 +127,14 @@
       const $ = (s) => dlg.querySelector(s);
       const video = $('video'), cv = $('canvas'), big = $('.big'), msg = $('.msg'), stage = $('.stage'), say = (t) => { $('.say').textContent = t; };
       const scrub = $('input[type=range]'), fromIn = $('[data-k=from]'), toIn = $('[data-k=to]');
-      let stream = null, mode = null, take = null, rec = null, live = false, last = -1, url = null, box = null, busy = false, name = 'video';
+      let stream = null, mode = null, take = null, rec = null, live = false, last = -1, url = null, box = null, busy = false, name = 'video', recUrl = null, review = null;
       const withFace = () => $('[data-k=face]').checked;
       const stamp = (ms) => { last = Math.max(last + 1, Math.round(ms)); return last; };
       const fit = () => { if (video.videoWidth) stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`; };
 
       function stop() {
-        live = false;
+        live = false; endReview();
+        if (recUrl) { URL.revokeObjectURL(recUrl); recUrl = null; }
         if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
         video.pause(); video.removeAttribute('src'); video.srcObject = null;
         if (url) { URL.revokeObjectURL(url); url = null; }
@@ -138,6 +147,77 @@
       $('[data-k=body]').onchange = (e) => { if (!e.target.checked) $('[data-k=face]').checked = true; };
       $('[data-k=face]').addEventListener('change', (e) => { if (!e.target.checked) $('[data-k=body]').checked = true; });
       const fileMode = (on) => { $('[data-k=trim]').hidden = !on; $('[data-k=track]').hidden = !on; $('[data-k=rec]').hidden = on; cv.classList.toggle('crop', on); };
+
+      // Review: what was captured, played back (the recording or the video, the
+      // bones over it), with play, pause and scrubbing, instead of the live camera.
+      // r: {from, to, mirror, box}: the span of the video it came from.
+      function endReview() {
+        if (!review) return;
+        review.on = false; review = null;
+        $('[data-k=review]').hidden = true; video.pause(); video.loop = false;
+      }
+      const frameAt = (sec) => {
+        const fs = take ? take.frames : [];
+        if (!fs.length) return null;
+        let lo = 0, hi = fs.length - 1;
+        while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fs[m].t <= sec) lo = m; else hi = m - 1; }
+        return fs[lo];
+      };
+      const reviewTime = () => review.clock;
+      function paintReview() {
+        const sec = Math.max(0, Math.min(review.len, reviewTime()));
+        const W = video.videoWidth || take.width || 1280, H = video.videoHeight || take.height || 720;
+        draw(cv, W, H, frameAt(sec), { mirror: review.mirror, box: review.box });
+        $('[data-k=at]').value = sec; $('.rnow').textContent = `${fmt(sec)} / ${fmt(review.len)}`;
+      }
+      async function startReview(r) {
+        endReview();
+        const len = take.frames.length ? take.frames[take.frames.length - 1].t : 0;
+        review = { on: true, playing: false, from: r.from || 0, len, mirror: !!r.mirror, box: r.box || null, video: !!r.video, clock: 0, t0: 0 };
+        $('[data-k=review]').hidden = false; $('[data-k=retrim]').hidden = mode !== 'file';
+        if (mode === 'file') $('[data-k=trim]').hidden = true;
+        const at = $('[data-k=at]'); at.max = len; at.value = 0;
+        if (review.video) { video.classList.toggle('mirror', review.mirror); await seek(review.from); }
+        else { video.removeAttribute('src'); video.srcObject = null; stage.style.aspectRatio = `${take.width || 16} / ${take.height || 9}`; }
+        paintReview(); setPlaying(true);
+        const R = review;
+        const tick = (ms) => {
+          if (!R.on) return;
+          // Its own clock (a browser may not play the video by itself); the video follows it.
+          if (R.playing) {
+            R.clock = (ms - R.t0) / 1000;
+            if (R.clock >= R.len) {
+              if ($('[data-k=loop]').checked) { R.t0 = ms; R.clock = 0; }
+              else { R.clock = R.len; setPlaying(false); }
+            }
+            if (R.video && !video.seeking && (video.paused || Math.abs(video.currentTime - (R.from + R.clock)) > 0.25)) video.currentTime = R.from + R.clock;
+          }
+          paintReview();
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+      function setPlaying(on) {
+        if (!review) return;
+        review.playing = on;
+        $('[data-k=play]').textContent = on ? 'Pause' : 'Play';
+        if (on) {
+          if (review.clock >= review.len - 0.02) review.clock = 0;
+          review.t0 = performance.now() - review.clock * 1000;
+          if (review.video) { video.currentTime = review.from + review.clock; video.play().catch(() => {}); }
+        } else if (review.video) video.pause();
+      }
+      $('[data-k=play]').onclick = () => setPlaying(!(review && review.playing));
+      $('[data-k=at]').oninput = async (e) => {
+        if (!review) return;
+        setPlaying(false);
+        const sec = +e.target.value;
+        review.clock = sec;
+        if (review.video) await seek(review.from + sec);
+        paintReview();
+      };
+      dlg.addEventListener('keydown', (e) => { if (e.key === ' ' && review && e.target.tagName !== 'INPUT') { e.preventDefault(); setPlaying(!review.playing); } });
+      $('[data-k=retrim]').onclick = async () => { const t = review ? review.from : 0; endReview(); $('[data-k=trim]').hidden = false; video.classList.remove('mirror'); await seek(t); show(); say('Change the start, end or crop, then Track again.'); };
 
       const ready = async () => { try { await load(say); return true; } catch (e) { say(`Couldn't load the tracker: ${e.message}. It needs the internet the first time.`); return false; } };
 
@@ -168,6 +248,8 @@
         if (mode !== 'cam') return;
         if (rec && rec.on) { // stop
           rec.on = false;
+          const r0 = rec;
+          const blob = r0.mr ? await new Promise((ok) => { r0.mr.onstop = () => ok(new Blob(r0.chunks, { type: r0.mr.mimeType || 'video/webm' })); r0.mr.stop(); }) : null;
           const n = rec.frames.length, secs = n ? rec.frames[n - 1].t : 0;
           // The picture was shown mirrored; the take keeps it as the camera saw it.
           take = n > 5 ? { 'rigkit-pose': 1, fps: Math.round((n - 1) / Math.max(secs, 0.1)), width: video.videoWidth, height: video.videoHeight, source: 'webcam', frames: rec.frames } : null;
@@ -175,12 +257,34 @@
           const body = take ? take.frames.filter((f) => f.w).length : 0, faces = take ? take.frames.filter((f) => f.f).length : 0;
           say(take ? `${secs.toFixed(1)} s: a body in ${Math.round((body / n) * 100)}%, a face in ${Math.round((faces / n) * 100)}%. Use it, or record again.` : 'Too short: record again.');
           $('[data-k=use]').disabled = !take || !(body || faces);
+          if (take) {
+            // The camera is done: play back what was recorded.
+            live = false;
+            if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+            video.srcObject = null;
+            let played = false;
+            if (blob && blob.size) {
+              recUrl = URL.createObjectURL(blob); video.src = recUrl;
+              played = await new Promise((ok) => { video.onloadeddata = () => ok(true); video.onerror = () => ok(false); setTimeout(() => ok(false), 4000); });
+              // A recording doesn't know its length until it has been read to the end.
+              if (played && !Number.isFinite(video.duration)) { await seek(1e7); video.currentTime = 0; }
+            }
+            await startReview({ from: 0, mirror: true, video: played });
+            $('[data-k=rec]').textContent = 'Record again';
+          }
           return;
         }
+        if (!stream) { await $('[data-k=cam]').onclick(); if (!stream) return; }
         take = null; $('[data-k=use]').disabled = true; $('[data-k=rec]').disabled = true;
         for (const n of [3, 2, 1]) { big.hidden = false; big.textContent = n; await new Promise((r) => setTimeout(r, 1000)); }
         big.hidden = true;
-        rec = { on: true, frames: [], t0: null };
+        rec = { on: true, frames: [], t0: null, chunks: [], mr: null };
+        // The picture is recorded too, to play back with the bones once it's done.
+        try {
+          const mr = new MediaRecorder(stream, { mimeType: ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '' });
+          mr.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+          mr.start(250); rec.mr = mr;
+        } catch (e) { rec.mr = null; }
         $('[data-k=rec]').disabled = false; $('[data-k=rec]').textContent = 'Stop';
       };
 
@@ -229,6 +333,7 @@
       // into a canvas of its own and tracked.
       $('[data-k=track]').onclick = async () => {
         if (busy || mode !== 'file') return;
+        if (review) { endReview(); $('[data-k=trim]').hidden = false; }
         const from = Math.max(0, +fromIn.value || 0), to = Math.min(video.duration, +toIn.value || video.duration);
         if (to - from < 0.2) return say('The end must come after the start.');
         if (!(await ready())) return;
@@ -253,7 +358,8 @@
         const body = frames.filter((x) => x.w).length, faces = frames.filter((x) => x.f).length;
         take = { 'rigkit-pose': 1, fps: RATE, width: W, height: H, source: 'video', name, frames };
         $('[data-k=use]').disabled = !(body || faces);
-        say(body || faces ? `${(to - from).toFixed(1)} s: a body in ${Math.round((body / frames.length) * 100)}%, a face in ${Math.round((faces / frames.length) * 100)}%.` : 'No person found there: try a box round them, or another part of the video.');
+        say(body || faces ? `${(to - from).toFixed(1)} s: a body in ${Math.round((body / frames.length) * 100)}%, a face in ${Math.round((faces / frames.length) * 100)}%. Play it back to check, then Use it.` : 'No person found there: try a box round them, or another part of the video.');
+        if (body || faces) await startReview({ from, mirror: false, box, video: true });
       };
 
       dlg.showModal();

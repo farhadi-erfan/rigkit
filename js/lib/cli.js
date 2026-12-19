@@ -782,6 +782,39 @@ function animCmd(argv) {
   }
   // Motion capture (BVH; FBX, glTF or DAE through the user's Blender) onto a side
   // view, or a front view (--view front: sideways moves like a wave show).
+  // Which body part of a person (or a clip's skeleton) moves each part, per
+  // view: worked out from the parts' names, changed here, kept for every later
+  // capture and clip (edits/limbs.json).
+  if (sub === 'limbs') {
+    const M = require('./mocap');
+    const rig = readRig(ch);
+    const vnames = Object.keys(rig.views);
+    const view = opt.view && opt.view !== true ? opt.view : vnames.find((v) => /front/i.test(v)) || vnames[0];
+    if (!rig.views[view]) throw new Error(`${ch.name} has no view "${view}" (${vnames.join(', ')})`);
+    const file = path.join(path.dirname(ch.rig), 'edits', 'limbs.json');
+    const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+    const list = [];
+    const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
+    walk(rig.views[view], null);
+    const name = (r) => (r ? `${r.role}${r.side ? ` ${r.side}` : ''}` : '');
+    if (pos[2] && pos[2] !== true) {
+      const part = pos[2], to = pos[3] === undefined || pos[3] === true ? null : String(pos[3]);
+      if (!list.some((p) => p.name === part)) throw new Error(`${view} has no part "${part}" (rigkit anim ${ch.name} limbs --view ${view} lists them)`);
+      if (to === null) throw new Error(`limbs ${part} <${M.LIMBS.join('|')}|none|auto>`);
+      const v = (saved[view] = saved[view] || {});
+      if (to === 'auto') delete v[part];
+      else if (to === 'none') v[part] = '';
+      else if (M.roleOf(to)) v[part] = name(M.roleOf(to));
+      else throw new Error(`"${to}": one of ${M.LIMBS.join(', ')}, none or auto`);
+      if (!Object.keys(v).length) delete saved[view];
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(saved, null, 2) + '\n');
+    }
+    const auto = M.mapParts(list, {});
+    const mine = M.mapParts(list, { map: saved[view] || {} });
+    const rows = list.map((p) => ({ part: p.name, auto: name(auto[p.name]), saved: (saved[view] || {})[p.name], follows: name(mine[p.name]) }));
+    return out({ view, views: vnames, limbs: M.LIMBS, rows }, opt.json, () => `${ch.name} ${view}: which part of a person moves each part (captures and clips)\n` + rows.map((r) => `  ${r.part.padEnd(14)}${(r.follows || '- (keeps its own motion)').padEnd(26)}${r.saved !== undefined ? '(set; auto: ' + (r.auto || 'none') + ')' : ''}`).join('\n') + `\nchange: rigkit anim ${ch.name} limbs <part> <${M.LIMBS.slice(0, 4).join('|')}|...|none|auto> --view ${view}`);
+  }
   if (sub === 'from-mocap') {
     const M = require('./mocap');
     if (!pos[2] || pos[2] === true) throw new Error('from-mocap <clip> [--state S] [--view side|front|auto] [--drawn side|front] [--from s --to s | --cycle] [--facing right|left] [--map \'{"part":"Joint"}\'] [--no-face] [--no-body] [--no-reach] [--apply]; clip: a .bvh/.fbx file, a video of a person (tracked first, as rigkit capture: --crop x,y,w,h), a take captured in the studio or by rigkit capture (.pose.json: body and face), a Stick Nodes .nodemc/.stknds/.nodes, a Pivot .piv (needs python3), a library clip (rigkit mocap list) or a CMU id (rigkit mocap search <words>)');
@@ -829,6 +862,8 @@ function animCmd(argv) {
     const list = [];
     const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
     walk(rig.views[view], null);
+    // The limbs set for this view (rigkit anim <char> limbs) come under --map.
+    { const lf = path.join(path.dirname(ch.rig), 'edits', 'limbs.json'); if (fs.existsSync(lf)) { const saved = (JSON.parse(fs.readFileSync(lf, 'utf8')) || {})[view] || {}; map = { ...saved, ...map }; } }
     // A looping Stick Nodes clip plays its last frame into its first: close the loop.
     // Loops: the state's setting, else the library clip's (a kick plays once), else yes.
     // A captured take is a performance, played once (forcing it to loop bends every frame toward its first); --loop makes it loop.
@@ -852,10 +887,9 @@ function animCmd(argv) {
     // A captured take on a front view: where the person touched their head or
     // brought their hands together, the character's hands go there too.
     if (bvh.take && bvh.take.body && !faceOnly && !opt['no-reach'] && ['front', 'back', 'quarter'].includes(kindOf(view))) {
-      const take = { ...bvh.take, width: bvh.take.width, height: bvh.take.height };
-      const rr = require('./reach').reach(r.keys, { take, span: r.span, frames: r.frames, map: r.map, root: rig.views[view] });
+      const rr = require('./reach').reach(r.keys, { take: bvh.take, span: r.span, frames: r.frames, roles: M.mapParts(list, { map }), root: rig.views[view] });
       r.notes.push(...rr.notes);
-      if (rr.contacts.head || rr.contacts.hands) res.reach = rr.contacts;
+      if (Object.keys(rr.contacts).length) res.touches = rr.contacts;
     }
     // A captured take's face: the character's expressions over the same span.
     if (bvh.take && !opt['no-face']) {

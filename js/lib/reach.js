@@ -1,10 +1,15 @@
-// Reaching: where a captured person touched their head, or brought their hands
-// together, the character's hands go there too. Copying limb angles alone
-// misses it when the character is built differently (short arms, a big head):
-// the angles are right and the hand still lands at the chin. So near a contact
-// each arm is bent (two bones: upper arm and forearm) to put its hand on the
-// same spot of the character's head, or onto the other hand, blended in and out
-// with how close the person's hand was.
+// Touches: where a captured person's hand touched their body (head, face,
+// chest, a hip, a knee, the other shoulder) or the other hand, the character's
+// hand goes to the same spot of its own body. Copying limb angles alone misses
+// it when the character is built differently (short arms, a big head): the
+// angles are right and the hand lands at the chin.
+//
+// The way animation tools do it (body-surface or "egocentric" retargeting):
+// each hand is measured from the nearby landmarks of the person's body, in
+// that body part's own size (head widths, torso lengths); the same landmarks
+// on the character, at its sizes, give where its hand goes. Near landmarks
+// weigh more, and the arm (upper arm and forearm) is bent to put the hand
+// there, blended in and out with how close the person's hand was.
 //
 // Front views only (the picture is the front view; its depth is a guess).
 // The front view is drawn like a mirror: the person's left drives the L parts,
@@ -16,12 +21,20 @@ const deg = (r) => (r * 180) / Math.PI;
 const rad = (d) => (d * Math.PI) / 180;
 const wrap = (d) => ((d + 180) % 360 + 360) % 360 - 180;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const dir = (d) => [Math.cos(rad(d)), Math.sin(rad(d))];
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
 const angleOf = (from, to) => deg(Math.atan2(to[1] - from[1], to[0] - from[0]));
 const smooth = (x) => x * x * (3 - 2 * x);
 const fade = (v, full, none) => (v <= full ? 1 : v >= none ? 0 : smooth((none - v) / (none - full)));
 
-// A shape's outline points (rig units, at rest).
+// The touches: how close counts fully, how close counts at all, in the
+// landmark's own size (head widths for the head and face, torso lengths for the body).
+const TOUCH = {
+  head: [0.9, 1.5], face: [0.45, 0.8], chest: [0.25, 0.4], hip: [0.22, 0.38], knee: [0.22, 0.38], shoulder: [0.18, 0.32], hands: [0.35, 0.6],
+};
+const SAY = { head: 'a hand on the head', face: 'a hand to the face', chest: 'a hand on the chest', hip: 'hands on the hips', knee: 'hands on the knees', shoulder: 'a hand on the other shoulder', hands: 'hands together' };
+
+// ---- the character -----------------------------------------------------------
 function pointsOf(shape) {
   const out = [];
   if (shape.paths) for (const p of shape.paths) {
@@ -39,17 +52,19 @@ function pointsOf(shape) {
   return out;
 }
 
-// The view's geometry the reach needs: each part's pivot, own outline points, parent.
+// The view's parts: pivot, own outline points, parent, children.
 function geometry(root) {
   const parts = {};
   const walk = (n, parent) => {
     if (n.kind !== 'part') return;
-    parts[n.name] = { pivot: n.pivot, parent, points: n.children.filter((c) => c.kind !== 'part' && !c.maskName).flatMap(pointsOf) };
+    parts[n.name] = { name: n.name, pivot: n.pivot, parent, points: n.children.filter((c) => c.kind !== 'part' && !c.maskName).flatMap(pointsOf), kids: n.children.filter((c) => c.kind === 'part').map((c) => c.name) };
     n.children.forEach((c) => walk(c, n.name));
   };
   walk(root, null);
   return parts;
 }
+const boxOf = (pts) => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)], [Infinity, Infinity, -Infinity, -Infinity]);
+const centreOf = (pts) => { const b = boxOf(pts); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
 
 // An arm: shoulder S, elbow E (the forearm's pivot), hand tip H (the forearm's
 // point farthest from the elbow), at rest.
@@ -63,13 +78,14 @@ function armOf(geo, arm, fore) {
   return { S, E, H, a, b, restA: angleOf(S, E), restF: angleOf(E, H), parent: A.parent };
 }
 
-// The head: its pivot, the centre and width of its own drawing.
+// The head: the centre and size of its own drawing; the mouth if a part under it is one.
 function headOf(geo, head) {
   const h = geo[head];
   if (!h || !h.points.length) return null;
-  const xs = h.points.map((p) => p[0]), ys = h.points.map((p) => p[1]);
-  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  return { pivot: h.pivot, centre: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], width: box[2] - box[0], parent: h.parent };
+  const b = boxOf(h.points);
+  const mouth = h.kids.map((k) => geo[k]).find((k) => k && /^m([A-Z]|outh)|mouth|lips/i.test(k.name) && k.points.length);
+  const centre = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  return { centre, width: b[2] - b[0], mouth: mouth ? centreOf(mouth.points) : [centre[0], centre[1] + (b[3] - b[1]) * 0.25] };
 }
 
 // Two bones from S to reach T: [upper angle, forearm angle], the elbow on the
@@ -80,103 +96,149 @@ function solve(S, T, a, b, was) {
   const al = deg(Math.acos(Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)))));
   const pick = [th + al, th - al].sort((x, y) => Math.abs(wrap(x - was)) - Math.abs(wrap(y - was)))[0];
   const E = [S[0] + a * Math.cos(rad(pick)), S[1] + a * Math.sin(rad(pick))];
-  const reachT = [S[0] + (T[0] - S[0]) * (d / (dist(S, T) || 1)), S[1] + (T[1] - S[1]) * (d / (dist(S, T) || 1))];
-  return [pick, angleOf(E, reachT)];
+  const k = d / (dist(S, T) || 1);
+  return [pick, angleOf(E, [S[0] + (T[0] - S[0]) * k, S[1] + (T[1] - S[1]) * k])];
 }
 
+// 2D transforms [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f.
+const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+const app = (m, p) => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
+const inv = (m) => { const det = m[0] * m[3] - m[1] * m[2] || 1e-9; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
+const ID = [1, 0, 0, 1, 0, 0];
+
+// ---- the touches -------------------------------------------------------------
 // keys: retarget's {part: {rot: [...]}} (changed in place). take: the take
-// (frames with picture points i, fps, width, height). span: [from, to] seconds
-// of the take. frames: the state's length at 60 fps. map: part -> joint names
-// (retarget's). root: the view's rig node. -> {notes, contacts: {head, hands}}
-function reach(keys, { take, span, frames, map, root, every = 2 }) {
+// (frames with picture points i and world points w, fps, width, height).
+// span: [from, to] seconds of the take. frames: the state's length at 60 fps.
+// roles: mocap.mapParts' {part: {role, side}}. root: the view's rig node.
+// -> {notes, contacts: {touch: share of the time}}
+function reach(keys, { take, span, frames, roles, root, every = 2 }) {
   const notes = [];
-  const out = { head: 0, hands: 0 };
-  if (!take || !take.frames || !take.frames.length) return { notes, contacts: out };
+  const contacts = {};
+  if (!take || !take.frames || !take.frames.length) return { notes, contacts };
   const L = require('./posetake').LM;
   const geo = geometry(root);
-  const partOf = (joint) => Object.keys(map).find((p) => map[p] === joint);
-  const side = (s) => {
-    const arm = partOf(`${s}Arm`), fore = partOf(`${s}ForeArm`);
+  const role = (r, s = '') => Object.keys(roles).find((p) => roles[p].role === r && (roles[p].side || '') === s && geo[p]);
+  const arms = ['L', 'R'].map((s) => {
+    const arm = role('arm', s), fore = role('forearm', s);
     const g = arm && fore ? armOf(geo, arm, fore) : null;
-    return g ? { s, arm, fore, g, wrist: s === 'Left' ? L.wristL : L.wristR } : null;
-  };
-  const arms = [side('Left'), side('Right')].filter(Boolean);
-  if (!arms.length) return { notes, contacts: out };
-  const headPart = partOf('Head');
+    return g ? { s, arm, fore, g, wrist: s === 'L' ? L.wristL : L.wristR, index: s === 'L' ? L.indexL : L.indexR } : null;
+  }).filter(Boolean);
+  if (!arms.length) return { notes, contacts };
+  const headPart = role('head');
   const head = headPart ? headOf(geo, headPart) : null;
+  const thigh = { L: role('thigh', 'L'), R: role('thigh', 'R') }, shin = { L: role('shin', 'L'), R: role('shin', 'R') };
+  const armPart = { L: role('arm', 'L'), R: role('arm', 'R') };
   const aspect = (take.width || 16) / (take.height || 9);
   const fps = take.fps || 30;
   const at = (t) => take.frames[Math.max(0, Math.min(take.frames.length - 1, Math.round((span[0] + t * (span[1] - span[0])) * fps)))];
-  const pic = (f, k) => (f && f.i && f.i[k] ? [-f.i[k][0] * aspect, f.i[k][1]] : null); // mirrored: the front view
+  const seen = (f, k) => f && f.i && f.i[k] && (!f.w || !f.w[k] || f.w[k][3] >= 0.5);
+  const pic = (f, k) => (seen(f, k) ? [-f.i[k][0] * aspect, f.i[k][1]] : null); // mirrored: the front view
   const val = (part, c, t) => { const v = (keys[part] || {})[c]; return v === undefined ? 0 : PR.valueAt(v, t, c); };
-  // A point of a part's frame (rest coordinates) after the parts above it turn:
-  // only the arms' common parent and the head matter here, both under it.
-  const turnAbout = (p, pivot, r) => { const c = Math.cos(rad(r)), s = Math.sin(rad(r)); const x = p[0] - pivot[0], y = p[1] - pivot[1]; return [pivot[0] + c * x - s * y, pivot[1] + s * x + c * y]; };
+
+  // Each part's place at time t (rotation about its pivot, then its x and y).
+  const world = (part, t, memo) => {
+    if (!part || !geo[part]) return ID;
+    if (memo[part]) return memo[part];
+    const p = geo[part].pivot, r = rad(val(part, 'rot', t)), c = Math.cos(r), s = Math.sin(r);
+    const local = [c, s, -s, c, p[0] - c * p[0] + s * p[1] + val(part, 'x', t), p[1] - s * p[0] - c * p[1] + val(part, 'y', t)];
+    return (memo[part] = mul(world(geo[part].parent, t, memo), local));
+  };
+  // The character's torso: shoulders (the arms' pivots) to hips (the thighs'), its length the body's size.
+  const restShoulders = mid(arms[0].g.S, arms[arms.length - 1].g.S);
+  const restHips = thigh.L && thigh.R ? mid(geo[thigh.L].pivot, geo[thigh.R].pivot) : thigh.L || thigh.R ? geo[thigh.L || thigh.R].pivot : null;
+  const charTorso = restHips ? dist(restShoulders, restHips) : head ? head.width * 1.5 : 1;
+  const chestOwner = arms[0].g.parent;
 
   const n = Math.max(2, Math.round(frames / every));
   const grid = Array.from({ length: n + 1 }, (_, k) => k / n);
   const result = Object.fromEntries(arms.flatMap((m) => [[m.arm, []], [m.fore, []]]));
+  const count = {};
   let touched = false;
   for (const t of grid) {
-    const f = at(t);
-    // The person: head centre and width (ears), shoulders, wrists.
-    const eL = pic(f, L.earL), eR = pic(f, L.earR), sL = pic(f, L.shoulderL), sR = pic(f, L.shoulderR);
-    const pw = eL && eR ? dist(eL, eR) : null;
-    const pc = eL && eR ? [(eL[0] + eR[0]) / 2, (eL[1] + eR[1]) / 2] : null;
-    const shoulders = sL && sR ? dist(sL, sR) : null;
-    const now = {};
-    for (const m of arms) {
-      const rA = val(m.arm, 'rot', t), rF = val(m.fore, 'rot', t);
-      const upper = m.g.restA + rA, fore = m.g.restF + rA + rF;
-      const E = [m.g.S[0] + m.g.a * dir(upper)[0], m.g.S[1] + m.g.a * dir(upper)[1]];
-      now[m.s] = { upper, fore, hand: [E[0] + m.g.b * dir(fore)[0], E[1] + m.g.b * dir(fore)[1]], rA, rF, target: null, w: 0 };
+    const f = at(t), memo = {};
+    const W = (part, p) => app(world(part, t, memo), p);
+    // The person, mirrored like the view.
+    const P = (k) => pic(f, k);
+    const eL = P(L.earL), eR = P(L.earR), sL = P(L.shoulderL), sR = P(L.shoulderR), hL = P(L.hipL), hR = P(L.hipR);
+    const ears = eL && eR ? dist(eL, eR) : null;
+    const shoulders = sL && sR ? mid(sL, sR) : null;
+    const torso = shoulders && hL && hR ? dist(shoulders, mid(hL, hR)) : sL && sR ? dist(sL, sR) * 1.35 : null;
+    // Landmarks: [touch, the person's point, their size, the character's point, its size, the only hand that uses it].
+    const marks = [];
+    if (head && ears && ears > 1e-6) {
+      marks.push(['head', mid(eL, eR), ears, W(headPart, head.centre), head.width]);
+      const m9 = P(9), m10 = P(10);
+      if (m9 && m10) marks.push(['face', mid(m9, m10), ears, W(headPart, head.mouth), head.width]);
     }
-    // Hand to head: the same spot of the character's head, in head widths from its centre.
-    if (head && pw && pw > 1e-6) {
-      const hc = turnAbout(head.centre, head.pivot, val(headPart, 'rot', t));
-      for (const m of arms) {
-        const hp = pic(f, m.wrist);
-        if (!hp) continue;
-        const o = [(hp[0] - pc[0]) / pw, (hp[1] - pc[1]) / pw];
-        const w = fade(Math.hypot(o[0], o[1]), 0.9, 1.5);
-        if (w > now[m.s].w) { now[m.s].w = w; now[m.s].target = [hc[0] + o[0] * head.width, hc[1] + o[1] * head.width]; now[m.s].kind = 'head'; }
+    if (torso && shoulders) {
+      const hipsP = hL && hR ? mid(hL, hR) : [shoulders[0], shoulders[1] + torso];
+      const chestC = W(chestOwner, restHips ? lerp(restShoulders, restHips, 0.3) : [restShoulders[0], restShoulders[1] + charTorso * 0.3]);
+      marks.push(['chest', lerp(shoulders, hipsP, 0.3), torso, chestC, charTorso]);
+      for (const s of ['L', 'R']) {
+        const hp = s === 'L' ? hL : hR, kp = P(s === 'L' ? L.kneeL : L.kneeR), sp = s === 'L' ? sL : sR;
+        if (hp && thigh[s]) marks.push(['hip', hp, torso, W(thigh[s], geo[thigh[s]].pivot), charTorso]);
+        if (kp && shin[s]) marks.push(['knee', kp, torso, W(shin[s], geo[shin[s]].pivot), charTorso]);
+        if (sp && armPart[s]) marks.push(['shoulder', sp, torso, W(armPart[s], geo[armPart[s]].pivot), charTorso, s === 'L' ? 'R' : 'L']); // the other hand's
       }
     }
-    // Hands together: both to the middle of the two hands.
-    if (arms.length === 2 && shoulders) {
-      const a = pic(f, L.wristL), b = pic(f, L.wristR);
-      if (a && b) {
-        const w = fade(dist(a, b) / shoulders, 0.35, 0.65);
-        if (w > 0) {
-          const mid = [(now.Left.hand[0] + now.Right.hand[0]) / 2, (now.Left.hand[1] + now.Right.hand[1]) / 2];
-          for (const s of ['Left', 'Right']) if (w > now[s].w) { now[s].w = w; now[s].target = mid; now[s].kind = 'hands'; }
+    // Each hand: its arm now, and where the touches put it.
+    const now = {};
+    for (const m of arms) {
+      const parentM = world(m.g.parent, t, memo);
+      const x = { rA: val(m.arm, 'rot', t), rF: val(m.fore, 'rot', t), parentM, hand: W(m.fore, m.g.H), target: null, w: 0, kind: null };
+      const w0 = P(m.wrist), ix = P(m.index);
+      const hp = w0 && ix ? lerp(w0, ix, 0.5) : w0;
+      if (hp) {
+        let sw = 0, acc = [0, 0];
+        for (const [kind, pp, ps, cp, cs, only] of marks) {
+          if (only && only !== m.s) continue;
+          const o = [(hp[0] - pp[0]) / ps, (hp[1] - pp[1]) / ps];
+          const w = fade(Math.hypot(o[0], o[1]), ...TOUCH[kind]);
+          if (w <= 0) continue;
+          acc = [acc[0] + (cp[0] + o[0] * cs) * w * w, acc[1] + (cp[1] + o[1] * cs) * w * w]; sw += w * w;
+          if (w > x.w) { x.w = w; x.kind = kind; }
         }
+        if (sw > 0) x.target = [acc[0] / sw, acc[1] / sw];
+      }
+      now[m.s] = x;
+    }
+    // Hands together: both to the middle of where each was going.
+    if (now.L && now.R && torso) {
+      const a = P(L.wristL), b = P(L.wristR);
+      const w = a && b ? fade(dist(a, b) / torso, ...TOUCH.hands) : 0;
+      if (w > 0) {
+        const goal = (x) => (x.target && x.w > 0.5 ? x.target : x.hand);
+        const c = mid(goal(now.L), goal(now.R));
+        for (const s of ['L', 'R']) if (w >= now[s].w) { now[s].target = c; now[s].w = w; now[s].kind = 'hands'; }
       }
     }
     const kinds = new Set(arms.filter((m) => now[m.s].w > 0.5).map((m) => now[m.s].kind));
-    for (const k of kinds) out[k] += 1 / (n + 1);
+    for (const k of kinds) count[k] = (count[k] || 0) + 1;
     for (const m of arms) {
       const x = now[m.s];
       let rA = x.rA, rF = x.rF;
       if (x.w > 0.01 && x.target) {
         touched = true;
-        const [u, v] = solve(m.g.S, x.target, m.g.a, m.g.b, x.upper);
-        const upper = x.upper + wrap(u - x.upper) * x.w;
-        const fore = x.fore + wrap(v - x.fore) * x.w;
-        rA = x.rA + wrap(upper - m.g.restA - x.rA);
-        rF = x.rF + wrap(fore - m.g.restF - (upper - m.g.restA) - x.rF);
+        // Solved in the arm's parent's frame (the rest frame its angles are in).
+        const T = app(inv(x.parentM), x.target);
+        const S = [m.g.S[0] + val(m.arm, 'x', t), m.g.S[1] + val(m.arm, 'y', t)];
+        const upper = m.g.restA + x.rA, fore = m.g.restF + x.rA + x.rF;
+        const [u, v] = solve(S, T, m.g.a, m.g.b, upper);
+        const nu = upper + wrap(u - upper) * x.w, nf = fore + wrap(v - fore) * x.w;
+        rA = x.rA + wrap(nu - upper);
+        rF = x.rF + wrap((nf - nu) - (fore - upper));
       }
       result[m.arm].push({ t: +t.toFixed(4), v: +rA.toFixed(2), ease: 'linear' });
       result[m.fore].push({ t: +t.toFixed(4), v: +rF.toFixed(2), ease: 'linear' });
     }
   }
-  if (!touched) return { notes, contacts: out };
+  if (!touched) return { notes, contacts };
   for (const [part, ks] of Object.entries(result)) (keys[part] = keys[part] || {}).rot = ks;
-  const said = [];
-  if (out.head) said.push(`a hand on the head ${Math.round(out.head * 100)}% of the time`);
-  if (out.hands) said.push(`hands together ${Math.round(out.hands * 100)}% of the time`);
-  notes.push(`reaching: ${said.join(', ')}; the character's hands are bent to the same spots (--no-reach copies the angles only)`);
-  return { notes, contacts: out };
+  for (const [k, c] of Object.entries(count)) contacts[k] = +(c / grid.length).toFixed(2);
+  const said = Object.entries(contacts).filter(([, v]) => v >= 0.02).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SAY[k]} ${Math.round(v * 100)}% of the time`);
+  if (said.length) notes.push(`touches: ${said.join(', ')}; the character's hands go to the same spots of its body (--no-reach copies the angles only)`);
+  return { notes, contacts };
 }
 
-module.exports = { reach, geometry, armOf, headOf, solve };
+module.exports = { reach, geometry, armOf, headOf, solve, TOUCH, SAY };

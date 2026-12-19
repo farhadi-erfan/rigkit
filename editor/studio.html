@@ -477,7 +477,7 @@
       <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">Play on</span><span class="seg" id="libView" role="group" aria-label="Play on which view"></span></div>
       <div id="libInfo" class="hint" aria-live="polite"></div>
       <div class="row" style="margin:0;gap:4px"><input id="libName" placeholder="state name" aria-label="Keep it as the state" style="flex:1"><button class="b primary" id="libKeep" disabled title="Save it as this state (a version is saved first)">Keep</button><button class="b" id="libDrop" disabled title="Drop the preview">Discard</button></div>
-      <div class="row" style="margin:0;gap:6px"><button class="b" id="libCap" title="Record yourself on the webcam, or pick a video of a person: the body and face go onto this character">Capture…</button><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
+      <div class="row" style="margin:0;gap:6px"><button class="b" id="libCap" title="Record yourself on the webcam, or pick a video of a person: the body and face go onto this character">Capture…</button><button class="b" id="libAgent" title="Have your agent do this import: it previews the motion, checks it on the character, fixes the view, trimming and limbs, and puts it in a state">Ask the agent…</button><button class="b" id="libLimbs" title="Which part of a person moves each of this character's parts, for captures and clips; your changes are kept for later ones">Limbs…</button><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
     </aside>
     <aside id="aSide" aria-label="Properties">
       <h2>Properties</h2>
@@ -2355,6 +2355,69 @@ $('libCap').onclick = async () => {
     await libPreview(`upload:${j.token}`, take.source === 'webcam' ? 'capture' : 'video capture');
   } catch (e) { $('libInfo').textContent = `Couldn't use the capture: ${e.message}`; }
 };
+// Ask the agent: the coordinator, with the motion on show handed to it (the
+// agent does the import with rigkit's tools, as an animator would).
+let XMOTION = null;
+$('libAgent').onclick = async () => {
+  if (!D || !cur) return;
+  if (!agentOn()) { $('libInfo').textContent = 'Connect your agent first (Project settings, the assistant): it does the import with rigkit\'s own tools, no paid request.'; return; }
+  const live = LIB.live;
+  XMOTION = live && live.id ? { id: live.id, label: live.label || live.id, state: live.name || null } : null;
+  await asstOpen('any', { focus: true });
+  $('xChatIn').value = XMOTION
+    ? `Import ${XMOTION.label} onto ${cur.name}${XMOTION.state ? ` as ${XMOTION.state}` : ''}. `
+    : `Find motion for ${cur.name} in the motion library and import it: `;
+  $('xChatIn').focus(); $('xChatIn').setSelectionRange($('xChatIn').value.length, $('xChatIn').value.length);
+};
+
+// Limbs: which body part of a person moves each part, per view. Worked out
+// from the parts' names; a change is kept for every later capture and clip.
+const LIMB_SAY = { hips: 'hips', spine: 'spine', head: 'head', arm: 'upper arm', forearm: 'forearm', hand: 'hand', thigh: 'thigh', shin: 'shin', foot: 'foot' };
+const limbSay = (v) => { if (!v) return 'nothing (keeps its own motion)'; const [r, sd] = v.split(' '); return `${sd === 'L' ? 'left ' : sd === 'R' ? 'right ' : ''}${LIMB_SAY[r] || r}`; };
+$('libLimbs').onclick = async () => {
+  if (!D || !cur) return;
+  const box = document.createElement('div');
+  box.className = 'rk-limbs';
+  box.innerHTML = `<style>
+      .rk-limbs { width: min(480px, 80vw); }
+      .rk-limbs .row { margin: 8px 0 0; }
+      .rk-limbs .list { overflow-y: auto; overflow-x: hidden; max-height: 52vh; margin: 8px 0; }
+      .rk-limbs .r { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+      .rk-limbs .r span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .rk-limbs .r select { flex: 0 1 58%; min-width: 0; }
+      .rk-limbs .r.set span { font-weight: 600; }
+      .rk-limbs details summary { cursor: pointer; margin: 6px 0; }
+    </style>
+    <div class="hint">For captures and clips. Left and right are the person's own; a part set to nothing keeps its own motion. Changes are kept for every later capture.</div>
+    <div class="row" style="margin-top:8px"><label>View <select data-k="view"></select></label><span class="grow"></span><button class="b" type="button" data-k="reset">Back to automatic</button></div>
+    <div class="list"></div>
+    <div class="hint say" aria-live="polite"></div>`;
+  const q = (sel) => box.querySelector(sel), say = (t) => { q('.say').textContent = t; };
+  let data = null, changed = false;
+  const run = async (args) => { data = await editCmd({ tool: 'anim', character: cur.name, json: true, args: ['limbs', ...args] }); paint(); };
+  function paint() {
+    const vs = q('[data-k=view]');
+    if (!vs.options.length) vs.innerHTML = data.views.map((v) => `<option value="${escH(v)}">${escH(v)}</option>`).join('');
+    vs.value = data.view;
+    const opts = (r) => [`<option value="auto">automatic: ${escH(limbSay(r.auto))}</option>`, ...data.limbs.map((l) => `<option value="${escH(l)}">${escH(limbSay(l))}</option>`), '<option value="none">nothing (keeps its own motion)</option>'].join('');
+    const row = (r) => `<div class="r${r.saved !== undefined ? ' set' : ''}"><span title="${escH(r.part)}">${escH(labelOf(r.part))}</span><select data-part="${escH(r.part)}" aria-label="What moves ${escH(labelOf(r.part))}">${opts(r)}</select></div>`;
+    const moved = data.rows.filter((r) => r.auto || r.saved !== undefined), rest = data.rows.filter((r) => !(r.auto || r.saved !== undefined));
+    q('.list').innerHTML = moved.map(row).join('') + (rest.length ? `<details><summary>Other parts (${rest.length})</summary>${rest.map(row).join('')}</details>` : '');
+    for (const sel of q('.list').querySelectorAll('select')) {
+      const r = data.rows.find((x) => x.part === sel.dataset.part);
+      sel.value = r.saved === undefined ? 'auto' : r.saved === '' ? 'none' : r.saved;
+      sel.onchange = async () => { try { await run([sel.dataset.part, sel.value, '--view', data.view]); changed = true; say(`${labelOf(sel.dataset.part)}: ${sel.value === 'auto' ? 'automatic' : limbSay(sel.value === 'none' ? '' : sel.value)}.`); } catch (e) { say(e.message); } };
+    }
+  }
+  q('[data-k=view]').onchange = async (e) => { try { await run(['--view', e.target.value]); } catch (err) { say(err.message); } };
+  q('[data-k=reset]').onclick = async () => {
+    try { for (const r of data.rows.filter((x) => x.saved !== undefined)) await run([r.part, 'auto', '--view', data.view]); changed = true; say('Back to automatic for this view.'); } catch (e) { say(e.message); }
+  };
+  try { await run([...(D.views && D.views.includes(LIB.view) ? ['--view', LIB.view] : [])]); } catch (e) { $('libInfo').textContent = `Couldn't read the limbs: ${e.message}`; return; }
+  await UI.win({ title: 'Which part of a person moves each part', body: box, buttons: [{ label: 'Done', value: true, primary: true }] });
+  // The clip on show: again, with the new limbs.
+  if (changed && LIB.live && LIB.live.id && !/^rigkit:/.test(LIB.live.id)) await libPreview(LIB.live.id, LIB.live.label);
+};
 $('libFileIn').onchange = async () => {
   const f = $('libFileIn').files[0]; if (!f) return;
   $('libFileIn').value = '';
@@ -2802,7 +2865,9 @@ $('xChatSend').onclick = async () => {
   XCHAT.push({ role: 'you', text, character: cur ? cur.name : null }); $('xChatIn').value = '';
   busyStart('any', c && c.kind === 'agent' ? 'Your agent is thinking…' : `Asking ${c ? c.label : ''}…`); xHeader();
   try {
-    const a = await askServer(U('/studio/coordinate'), { message: text, character: cur ? cur.name : null, tab, state: (typeof A !== 'undefined' && A.state) || null, history });
+    // The motion the user asked the agent to import goes with the first message after.
+    const motion = XMOTION; XMOTION = null;
+    const a = await askServer(U('/studio/coordinate'), { message: text, character: cur ? cur.name : null, tab, state: (typeof A !== 'undefined' && A.state) || null, history, ...(motion ? { motion } : {}) });
     const msg = { role: 'ai', text: a.reply || '(done)', changed: a.changed || [], steps: BUSY ? BUSY.steps.filter((x) => !/^you: /.test(x)) : [], choices: a.choices || [], character: cur ? cur.name : null };
     XCHAT.push(msg); xHeader();
     if (a.changed && a.changed.length) { D = null; $('partsFrame').contentWindow.location.reload(); $('genFrame').contentWindow.location.reload(); if (typeof BV !== 'undefined') BV.char = null; await loadChars(); }

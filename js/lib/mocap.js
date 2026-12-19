@@ -124,11 +124,16 @@ function bvhRoles(bvh) {
 }
 
 // parts: [{name, parent, pivot}] for the view. Returns part -> {role, side}.
+// A body role a part can follow, by name: 'head', 'spine', 'hips', or a
+// limb and a side ('arm L', 'forearm R', 'thigh L'...): the person's left is L.
+const LIMBS = ['hips', 'spine', 'head', ...['arm', 'forearm', 'hand', 'thigh', 'shin', 'foot'].flatMap((r) => [`${r} L`, `${r} R`])];
+const roleOf = (v) => { const m = /^(hips|spine|head|arm|forearm|hand|thigh|shin|foot)(?: ([LR]))?$/.exec(String(v || '').trim()); return m ? { role: m[1], side: m[2] || '' } : null; };
 function mapParts(parts, { facing = 'right', map = {} } = {}) {
   const near = facing === 'right' ? 'L' : 'R', far = near === 'L' ? 'R' : 'L';
   const out = {};
   for (const p of parts) {
-    if (map[p.name] !== undefined) { if (map[p.name]) out[p.name] = { joint: map[p.name] }; continue; }
+    // Given: a role ('forearm L'), a joint's name, or nothing (the part keeps its own motion).
+    if (map[p.name] !== undefined) { const r = roleOf(map[p.name]); if (r) out[p.name] = r; else if (map[p.name]) out[p.name] = { joint: map[p.name] }; continue; }
     // A view's own prefix (quarter_armL, downRight_sArmN) says nothing about the role.
     const bare = p.name.replace(/^[a-z][A-Za-z0-9]*_(?=.)/, '');
     const role = ROLES.find(([r, , re]) => re.test(bare));
@@ -506,4 +511,4 @@ function load(file, tmpDir, opts = {}) {
   return parse(fs.readFileSync(f, 'utf8'));
 }
 
-module.exports = { parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };
+module.exports = { LIMBS, roleOf, parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };

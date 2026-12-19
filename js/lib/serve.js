@@ -569,7 +569,14 @@ async function studio(req, res, p, configFile, root) {
     if (req.method !== 'POST') throw new Error('POST it');
     const a = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(JSON.parse(Buffer.concat(c).toString('utf8') || '{}'))); });
     if (p === '/studio/new-character') return json(require('./actions').newCharacter({ config: configFile, root: path.dirname(configFile), by: 'studio' }, { name: a.name, kind: a.kind }));
-    return json(await OPS.coordinate(cfg, { message: a.message, character: a.character, tab: a.tab, state: a.state, history: Array.isArray(a.history) ? a.history : [], expect: a.expect }));
+    // Motion to import: a library clip, or a file uploaded to motion-upload (its path, for the agent's tools).
+    let motion = null;
+    if (a.motion && typeof a.motion.id === 'string') {
+      const id = a.motion.id;
+      const file = id.startsWith('upload:') && /^[\w.-]+$/.test(id.slice(7)) && fs.existsSync(path.join(motionDir, id.slice(7))) ? path.join(motionDir, id.slice(7)) : /^[\w-]+$/.test(id) ? id : null;
+      if (file) motion = { clip: file, label: String(a.motion.label || id).slice(0, 80), state: a.motion.state ? String(a.motion.state).slice(0, 60) : null };
+    }
+    return json(await OPS.coordinate(cfg, { message: a.message, character: a.character, tab: a.tab, state: a.state, history: Array.isArray(a.history) ? a.history : [], expect: a.expect, motion }));
   }
   let jm = p.match(/^\/studio\/job\/(\d+)$/);
   if (jm) {
@@ -616,14 +623,14 @@ async function studio(req, res, p, configFile, root) {
       if (src.startsWith('upload:')) { const t = src.slice(7); if (!/^[\w.-]+$/.test(t) || !fs.existsSync(path.join(motionDir, t))) throw new Error('that upload has gone: choose the file again'); args[1] = path.join(motionDir, t); }
       else if (!/^[\w-]+$/.test(src)) throw new Error('a library clip, a CMU id or an uploaded file');
     }
-    const ok = (a.tool === 'anim' && ['copy', 'from-mocap', 'new-state'].includes(args[0])) || (a.tool === 'parts' && ['slot', 'slots'].includes(args[0])) || (a.tool === 'rig' && args[0] === 'view' && ['add', 'rm'].includes(args[1]));
-    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy / from-mocap / new-state, parts slot / slots, or rig view add / rm, for a character in the project');
+    const ok = (a.tool === 'anim' && ['copy', 'from-mocap', 'new-state', 'limbs'].includes(args[0])) || (a.tool === 'parts' && ['slot', 'slots'].includes(args[0])) || (a.tool === 'rig' && args[0] === 'view' && ['add', 'rm'].includes(args[1]));
+    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy / from-mocap / new-state / limbs, parts slot / slots, or rig view add / rm, for a character in the project');
     if (a.tool === 'anim' && args[0] === 'from-mocap' && args.includes('--apply')) { try { require('./versions').save(path.dirname(configFile), cfg.characters.find((c) => c.name === a.character), { note: `before importing motion into ${args[args.indexOf('--state') + 1] || 'a state'}`, by: 'studio', auto: true }); } catch (e) { /* nothing to save yet */ } }
     const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
     const r = require('child_process').spawnSync(process.execPath, [kit, a.tool, a.character, ...args, '--config', configFile, ...(a.json ? ['--json'] : [])], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed');
     const pr = path.dirname(configFile);
-    const looked = a.tool === 'anim' && args[0] === 'from-mocap' && !args.includes('--apply'); // a preview: nothing written
+    const looked = a.tool === 'anim' && ((args[0] === 'from-mocap' && !args.includes('--apply')) || (args[0] === 'limbs' && !(args[1] && !String(args[1]).startsWith('--')))); // a preview or a look: nothing written
     if (a.tool === 'anim' && !looked) for (const n of (a.touched || [a.character])) require('./actions').record(pr, { type: 'edited', character: n, tab: 'animate', by: 'studio' });
     let out = r.stdout; try { out = JSON.parse(r.stdout); } catch (e) { /* text */ }
     return json({ out });
