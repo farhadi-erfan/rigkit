@@ -45,6 +45,12 @@ const DEFAULTS = {
 // What a character can set for itself instead of taking the project's.
 const OWN = ['states', 'poses', 'switches', 'inputs', 'margin', 'anchor', 'stateMachine', 'viewModel', 'blendMs'];
 
+// rigkit's own code stays cached even when it sits inside the project (a copy
+// of rigkit in the project, or a project inside rigkit's repo): its modules
+// hold live state, such as whether an agent is connected.
+const KIT_ROOT = (() => { const d = path.resolve(__dirname, '..', '..'); try { return fs.realpathSync(d); } catch (e) { return d; } })();
+const OWN_CODE = ['js', 'bin', 'python', 'editor'].map((d) => path.join(KIT_ROOT, d) + path.sep);
+
 // require() a rigkit.config.js afresh, with an error that says what to do
 // when it doesn't load (most often: rigkit itself isn't installed there).
 function requireConfig(abs) {
@@ -54,7 +60,7 @@ function requireConfig(abs) {
   // require.cache is keyed by the real path (macOS's /var is /private/var).
   const real = (() => { try { return fs.realpathSync(abs); } catch (e) { return abs; } })();
   const dir = path.dirname(real) + path.sep;
-  for (const k of Object.keys(require.cache)) if (k === abs || k === real || (k.startsWith(dir) && !k.includes(`${path.sep}node_modules${path.sep}`))) delete require.cache[k];
+  for (const k of Object.keys(require.cache)) if (k === abs || k === real || (k.startsWith(dir) && !k.includes(`${path.sep}node_modules${path.sep}`) && !OWN_CODE.some((d) => k.startsWith(d)))) delete require.cache[k];
   try { return require(abs); } catch (e) {
     const rel = path.basename(abs);
     const m = e && e.code === 'MODULE_NOT_FOUND' && /Cannot find module '([^']+)'/.exec(e.message);
