@@ -462,6 +462,12 @@ function loadStick(file, { drawn = 'side', clip = null, figure = null } = {}) {
 // forward and back (walks, runs, kicks, bows), 'front' when they move mostly
 // sideways (a wave, jumping jacks, a cartwheel, a side step). -> {view, why, ratio}
 function detectView(bvh, { from = null, to = null } = {}) {
+  // A camera take: the way the person faces the camera (the picture is the
+  // front view; its depth is a guess).
+  if (bvh.take && bvh.take.facing != null) {
+    const f = bvh.take.facing;
+    return f >= 0.6 ? { view: 'front', why: 'the person faces the camera', ratio: null } : { view: 'side', why: 'the person is side on to the camera', ratio: null };
+  }
   if (bvh.stick) return bvh.stick.drawn === 'front' ? { view: 'front', why: 'a figure drawn face on', ratio: null } : { view: 'side', why: 'a figure drawn side on', ratio: null };
   const roles = bvhRoles(bvh);
   let f0 = Math.max(0, Math.round((from || 0) / bvh.frameTime));

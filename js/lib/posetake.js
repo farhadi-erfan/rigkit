@@ -132,25 +132,37 @@ function skeleton(take) {
 
   const aspect = (take.width || 16) / (take.height || 9);
   // Metres per picture height, from the shoulders' width (seen whenever there's a body).
-  const span = (f) => Math.hypot(...[0, 1, 2].map((d) => f.w[L.shoulderL][d] - f.w[L.shoulderR][d]));
-  const spanImg = (f) => Math.hypot((f.i[L.shoulderL][0] - f.i[L.shoulderR][0]) * aspect, f.i[L.shoulderL][1] - f.i[L.shoulderR][1]);
-  const ratios = body ? S.frames.filter((f) => f.w && f.i && f.i.length >= 33).map((f) => span(f) / (spanImg(f) || 1e-9)).sort((a, b) => a - b) : [];
+  // (Seen bones' lengths across the picture, in 3D and in the picture: the
+  // same plane, so a turned body doesn't stretch it.)
+  const BONES = [[L.shoulderL, L.shoulderR], [L.shoulderL, L.elbowL], [L.shoulderR, L.elbowR], [L.elbowL, L.wristL], [L.elbowR, L.wristR], [L.hipL, L.hipR], [L.shoulderL, L.hipL], [L.shoulderR, L.hipR], [L.hipL, L.kneeL], [L.hipR, L.kneeR]].filter(([x, y]) => seen[x] && seen[y]);
+  const span = (f) => BONES.reduce((n, [x, y]) => n + Math.hypot(f.w[x][0] - f.w[y][0], f.w[x][1] - f.w[y][1]), 0);
+  const spanImg = (f) => BONES.reduce((n, [x, y]) => n + Math.hypot((f.i[x][0] - f.i[y][0]) * aspect, f.i[x][1] - f.i[y][1]), 0);
+  const ratios = body && BONES.length ? S.frames.filter((f) => f.w && f.i && f.i.length >= 33).map((f) => span(f) / (spanImg(f) || 1e-9)).sort((a, b) => a - b) : [];
   const m = ratios.length ? ratios[ratios.length >> 1] : 0;
   const anchor = (f) => (ok(L.hipL, L.hipR) ? mid(f.i[L.hipL], f.i[L.hipR]) : mid(f.i[L.shoulderL], f.i[L.shoulderR]));
   const first = S.frames.find((f) => f.i && f.i.length >= 33);
   const a0 = first ? anchor(first) : [0.5, 0.5];
+  // Where each point is: across and up from the picture (what the camera saw,
+  // in metres by the shoulders' scale; MediaPipe's 3D guesses drift, worst
+  // when the hips are out of the picture), and depth from its 3D estimate (only
+  // a side view uses it). Here: y up, z towards the camera. The picture
+  // carries the body's travel too.
   const raw = !J.length ? [] : S.frames.map((f) => {
-    // MediaPipe: x right on the picture, y down, z away from the camera. Here: y up, z towards it.
-    const P = (k) => [f.w[k][0], -f.w[k][1], -f.w[k][2]];
-    const a = f.i && f.i.length >= 33 ? anchor(f) : a0;
-    const move = [(a[0] - a0[0]) * aspect * m, -(a[1] - a0[1]) * m, 0];
-    return at.map((g) => g(P).map((v, d) => v + move[d]));
+    const pic = f.i && f.i.length >= 33;
+    const P = pic
+      ? (k) => [(f.i[k][0] - a0[0]) * aspect * m, -(f.i[k][1] - a0[1]) * m, -f.w[k][2]]
+      : (k) => [f.w[k][0], -f.w[k][1], -f.w[k][2]];
+    return at.map((g) => g(P));
   });
+  // Facing: how square the shoulders are to the camera (1 face on, 0 side on),
+  // the median over the take of their 3D line's share across the picture.
+  const sq = body ? S.frames.filter((f) => f.w).map((f) => { const dx = f.w[L.shoulderL][0] - f.w[L.shoulderR][0], dz = f.w[L.shoulderL][2] - f.w[L.shoulderR][2]; return Math.abs(dx) / (Math.hypot(dx, dz) || 1); }).sort((a, b) => a - b) : [];
+  const facing = sq.length ? +sq[sq.length >> 1].toFixed(2) : null;
   const positions = raw.length ? smooth(raw) : [];
   if (S.lost && body) notes.push(`${S.lost} of ${take.frames.length} frames had no body found; they hold the frame before`);
   return {
     joints: J, positions, frames: S.frames.length, frameTime: 1 / S.fps,
-    take: { source: take.source || 'camera', seconds: +S.seconds.toFixed(2), faces: S.faces, frames: S.frames, fps: S.fps, notes, body: J.length > 0, missing },
+    take: { facing, source: take.source || 'camera', seconds: +S.seconds.toFixed(2), faces: S.faces, frames: S.frames, fps: S.fps, notes, body: J.length > 0, missing },
   };
 }
 

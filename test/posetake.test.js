@@ -66,6 +66,10 @@ assert.ok(sk.take, 'a take keeps its face');
 const roles = M.bvhRoles(sk);
 for (const k of ['hips', 'head', 'thighL', 'shinR', 'footL', 'armR', 'forearmL', 'handR']) assert.ok(roles[k] !== undefined, `the take's skeleton has ${k}`);
 assert.strictEqual(M.detectView(sk).view, M.detectView(clip).view, 'the take is judged side or front like the clip');
+// A take is judged by how the person faces the camera (its depth is a guess).
+assert.ok(sk.take.facing != null && sk.take.facing >= 0, 'how square the shoulders are to the camera');
+assert.strictEqual(M.detectView({ ...sk, take: { ...sk.take, facing: 0.95 } }).view, 'front');
+assert.strictEqual(M.detectView({ ...sk, take: { ...sk.take, facing: 0.2 } }).view, 'side');
 
 // The same motion, from the take and from the clip: limb angles agree (the take is smoothed and sampled down).
 const a = M.retarget(clip, parts, { front: true, every: 2 });

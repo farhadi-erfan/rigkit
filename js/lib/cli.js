@@ -831,7 +831,8 @@ function animCmd(argv) {
     walk(rig.views[view], null);
     // A looping Stick Nodes clip plays its last frame into its first: close the loop.
     // Loops: the state's setting, else the library clip's (a kick plays once), else yes.
-    const loops = opt['no-loop'] ? false : e ? !!e.loop : libClip && libClip.loop !== undefined ? !!libClip.loop : true;
+    // A captured take is a performance, played once (forcing it to loop bends every frame toward its first); --loop makes it loop.
+    const loops = opt['no-loop'] ? false : opt.loop ? true : bvh.take ? false : e ? !!e.loop : libClip && libClip.loop !== undefined ? !!libClip.loop : true;
     if (bvh.stick && loops && !opt.cycle && bvh.frames > 2) { bvh.positions.push(bvh.positions[0]); bvh.frames++; }
     const r = faceOnly ? (() => {
       const secs = bvh.take.seconds;
