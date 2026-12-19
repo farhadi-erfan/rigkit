@@ -584,11 +584,11 @@ async function studio(req, res, p, configFile, root) {
   if (p === '/studio/motion-upload') {
     if (req.method !== 'POST') throw new Error('POST the file');
     const name = String(new URL(req.url, 'http://x').searchParams.get('name') || '');
-    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv)$/i) || [])[0];
-    if (!ext) throw new Error('a .bvh, .fbx, .glb, .gltf, .dae, Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file');
+    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv|pose\.json)$/i) || [])[0];
+    if (!ext) throw new Error('a .bvh, .fbx, .glb, .gltf, .dae, Stick Nodes .nodemc/.stknds/.nodes, Pivot .piv file or a captured take');
     const buf = await new Promise((ok, no) => { const c = []; let n = 0; req.on('data', (d) => { n += d.length; if (n > 64 << 20) { no(new Error('over 64 MB')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); });
     fs.mkdirSync(motionDir, { recursive: true });
-    const token = `${Date.now().toString(36)}-${name.replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_').slice(0, 60)}${ext.toLowerCase()}`;
+    const token = `${Date.now().toString(36)}-${name.slice(0, -ext.length).replace(/[^\w-]+/g, '_').slice(0, 60)}${ext.toLowerCase()}`;
     fs.writeFileSync(path.join(motionDir, token), buf);
     return json({ token });
   }
