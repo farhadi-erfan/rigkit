@@ -89,6 +89,7 @@ try {
   fs.writeFileSync(take, JSON.stringify({ 'rigkit-pose': 1, fps: 30, width: 640, height: 480, frames: fr }));
   const res = json('anim', 'cat', 'from-mocap', take, '--state', 'idle', '--keys');
   assert.deepStrictEqual(res.shapes, { mOpen: { ah: 'jaw open' } });
+  assert.strictEqual(res.loop, false, 'a captured take plays once');
   assert.deepStrictEqual(res.switches.mouth, [{ t: 0, v: 'open' }], 'the lip-syncing mouth is the one shown');
   const ks = res.keys.mOpen['k:ah'];
   assert.ok(ks.length > 4 && Math.max(...ks.map((k) => k.v)) > 0.9 && Math.min(...ks.map((k) => k.v)) < 0.05, JSON.stringify(ks));

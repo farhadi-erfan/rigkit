@@ -2246,8 +2246,10 @@ async function libPreview(id, label) {
     $('libKeep').disabled = false; $('libDrop').disabled = false;
     const why = out.detected ? ` (auto: ${out.detected.why})` : '';
     // A captured face: which expressions it changes, in order.
-    const faceSay = out.switches ? ` Face: ${Object.entries(out.switches).map(([g, ks]) => `${escH(g)} ${ks.map((k) => escH(k.v)).join(' → ')}`).join('; ')}.` : '';
-    $('libInfo').innerHTML = `<b>${escH(label || id)}</b>: ${out.frames} frames${out.loop ? ', loops' : ', plays once'}, the <b>${escH(out.view)}</b> view${escH(why)}.${out.travel != null ? ` Travels ${out.travel} per loop.` : ''}${faceSay} <span title="${escH(out.notes.join('\n'))}">ⓘ</span>`;
+    // The face in short: each group's options and how often it changes (a blink is many changes).
+    const faceSay = out.switches ? ` Face: ${Object.entries(out.switches).map(([g, ks]) => { const opts = [...new Set(ks.map((k) => k.v))]; const n = ks.length - 1; return `${escH(g)} ${opts.map(escH).join(' / ')}${n > 2 ? ` (${n} changes)` : n ? ` (${ks.map((k) => escH(k.v)).join(' → ')})` : ''}`; }).join('; ')}.` : '';
+    const shapeSay = out.shapes ? ` Lip sync: ${Object.entries(out.shapes).map(([p, ks]) => `${escH(labelOf(p))} ${Object.keys(ks).map(escH).join(', ')}`).join('; ')}.` : '';
+    $('libInfo').innerHTML = `<b>${escH(label || id)}</b>: ${out.frames} frames${out.loop ? ', loops' : ', plays once'}, the <b>${escH(out.view)}</b> view${escH(why)}.${out.travel != null ? ` Travels ${out.travel} per loop.` : ''}${faceSay}${shapeSay} <span title="${escH(out.notes.join('\n'))}">ⓘ</span>`;
   } catch (e) { if (seq === LIB.seq) $('libInfo').textContent = `Couldn't play ${label || id}: ${e.message}`; }
 }
 async function libDiscard() {
