@@ -94,7 +94,8 @@ function context(charDir, ch, rig, view, setup) {
   } catch (e) { /* no reference */ }
   const ctx = {
     name: ch.name, view: asked || view, kind, copyOf, stage, parts: parts.map(({ entry, svgBox, ...p }) => p), allParts: [...new Set([...allParts, ...merged.map((e) => fileName(e[0]))])],
-    groups: groups.map((g) => ({ name: g.name, options: g.options })), palette: top(fills).slice(0, 16), ink: top(strokes)[0] || '#3B2A20', line: +(top(widths)[0] || 5), hasImage: !!image,
+    groups: groups.map((g) => ({ name: g.name, options: g.options })),
+    keys: Object.fromEntries(Object.entries(require('./shapekeys').keysOf(pe)).map(([f, ks]) => [f, ks.map((k) => k.key)])), palette: top(fills).slice(0, 16), ink: top(strokes)[0] || '#3B2A20', line: +(top(widths)[0] || 5), hasImage: !!image,
   };
   return { ctx, image, state: { fresh, merged, pe, parts, groups, view, views, inView, runs, parentOf } };
 }
@@ -174,6 +175,26 @@ function propose(norm, charDir, st, setup) {
       }
     }
     summary.push(`new part ${s.part} on ${s.parent}${group ? ` (${group}: ${s.option || s.part})` : ''}`);
+  }
+  // Key shapes (dynamic layers): the part's paths with points moved, in the
+  // part's own frame (its box), kept only if they blend with its drawing.
+  const SK = require('./shapekeys');
+  const pathsOf = (svg) => (String(svg || '').match(/<path\b[^>]*>/g) || []);
+  for (const k of norm.keyShapes || []) {
+    const name = SK.keyName(k.part, k.key);
+    const base = svgs[k.part] || svgText(charDir, k.part);
+    const own = byFile.get(k.part);
+    const newOne = norm.shapes.find((x) => x.new && x.part === k.part);
+    const box = own ? own.svgBox : newOne ? bboxOf(newOne.paths) : null;
+    if (!base || !box) { norm.notes.push(`${k.part}'s key shape ${k.key}: no drawing to start from; skipped`); continue; }
+    const doc = svgDoc(box, k.paths);
+    const a = pathsOf(base), b = pathsOf(doc);
+    const why = a.length !== b.length ? `${b.length} paths where the drawing has ${a.length}` : a.map((t, i) => SK.mismatch(SK.geometry(t), SK.geometry(b[i]))).find(Boolean);
+    if (why) { norm.notes.push(`${k.part}'s key shape ${k.key} doesn't match its drawing (${why}); skipped`); continue; }
+    if ((pe.parts[name] && !pe.parts[name].keyOf) || Object.values(pe.parts).some((x) => x && x.variant === k.part)) { norm.notes.push(`${k.part}: has expression looks, so no key shapes; ${k.key} skipped`); continue; }
+    svgs[name] = doc;
+    pe.parts[name] = { keyOf: k.part, key: k.key, shapes: true };
+    summary.push(`key shape ${k.key} for ${k.part}`);
   }
   // Splits: paths moved, exactly as drawn, from a part into a new child part.
   for (const sp of norm.splits || []) {

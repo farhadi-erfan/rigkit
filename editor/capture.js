@@ -74,7 +74,7 @@
 
   const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
-  function open({ face = true } = {}) {
+  function open({ face = true, body = true } = {}) {
     return new Promise((done) => {
       const dlg = document.createElement('dialog');
       dlg.className = 'rk-capture';
@@ -107,6 +107,7 @@
           <button class="b" type="button" data-k="file">A video…</button>
           <input type="file" accept="video/*" hidden>
           <label class="tick" title="Also capture the face: mouth, eyes and brows pick the character's expressions and move its key shapes (a mouth's ah, ee, oo, oh, m and f follow your lips)"><input type="checkbox" data-k="face" ${face ? 'checked' : ''}> Face too</label>
+          <label class="tick" title="Also capture the body. Off: only the face is used (lip sync and expressions), the body keeps its own motion"><input type="checkbox" data-k="body" ${body ? 'checked' : ''}> Body</label>
           <span class="grow"></span>
           <button class="b primary" type="button" data-k="rec" disabled>Record</button>
           <button class="b primary" type="button" data-k="track" hidden>Track</button>
@@ -132,7 +133,10 @@
       function finish(v) { busy = false; stop(); dlg.close(); dlg.remove(); done(v); }
       dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
       $('[data-k=cancel]').onclick = () => finish(null);
-      $('[data-k=use]').onclick = () => finish(take);
+      // Face only (lip sync): the body's points are left out of the take.
+      $('[data-k=use]').onclick = () => finish(take && !$('[data-k=body]').checked ? { ...take, frames: take.frames.map(({ w, i, ...f }) => f) } : take);
+      $('[data-k=body]').onchange = (e) => { if (!e.target.checked) $('[data-k=face]').checked = true; };
+      $('[data-k=face]').addEventListener('change', (e) => { if (!e.target.checked) $('[data-k=body]').checked = true; });
       const fileMode = (on) => { $('[data-k=trim]').hidden = !on; $('[data-k=track]').hidden = !on; $('[data-k=rec]').hidden = on; cv.classList.toggle('crop', on); };
 
       const ready = async () => { try { await load(say); return true; } catch (e) { say(`Couldn't load the tracker: ${e.message}. It needs the internet the first time.`); return false; } };

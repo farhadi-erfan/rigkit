@@ -377,9 +377,13 @@ async function askAnim(cfg, ch, message, { history = [], state, expect } = {}) {
   const st = states.find((s) => s.name === state) || states[0];
   const switches = Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options) }));
   const ins = Object.entries(R.inputs).map(([name, d]) => ({ name, kind: d.views ? 'views' : d.blend ? 'blend' : 'toggle', from: d.blend && d.blend.from, to: d.blend && d.blend.to }));
-  const ctx = { name: ch.name, box: rig.box, anchor: setup.anchor, tree: Object.fromEntries(Object.entries(tree).map(([v, l]) => [v, l.filter((n) => n.depth > 0).map((n) => ({ ...n, pivot: pv[n.name] }))])), states, state: st, switches, inputs: ins, views: Object.keys(rig.views) };
+  // Dynamic layers: each part's key shapes (those that blend).
+  const shapeKeys = {};
+  const kwalk = (n) => { if (n.kind !== 'part') return; for (const c of n.children) { if (c.kind === 'part') kwalk(c); else if (c.keys) for (const k of Object.keys(c.keys)) if (!(shapeKeys[n.name] = shapeKeys[n.name] || []).includes(k)) shapeKeys[n.name].push(k); } };
+  Object.values(rig.views).forEach(kwalk);
+  const ctx = { shapeKeys, name: ch.name, box: rig.box, anchor: setup.anchor, tree: Object.fromEntries(Object.entries(tree).map(([v, l]) => [v, l.filter((n) => n.depth > 0).map((n) => ({ ...n, pivot: pv[n.name] }))])), states, state: st, switches, inputs: ins, views: Object.keys(rig.views) };
   const prompt = A.animPrompt(ctx, String(message || '').slice(0, 2000), history.slice(-8));
-  const answer = await A.ask(set, prompt, A.animSchema());
+  const answer = await A.ask(set, prompt, A.animSchema(ctx));
   return { ...A.animNormalize(answer, ctx), by: set.label };
 }
 // Animate's Apply: a proposal's poses / inputs merged into the saved edits.
