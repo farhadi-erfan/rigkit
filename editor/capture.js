@@ -59,9 +59,10 @@
     const accent = css.getPropertyValue('--accent').trim() || 'currentColor';
     const [bx, by, bw, bh] = box || [0, 0, 1, 1];
     if (box) {
+      const sx = mirror ? 1 - bx - bw : bx; // the box is in the camera's picture; shown mirrored
       g.fillStyle = css.getPropertyValue('--scrim').trim() || 'gray';
-      g.beginPath(); g.rect(0, 0, W, H); g.rect(bx * W, by * H, bw * W, bh * H); g.fill('evenodd');
-      g.strokeStyle = accent; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(bx * W, by * H, bw * W, bh * H); g.setLineDash([]);
+      g.beginPath(); g.rect(0, 0, W, H); g.rect(sx * W, by * H, bw * W, bh * H); g.fill('evenodd');
+      g.strokeStyle = accent; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(sx * W, by * H, bw * W, bh * H); g.setLineDash([]);
     }
     if (!fr || !fr.i) return;
     g.lineWidth = Math.max(2, W / 200); g.lineCap = 'round'; g.strokeStyle = accent;
@@ -127,7 +128,7 @@
       const $ = (s) => dlg.querySelector(s);
       const video = $('video'), cv = $('canvas'), big = $('.big'), msg = $('.msg'), stage = $('.stage'), say = (t) => { $('.say').textContent = t; };
       const scrub = $('input[type=range]'), fromIn = $('[data-k=from]'), toIn = $('[data-k=to]');
-      let stream = null, mode = null, take = null, rec = null, live = false, last = -1, url = null, box = null, busy = false, name = 'video', recUrl = null, review = null;
+      let stream = null, mode = null, take = null, rec = null, live = false, last = -1, url = null, box = null, busy = false, name = 'video', recUrl = null, review = null, flip = false;
       const withFace = () => $('[data-k=face]').checked;
       const stamp = (ms) => { last = Math.max(last + 1, Math.round(ms)); return last; };
       const fit = () => { if (video.videoWidth) stage.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`; };
@@ -174,7 +175,7 @@
         endReview();
         const len = take.frames.length ? take.frames[take.frames.length - 1].t : 0;
         review = { on: true, playing: false, from: r.from || 0, len, mirror: !!r.mirror, box: r.box || null, video: !!r.video, clock: 0, t0: 0 };
-        $('[data-k=review]').hidden = false; $('[data-k=retrim]').hidden = mode !== 'file';
+        $('[data-k=review]').hidden = false; $('[data-k=retrim]').hidden = !(mode === 'file' || review.video);
         if (mode === 'file') $('[data-k=trim]').hidden = true;
         const at = $('[data-k=at]'); at.max = len; at.value = 0;
         if (review.video) { video.classList.toggle('mirror', review.mirror); await seek(review.from); }
@@ -217,14 +218,28 @@
         paintReview();
       };
       dlg.addEventListener('keydown', (e) => { if (e.key === ' ' && review && e.target.tagName !== 'INPUT') { e.preventDefault(); setPlaying(!review.playing); } });
-      $('[data-k=retrim]').onclick = async () => { const t = review ? review.from : 0; endReview(); $('[data-k=trim]').hidden = false; video.classList.remove('mirror'); await seek(t); show(); say('Change the start, end or crop, then Track again.'); };
+      $('[data-k=retrim]').onclick = async () => {
+        const t = review ? review.from : 0;
+        endReview();
+        if (mode === 'cam') {
+          // The webcam recording, trimmed and cropped like a chosen video (shown mirrored, as it was filmed).
+          mode = 'file'; name = 'webcam'; flip = true; box = null;
+          const len = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (take && take.frames.length ? take.frames[take.frames.length - 1].t : 0);
+          fileMode(true);
+          scrub.max = len; scrub.value = 0; fromIn.value = 0; toIn.value = len.toFixed(1); toIn.max = fromIn.max = len.toFixed(1);
+          $('[data-k=uncrop]').hidden = true;
+        }
+        $('[data-k=trim]').hidden = false; video.classList.toggle('mirror', flip);
+        await seek(t); show();
+        say('Set where it starts and ends, drag a box round the person to track only them, then Track again.');
+      };
 
       const ready = async () => { try { await load(say); return true; } catch (e) { say(`Couldn't load the tracker: ${e.message}. It needs the internet the first time.`); return false; } };
 
       // Webcam: tracked live (the bones show it's working); Record keeps the frames.
       $('[data-k=cam]').onclick = async () => {
         if (busy) return;
-        stop(); take = null; box = null; $('[data-k=use]').disabled = true; fileMode(false);
+        stop(); take = null; box = null; flip = false; $('[data-k=use]').disabled = true; fileMode(false);
         if (!(await ready())) return;
         try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false }); } catch (e) { return say(/denied|allowed|permission/i.test(e.message) ? 'The camera wasn\'t allowed: allow it for this page in the browser, then try again.' : `No webcam: ${e.message}`); }
         mode = 'cam'; msg.hidden = true;
@@ -255,7 +270,7 @@
           take = n > 5 ? { 'rigkit-pose': 1, fps: Math.round((n - 1) / Math.max(secs, 0.1)), width: video.videoWidth, height: video.videoHeight, source: 'webcam', frames: rec.frames } : null;
           rec = null; $('[data-k=rec]').textContent = 'Record again';
           const body = take ? take.frames.filter((f) => f.w).length : 0, faces = take ? take.frames.filter((f) => f.f).length : 0;
-          say(take ? `${secs.toFixed(1)} s: a body in ${Math.round((body / n) * 100)}%, a face in ${Math.round((faces / n) * 100)}%. Use it, or record again.` : 'Too short: record again.');
+          say(take ? `${secs.toFixed(1)} s: a body in ${Math.round((body / n) * 100)}%, a face in ${Math.round((faces / n) * 100)}%. Use it, Trim again to cut it or crop it, or record again.` : 'Too short: record again.');
           $('[data-k=use]').disabled = !take || !(body || faces);
           if (take) {
             // The camera is done: play back what was recorded.
@@ -289,13 +304,13 @@
       };
 
       // A video: shown paused; scrub, set the start and end, drag a box to crop; Track.
-      const show = () => { draw(cv, video.videoWidth, video.videoHeight, null, { box }); $('.now').textContent = fmt(video.currentTime); };
+      const show = () => { draw(cv, video.videoWidth, video.videoHeight, null, { box, mirror: flip }); $('.now').textContent = fmt(video.currentTime); };
       const seek = (t) => new Promise((ok) => { if (Math.abs(video.currentTime - t) < 1e-4) return ok(); video.onseeked = () => ok(); video.currentTime = t; });
       $('[data-k=file]').onclick = () => { if (!busy) $('input[type=file]').click(); };
       $('input[type=file]').onchange = async () => {
         const f = $('input[type=file]').files[0]; $('input[type=file]').value = '';
         if (!f) return;
-        stop(); take = null; box = null; $('[data-k=use]').disabled = true; $('[data-k=rec]').disabled = true;
+        stop(); take = null; box = null; flip = false; $('[data-k=use]').disabled = true; $('[data-k=rec]').disabled = true;
         mode = 'file'; msg.hidden = true; name = f.name.replace(/\.[^.]+$/, '');
         video.classList.remove('mirror'); url = URL.createObjectURL(f); video.src = url;
         const ok = await new Promise((res) => { video.onloadeddata = () => res(true); video.onerror = () => res(false); });
@@ -312,7 +327,7 @@
       $('[data-k=toHere]').onclick = () => { toIn.value = video.currentTime.toFixed(1); };
       // Crop: drag a box on the picture.
       let drag = null;
-      const frac = (e) => { const r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+      const frac = (e) => { const r = cv.getBoundingClientRect(); const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); return [flip ? 1 - x : x, Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
       cv.addEventListener('pointerdown', (e) => { if (mode !== 'file' || busy) return; drag = frac(e); cv.setPointerCapture(e.pointerId); });
       cv.addEventListener('pointermove', (e) => {
         if (!drag) return;
@@ -334,7 +349,8 @@
       $('[data-k=track]').onclick = async () => {
         if (busy || mode !== 'file') return;
         if (review) { endReview(); $('[data-k=trim]').hidden = false; }
-        const from = Math.max(0, +fromIn.value || 0), to = Math.min(video.duration, +toIn.value || video.duration);
+        const dur = Number.isFinite(video.duration) ? video.duration : +toIn.max || 0;
+        const from = Math.max(0, +fromIn.value || 0), to = Math.min(dur, +toIn.value || dur);
         if (to - from < 0.2) return say('The end must come after the start.');
         if (!(await ready())) return;
         busy = true; take = null; $('[data-k=use]').disabled = true; $('[data-k=track]').disabled = true;
@@ -347,19 +363,19 @@
         for (let n = 0; n <= total; n++) {
           if (!busy) return;
           const t = Math.min(to, from + n / RATE);
-          await seek(Math.min(t, video.duration - 0.001));
+          await seek(Math.min(t, dur - 0.001));
           g.drawImage(video, bx * video.videoWidth, by * video.videoHeight, W, H, 0, 0, W, H);
           const fr = track(work, stamp(base + (t - from) * 1000), face);
-          draw(cv, video.videoWidth, video.videoHeight, fr, { box });
+          draw(cv, video.videoWidth, video.videoHeight, fr, { box, mirror: flip });
           frames.push({ t: r4(t - from), ...fr });
           if (n % 5 === 0) say(`Tracking… ${Math.round((n / total) * 100)}%`);
         }
         busy = false; $('[data-k=track]').disabled = false;
         const body = frames.filter((x) => x.w).length, faces = frames.filter((x) => x.f).length;
-        take = { 'rigkit-pose': 1, fps: RATE, width: W, height: H, source: 'video', name, frames };
+        take = { 'rigkit-pose': 1, fps: RATE, width: W, height: H, source: flip ? 'webcam' : 'video', name, frames };
         $('[data-k=use]').disabled = !(body || faces);
         say(body || faces ? `${(to - from).toFixed(1)} s: a body in ${Math.round((body / frames.length) * 100)}%, a face in ${Math.round((faces / frames.length) * 100)}%. Play it back to check, then Use it.` : 'No person found there: try a box round them, or another part of the video.');
-        if (body || faces) await startReview({ from, mirror: false, box, video: true });
+        if (body || faces) await startReview({ from, mirror: flip, box, video: true });
       };
 
       dlg.showModal();
