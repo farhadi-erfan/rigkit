@@ -923,7 +923,7 @@ rigkit anim cat from-mocap dance.mp4 --state dance --apply          # or straigh
 
 **Touches.** On a front view, where the person's hand touched their head, face, chest, a hip, a knee or the other shoulder, or the other hand, the character's hand goes to the same spot of its own body: each hand is measured from the person's nearby landmarks in that body part's size (head widths, torso lengths) and put at the same place on the character, at its sizes, with the arm bent to reach it. So a short-armed or big-headed character still gets its hands on its head; copying angles alone would leave them at the chin. `--no-reach` copies the angles only.
 
-**After capturing**, the Capture window plays back what was recorded (the webcam recording or the video, the tracked bones over it), with play, pause, scrubbing and loop, so you can check it before **Use it**; **Trim again** goes back to the start, end and crop.
+**After capturing**, the Capture window plays back what was recorded (the webcam recording or the video, the tracked bones over it), with play, pause, scrubbing and loop, so you can check it before **Use it**. **Trim again** (for a webcam recording too) sets a start and end and a crop box round one person, then tracks just that part.
 
 **Limbs.** Which body part of a person (or a clip's skeleton) moves each part is worked out from the parts' names. **Limbs…** in the Motion library changes it per view: a tail can follow an arm, a part can be set to nothing (it keeps its own motion), left and right can be swapped. Changes are kept for every later capture and clip. From the command line: `rigkit anim <char> limbs [--view v]` lists them, `rigkit anim <char> limbs <part> <forearm L|head|none|auto> --view v` changes one.
 
