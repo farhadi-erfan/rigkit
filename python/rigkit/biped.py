@@ -8,16 +8,18 @@
 #
 # Art names (front):  tail, ear-l, ear-r, tuft, head, blush, eye-white-l/-r,
 #   pupil-l/-r, brow-l/-r, whiskers, mouth-smile/-flat/-wavy/-o/-pant, nose,
-#   sweat, torso, scarf, upper-arm-l/-r, forearm-l/-r, thigh-l/-r, shin-l/-r
+#   sweat, torso, scarf, upper-arm-l/-r, forearm-l/-r, thigh-l/-r, shin-l/-r,
+#   foot-l/-r (optional: a foot of its own, turning at the ankle)
 # Joints (front): rig (the feet), tail, torso, head, earL/R, blush, eyes,
 #   pupils, browL/R, mouth, sweat, armL/R (shoulders), foreL/R (elbows),
-#   legL/R (hips), shinL/R (knees)
+#   legL/R (hips), shinL/R (knees), footL/R (ankles, with foot-l/-r)
 # Art names (side):   s-tail, s-thigh-n/-f, s-shin-n/-f, s-torso, s-ear-f,
 #   s-tuft, s-head, s-ear-n, s-eye, s-pupil, s-brow, s-whiskers,
-#   s-mouth-smile/-flat/-open, s-nose, s-scarf, s-arm-n/-f, s-fore-n/-f
+#   s-mouth-smile/-flat/-open, s-nose, s-scarf, s-arm-n/-f, s-fore-n/-f,
+#   s-foot-n/-f (optional)
 #   (n = near limb, f = far limb)
 # Joints (side): sRig, sTail, sTorso, sHead, sEyes, sPupil, sMouth,
-#   sArmN/F, sForeN/F, sLegN/F, sShinN/F
+#   sArmN/F, sForeN/F, sLegN/F, sShinN/F, sFootN/F (with s-foot-n/-f)
 #
 # Stacking, back to front: tail, torso (head, then the arms over it so a
 # raised paw stays in sight), legs in front of the torso so the hips turn
@@ -40,7 +42,10 @@ def front(P, J, mouths=None, prefix=''):
                         'mOpen': a('mouth-o') or a('mouth-open'), 'mPant': mouth('pant')}
     pt = lambda name: J[name]
     arm = lambda s, l: Part(f'arm{s}', pt(f'arm{s}'), [a(f'upper-arm-{l}'), Part(f'fore{s}', pt(f'fore{s}'), a(f'forearm-{l}'))])
-    leg = lambda s, l: Part(f'leg{s}', pt(f'leg{s}'), [a(f'thigh-{l}'), Part(f'shin{s}', pt(f'shin{s}'), a(f'shin-{l}'))])
+    # A foot of its own (foot-l and the joint footL) turns at the ankle; it sits
+    # behind the shin, so the leg reads as going into the shoe.
+    foot = lambda s, l: [Part(f'foot{s}', pt(f'foot{s}'), a(f'foot-{l}'))] if P.get(f'foot-{l}') and f'foot{s}' in J else []
+    leg = lambda s, l: Part(f'leg{s}', pt(f'leg{s}'), [a(f'thigh-{l}'), Part(f'shin{s}', pt(f'shin{s}'), foot(s, l) + [a(f'shin-{l}')])])
     head = Part('head', pt('head'), [
         Part('earL', pt('earL'), a('ear-l')),
         Part('earR', pt('earR'), a('ear-r')),
@@ -75,7 +80,8 @@ def side(S, J, far_arm_clip=None):
     and every other state shows the far arm whole (see Mask)."""
     a = lambda n: S.get(n, [])
     pt = lambda name: J[name]
-    leg = lambda s, l: Part(f'sLeg{s}', pt(f'sLeg{s}'), [a(f's-thigh-{l}'), Part(f'sShin{s}', pt(f'sShin{s}'), a(f's-shin-{l}'))])
+    foot = lambda s, l: [Part(f'sFoot{s}', pt(f'sFoot{s}'), a(f's-foot-{l}'))] if S.get(f's-foot-{l}') and f'sFoot{s}' in J else []
+    leg = lambda s, l: Part(f'sLeg{s}', pt(f'sLeg{s}'), [a(f's-thigh-{l}'), Part(f'sShin{s}', pt(f'sShin{s}'), foot(s, l) + [a(f's-shin-{l}')])])
     arm = lambda s, l, clip=None: Part(f'sArm{s}', pt(f'sArm{s}'), [a(f's-arm-{l}'), Part(f'sFore{s}', pt(f'sFore{s}'), a(f's-fore-{l}'))], clip_by=clip)
     head = Part('sHead', pt('sHead'), [
         a('s-ear-f'), a('s-tuft'), a('s-head'), a('s-ear-n'),

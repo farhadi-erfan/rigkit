@@ -239,7 +239,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     const conf = source.generator(d);
     G.loadEnv(conf.root);
     const configured = conf.command ? (G.PROVIDERS[conf.command] ? conf.command : 'command') : null;
-    const agent = require('./agent').connected(projectRootOf());
+    const agent = require('./agent').reachable(projectRootOf());
     return { ...source.read(d), generator: !!conf.command || !!agent, configured, agent, providers: G.available() };
   };
   const partsDir = (id) => {
@@ -360,7 +360,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       AG.tell(projectRoot, t.id, String(a.text || ''));
       return send(res, 200, JSON.stringify({ delivered: t.id }), 'application/json');
     }
-    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, lastAt: (t.progress[t.progress.length - 1] || {}).at || t.created || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), where: AG.whereIs(projectRoot).state, harness: AG.harness(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, created: t.created, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, lastAt: (t.progress[t.progress.length - 1] || {}).at || t.created || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {
@@ -422,7 +422,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
             if (m[2] === 'frame') source.pickFrame(d, { index: a.index, time: a.time });
             if (m[2] === 'generate') {
               const provider = a.provider && a.provider !== 'command' && a.provider !== 'agent' ? String(a.provider) : undefined;
-              const agent = a.provider === 'agent' ? (require('./agent').connected(projectRootOf()) ? projectRootOf() : null) : null;
+              const agent = a.provider === 'agent' ? (require('./agent').reachable(projectRootOf()) ? projectRootOf() : null) : null;
               if (a.provider === 'agent' && !agent) throw new Error('no agent is connected (rigkit mcp); pick a provider');
               await ACT.generate(act, { character: d, agent, prompt: a.prompt, count: Math.max(1, Math.min(8, +a.count || 2)), reference: a.reference || null, provider, model: a.model || undefined, turnaround: a.turnaround || undefined });
             }
@@ -493,7 +493,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
   };
   // A request that fails answers with its error; it never takes the server down.
   // The assistant's effort for this request (the studio's per-area setting): read by assistant.ask.
-  const server = http.createServer((req, res) => require('./assistant').withEffort(req.headers['x-rigkit-effort'], () => handle(req, res)).catch((e) => {
+  const server = http.createServer((req, res) => require('./assistant').withEffort(req.headers['x-rigkit-effort'], () => require('./assistant').withUse(req.headers['x-rigkit-use'], () => handle(req, res))).catch((e) => {
     console.error(`rigkit: ${req.method} ${req.url.split('?')[0]}: ${e.message}`);
     if (res.headersSent) return res.destroy();
     send(res, e.configError ? 422 : 500, e.message);
@@ -796,6 +796,8 @@ async function studio(req, res, p, configFile, root) {
     const gp = conf.command && G.PROVIDERS[conf.command];
     return json({
       chat: A.settings(cfg.chat),
+      // What a "send it to the keys instead" would use (only when a key is set).
+      keys: (() => { const k = A.withUse('keys', () => A.settings(cfg.chat)); return k.kind === 'provider' && k.ready ? (k.provider === 'openai' ? 'OpenAI' : 'Gemini') : null; })(),
       generate: conf.command ? (gp ? { provider: conf.command, model: (G.available().find((x) => x.name === conf.command) || {}).model, ready: !gp.key || !!process.env[gp.key], needs: gp.key } : { command: true }) : null,
       env: (ENV_FILES || []).map((f) => (f.startsWith(root + path.sep) ? rel(f) : f.replace(require('os').homedir(), '~'))), // where the keys come from (file names only)
     });

@@ -28,6 +28,7 @@ from rigkit.vec import capsule, capsule_open, ellipse, fill, line, set_style  # 
 COAT = '#8FC1E3'
 FAR = '#76A8CC'        # far limbs in the side view, a shade darker
 CREAM = '#F6F1E6'
+SHOE = '#E9E1D0'       # the far shoe in the side view, a shade darker than CREAM
 PINK = '#F59AA6'
 INK = '#28323C'
 MOUTH = '#5A2430'
@@ -38,6 +39,19 @@ CX = 350
 
 def mx(x):
     return 2 * CX - x
+
+
+def shoe_front(ax, out):
+    """A shoe seen from the front: a flat sole on the ground (y 957), the toe
+    turned out a little (out: -1 left, 1 right), the ankle at (ax, 905)."""
+    x = ax + 8 * out
+    return [fill(f'M{x - 46} 955 Q{x - 54} 922 {x - 18} 912 L{x + 18} 912 Q{x + 54} 922 {x + 46} 955 Z', CREAM)]
+
+
+def shoe_side(ax, color):
+    """A shoe seen from the side, toe forward (right): the heel under the
+    ankle (ax, 905), a flat sole on the ground (y 957)."""
+    return [fill(f'M{ax - 26} 914 Q{ax - 34} 956 {ax - 12} 956 L{ax + 62} 956 Q{ax + 86} 954 {ax + 80} 934 Q{ax + 72} 914 {ax + 34} 912 Z', color)]
 
 
 def limb(a, b, r1, r2, color, child=True):
@@ -56,8 +70,10 @@ P = {
     'torso': [fill(ellipse(CX, 640, 125, 150), COAT), fill(ellipse(CX, 680, 72, 98), CREAM, False)],
     'thigh-l': limb(HIP_L, KNEE_L, 34, 30, COAT, child=False),
     'thigh-r': limb(HIP_R, KNEE_R, 34, 30, COAT, child=False),
-    'shin-l': limb(KNEE_L, (300, 910), 30, 28, COAT) + [fill(ellipse(285, 935, 58, 22), CREAM)],
-    'shin-r': limb(KNEE_R, (mx(300), 910), 30, 28, COAT) + [fill(ellipse(mx(285), 935, 58, 22), CREAM)],
+    'shin-l': limb(KNEE_L, (300, 910), 30, 28, COAT),
+    'shin-r': limb(KNEE_R, (mx(300), 910), 30, 28, COAT),
+    'foot-l': shoe_front(300, -1),
+    'foot-r': shoe_front(mx(300), 1),
     'upper-arm-l': limb(SH_L, EL_L, 30, 27, COAT, child=False),
     'upper-arm-r': limb(SH_R, EL_R, 30, 27, COAT, child=False),
     'forearm-l': limb(EL_L, (215, 725), 27, 25, COAT) + [fill(ellipse(214, 742, 32, 30), CREAM)],
@@ -86,6 +102,7 @@ JOINTS = {
     'browL': (295, 248), 'browR': (mx(295), 248), 'mouth': (CX, 420), 'sweat': (520, 200),
     'armL': SH_L, 'foreL': EL_L, 'armR': SH_R, 'foreR': EL_R,
     'legL': HIP_L, 'shinL': KNEE_L, 'legR': HIP_R, 'shinR': KNEE_R,
+    'footL': (300, 910), 'footR': (mx(300), 910),
 }
 
 # ---- side view, facing right ------------------------------------------------
@@ -96,7 +113,7 @@ far = lambda p: (p[0] + FAR_DX, p[1])
 
 def side_leg(dx, color):
     hip, knee = (S_HIP[0] + dx, S_HIP[1]), (S_KNEE[0] + dx, S_KNEE[1])
-    return limb(hip, knee, 34, 30, color, child=False), limb(knee, (knee[0] + 2, 910), 30, 28, color) + [fill(ellipse(knee[0] + 30, 935, 64, 22), CREAM)]
+    return limb(hip, knee, 34, 30, color, child=False), limb(knee, (knee[0] + 2, 910), 30, 28, color)
 
 
 def side_arm(dx, color):
@@ -106,9 +123,11 @@ def side_arm(dx, color):
 
 S = {'s-tail': [fill(capsule(250, 770, 130, 700, 20, 11), COAT)]}
 S['s-thigh-f'], S['s-shin-f'] = side_leg(FAR_DX, FAR)
+S['s-foot-f'] = shoe_side(S_KNEE[0] + FAR_DX + 2, SHOE)
 S['s-arm-f'], S['s-fore-f'] = side_arm(FAR_DX, FAR)
 S['s-torso'] = [fill(ellipse(340, 640, 110, 150), COAT), fill(ellipse(395, 675, 46, 92), CREAM, False)]
 S['s-thigh-n'], S['s-shin-n'] = side_leg(0, COAT)
+S['s-foot-n'] = shoe_side(S_KNEE[0] + 2, CREAM)
 S['s-arm-n'], S['s-fore-n'] = side_arm(0, COAT)
 S['s-ear-f'] = [fill(ellipse(330, 190, 55, 72), FAR)]
 S['s-head'] = [fill(ellipse(365, 330, 165, 150), COAT), fill(ellipse(470, 395, 70, 50), CREAM, False)]
@@ -125,6 +144,7 @@ SIDE_JOINTS = {
     'sEyes': (450, 312), 'sPupil': (463, 322), 'sMouth': (498, 415),
     'sArmN': S_SH, 'sForeN': S_EL, 'sArmF': far(S_SH), 'sForeF': far(S_EL),
     'sLegN': S_HIP, 'sShinN': S_KNEE, 'sLegF': far(S_HIP), 'sShinF': far(S_KNEE),
+    'sFootN': (S_KNEE[0] + 2, 910), 'sFootF': far((S_KNEE[0] + 2, 910)),
 }
 
 # ---- the rig --------------------------------------------------------------------

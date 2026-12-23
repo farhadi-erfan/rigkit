@@ -2002,10 +2002,38 @@ function propsPanel() {
       <div class="pid">id ${esc(p)}${lab.auto === false ? ` · was “${esc(lab.made)}”` : ''}</div>
       <div class="group">Transform · ${esc(A.state)}</div>
       <div class="prow">${anchorCtl(p)}</div>` +
-      propsOf(p).map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + appearanceButton(p);
+      propsOf(p).map((prop) => `<div class="prow">${propCtl(p, prop)}</div>`).join('') + exprRows(p) + appearanceButton(p);
   }
   keyPanel();
 }
+// The expressions inside a layer (a head's mouth and eyes, a hand's shapes):
+// changed and keyed from the parent's Properties too, like its transform.
+function groupsUnder(p) {
+  const inside = new Set([p]);
+  for (const v of viewsShown()) {
+    const list = D.tree[v] || [], i = list.findIndex((n) => n.name === p);
+    if (i < 0) continue;
+    for (let j = i + 1; j < list.length && list[j].depth > list[i].depth; j++) inside.add(list[j].name);
+  }
+  return (D.switches || []).filter((g) => (g.variant ? inside.has(g.name) : Object.values(g.parts || {}).some((ps) => ps.some((x) => inside.has(x)))));
+}
+function exprRows(p) {
+  const gs = groupsUnder(p);
+  if (!gs.length) return '';
+  const F = stateOf().frames;
+  return `<div class="group">Expressions · ${esc(A.state)}</div>` + gs.map((g) => {
+    const ks = grpKeys(g), name = g.variant ? `${labelOf(g.name)} shape` : cap1(g.name);
+    const onKey = (ks || []).some((k) => nearT(k.t, A.t));
+    return `<div class="prow"><span class="pctl${((D.edits.poses[A.state] || {}).switches || {})[g.name] ? ' ed' : ''}"><button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? 'Animated: each shape you pick keys it at the playhead. Click to hold one shape instead' : 'One shape through this animation. Click to animate it'}">⏱</button><span class="pname">${esc(name)}</span><select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>${ks ? ` <button class="b kdia${onKey ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at frame ${Math.round(A.t * F)}">◆</button>` : ''}</span></div>`;
+  }).join('');
+}
+$('aProps').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-gsw],[data-gtog]'); if (!b) return;
+  if (b.dataset.gsw) grpStopwatch(grpOf(b.dataset.gsw)); else grpToggleKey(grpOf(b.dataset.gtog));
+});
+$('aProps').addEventListener('change', (ev) => {
+  const s = ev.target.closest('select[data-gshape]'); if (s) grpSet(grpOf(s.dataset.gshape), s.value);
+});
 // The selected keys: frame, value and easing (in the Properties panel).
 function keyPanel() {
   const box = $('aKey');
@@ -2594,11 +2622,13 @@ function effortShow() {
   b.textContent = `⚡ ${e}`;
   b.title = `How hard the assistant works in ${AREA_NAME[AREA] || 'this area'}: ${e}. Click to change (low, medium, high). High takes longer (and with an API key costs more), and draws better.`;
 }
+let KEYS_ONCE = false; // the person chose the keys for the message that's waiting
 async function askServer(url, body) {
   const c = AI && AI.chat;
-  let expect = c ? c.kind : undefined;
+  let expect = c ? c.kind : undefined, use = null;
   for (;;) {
-    const r = await fetch(url, { method: 'POST', headers: { 'X-Rigkit-Effort': effortOf(AREA) }, body: JSON.stringify({ ...body, expect }) });
+    const r = await fetch(url, { method: 'POST', headers: { 'X-Rigkit-Effort': effortOf(AREA), ...(use ? { 'X-Rigkit-Use': use } : {}) }, body: JSON.stringify({ ...body, expect }) });
+    if (!r.ok && r.status !== 409 && KEYS_ONCE) { KEYS_ONCE = false; use = 'keys'; expect = 'provider'; continue; }
     if (r.status === 409) {
       const j = await r.json();
       if (j.fallbackKind === 'provider' && !(await UI.confirm(`Send it to ${j.fallback} instead?`, `${j.error}\n\nThat is a paid request.`, { ok: 'Send' }))) throw new Error('Not sent: your agent went away, and you chose not to make a paid request.');
@@ -3705,15 +3735,27 @@ async function onChange(c) {
 // ---- an agent editing the project over MCP (agentlive.js): show it, follow it, pause it ----
 // The Assistant button's label: the agent editing (or paused), else a studio task it's on, else who answers.
 let BRIDGE_TASK = null;
+// The agent's edit is on what you're looking at (this character, or the
+// Scenarios or Project tab when it edits those): only then does the studio
+// show it working and hold your edits. Work elsewhere doesn't get in your way.
+function agentHere(a) {
+  const l = a && a.last;
+  if (!a || !a.working || !l) return false;
+  const c = l.character || l.target;
+  if (c) return !!cur && (c === cur.name || c === cur.dir);
+  if (l.tool === 'rigkit_scenario') return tab === 'scenarios';
+  if (l.tool === 'rigkit_project') return tab === 'project';
+  return false;
+}
 function assistantWho(task) {
   if (task !== undefined) BRIDGE_TASK = task;
   const who = $('asstWho'), l = AGL && AGL.last;
   who.classList.toggle('paused', !!(AGL && AGL.paused));
-  who.classList.toggle('busy', !!((AGL && AGL.working && !AGL.paused) || BRIDGE_TASK || BUSY));
-  const detail = BUSY ? BUSY.text : AGL && AGL.working ? agentWhat(l) : BRIDGE_TASK && BRIDGE_TASK.progress !== 'claimed' ? BRIDGE_TASK.progress || '' : '';
+  who.classList.toggle('busy', !!((agentHere(AGL) && !AGL.paused) || BRIDGE_TASK || BUSY));
+  const detail = BUSY ? BUSY.text : agentHere(AGL) ? agentWhat(l) : BRIDGE_TASK && BRIDGE_TASK.progress !== 'claimed' ? BRIDGE_TASK.progress || '' : '';
   who.title = detail || '';
   if (AGL && AGL.paused) who.textContent = 'paused';
-  else if (AGL && AGL.working) who.textContent = 'editing…';
+  else if (agentHere(AGL)) who.textContent = 'editing…';
   else if (BRIDGE_TASK && BRIDGE_TASK.state === 'open') who.textContent = 'waiting…';
   else if (BUSY || BRIDGE_TASK) who.textContent = 'thinking…';
   else { who.classList.remove('busy'); aiLabel(); }
@@ -3735,11 +3777,11 @@ async function agentLive(a) {
   AGL = a;
   const l = a.last;
   assistantWho();
-  $('agentPause').hidden = !(a.working || a.paused);
+  $('agentPause').hidden = !(agentHere(a) || a.paused);
   $('agentPause').textContent = a.paused ? '▶' : '⏸';
   $('agentPause').setAttribute('aria-label', a.paused ? 'Resume the agent' : 'Pause the agent');
   $('agentPause').title = a.paused ? 'Let the agent carry on; it\'s told what you changed' : 'Pause the agent\'s edits to change things yourself';
-  $('agentLock').hidden = !(a.working && !a.paused);
+  $('agentLock').hidden = !(agentHere(a) && !a.paused);
   $('agentLockText').textContent = `Your agent is editing${l ? ` (${agentWhat(l)})` : ''}. Watch, or pause it to edit.`;
   if (was && was.paused && !a.paused) toast('Resumed: the agent carries on, and its next answer says what you changed.');
   // Follow a new edit to its character, tab, state and part.
@@ -3860,6 +3902,25 @@ function verifyView() {
 }
 addEventListener('DOMContentLoaded', () => { gitWatch(); setInterval(gitWatch, 4000); });
 
+// Work sent to your agent that it hasn't picked up because it's between turns
+// (or not running): say so where you asked, how to wake it, and offer to stop
+// waiting or (with a key) send that one message as a paid request.
+function agentAsleep(a) {
+  let n = $('agentAsleep');
+  if (!n) { n = document.createElement('div'); n.id = 'agentAsleep'; n.className = 'hint'; n.setAttribute('role', 'status'); n.style.cssText = 'margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--panel)'; const at = document.querySelector('#asst .pane:not([hidden])') || $('asst'); at.prepend(n); }
+  const open = (a.tasks || []).filter((t) => t.state === 'open' && Date.now() - (t.created || 0) > 4000);
+  const t = open[open.length - 1];
+  n.hidden = !(t && a.harness && a.where !== 'active');
+  if (n.hidden) return;
+  const at = document.querySelector('#asst .pane:not([hidden])'); if (at && n.parentNode !== at) at.prepend(n);
+  if (n.dataset.task === t.id && n.dataset.where === a.where) return;
+  n.dataset.task = t.id; n.dataset.where = a.where;
+  const keys = AI && AI.keys;
+  n.innerHTML = `<b>${a.where === 'idle' ? 'Your agent is between turns' : 'Your agent isn\'t running'}</b>, so it hasn't picked this up yet. Send it any message in its own chat (for example “check the studio”) and it will: this waits for it, and nothing is sent anywhere else. <div class="row" style="margin-top:6px"><button class="b" type="button" data-k="stop">Stop waiting</button>${keys ? `<button class="b" type="button" data-k="keys">Send it to ${esc(keys)} instead (paid)</button>` : ''}</div>`;
+  n.querySelector('[data-k=stop]').onclick = async () => { await fetch(U('/studio/agent/stop'), { method: 'POST', body: JSON.stringify({ id: t.id }) }); n.hidden = true; };
+  const kb = n.querySelector('[data-k=keys]');
+  if (kb) kb.onclick = async () => { KEYS_ONCE = true; await fetch(U('/studio/agent/stop'), { method: 'POST', body: JSON.stringify({ id: t.id }) }); n.hidden = true; };
+}
 // ---- the harness bridge: an agent connected through rigkit mcp takes the AI work ----
 // (the assistants and Generate become tasks for it; with none, the project's keys).
 let AGENT = null;
@@ -3868,6 +3929,8 @@ async function agentWatch() {
   const was = AGENT && !!AGENT.connected;
   AGENT = a;
   if (was !== !!a.connected) aiStatus(); // the assistants switch between the agent and the keys
+  if (AGL) { $('agentLock').hidden = !(agentHere(AGL) && !AGL.paused); $('agentPause').hidden = !(agentHere(AGL) || AGL.paused); }
+  agentAsleep(a);
   // One place for the AI in the header: the Assistant button says who answers and, while your agent works, what on.
   const live = a.tasks.filter((t) => t.state === 'open' || t.state === 'claimed');
   const t = live[live.length - 1] || null; // null: nothing open, so the label clears
@@ -3876,7 +3939,7 @@ async function agentWatch() {
   if (BUSY) { BUSY.task = t; if (a.live && a.live.last && a.live.last.write) BUSY.lastWrite = a.live.last.at; busyRender(); }
   if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); for (const x of t.steps && t.steps.length ? t.steps : note ? [note] : []) if (!BUSY.steps.includes(x)) busyStep(x); }
   if (BUSY && a.live && a.live.last && a.live.last.write && a.live.last.at > (BUSY.since || 0)) { BUSY.since = a.live.last.at; busyStep(`${a.live.last.ok ? '✓' : '✗'} ${agentWhat(a.live.last)}`); }
-  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected: the assistant sends it the work; images come from your image provider.` : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected: the assistant sends it the work; images come from your image provider.` : a.harness ? (a.where === 'idle' ? 'Your agent is between turns: the assistant\'s work waits for it. Send it a message in its own chat to wake it.' : 'Your agent isn\'t running: the assistant\'s work waits for it. Start it, or send it a message.') : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);
