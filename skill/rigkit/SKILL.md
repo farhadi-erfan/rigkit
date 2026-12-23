@@ -195,3 +195,4 @@ Every studio edit has a command that writes the same files through the same code
 - Hosted studio: `rigkit editor --repo <url> --branch <base> [--draft-branch n]` clones into temp storage and pushes every save to the draft branch (debounced, flushed on SIGTERM) with a PR to the base, never the base itself (token: GITHUB_TOKEN). The Build tab can run verify on GitHub (the project's verify.yml calling rigkit-verify.yml) and call a `publish` hook (url + bearer token env) with the draft commit and a channel.
 - `rigkit editor --access-token-env NAME` (or RIGKIT_ACCESS_TOKEN): every request must carry `X-Rigkit-Access: <token>` (the fronting proxy adds it), else 403; `/health` stays open.
 
+- **Staying connected to the studio:** between studio tasks, call `rigkit_agent_wait` in a loop instead of ending your turn; the studio can only reach you while you take a turn. Stop when the person says so.

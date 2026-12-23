@@ -30,8 +30,16 @@ function settings(chat) {
   const root = AG.enabledRoot();
   const ai = require('./project').aiOf(root);
   if (ai.mode === 'none') return { kind: 'none', label: 'AI off (project settings)', ready: false, off: true };
-  const agent = root && ai.mode !== 'keys' && !(chat && chat.agent === false) && process.env.RIGKIT_CHAT_AGENT !== '0' && AG.connected(root);
-  if (agent) return { kind: 'agent', root, client: agent.client, label: `your agent (${agent.client})`, ready: true };
+  const bridge = root && ai.mode !== 'keys' && !(chat && chat.agent === false) && process.env.RIGKIT_CHAT_AGENT !== '0';
+  const agent = bridge && AG.connected(root);
+  // The person asked for the keys this once (the studio's "send it to the keys instead").
+  const keysOnce = useStore.getStore() === 'keys';
+  if (agent && !keysOnce) return { kind: 'agent', root, client: agent.client, where: 'active', label: `your agent (${agent.client})`, ready: true };
+  // "My agent": the work waits for it even between its turns, never a quiet paid call.
+  if (bridge && ai.mode === 'harness' && !keysOnce) {
+    const w = AG.whereIs(root), client = w.client || ai.harness || 'your agent';
+    return { kind: 'agent', root, client, where: w.state, label: `your agent (${client})`, ready: true };
+  }
   let provider = process.env.RIGKIT_CHAT || null;
   let model = process.env.RIGKIT_CHAT_MODEL || null;
   let command = null;
@@ -65,6 +73,9 @@ async function post(url, headers, body) {
 const EFFORTS = ['low', 'medium', 'high'];
 const effortStore = new (require('async_hooks').AsyncLocalStorage)();
 function withEffort(effort, fn) { return effortStore.run(EFFORTS.includes(effort) ? effort : null, fn); }
+// X-Rigkit-Use: keys: this one request goes to the project's keys (the person chose it).
+const useStore = new (require('async_hooks').AsyncLocalStorage)();
+function withUse(use, fn) { return useStore.run(use === 'keys' ? 'keys' : null, fn); }
 function effortNow() { return effortStore.getStore() || null; }
 
 async function ask(set, prompt, schema, name = 'rigkit_change', image = null, { search = false } = {}) {
@@ -429,4 +440,4 @@ function partsNormalize(raw, ctx) {
   return { reply: String(raw.reply || '').slice(0, 600), changed: changedOf(raw), transforms, restyles, shapes, keyShapes, splits, notes };
 }
 
-module.exports = { withEffort, effortNow, EFFORTS, settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };
+module.exports = { withUse, withEffort, effortNow, EFFORTS, settings, ask, animSchema, animPrompt, animNormalize, partsSchema, partsPrompt, partsNormalize, checkPath, DEFAULTS };

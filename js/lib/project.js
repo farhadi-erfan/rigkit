@@ -432,7 +432,7 @@ function harnesses(root) {
   const live = AG.connected(root);
   const abs = root.replace(/"/g, '\\"');
   return {
-    connected: live ? { client: live.client } : null,
+    connected: live ? { client: live.client } : (AG.presence(root) ? { client: AG.presence(root).client, idle: true } : null),
     list: [
       { id: 'claude', label: 'Claude Code', installed: on('claude'), connect: `cd "${abs}" && claude mcp add rigkit -- npx rigkit mcp .`, images: false, note: 'Claude makes no images itself: Generate uses your image key.' },
       { id: 'codex', label: 'Codex', installed: on('codex'), connect: `codex mcp add rigkit -- npx rigkit mcp "${abs}"`, images: null, note: 'If your Codex can make images it does; otherwise Generate uses your image key.' },

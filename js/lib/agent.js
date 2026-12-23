@@ -15,7 +15,12 @@
 // state: open -> claimed -> done | failed (or cancelled when nobody claims it).
 //
 // The studio uses an agent when one is connected (a heartbeat in the last 30 s)
-// and falls back to the project's keys otherwise. Only the studio's server
+// and falls back to the project's keys otherwise, except in a project set to
+// "my agent" (ai.mode harness): there the work always goes to the agent and
+// waits for it, even between its turns (a harness only polls while it takes a
+// turn), and is never sent to the keys unless the person says so.
+//   <project>/.rigkit/agent/presence.json  {at, client}: a running MCP server
+//   (stdio: the agent's session is open), refreshed every few seconds. Only the studio's server
 // sends tasks (enable(root)); the CLI's `rigkit ask` never does, so an agent
 // using the CLI can't end up waiting on itself. A later "connect your account"
 // mode can be another source of the same tasks.
@@ -27,7 +32,8 @@ const crypto = require('crypto');
 const FRESH_MS = 30000;
 // What every agent working the studio's tasks is told (MCP instructions, the
 // task tool, each chat task): the person is in the studio, so that's where it talks.
-const HARNESS = 'Working for the rigkit studio: the person is in the studio, not in your own chat, so say everything for them there: '
+const HARNESS = 'Between tasks call rigkit_agent_wait in a loop (it answers as soon as the studio sends work, or after a few quiet minutes) rather than ending your turn, until the person tells you to stop: the studio only reaches you while you are taking a turn. '
+  + 'Working for the rigkit studio: the person is in the studio, not in your own chat, so say everything for them there: '
   + 'each task\'s answer (its reply), rigkit_agent_progress while you work, and rigkit_agent_say for anything after. In your own chat write a line at most. '
   + 'When you start on another area or character, move the studio there with rigkit_agent_show (tab, character, state, view), so they watch the work where it happens. '
   + 'Answer in the task\'s schema, so the studio previews it and the person can Apply or Discard. If you change files yourself instead (rigkit tools, or editing them), '
@@ -65,6 +71,39 @@ function beat(root, client) { writeJson(path.join(dirOf(root), 'heartbeat.json')
 function connected(root) {
   const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'heartbeat.json'));
   return h && Date.now() - h.at < FRESH_MS ? { client: h.client, at: h.at } : null;
+}
+// The agent's session is open (its MCP server runs) though it may be between turns.
+const PRESENT_MS = 15000;
+function present(root, client) { writeJson(path.join(dirOf(root), 'presence.json'), { at: Date.now(), client: client || 'an agent', pid: process.pid }); }
+function presence(root) {
+  const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'presence.json'));
+  return h && Date.now() - h.at < PRESENT_MS ? { client: h.client, at: h.at } : null;
+}
+// Where the agent is: 'active' (a call in the last 30 s), 'idle' (its session is
+// open but it's between turns), or 'away'.
+function whereIs(root) {
+  const c = connected(root); if (c) return { state: 'active', client: c.client };
+  const p = presence(root); if (p) return { state: 'idle', client: p.client };
+  const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'heartbeat.json'));
+  return { state: 'away', client: h ? h.client : null };
+}
+// The studio can send it work: connected, or in a "my agent" project at all (it waits).
+function reachable(root) {
+  const c = connected(root); if (c) return { ...c, where: 'active' };
+  if (!harness(root)) return null;
+  const w = whereIs(root);
+  return { client: w.client || 'your agent', where: w.state };
+}
+// Wait for work (rigkit_agent_wait): the open tasks as soon as there are any,
+// else [] after `seconds`. Each check is a heartbeat, so the agent stays connected.
+async function waitWork(root, seconds, client) {
+  const until = Date.now() + Math.max(1, Math.min(240, +seconds || 120)) * 1000;
+  for (;;) {
+    beat(root, client);
+    const open = list(root).filter((t) => t.state === 'open');
+    if (open.length || Date.now() >= until) return open;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
 }
 
 function list(root, { all = false } = {}) {
@@ -161,12 +200,17 @@ function fail(root, id, error) {
 
 // Wait for a task: resolves its result; rejects if it fails, nobody claims it
 // in `claimMs`, or it isn't done in `timeoutMs`.
-function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 } = {}) {
+// In a "my agent" project nobody-claims-it waits much longer: the agent may be
+// between turns, and the studio shows how to wake it (and offers the keys).
+const harness = (root) => { try { return require('./project').aiOf(root).mode === 'harness'; } catch (e) { return false; } };
+function wait(root, id, { claimMs = harness(root) ? 30 * 60000 : 30000, timeoutMs = 10 * 60000, every = 300 } = {}) {
   const t0 = Date.now();
+  let since = null; // when it was claimed: the working time counts from there
   return new Promise((ok, no) => {
     const tick = () => {
       let t;
       try { t = get(root, id); } catch (e) { return no(e); }
+      if (t.state !== 'open' && since == null) since = Date.now();
       if (t.state === 'done') return ok(t.result);
       if (t.state === 'failed' && /^use-provider\b/.test(t.error || '')) return no(Object.assign(new Error('your agent handed it to the project\u2019s image provider'), { useProvider: true }));
       if (t.state === 'failed') return no(new Error(`your agent couldn't do it: ${t.error || 'no reason given'}`));
@@ -174,12 +218,12 @@ function wait(root, id, { claimMs = 30000, timeoutMs = 10 * 60000, every = 300 }
         // Cancel only if it's still open under the lock (it may have just been claimed).
         let cancelled = false;
         try { update(root, id, (x) => { if (x.state === 'open') { x.state = 'cancelled'; cancelled = true; } }); } catch (e) { /* gone */ }
-        if (cancelled) return no(new Error('your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)'));
+        if (cancelled) return no(new Error(harness(root) ? 'your agent didn\'t pick it up in 30 minutes: send it a message in its own chat to wake it, then try again' : 'your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)'));
         return setTimeout(tick, every);
       }
       if (t.state === 'cancelled' && /stopped waiting/.test(t.error || '')) return no(new Error('you stopped waiting for your agent'));
       if (t.state === 'expired' || t.state === 'cancelled') return no(new Error(`the task was ${t.state}`));
-      if (Date.now() - t0 > timeoutMs) { try { fail(root, id, 'timed out'); } catch (e) { /* gone */ } return no(new Error('your agent took too long')); }
+      if (since != null && Date.now() - since > timeoutMs) { try { fail(root, id, 'timed out'); } catch (e) { /* gone */ } return no(new Error('your agent took too long')); }
       setTimeout(tick, every);
     };
     tick();
@@ -209,4 +253,4 @@ async function images(root, { prompt, count, reference, references, out }) {
   return { model: (r && r.model) || 'your agent' };
 }
 
-module.exports = { HARNESS, stop, checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };
+module.exports = { HARNESS, reachable, present, presence, whereIs, waitWork, harness, stop, checkResult, enable, enabledRoot, beat, connected, list, get, submit, claim, progress, tell, takeInbox, unread, complete, fail, wait, chat, images, FRESH_MS };
