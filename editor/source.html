@@ -231,7 +231,7 @@ function render(fresh) {
   gallery();
   for (const g of [...allGens].reverse().slice(0, 3)) {
     const box = document.createElement('div'); box.className = 'gen';
-    const about = `${g.id}${g.provider ? ` · ${PROVIDER_NAMES[g.provider] || g.provider}${g.model ? ' ' + g.model : ''}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${Array.isArray(g.turnaround) ? g.turnaround.map((v) => v.name).join(' + ') : g.turnaround} turnaround)` : ''}${g.reference ? ' · started from an image' : ''}`;
+    const about = `${g.id}${g.provider ? ` · ${PROVIDER_NAMES[g.provider] || g.provider}` : ''} · ${g.description || g.prompt}${g.turnaround ? ` (${turnWords(g.turnaround)})` : ''}${g.reference ? ' · started from an image' : ''}`;
     box.innerHTML = `<div class="gh" title="${esc(about)}"><b>${g.id}</b> ${esc(g.description || g.prompt)}</div>`;
     const t = document.createElement('div'); t.className = 'thumbs';
     g.files.forEach((f, i) => t.append(thumb(f, `${g.id}:${i + 1}`, S.base && S.base.generation === g.id && S.base.n === i + 1, () => call('choose', { pick: `${g.id}:${i + 1}` }))));
@@ -396,6 +396,12 @@ addEventListener('paste', (e) => {
 
 // Providers: the server says which are ready (their key is set); the page
 // never sees a key. Generation runs on the localhost server.
+// A generation's turnaround in words: "front, quarter and side views".
+function turnWords(t) {
+  const names = Array.isArray(t) ? t.map((v) => (v && typeof v === 'object' ? v.name : String(v))).filter(Boolean) : [String(t)];
+  if (names.length === 1) return `${names[0]} turnaround`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} views`;
+}
 function providerPicker() {
   const sel = $('provider'), keep = sel.value;
   sel.innerHTML = '';
@@ -470,7 +476,7 @@ function gallery() {
   for (const g of list) {
     const c = document.createElement('div'); c.className = 'gcard'; c.dataset.id = g.id;
     const prov = PROVIDER_NAMES[g.provider] || g.provider || '';
-    c.innerHTML = `<div class="ghead"><b>${esc(g.id)}</b><span>${esc(when(g.at))}</span>${prov ? `<span class="chip" title="${esc(g.model || '')}">${esc(prov)}${g.model ? ` · ${esc(g.model)}` : ''}</span>` : ''}${g.turnaround ? `<span class="chip">${esc(g.turnaround)} turnaround</span>` : ''}${g.reference ? '<span class="chip" title="Started from an image">from an image</span>' : ''}${g.recorded ? '<span class="chip" title="Made outside the studio and recorded with its prompt">recorded</span>' : ''}</div>`;
+    c.innerHTML = `<div class="ghead"><b>${esc(g.id)}</b><span>${esc(when(g.at))}</span>${prov ? `<span class="chip" title="${esc(g.model || '')}">${esc(prov)}</span>` : ''}${g.turnaround ? `<span class="chip">${esc(turnWords(g.turnaround))}</span>` : ''}${g.reference ? '<span class="chip" title="Started from an image">from an image</span>' : ''}${g.recorded ? '<span class="chip" title="Made outside the studio and recorded with its prompt">recorded</span>' : ''}</div>`;
     const pr = document.createElement('div'); pr.className = 'gprompt'; pr.textContent = g.description || g.prompt; pr.title = 'Click to show it all'; pr.onclick = () => pr.classList.toggle('open'); c.append(pr);
     if (g.notes) { const n = document.createElement('div'); n.className = 'gnote'; n.textContent = g.notes; c.append(n); }
     const imgs = document.createElement('div'); imgs.className = 'gimgs';
