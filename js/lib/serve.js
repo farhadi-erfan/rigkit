@@ -694,6 +694,8 @@ async function studio(req, res, p, configFile, root) {
     const q = new URL(req.url, 'http://x').searchParams;
     const body = async () => (req.method === 'POST' ? JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}') : {});
     const out = path.join(path.dirname(configFile), 'exports');
+    // The scenarios it places ride along, for the player (never saved: normalize drops them).
+    const withNested = (x) => ({ ...x, nested: SC.nestedOf(configFile, x) });
     if (p === '/studio/scenarios') {
       // The scenarios, and what they can use: each character's animations and inputs, and its built art.
       const chars = cfg.characters.map((ch) => {
@@ -707,7 +709,7 @@ async function studio(req, res, p, configFile, root) {
     if (p === '/studio/scenario' && req.method === 'GET') {
       const s = SC.read(configFile, q.get('name'));
       const vid = path.join(out, s.name + '.mp4');
-      return json({ scenario: s, warnings: SC.check(configFile, s), assets: '/' + rel(SC.assetsOf(configFile, s.name)) + '/', video: fs.existsSync(vid) ? { at: fs.statSync(vid).mtimeMs } : null });
+      return json({ scenario: withNested(s), warnings: SC.check(configFile, s), assets: '/' + rel(SC.assetsOf(configFile, s.name)) + '/', video: fs.existsSync(vid) ? { at: fs.statSync(vid).mtimeMs } : null });
     }
     if (p === '/studio/scenario' && req.method === 'POST') {
       // {name, op} one change, {name, scenario} the whole thing (undo), {name, create: {…settings}}, {name, remove: true}.
@@ -716,7 +718,7 @@ async function studio(req, res, p, configFile, root) {
         if (!SC.NAME.test(a.name || '')) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
         if (fs.existsSync(SC.fileOf(configFile, a.name))) throw new Error(`there's a scenario called ${a.name} already`);
         const n = SC.write(configFile, SC.blank(a.name, a.create));
-        return json({ scenario: n, warnings: SC.check(configFile, n) });
+        return json({ scenario: withNested(n), warnings: SC.check(configFile, n) });
       }
       if (a.replace) {
         // {name, replace: {id, character, keep}}: another character plays an actor's part, with its motion.
@@ -725,13 +727,13 @@ async function studio(req, res, p, configFile, root) {
         const carried = SC.carryTo(configFile, s0, id, character);
         const s = keep ? SC.apply(s0, { do: 'actor-dup', id, character, as: `${id}-${character}`.slice(0, 40).replace(/-+$/, ''), dx: Math.round(s0.width / 6) }) : SC.apply(s0, { do: 'actor-set', id, values: { character } });
         const n = SC.write(configFile, s);
-        return json({ scenario: n, warnings: SC.check(configFile, n), carried });
+        return json({ scenario: withNested(n), warnings: SC.check(configFile, n), carried });
       }
       if (a.remove) { require('child_process').execFileSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'scenario', 'rm', a.name, '--config', configFile]); return json({ ok: true }); }
       const s = a.scenario ? SC.normalize(a.scenario, a.name) : SC.apply(SC.read(configFile, a.name), a.op || {});
       s.name = a.name;
       const n = SC.write(configFile, s);
-      return json({ scenario: n, warnings: SC.check(configFile, n) });
+      return json({ scenario: withNested(n), warnings: SC.check(configFile, n) });
     }
     if (p === '/studio/scenario-asset' && req.method === 'POST') {
       // A picture or sound for a scenario (raw body, ?name=&file=), into scenarios/<name>/.
@@ -742,6 +744,18 @@ async function studio(req, res, p, configFile, root) {
       fs.mkdirSync(SC.assetsOf(configFile, name), { recursive: true });
       fs.writeFileSync(path.join(SC.assetsOf(configFile, name), f), buf);
       return json({ file: f });
+    }
+    if (p === '/studio/scenario-hatami') {
+      // GET ?name= downloads the scenario as a .hatami (with what's inside and its characters; &characters=0 without);
+      // POST the file to bring one in.
+      if (req.method === 'POST') {
+        const buf = await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); });
+        const r = SC.importHatami(configFile, buf);
+        return json({ ...r, warnings: SC.check(configFile, SC.read(configFile, r.main)) });
+      }
+      const r = SC.exportHatami(configFile, q.get('name'), { characters: q.get('characters') !== '0' });
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${r.file}"`, 'Cache-Control': 'no-store' });
+      return res.end(r.data);
     }
     if (p === '/studio/scenario-html') {
       const s = SC.read(configFile, q.get('name'));

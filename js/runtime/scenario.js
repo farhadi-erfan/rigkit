@@ -16,7 +16,14 @@
 //                  file | text, size, color, fill, line, lineWidth, radius,
 //                  keys: { any of those but id, file and screen: [[t, v, ease?], …] } }],
 //     camera: { keys: { x|y|zoom|rot|shake: [[t, v, ease?], …] } },
-//     captions: [{ t, dur, text }], audio: [{ t, file, gain }], markers: [{ t, name }] }
+//     captions: [{ t, dur, text }], audio: [{ t, file, gain }], markers: [{ t, name }],
+//     nests: [{ id, scenario, t, in?, out?, x?, y?, scale?, z? }],   // other scenarios placed in this one
+//     nested: { name: spec, … } }                                 // their specs (rigkit fills this in)
+//
+// A nest plays another scenario from its time `in` to `out` (default: all of
+// it), starting at t, its frame centred on (x, y) (default: the middle) and
+// scaled. Its actors, effects, captions and sounds join this one for that
+// stretch (its own camera and backdrop don't); nests can hold nests.
 //
 // An overlay is a picture (file), text, or a box (fill, line, radius), centred on
 // (x, y). One in the world shares the actors' z and moves with the camera; one on
@@ -71,6 +78,50 @@
     return end + 1;
   }
 
+  // A spec with its nests played out: their actors, effects, captions and sounds
+  // shifted, moved and scaled into this one, shown only while the nest plays.
+  function expand(spec, depth) {
+    depth = depth || 0;
+    if (!spec || !(spec.nests || []).length || !spec.nested || depth > 8) return spec;
+    const out = Object.assign({}, spec, { actors: (spec.actors || []).slice(), overlays: (spec.overlays || []).slice(), captions: (spec.captions || []).slice(), audio: (spec.audio || []).slice(), nests: [] });
+    const W = spec.width || 1920, H = spec.height || 1080;
+    for (const n of spec.nests) {
+      const src = spec.nested[n.scenario];
+      if (!src) continue;
+      const inner = expand(Object.assign({}, src, { nested: spec.nested }), depth + 1);
+      const iW = inner.width || 1920, iH = inner.height || 1080, len = lengthOf(inner);
+      const a0 = +n.in || 0, a1 = n.out != null ? +n.out : len, t0 = +n.t || 0, sh = t0 - a0;
+      if (!(a1 > a0)) continue;
+      const span = [t0, t0 + (a1 - a0)];
+      const s = n.scale != null ? +n.scale : 1, cx = n.x != null ? +n.x : W / 2, cy = n.y != null ? +n.y : H / 2, dz = +n.z || 0;
+      const X = (v) => cx + s * (v - iW / 2), Y = (v) => cy + s * (v - iH / 2);
+      const shift = (keys, f) => { const o = {}; for (const [k, l] of Object.entries(keys || {})) o[k] = (l || []).map((x) => [x[0] + sh, f && f[k] && typeof x[1] === 'number' ? f[k](x[1]) : x[1], x[2]].filter((v, i) => i < 2 || v !== undefined)); return o; };
+      const pos = { x: X, y: Y, scale: (v) => v * s, z: (v) => v + dz };
+      const within = (sp) => (sp ? [Math.max(span[0], sp[0] + sh), Math.min(span[1], sp[1] + sh)] : span);
+      for (const a of inner.actors || []) {
+        const clips = (a.clips || []).map((c) => ({ t: c.t + sh, state: c.state }));
+        const before = clips.filter((c) => c.t <= t0).pop();   // what it's doing when the nest starts
+        const kept = clips.filter((c) => c.t > t0);
+        if (before) kept.unshift({ t: t0, state: before.state });
+        out.actors.push(Object.assign({}, a, {
+          id: n.id + '/' + a.id, x: X(a.x != null ? a.x : iW / 2), y: Y(a.y != null ? a.y : iH * 0.85), scale: (a.scale != null ? a.scale : 1) * s, z: (a.z || 0) + dz,
+          clips: kept, keys: shift(a.keys, pos), inputs: shift(a.inputs), span: within(a.span),
+        }));
+      }
+      for (const o of inner.overlays || []) {
+        const screen = !!o.screen;
+        out.overlays.push(Object.assign({}, o, screen ? { id: n.id + '/' + o.id, keys: shift(o.keys), span: within(o.span) } : {
+          id: n.id + '/' + o.id, x: X(o.x != null ? o.x : iW / 2), y: Y(o.y != null ? o.y : iH / 2), scale: (o.scale != null ? o.scale : 1) * s, z: (o.z || 0) + dz,
+          keys: shift(o.keys, pos), span: within(o.span),
+        }));
+      }
+      for (const c of inner.captions || []) { const t = c.t + sh, e = t + (c.dur || 2); if (e > span[0] && t < span[1]) out.captions.push(Object.assign({}, c, { t: Math.max(t, span[0]), dur: Math.min(e, span[1]) - Math.max(t, span[0]) })); }
+      for (const x of inner.audio || []) { const t = x.t + sh; if (t >= span[0] - 1e-6 && t < span[1]) out.audio.push(Object.assign({}, x, { t })); }
+    }
+    delete out.nested;
+    return out;
+  }
+
   function el(tag, cls, parent, css) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -82,6 +133,7 @@
   class Scenario {
     constructor(root, spec, opts = {}) {
       this.root = root;
+      spec = expand(spec);
       this.spec = spec;
       this.opts = opts;
       this.W = spec.width || 1920;
@@ -183,6 +235,7 @@
         A.box.style.transformOrigin = `${w / 2}px ${top}px`;
         A.box.style.transform = `translate(${x - w / 2}px, ${y - top}px) rotate(${r}deg) scale(${s * (flip ? -1 : 1)}, ${s})`;
         A.box.style.opacity = o;
+        A.box.style.display = a.span && (t < a.span[0] || t >= a.span[1]) ? 'none' : '';
         A.box.style.zIndex = Math.round(v('z', a.z || 0));
         if (A.puppet) for (const [name, keys] of Object.entries(a.inputs || {})) {
           const val = sample(keys, t);
@@ -208,6 +261,7 @@
       const v = (n, d) => sample(k[n], t, o[n] != null ? o[n] : d);
       const w = v('width', o.file ? 200 : 0), h = v('height', 0), x = v('x', this.W / 2), y = v('y', this.H / 2);
       const b = O.box, st = b.style;
+      if (o.span) { st.display = t < o.span[0] || t >= o.span[1] ? 'none' : 'flex'; if (st.display === 'none') return; }
       // Size: a picture keeps its shape when only its width is given; text sizes to fit.
       st.width = w ? w + 'px' : 'auto';
       st.height = h ? h + 'px' : 'auto';
@@ -275,5 +329,6 @@
   rk.scenario = (root, spec, opts) => new Scenario(root, spec, opts);
   rk.scenario.sample = sample;
   rk.scenario.lengthOf = lengthOf;
+  rk.scenario.expand = expand;
   rk.scenario.EASES = Object.keys(EASE);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -29,7 +29,7 @@ function blank(name, o = {}) {
     'rigkit-scenario': FORMAT, name, title: o.title || name,
     width: +o.width || 1920, height: +o.height || 1080, fps: +o.fps || 24, duration: +o.duration || 10,
     background: o.background || '#ffffff', backdrop: null,
-    actors: [], overlays: [], camera: { keys: {} }, markers: [], captions: [], audio: [],
+    actors: [], overlays: [], camera: { keys: {} }, markers: [], captions: [], audio: [], nests: [],
   };
 }
 
@@ -54,7 +54,8 @@ function normalize(s, name) {
   const b = blank(name || s.name);
   const out = { ...b, ...s, 'rigkit-scenario': FORMAT, name: name || s.name };
   out.camera = { keys: { ...((s.camera || {}).keys || {}) } };
-  for (const k of ['markers', 'captions', 'audio', 'actors', 'overlays']) out[k] = Array.isArray(s[k]) ? s[k] : [];
+  for (const k of ['markers', 'captions', 'audio', 'actors', 'overlays', 'nests']) out[k] = Array.isArray(s[k]) ? s[k] : [];
+  delete out.nested; // filled in for playing, never saved
   const sortKeys = (o) => { for (const k of Object.keys(o)) o[k] = (o[k] || []).filter((x) => Array.isArray(x) && x.length >= 2).sort((a, b) => a[0] - b[0]); return o; };
   sortKeys(out.camera.keys);
   out.actors = out.actors.map((a) => ({ ...a, clips: (a.clips || []).slice().sort((x, y) => x.t - y.t), keys: sortKeys({ ...(a.keys || {}) }), inputs: sortKeys({ ...(a.inputs || {}) }) }));
@@ -82,6 +83,13 @@ function check(cfgFile, s) {
   for (const x of s.audio) if (x.file && !/^(https?:|data:)/.test(x.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), x.file))) out.push(`the sound ${x.file} isn't in the scenario's folder`);
   for (const o of s.overlays) if (o.file && !/^(https?:|data:)/.test(o.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), o.file))) out.push(`${o.id}: the picture ${o.file} isn't in the scenario's folder`);
   for (const o of s.overlays) if (ids.has(o.id)) out.push(`${o.id} names an actor and an effect`);
+  for (const n of s.nests || []) {
+    if (ids.has(n.id)) out.push(`${n.id} names an actor or effect and a placed scenario`);
+    if (!fs.existsSync(fileOf(cfgFile, n.scenario))) { out.push(`${n.id}: there's no scenario called ${n.scenario}`); continue; }
+    if (loops(cfgFile, s.name, n.scenario)) { out.push(`${n.id}: ${n.scenario} holds ${s.name} again, a loop; it isn't played`); continue; }
+    if (n.out != null && n.in != null && n.out <= n.in) out.push(`${n.id}: it ends before it starts`);
+    try { for (const w of check(cfgFile, read(cfgFile, n.scenario))) out.push(`in ${n.scenario}: ${w}`); } catch (e) { /* read failed above */ }
+  }
   if (s.backdrop && !/^(https?:|data:)/.test(s.backdrop) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), s.backdrop))) out.push(`the backdrop ${s.backdrop} isn't in the scenario's folder`);
   return out;
 }
@@ -120,7 +128,36 @@ function write(cfgFile, s) {
 // ---- operations (one change each; the studio, CLI and MCP share them) ----
 const num = (v, what) => { const x = +v; if (!Number.isFinite(x)) throw new Error(`${what} is a number`); return x; };
 const overlayOf = (s, id) => { const o = s.overlays.find((x) => x.id === id); if (!o) throw new Error(`there's no effect ${id} (${s.overlays.map((x) => x.id).join(', ') || 'none yet'})`); return o; };
-const taken = (s, id) => s.actors.some((a) => a.id === id) || s.overlays.some((o) => o.id === id);
+const taken = (s, id) => s.actors.some((a) => a.id === id) || s.overlays.some((o) => o.id === id) || (s.nests || []).some((n) => n.id === id);
+const nestOf = (s, id) => { const n = (s.nests || []).find((x) => x.id === id); if (!n) throw new Error(`there's no scenario placed as ${id} (${(s.nests || []).map((x) => x.id).join(', ') || 'none yet'})`); return n; };
+const NEST = ['t', 'in', 'out', 'x', 'y', 'scale', 'z'];
+
+// The scenarios a scenario places (and those they place), by name, ready for
+// the player: their pictures and sounds point into their own folders, or are
+// put inside when embed. Missing ones and loops are left out (check says so).
+function nestedOf(cfgFile, s, { embed = false } = {}) {
+  const out = {};
+  const walk = (x, seen) => {
+    for (const n of x.nests || []) {
+      if (out[n.scenario] || seen.has(n.scenario)) continue;
+      let inner; try { inner = read(cfgFile, n.scenario); } catch (e) { continue; }
+      const dir = assetsOf(cfgFile, inner.name);
+      const fix = (f) => (!f || /^(https?:|data:|\/)/.test(f) ? f : embed ? (fs.existsSync(path.join(dir, f)) ? dataUri(path.join(dir, f)) : f) : `../${inner.name}/${f}`);
+      for (const a of inner.audio) a.file = fix(a.file);
+      for (const o of inner.overlays) if (o.file) o.file = fix(o.file);
+      out[n.scenario] = inner;
+      walk(inner, new Set([...seen, n.scenario]));
+    }
+  };
+  walk(s, new Set([s.name]));
+  return out;
+}
+// Does placing `inner` in `outer` make a loop (outer inside itself)?
+function loops(cfgFile, outer, inner) {
+  const seen = new Set();
+  const go = (name) => { if (name === outer) return true; if (seen.has(name)) return false; seen.add(name); let x; try { x = read(cfgFile, name); } catch (e) { return false; } return (x.nests || []).some((n) => go(n.scenario)); };
+  return go(inner);
+}
 // An overlay setting's value: numbers for sizes and places, text as given.
 function oval(k, v) {
   if (!OVERLAY.includes(k)) throw new Error(`${k} isn't an effect setting (${OVERLAY.join(', ')}, file, screen)`);
@@ -217,6 +254,28 @@ function apply(s, op) {
       }
       return s;
     }
+    case 'nest-add': {
+      // Another scenario placed in this one: {scenario, id?, t?, in?, out?, x?, y?, scale?, z?}.
+      if (!NAME.test(op.scenario || '')) throw new Error('which scenario to place (its name)');
+      if (op.scenario === s.name) throw new Error('a scenario can\u2019t be placed in itself');
+      const id = op.id || op.scenario;
+      if (!NAME.test(id)) throw new Error('name it with lowercase letters, digits and -');
+      if (taken(s, id)) throw new Error(`there's an actor, effect or placed scenario called ${id} already`);
+      const n = { id, scenario: op.scenario, t: t != null ? t : 0 };
+      for (const k of NEST.slice(1)) if (op[k] != null && op[k] !== '') n[k] = num(op[k], k);
+      s.nests.push(n);
+      return s;
+    }
+    case 'nest-set': {
+      const n = nestOf(s, op.id);
+      for (const [k, v] of Object.entries(op.values || {})) {
+        if (k === 'scenario') { if (!NAME.test(v) || v === s.name) throw new Error('another scenario\u2019s name'); n.scenario = v; continue; }
+        if (!NEST.includes(k)) throw new Error(`${k} isn't a setting of a placed scenario (${NEST.join(', ')})`);
+        if (v === '' || v == null) { if (k === 't') n.t = 0; else delete n[k]; } else n[k] = r3(num(v, k));
+      }
+      return s;
+    }
+    case 'nest-rm': { nestOf(s, op.id); s.nests = s.nests.filter((n) => n.id !== op.id); return s; }
     case 'overlay-rm': { overlayOf(s, op.id); s.overlays = s.overlays.filter((o) => o.id !== op.id); return s; }
     case 'clip': {
       const a = actorOf(s, op.actor);
@@ -266,7 +325,7 @@ function apply(s, op) {
       for (const a of s.actors) { for (const c of a.clips) c.t = mv(c.t); keys(a.keys); keys(a.inputs); }
       for (const o of s.overlays) keys(o.keys);
       keys(s.camera.keys);
-      for (const k of ['markers', 'captions', 'audio']) for (const x of s[k]) x.t = mv(x.t);
+      for (const k of ['markers', 'captions', 'audio', 'nests']) for (const x of s[k]) x.t = mv(x.t);
       if (by > 0) s.duration = r3(s.duration + by);
       return s;
     }
@@ -312,7 +371,9 @@ const dataUri = (f) => `data:${MIME[path.extname(f).toLowerCase()] || 'applicati
 function artFiles(cfgFile, s) {
   const cfg = require('./config').load(cfgFile);
   const out = {};
-  for (const a of s.actors) {
+  const nested = Object.values(nestedOf(cfgFile, s));
+  for (const a of [...s.actors, ...nested.flatMap((x) => x.actors)]) {
+    if (out[a.character]) continue;
     const f = path.join(cfg.out, a.character + '.rigkit.js');
     if (!fs.existsSync(f)) throw new Error(`${a.character} isn't built yet: run rigkit build (or Build in the studio) first`);
     out[a.character] = f;
@@ -334,6 +395,7 @@ function html(cfgFile, s, { embed = true } = {}) {
     for (const a of spec.audio) a.file = inline(a.file);
     for (const o of spec.overlays) if (o.file) o.file = inline(o.file);
   }
+  spec.nested = nestedOf(cfgFile, s, { embed });
   const js = (f) => fs.readFileSync(f, 'utf8').replace(/<\/script/gi, '<\\/script');
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   return `<!doctype html>
@@ -453,6 +515,11 @@ async function frame(cfgFile, s, t) {
 const USAGE = `rigkit scenario list
 rigkit scenario new <name> [--title t] [--width 1920] [--height 1080] [--fps 24] [--duration 10] [--background "#fff"]
 rigkit scenario show <name> [--json]
+rigkit scenario export <name> --hatami f.hatami [--no-characters]   the scenario as a file to share: with what's inside it and its characters
+rigkit scenario import <f.hatami> [--id new-name]
+rigkit scenario nest <name> add <other> [--id i] [--at s] [--from s] [--to s] [--x px] [--y px] [--scale k] [--z n]
+                                another scenario placed in this one, from its --from to --to (default all), starting at --at
+rigkit scenario nest <name> set <id> [same flags] | rm <id>
 rigkit scenario set <name> --title t | --width w | --height h | --fps n | --duration s | --background c | --backdrop file
                  | --backdrop-box "x,y,width,height" (where the picture goes, stage px; "" fills the frame)
 rigkit scenario actor <name> add <character> [--id id] [--x px] [--y px] [--width px] [--state s]
@@ -488,7 +555,7 @@ rigkit scenario frame <name> <t> --out frame.png`;
 async function cmd(argv, { config } = {}) {
   const C = require('./cli');
   const { pos, opt } = C.parseArgs(argv);
-  C.checkFlags(opt, new Set(['keep', 'config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world']), 'rigkit scenario');
+  C.checkFlags(opt, new Set(['keep', 'config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world', 'hatami', 'no-characters']), 'rigkit scenario');
   const cfgFile = path.resolve(opt.config || config || 'rigkit.config.js');
   const [sub, name, ...rest] = pos;
   const say = (text, data) => (opt.json ? console.log(JSON.stringify(data !== undefined ? data : { ok: true, text }, null, 2)) : console.log(text));
@@ -500,6 +567,16 @@ async function cmd(argv, { config } = {}) {
     if (!NAME.test(name)) throw new Error('name a scenario with lowercase letters, digits and -, starting with a letter');
     if (fs.existsSync(fileOf(cfgFile, name))) throw new Error(`there's a scenario called ${name} already`);
     return save(blank(name, opt), `made the scenario ${name} (${path.relative(process.cwd(), fileOf(cfgFile, name))})`);
+  }
+  if (sub === 'import') {
+    // name is the file here.
+    if (!fs.existsSync(name)) throw new Error('rigkit scenario import <file.hatami> [--id new-name]');
+    const r = importHatami(cfgFile, fs.readFileSync(name), { as: opt.id && opt.id !== true ? String(opt.id) : undefined });
+    const warn = check(cfgFile, read(cfgFile, r.main));
+    return say([`imported the scenario ${r.main}${r.scenarios.length > 1 ? ` (with ${r.scenarios.slice(1).join(', ')} inside)` : ''}`,
+      ...Object.entries(r.renamed).map(([a, b]) => `  ${a} is called ${b} here (the name was taken)`),
+      ...r.characters.map((c) => `  ${c.name}: ${c.how === 'yours' ? 'this project\u2019s own' : 'came in from the file'}`),
+      ...r.notes.map((n) => `note: ${n}`), ...warn.map((w) => `note: ${w}`)].join('\n'), { ok: true, ...r, warnings: warn });
   }
   if (sub === 'rm') {
     const f = fileOf(cfgFile, name);
@@ -520,6 +597,7 @@ async function cmd(argv, { config } = {}) {
       for (const [k, v] of Object.entries({ ...a.keys, ...a.inputs })) lines.push(`    ${k}: ${v.map((x) => `${x[0]}s=${x[1]}${x[2] ? ` (${x[2]})` : ''}`).join(', ')}`);
     }
     for (const [k, v] of Object.entries(s.camera.keys)) lines.push(`  camera ${k}: ${v.map((x) => `${x[0]}s=${x[1]}${x[2] ? ` (${x[2]})` : ''}`).join(', ')}`);
+    for (const n of s.nests) lines.push(`  ${n.id}: the scenario ${n.scenario} at ${n.t}s${n.in != null || n.out != null ? `, its ${n.in || 0}s to ${n.out != null ? n.out + 's' : 'end'}` : ''}${n.x != null || n.y != null ? `, centred on ${n.x != null ? n.x : s.width / 2},${n.y != null ? n.y : s.height / 2}` : ''}${n.scale != null && n.scale !== 1 ? ` scale ${n.scale}` : ''}`);
     if (s.markers.length) lines.push(`  markers: ${s.markers.map((m) => `${m.t}s ${m.name}`).join(', ')}`);
     if (s.captions.length) lines.push(`  captions: ${s.captions.map((m) => `${m.t}s "${m.text}"`).join(', ')}`);
     for (const o of s.overlays) {
@@ -564,6 +642,19 @@ async function cmd(argv, { config } = {}) {
       return save(apply(s, { do: 'actor-set', id: who, values }), `${name}: ${who} set ${Object.keys(values).join(', ')}`);
     }
     throw new Error('rigkit scenario actor <name> add|set|replace|dup|rm …');
+  }
+  if (sub === 'nest') {
+    const [what, who] = rest;
+    const vals = {}; for (const [f, k] of [['at', 't'], ['from', 'in'], ['to', 'out'], ['x', 'x'], ['y', 'y'], ['scale', 'scale'], ['z', 'z']]) if (opt[f] != null && opt[f] !== true) vals[k] = opt[f];
+    if (what === 'add') {
+      if (!who) throw new Error('rigkit scenario nest <name> add <other scenario> [--at s] …');
+      if (!fs.existsSync(fileOf(cfgFile, who))) throw new Error(`there's no scenario called ${who}${list0(cfgFile)}`);
+      if (loops(cfgFile, name, who)) throw new Error(`${who} holds ${name} already: placing it here would make a loop`);
+      return save(apply(s, { do: 'nest-add', scenario: who, id: opt.id, ...vals }), `${name}: placed ${who}${opt.id ? ` as ${opt.id}` : ''} at ${vals.t || 0}s`);
+    }
+    if (what === 'set') return save(apply(s, { do: 'nest-set', id: who, values: vals }), `${name}: ${who} set ${Object.keys(vals).join(', ') || 'nothing'}`);
+    if (what === 'rm') return save(apply(s, { do: 'nest-rm', id: who }), `${name}: removed ${who}`);
+    throw new Error('rigkit scenario nest <name> add|set|rm …');
   }
   if (sub === 'effect' || sub === 'overlay') {
     const [what, id] = rest;
@@ -610,7 +701,13 @@ async function cmd(argv, { config } = {}) {
     return save(apply(s, { do: 'audio', file: f, t: opt.at || 0, gain: opt.gain }), `${name}: sound ${f} at ${opt.at || 0}s`);
   }
   if (sub === 'export') {
-    if (!opt.html && !opt.mp4) throw new Error('rigkit scenario export <name> --html out.html and/or --mp4 out.mp4');
+    if (!opt.html && !opt.mp4 && !opt.hatami) throw new Error('rigkit scenario export <name> --html out.html and/or --mp4 out.mp4 and/or --hatami out.hatami [--no-characters]');
+    if (opt.hatami) {
+      const r = exportHatami(cfgFile, name, { characters: !opt['no-characters'] });
+      const f = path.resolve(opt.hatami === true ? r.file : opt.hatami);
+      fs.writeFileSync(f, r.data);
+      say(`wrote ${path.relative(process.cwd(), f)}: ${name}${r.manifest.scenarios.length > 1 ? `, ${r.manifest.scenarios.slice(1).join(', ')} inside` : ''}${r.manifest.carried.length ? `, with ${r.manifest.carried.join(', ')}` : ', without its characters'}; rigkit scenario import ${path.basename(f)} brings it into another project`, { ok: true, file: f, ...r.manifest });
+    }
     if (opt.html) { const f = path.resolve(opt.html === true ? `${name}.html` : opt.html); fs.writeFileSync(f, html(cfgFile, s)); say(`wrote ${path.relative(process.cwd(), f)}: open it in a browser (Space plays, R restarts)`); }
     if (opt.mp4) { const r = await mp4(cfgFile, s, opt.mp4 === true ? `${name}.mp4` : opt.mp4, { log: (m) => !opt.json && process.stderr.write(m + '\n'), fps: opt.fps, from: +opt.from || 0, to: opt.to != null ? +opt.to : null, captions: !opt['no-captions'] }); say(`wrote ${path.relative(process.cwd(), r.out)}: ${r.seconds}s, ${r.frames} frames at ${r.fps} fps`, r); }
     return;
@@ -624,4 +721,80 @@ async function cmd(argv, { config } = {}) {
   throw new Error(USAGE);
 }
 
-module.exports = { carryTo, FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };
+// ---- sharing a scenario: .hatami ------------------------------------------------
+// One scenario, the scenarios placed in it (all the way down), their pictures
+// and sounds, and (unless characters: false) each character it uses, packed as
+// its own .golzar inside. Entries: hatami.json, scenarios/<n>.json,
+// scenarios/<n>/<file>, characters/<c>.golzar.
+const HATAMI_FORMAT = 1;
+function exportHatami(cfgFile, name, { characters = true } = {}) {
+  const G = require('./golzar');
+  const s = read(cfgFile, name), nested = nestedOf(cfgFile, s);
+  const names = [s.name, ...Object.keys(nested)];
+  const files = [];
+  const chars = new Set();
+  for (const n of names) {
+    const x = n === s.name ? s : read(cfgFile, n);
+    files.push({ name: `scenarios/${n}.json`, data: Buffer.from(JSON.stringify(x, null, 2)) });
+    for (const a of x.actors) chars.add(a.character);
+    const dir = assetsOf(cfgFile, n);
+    if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (fs.statSync(path.join(dir, f)).isFile()) files.push({ name: `scenarios/${n}/${f}`, data: fs.readFileSync(path.join(dir, f)) });
+  }
+  const carried = [];
+  if (characters) {
+    const cfg = require('./config').load(cfgFile);
+    for (const c of chars) {
+      const ch = cfg.characters.find((x) => x.name === c);
+      if (!ch) continue;
+      files.push({ name: `characters/${c}.golzar`, data: G.exportChar(cfg, ch, { history: false }).data });
+      carried.push(c);
+    }
+  }
+  const manifest = { hatami: HATAMI_FORMAT, main: s.name, title: s.title, scenarios: names, characters: [...chars], carried, made: new Date().toISOString() };
+  files.unshift({ name: 'hatami.json', data: Buffer.from(JSON.stringify(manifest, null, 2)) });
+  return { file: `${s.name}.hatami`, data: G.pack(files, { kind: 'hatami', name: s.title || s.name }), manifest };
+}
+// Brings one in: scenarios whose names are taken here get a new name (and the
+// scenarios placing them follow); characters this project has are used as
+// they are, the others come in from the file. -> {main, scenarios, renamed, characters, missing, notes}
+function importHatami(cfgFile, buf, { as } = {}) {
+  const G = require('./golzar');
+  const pk = G.entries(buf);
+  if (pk.kind !== 'hatami') throw new Error(`this is a ${pk.kind === 'project' ? 'whole project (.barare)' : `.${pk.kind}`} file, not a scenario (.hatami)`);
+  const get = (n) => { const e = pk.files.find((f) => f.name === n); return e ? e.data : null; };
+  const m = JSON.parse((get('hatami.json') || '{}').toString('utf8'));
+  if (!m.hatami || m.hatami > HATAMI_FORMAT) throw new Error(`a scenario from a newer rigkit (format ${m.hatami}): update rigkit`);
+  if (as && !NAME.test(as)) throw new Error('name it with lowercase letters, digits and -, starting with a letter');
+  const taken = (n) => fs.existsSync(fileOf(cfgFile, n));
+  const ren = {};
+  for (const n of m.scenarios) {
+    let to = n === m.main && as ? as : n, i = 2;
+    if (n === m.main && as && taken(as)) throw new Error(`there's a scenario called ${as} already`);
+    while (taken(to) || Object.values(ren).includes(to)) to = `${n}-${i++}`;
+    ren[n] = to;
+  }
+  // Characters first, so the scenarios check against them.
+  const cfg = require('./config').load(cfgFile);
+  const have = new Set(cfg.characters.map((c) => c.name));
+  const out = { main: ren[m.main], scenarios: m.scenarios.map((n) => ren[n]), renamed: Object.fromEntries(Object.entries(ren).filter(([a, b]) => a !== b)), characters: [], missing: [], notes: [] };
+  for (const c of m.characters || []) {
+    if (have.has(c)) { out.characters.push({ name: c, how: 'yours' }); continue; }
+    const g = get(`characters/${c}.golzar`);
+    if (!g) { out.missing.push(c); continue; }
+    const r = G.importPackage(cfgFile, g, { name: c });
+    out.characters.push({ name: c, how: 'imported' });
+    out.notes.push(...(r.notes || []));
+  }
+  for (const n of m.scenarios) {
+    const x = JSON.parse(get(`scenarios/${n}.json`).toString('utf8'));
+    x.name = ren[n];
+    for (const k of x.nests || []) if (ren[k.scenario]) k.scenario = ren[k.scenario];
+    const dir = assetsOf(cfgFile, ren[n]);
+    for (const f of pk.files.filter((e) => e.name.startsWith(`scenarios/${n}/`))) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, path.basename(f.name)), f.data); }
+    write(cfgFile, normalize(x, ren[n]));
+  }
+  if (out.missing.length) out.notes.push(`the file didn't carry ${out.missing.join(', ')}: put one of your characters in each of those slots (Scenarios, drop a character on it)`);
+  return out;
+}
+
+module.exports = { HATAMI_FORMAT, exportHatami, importHatami, nestedOf, loops, carryTo, FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };

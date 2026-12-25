@@ -416,7 +416,7 @@
   <button class="b" id="hImport" title="Add a character from a file saved with Export, or put shared animations on the character open now">Import</button>
   <button class="b" id="hHistory" hidden title="Every edit to this project, newest first: by you, your agent or a command. Undo one, or take the whole project back to how it was just after one.">History</button>
   <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
-  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati,.ayish,.modiri" hidden>
+  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati,.ayish,.modiri,.hatami" hidden>
   <span id="jobs" role="status"></span>
   <nav>
     <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="scenarios" title="Scenarios: the project's characters together on a timeline, exported as a page or a video">Scenarios</button><button data-tab="build">Build</button>
@@ -2848,7 +2848,28 @@ $('hImport').onclick = () => $('hImportFile').click();
 $('hImportFile').onchange = () => { const f = $('hImportFile').files[0]; $('hImportFile').value = ''; if (f) window.rigkitImport(f); };
 // A character file into the project (Import, or dropped anywhere in the studio):
 // -> its name, or null. open: false stays on the tab you're on.
-window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : /\.ayish$/i.test(f.name || '') ? importLimbs(f) : /\.modiri$/i.test(f.name || '') ? importBehavior(f) : importCharacter(f, o));
+window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : /\.ayish$/i.test(f.name || '') ? importLimbs(f) : /\.modiri$/i.test(f.name || '') ? importBehavior(f) : /\.hatami$/i.test(f.name || '') ? importScenario(f) : importCharacter(f, o));
+// A shared scenario (with what's inside it and, maybe, its characters) into the project; opens it in Scenarios.
+async function importScenario(f) {
+  try {
+    say(`Bringing in ${f.name}…`);
+    const r0 = await fetch(U('/studio/scenario-hatami'), { method: 'POST', body: f });
+    const t = await r0.text(); let r = {}; try { r = JSON.parse(t); } catch (e) { r = { error: t }; } if (!r0.ok || r.error) throw new Error(r.error || r0.statusText);
+    say('');
+    const box = document.createElement('div'); box.className = 'pj';
+    const li = (x) => `<li>${x}</li>`;
+    box.innerHTML = `<p>The scenario <b>${escH(r.main)}</b>${r.scenarios.length > 1 ? `, with ${escH(r.scenarios.slice(1).join(', '))} inside` : ''}.</p><ul style="margin:0;padding-left:18px">${[
+      ...Object.entries(r.renamed || {}).map(([a, b]) => li(`${escH(a)} is called ${escH(b)} here: the name was taken`)),
+      ...r.characters.map((c) => li(`${escH(c.name)}: ${c.how === 'yours' ? 'this project\u2019s own' : 'came in from the file'}`)),
+      ...[...(r.notes || []), ...(r.warnings || [])].map((n) => li(escH(n)))].join('')}</ul>`;
+    if (r.characters.some((c) => c.how === 'imported')) await loadChars();
+    await UI.win({ title: `${f.name} is in`, body: box, wide: true, buttons: [{ label: 'Open it', value: true, primary: true }] });
+    await show('scenarios');
+    const fr = $('scFrame'); const go = () => { try { fr.contentWindow.openScenario(r.main); return true; } catch (e) { return false; } };
+    if (!go()) fr.addEventListener('load', () => setTimeout(go, 500), { once: true });
+    return r.main;
+  } catch (e) { say(`Couldn't bring in ${f.name}: ${e.message || e}`, true); return null; }
+}
 // A shared behavior as the open character's own (or the behavior open in the
 // Behavior tab): its one character plays as this one. Asks before replacing.
 window.importBehavior = (f, t) => importBehavior(f, t);
