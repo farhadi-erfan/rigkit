@@ -17,7 +17,7 @@ and file names, like a design app's project file:
 
 ## File types
 
-All four are the same container (SQLite, below), holding different amounts.
+All six are the same container (SQLite, below), holding different amounts.
 
 | File       | Holds                                             | Used for |
 |------------|---------------------------------------------------|----------|
@@ -25,6 +25,8 @@ All four are the same container (SQLite, below), holding different amounts.
 | `.golzar`  | one character (drawing, rig, parts, animations, behavior, gallery and chats if wanted) | sharing or reusing a character |
 | `.modiri`  | one behavior tree                                 | sharing a behavior; giving several characters the same one |
 | `.hatami`  | one sequence, plus the sequences, characters and media it uses | sharing a sequence |
+| `.ezati`   | one or more animations (states), described by body part, not by one character | sharing animations between characters and projects |
+| `.ayish`   | one limb mapping: which body part of one character (or a person, for capture) drives which part of another | reusing a mapping across captures, characters and projects |
 
 - A `.barare` is the source of truth. The other three are exchange files:
   importing one copies its documents into a project, and exporting copies them
@@ -36,6 +38,23 @@ All four are the same container (SQLite, below), holding different amounts.
   character (its `behavior.json`). A `.modiri` needs behaviors to be documents
   of their own that characters point to. A character with its own behavior
   keeps working exactly as now.
+- **Why new formats for animations and mappings.** There's no standard for
+  either in 2D rigs.
+  - **Animations:** BVH is the known format, but it describes a 3D skeleton
+    from motion capture. Lottie is the known vector format, but it's finished
+    playback with no rig to put on another character. Spine and DragonBones
+    have their own formats, each tied to its own runtime and skeleton.
+  - **Mappings:** 3D tools have common bone names (the Mixamo and HumanIK
+    style), but no file for 2D limb mappings.
+
+  So `.ezati` and `.ayish` are rigkit's own. The body-part names follow the
+  common 3D bone names where they overlap, and rigkit also exports an
+  animation as BVH where it can, so other tools can take it.
+- **An `.ezati` animation goes on any character with the same body parts.**
+  Its keys are stored by body-part role (arm, forearm, head, mouth shapes,
+  expressions), the way capture already puts motion on a character. A
+  character that's missing a part simply doesn't get that part's motion.
+  Saved mappings (`.ayish`) handle characters built differently.
 - **Sequences inside sequences (new).** A sequence can place another sequence
   on its timeline like a clip, with a start, length, position and scale. It
   plays inside the parent's time. A sequence can't contain itself, directly or
@@ -61,6 +80,27 @@ work(…)                             rigkit's working state: agent tasks, live 
 - **Documents stay JSON.** A rig, a state's poses or a sequence is one JSON
   document, so adding a field never needs a database migration. SQLite can
   index fields inside the JSON when a search needs it.
+- **Actors are slots (new).** In a sequence, each actor is a slot: a role
+  name, the character playing it now, and the motion on its timeline (which
+  states, when, where and how big). The motion belongs to the slot, not to
+  the character.
+  - **Replace a character:** in Scenarios, choose another character for a slot.
+    Its timing stays, and its animations are put on the new character through
+    body-part roles and any saved mapping, the same way an `.ezati` is applied.
+    Anything that doesn't carry over (a state the new character can't play, a
+    part it doesn't have) is listed, not dropped silently.
+  - **Keep the original too:** the old character stays in the project, and the
+    slot can switch back. A slot can also be duplicated, so both characters
+    play side by side.
+  - **A `.hatami` can carry its characters or leave them out.** Left out,
+    each slot holds a plain placeholder character that already has the
+    animations. Opening it shows the placeholders, and you drop your own
+    characters into their slots.
+  - **Drag and drop:** dropping a `.golzar`, `.ezati`, `.ayish`, `.modiri` or
+    `.hatami` anywhere in the studio imports it. A character dropped on a slot
+    in Scenarios replaces that slot's character.
+  - **This comes first, before the project file,** in today's folder-based
+    projects, because it doesn't depend on the new container.
 - **Media is stored by content.** The same picture used ten times is stored
   once, and a picture nothing uses any more is cleaned up.
 
@@ -89,7 +129,16 @@ work(…)                             rigkit's working state: agent tasks, live 
    - Copying or syncing a project while it's open can lose recent edits. The
      app warns when a project sits in a synced folder (Dropbox, iCloud,
      OneDrive).
-6. **Backups.** The app keeps a rolling backup of each open project (SQLite's
+6. **Autosave, like design apps.** Every edit is saved as soon as it's made,
+   as one small transaction. There's no Save button to forget and nothing
+   waiting in memory to lose.
+   - **Versions you name** are the "save as a milestone" step: a named point in
+     history you can always go back to.
+   - **Crash recovery:** after a crash, the studio reopens exactly where it was,
+     because nothing was unsaved.
+   - Autosave keeps the window for conflicts small, but it doesn't remove it:
+     the revision rule (2) still guards edits made at the same moment.
+7. **Backups.** The app keeps a rolling backup of each open project (SQLite's
    online backup), every few minutes and on close.
 
 ## Installing: in a project, on the computer, or both
@@ -107,9 +156,10 @@ work(…)                             rigkit's working state: agent tasks, live 
 - **When the project is newer than the app,** the app says so and offers to
   update itself ("update your studio"). It does not open the project with an
   older version.
-- **Where the file lives in a code project:** one `.barare` file at a known
+- **Where the file lives in a code project:** a `.barare` file at a known
   place, for example `art.barare` next to the code, named in `package.json` or
-  found automatically. Built art stays as plain files in `rigkit-build/`,
+  found automatically. A code project can have several, and the home page
+  lists each. Built art stays as plain files in `rigkit-build/`,
   because the game imports them. They're always rebuilt from the project file,
   and `rigkit check` confirms they match it.
 
@@ -154,6 +204,10 @@ that uses rigkit today:
 
 ## Phases
 
+0. **Actor slots, now, in today's projects.** Replace a character in
+   Scenarios while keeping its motion, keep or duplicate the original, and drag
+   and drop a `.golzar` anywhere in the studio to import it. This works with
+   today's folders.
 1. **The container and the storage module.** The `.barare` file, the command
    line and the agent tools working on it, `rigkit migrate`, and the new
    `.golzar`. The studio still runs on folders during this phase, through the
@@ -162,16 +216,19 @@ that uses rigkit today:
    address for every project, live updates from `changes`, and undo and history
    from `changes`.
 3. **Exchange and history.** `.modiri` (behaviors as their own documents),
-   `.hatami` (sequences inside sequences), the files view for agents, and the
-   git text view and merge step.
+   `.hatami` (sequences inside sequences, placeholders), `.ezati` (animations
+   by body part, plus BVH export), `.ayish` (saved mappings), drag and drop for
+   all of them, the files view for agents, and the git text view and merge
+   step. The studio's layout is reworked around projects and these files where
+   it helps.
 4. **The desktop app.** Electron, running the project's own rigkit when it has
    one; offers to update itself when a project needs a newer rigkit.
 
-## Open questions
+## Decided
 
-- Is one name enough for the project file in a code project (`art.barare`),
-  or should a project be able to have several?
-- How long to keep detailed history before compacting it: a fixed number of
-  days, or a size limit?
-- Should a `.hatami` always carry copies of the characters it uses, or can it
-  point to characters in a project when shared within the same project?
+- A code project can have several `.barare` files.
+- Keep all history for now. Watch how big projects get, and add compacting
+  only if they need it.
+- A `.hatami` can carry its characters or use placeholders. Characters can
+  always be replaced while the originals are kept.
+- Autosave every edit, with named versions as milestones.
