@@ -93,9 +93,10 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   q = B.open(file);
   assert.strictEqual(q.history(P)[0].by, 'agent', JSON.stringify(q.history(P).slice(0, 2)));
   q.close();
-  m.kill();
+  // Wait for the server to be gone: it may still be writing its working copy.
+  await new Promise((ok) => { if (m.exitCode !== null || m.signalCode) return ok(); m.once('exit', ok); m.kill(); });
 
-  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   console.log('workcopy: ok');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

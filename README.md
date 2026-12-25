@@ -1081,6 +1081,16 @@ rigkit behavior pip import cat.modiri [--replace] [--map cat=pip]
 
 A behavior made for one character plays as the one it's given to; `--map` renames others. The new one is checked against what the character has, and the old one is saved as a version first. In the studio: **Share…** and **Use a file…** in the Behavior tab's toolbar, or drop the file anywhere.
 
+### Scenarios inside scenarios, and sharing one: `.hatami`
+
+```bash
+rigkit scenario nest outer add intro --at 5 --from 1 --to 3 --x 600 --scale 0.5   # intro's 1s-3s, from 5s, half size
+rigkit scenario export outer --hatami outer.hatami [--no-characters]
+rigkit scenario import outer.hatami [--id new-name]
+```
+
+A placed scenario plays its characters, effects, captions and sounds inside the outer one for its stretch (its own camera and backdrop don't), and can hold others. Exports (page and video) include it. A `.hatami` carries the scenario, the ones inside it, their pictures and sounds and, unless `--no-characters`, its characters; on import, taken names get a new one and characters the project already has are used as they are. In the studio: **Scenarios inside** in the scenario's settings and its own timeline row (drag to move), **Share…** in the toolbar, and drop a `.hatami` anywhere.
+
 ## Project files (.barare), in progress
 
 A project can be kept as one file, `.barare`, instead of a tree of folders. The design is in `docs/design/project-file.md`. What works today:

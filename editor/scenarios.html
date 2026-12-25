@@ -80,7 +80,7 @@
   <span class="grow"></span>
   <label class="hint"><input type="checkbox" id="safe"> Safe area</label>
   <button class="b" id="openPage" type="button" title="Open the scenario as a page of its own, to play full screen and record">Open player</button>
-  <button class="b" id="savePage" type="button" title="Save the scenario as one web page (characters, sound and all), to share or put on a site">Export page</button>
+  <button class="b" id="share" type="button" title="Save the scenario as a file to bring into another project: with the scenarios inside it and its characters">Share…</button><button class="b" id="savePage" type="button" title="Save the scenario as one web page (characters, sound and all), to share or put on a site">Export page</button>
   <button class="b" id="saveVideo" type="button" title="Make a video of the scenario (each frame drawn, with its sound)">Export video</button>
   <a class="b" id="getVideo" hidden download>Download video</a>
 </div>
@@ -109,7 +109,7 @@ const OVS = { x: 'Across', y: 'Down', width: 'Width', height: 'Height', scale: '
 const OV_TEXT = ['text', 'color', 'fill', 'line', 'radius'];
 const ovOf = (id) => S && (S.overlays || []).find((o) => o.id === id);
 const keysOf = (target) => { if (target === 'camera') return S.camera.keys; const o = ovOf(target); if (o) return o.keys; const a = S.actors.find((x) => x.id === target); return a ? { ...a.keys, ...a.inputs } : {}; };
-const freeId = (base) => { let id = base, n = 1; while (S.actors.some((a) => a.id === id) || (S.overlays || []).some((o) => o.id === id)) id = `${base}-${++n}`; return id; };
+const freeId = (base) => { let id = base, n = 1; while (S.actors.some((a) => a.id === id) || (S.overlays || []).some((o) => o.id === id) || (S.nests || []).some((o) => o.id === id)) id = `${base}-${++n}`; return id; };
 const EASES = { inout: 'smooth', linear: 'even', in: 'speeds up', out: 'slows down', back: 'overshoots', hold: 'holds, then jumps' };
 let LIST = [], CHARS = {}, NAME = null, S = null, WARN = [], ASSETS = '', SEL = null, T = 0, PX = 110, OWN = 0, HIST = [], FUT = [], MON = null, DUR = 10, VIDEO = null;
 const sample = (keys, t, d) => (window.rigkit && rigkit.scenario ? rigkit.scenario.sample(keys, t, d) : d);
@@ -157,7 +157,7 @@ async function show({ keepStage = false } = {}) {
 async function mount() {
   if (!MON || !MON.mount) return;
   const arts = {};
-  for (const a of S.actors) if (CHARS[a.character] && CHARS[a.character].art) arts[a.character] = CHARS[a.character].art;
+  for (const a of [...S.actors, ...Object.values(S.nested || {}).flatMap((x) => x.actors || [])]) if (CHARS[a.character] && CHARS[a.character].art) arts[a.character] = CHARS[a.character].art;
   DUR = (await MON.mount(S, arts, ASSETS, T)) || S.duration;
   MON.select(SEL && SEL.actor && SEL.kind === 'actor' ? SEL.actor : null);
 }
@@ -294,6 +294,10 @@ function timeline() {
     const what = o.file ? 'picture' : o.text != null ? 'text' : 'box';
     row(`ov${selO ? ' selrow' : ''}`, `<span title="An effect: a ${what}${o.screen ? ' on the screen' : ''}">✦ <b>${esc(o.id)}</b></span><span class="hint">${what}</span>`, keyDiamonds(o.id, o.keys), `data-row="${esc(o.id)}" data-kind="keys"`, 22);
   }
+  if ((S.nests || []).length) {
+    const lenOf = (n) => { const x = (S.nested || {})[n.scenario]; const L = x ? x.duration : 2; return Math.max(0.1, (n.out != null ? n.out : L) - (n.in || 0)); };
+    row('nests', '<b title="Other scenarios played inside this one">Scenarios inside</b>', S.nests.map((n) => `<div class="clip${SEL && SEL.kind === 'nest' && SEL.id === n.id ? ' sel' : ''}" data-nest="${esc(n.id)}" style="left:${(n.t || 0) * PX}px;width:${Math.max(8, lenOf(n) * PX - 2)}px" title="${esc(n.scenario)} from ${n.t || 0}s: drag to move it">▣ ${esc(n.scenario)}</div>`).join(''), 'data-row="nests"', 30);
+  }
   row('cam', '<b>Camera</b>', keyDiamonds('camera', S.camera.keys), 'data-row="camera" data-kind="keys"', 22);
   row('caps', '<b>Captions</b>', S.captions.map((c) => `<div class="clip cap${SEL && SEL.kind === 'caption' && SEL.t === c.t ? ' sel' : ''}" data-caption="${c.t}" style="left:${c.t * PX}px;width:${Math.max(8, (c.dur || 2) * PX - 2)}px" title="${esc(c.text)}">${esc(c.text)}</div>`).join(''), 'data-row="captions"', 26);
   row('snd', '<b>Sound</b>', S.audio.map((c, i) => `<div class="clip snd${SEL && SEL.kind === 'audio' && SEL.i === i ? ' sel' : ''}" data-audio="${i}" style="left:${c.t * PX}px;width:${Math.max(8, (SOUNDLEN[c.file] || 2) * PX - 2)}px" title="${esc(c.file)}">♪ ${esc(c.file)}</div>`).join(''), 'data-row="sound"', 26);
@@ -343,6 +347,7 @@ $('tl').addEventListener('pointerdown', (ev) => {
   else if (item.dataset.key != null) { const t = +item.dataset.key, target = item.dataset.target; sel = { kind: 'key', target, t, actor: target !== 'camera' ? target : undefined }; commit = (to) => moveKeys(target, t, to); }
   else if (item.dataset.marker != null) { const t = +item.dataset.marker; sel = { kind: 'marker', t }; commit = (to) => { const m = S.markers.find((x) => x.t === t); op({ do: 'batch', ops: [{ do: 'marker', t, name: null }, { do: 'marker', t: to, name: m.name }] }); }; }
   else if (item.dataset.caption != null) { const t = +item.dataset.caption; sel = { kind: 'caption', t }; commit = (to) => { const c = S.captions.find((x) => x.t === t); op({ do: 'batch', ops: [{ do: 'caption', t, text: null }, { do: 'caption', t: to, text: c.text, dur: c.dur }] }); }; }
+  else if (item.dataset.nest != null) { const id = item.dataset.nest; sel = { kind: 'nest', id }; commit = (to) => op({ do: 'nest-set', id, values: { t: to } }); }
   else if (item.dataset.audio != null) { const i = +item.dataset.audio, a = S.audio[i]; sel = { kind: 'audio', i }; commit = (to) => op({ do: 'batch', ops: [{ do: 'audio', file: a.file, t: a.t, remove: true }, { do: 'audio', file: a.file, t: to, gain: a.gain }] }); }
   SEL = sel;
   const x0 = ev.clientX, left0 = parseFloat(item.style.left);
@@ -512,6 +517,9 @@ function props() {
     <button class="b full" id="mkPick" type="button" title="A named moment on the timeline (M)">+ Marker at the playhead…</button>
     <button class="b full" id="capPick" type="button">+ Caption at the playhead…</button>
     <button class="b full" id="camPick" type="button" title="The camera's position, zoom, tilt and shake over time">Camera…</button>
+    <span class="full hint" style="margin-top:6px" title="Another scenario played inside this one, like a nested sequence: its characters, effects, captions and sounds, moved and scaled into this frame">Scenarios inside</span>
+    ${(S.nests || []).map((n) => `<span class="full" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(n.id)}">${esc(n.scenario)} at ${+n.t || 0}s${n.in != null || n.out != null ? ` (its ${+n.in || 0}–${n.out != null ? n.out + 's' : 'end'})` : ''}</span><button class="b" type="button" data-nest-edit="${esc(n.id)}">Change…</button><button class="b" type="button" data-nest-open="${esc(n.scenario)}" title="Open ${esc(n.scenario)} to edit it">Open</button><button class="b" type="button" data-nest-rm="${esc(n.id)}" aria-label="Remove ${esc(n.id)}">✕</button></span>`).join('')}
+    <button class="b full" id="nestPick" type="button" title="Another scenario of this project, starting at the playhead" ${LIST.some((x) => x.name !== S.name) ? '' : 'disabled'}>+ Scenario at the playhead…</button>
     <span class="full hint" style="margin-top:6px">Effects</span>
     <button class="b" id="ovPic" type="button" title="A picture on the stage: a prop, a light, a burst, a balloon…">+ Picture…</button><button class="b" id="ovText" type="button" title="Words on the stage: a sign, a speech balloon, a title">+ Text…</button><span></span>
     <button class="b full" id="ovBox" type="button" title="A coloured box: a flash, a fade to black, a frame">+ Box (flash or fade)…</button>
@@ -542,6 +550,19 @@ function props() {
   $('bdClear').onclick = () => op({ do: 'set', values: { backdrop: '' } });
   $('sndPick').onclick = () => upload('audio/*', (file) => op({ do: 'audio', file, t: T }));
   $('mkPick').onclick = addMarker;
+  // Scenarios inside this one.
+  const nestForm = (n) => UI.form({ title: n ? `Change ${n.id}` : 'A scenario inside this one', ok: n ? 'Change' : 'Add', intro: 'It plays from its own “from” to “to” (empty: all of it), starting here at “at”, its frame centred on x, y and scaled.', fields: [
+    ...(n ? [] : [{ k: 'scenario', label: 'Scenario', value: (LIST.find((x) => x.name !== S.name) || {}).name, options: LIST.filter((x) => x.name !== S.name).map((x) => [x.name, `${x.title || x.name} (${x.duration}s)`]) }]),
+    { k: 't', label: 'At (s)', value: n ? n.t : Math.round(T * 100) / 100 }, { k: 'in', label: 'From (s)', value: n && n.in != null ? n.in : '' }, { k: 'out', label: 'To (s)', value: n && n.out != null ? n.out : '' },
+    { k: 'x', label: 'Centre across (px)', value: n && n.x != null ? n.x : Math.round(S.width / 2) }, { k: 'y', label: 'Centre down (px)', value: n && n.y != null ? n.y : Math.round(S.height / 2) }, { k: 'scale', label: 'Scale', value: n && n.scale != null ? n.scale : 1 }] });
+  $('nestPick').onclick = async () => {
+    const v = await nestForm(null); if (!v || !v.scenario) return;
+    const { scenario, ...rest } = v; const vals = Object.fromEntries(Object.entries(rest).filter(([, x]) => x !== '' && x != null));
+    op({ do: 'nest-add', scenario, id: freeId(scenario), ...vals });
+  };
+  for (const b of P.querySelectorAll('[data-nest-edit]')) b.onclick = async () => { const n = S.nests.find((x) => x.id === b.dataset.nestEdit); const v = await nestForm(n); if (v) op({ do: 'nest-set', id: n.id, values: v }); };
+  for (const b of P.querySelectorAll('[data-nest-rm]')) b.onclick = () => op({ do: 'nest-rm', id: b.dataset.nestRm });
+  for (const b of P.querySelectorAll('[data-nest-open]')) b.onclick = async () => { NAME = b.dataset.nestOpen; $('pick').value = NAME; T = 0; await load(); };
   $('capPick').onclick = () => addCaption(T);
   $('camPick').onclick = () => { SEL = { kind: 'camera' }; timeline(); props(); };
 }
@@ -614,6 +635,13 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 $('safe').onchange = () => MON && MON.safeArea($('safe').checked);
 $('zoom').oninput = () => { PX = +$('zoom').value; if (S) timeline(); };
 $('openPage').onclick = () => NAME && window.open(U(`/studio/scenario-html?name=${encodeURIComponent(NAME)}`), '_blank');
+$('share').onclick = async () => {
+  if (!NAME) return;
+  const v = await UI.form({ title: `Share ${NAME}`, ok: 'Save the file', intro: 'One file with this scenario, the scenarios inside it, their pictures and sounds. Drop it into another project\u2019s studio to bring it in.', fields: [{ k: 'chars', label: 'Characters', value: 'with', options: [['with', 'Include them'], ['without', 'Leave them out (the other project uses its own)']] }] });
+  if (!v) return;
+  location.assign(U(`/studio/scenario-hatami?name=${encodeURIComponent(NAME)}${v.chars === 'without' ? '&characters=0' : ''}`));
+};
+window.openScenario = (name) => loadList(name);
 $('savePage').onclick = () => { if (NAME) location.assign(U(`/studio/scenario-html?name=${encodeURIComponent(NAME)}&download=1`)); };
 $('saveVideo').onclick = async () => {
   if (!NAME) return;
