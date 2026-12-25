@@ -42,6 +42,9 @@ const PAIRS = [
   ['--curve', '--track', 3, 'the value curve'], ['--playhead', '--track', 3, 'the playhead'], ['--playhead', '--sum', 3, 'the playhead on part rows'],
   ['--line', '--field', 1.3, 'borders (decorative)'], ['--accent', '--field', 3, 'the selected chip and outlines'],
   ['--log-ink', '--log-bg', 4.5, 'the build log'],
+  ['--blue-ink', '--panel', 4.5, 'blue text'], ['--blue-ink', '--field', 4.5, 'blue text on fields'], ['--on-blue', '--blue', 4.5, 'text on a blue chip'],
+  ['--ink', '--tag-bg', 4.5, 'tags'], ['--sel-line', '--panel', 1.3, 'a selected row\'s edge (decorative)'], ['--focus', '--panel', 3, 'the focus ring'], ['--focus', '--field', 3, 'the focus ring on fields'],
+  ['--on-accent', '--accent-hover', 4.5, 'a hovered primary button'], ['--accent-ink', '--field', 4.5, 'accent text on fields'],
 ];
 const bad = [];
 for (const [name, T] of [['light', light], ['dark', dark]]) {

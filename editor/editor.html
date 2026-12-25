@@ -16,29 +16,29 @@
   #left { width: 230px; }
   #right { width: 280px; }
   #center { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  #wrap { flex: 1; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--stage-bg); }
+  #wrap { flex: 1; position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px var(--shadow-soft); background: var(--stage-bg); }
   canvas { position: absolute; left: 0; top: 0; cursor: default; }
   #left select { width: 100%; }
   #groups label { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 12.5px; }
   #groups label span { width: 60px; color: var(--muted); }
   #groups select { flex: 1; min-width: 0; }
   #askPart { display: none; }
-  body.embedded #askPart { display: inline-block; }
+  body.embedded #askPart { display: inline-flex; }
   body.embedded { padding: 0; }
   #status { flex-basis: 100%; }
   #status:empty { display: none; }
   #status.dirty { color: var(--accent-ink); }
   #layers { flex: 1; max-height: none; font-size: 12px; user-select: none; }
-  .ly { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 0; cursor: pointer; border-top: 2px solid transparent; border-bottom: 2px solid transparent; border-bottom-color: var(--rowline); white-space: nowrap; }
+  .ly { display: flex; align-items: center; gap: 2px; padding: 3px 4px 3px 0; min-height: 26px; cursor: pointer; border-top: 2px solid transparent; border-bottom: 2px solid transparent; border-bottom-color: var(--rowline); white-space: nowrap; }
   .ly:hover { background: var(--hover); }
-  .ly.on { background: var(--sel); }
+  .ly.on { background: var(--sel); box-shadow: inset 3px 0 0 var(--sel-line); }
   .ly.dim .nm { color: var(--faint); }
-  .ly.drop-above { border-top-color: var(--accent); }
-  .ly.drop-below { border-bottom-color: var(--accent); }
+  .ly.drop-above { border-top-color: var(--blue-ink); }
+  .ly.drop-below { border-bottom-color: var(--blue-ink); }
   .ly .tw { width: 16px; flex: none; text-align: center; color: var(--muted); font-size: 11px; }
   .ly .ic { width: 18px; height: 18px; flex: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--muted); border-radius: 4px; }
   .ly .ic:hover { color: var(--ink); background: var(--hover); }
-  .ly .ic.set { color: var(--accent); }
+  .ly .ic.set { color: var(--blue-ink); }
   .ly .nm { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 40px; }
   .ly .ed { color: var(--edit); font-size: 9px; flex: none; }
   .ly .tag { font-size: 10px; color: var(--warn-ink); background: var(--warn-bg); border-radius: 4px; padding: 0 3px; flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -54,6 +54,7 @@
   #sel .drawn { color: var(--warn-ink); }
   /* Inside the studio (an iframe): the studio has the character picker. */
   body.embedded .chr, body.embedded #char, body.embedded #sourceLink { display: none !important; }
+  body.embedded #left > #sourceLink + h2 { margin-top: 0; padding-top: 0; border-top: 0; }
 </style>
 </head>
 <body>
@@ -77,7 +78,7 @@
     <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button><button class="b" id="colorsBtn" title="Colour variants: name some of this character's colours (hair, robe…) and list other looks; the game picks one per copy">Colour variants…</button>
     <span class="sep"></span>
 
-    <button class="b primary" id="askPart" title="Ask the assistant to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye), about the selected part if any. You see a preview first.">✦ Ask the assistant</button>
+    <button class="b agent" id="askPart" title="Ask the assistant to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye), about the selected part if any. You see a preview first.">✦ Ask the assistant</button>
   </div>
   <div id="wrap"><canvas id="cv" aria-label="The parts on the stage: drag to move, wheel to scale, Shift+wheel to rotate"></canvas></div>
 </div>
@@ -287,7 +288,7 @@ function draw() {
     if (!visible(e)) return;
     ctx.save(); transform(ctx, e); ctx.drawImage(imgs[file(e)], 0, 0);
     if (n === sel || (sel >= 0 && more.has(e[0]))) {
-      ctx.strokeStyle = RigkitTheme.color('--accent'); ctx.lineWidth = 2 / view.k / Math.abs(scl(e)[0]);
+      ctx.strokeStyle = RigkitTheme.color('--blue-ink'); ctx.lineWidth = 2 / view.k / Math.abs(scl(e)[0]);
       ctx.setLineDash([6 / view.k, 4 / view.k]);
       ctx.strokeRect(0, 0, imgs[file(e)].naturalWidth, imgs[file(e)].naturalHeight);
     }
