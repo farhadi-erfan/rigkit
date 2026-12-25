@@ -53,7 +53,7 @@ const ctxB = { config: path.join(B, 'rigkit.config.js'), root: B, by: 'test' };
     const cfgSrc = fs.readFileSync(ctxB.config, 'utf8');
     assert.ok(/characters\/minnie\/minnie\.rig\.json'.*"look":1\.8/.test(cfgSrc), 'config entry added with its options');
     assert.strictEqual(G.loadChats(B, dir).areas.parts[0].text, 'make the ears bigger', 'its chats came along');
-    const coordB = JSON.parse(fs.readFileSync(path.join(B, '.rigkit/coordinator.json'), 'utf8'));
+    const coordB = require(path.join(ROOT, 'js/lib/state')).get(B, 'coordinator', []);
     assert.deepStrictEqual(coordB.map((m) => m.text), ['about the mouse'], 'only the coordinator messages about it');
     assert.strictEqual(coordB[0].character, 'minnie');
     const built = spawnSync(process.execPath, [path.join(B, 'bin/rigkit.js'), 'build', 'minnie'], { cwd: B, encoding: 'utf8' });

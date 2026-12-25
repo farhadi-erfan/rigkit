@@ -4,8 +4,10 @@
 // studio and any MCP server for the project (stdio or HTTP, another process)
 // share them:
 //
-//   <project>/.rigkit/agent/heartbeat.json   {at, client}: the agent's last MCP call
-//   <project>/.rigkit/agent/tasks/<id>.json  {id, kind, title, state, input, progress, result, error}
+// They live in the project's state database (state.js), so the studio and any
+// MCP server for the project (stdio or HTTP, another process) share them:
+//   heartbeat  {at, client}: the agent's last MCP call
+//   tasks      {id, kind, title, state, input, progress, result, error}
 //
 // kind "chat":   input {prompt, schema, name, image?}: answer with a JSON object
 //                matching the schema (result {json}).
@@ -19,8 +21,8 @@
 // "my agent" (ai.mode harness): there the work always goes to the agent and
 // waits for it, even between its turns (a harness only polls while it takes a
 // turn), and is never sent to the keys unless the person says so.
-//   <project>/.rigkit/agent/presence.json  {at, client}: a running MCP server
-//   (stdio: the agent's session is open), refreshed every few seconds. Only the studio's server
+//   presence   {at, client}: a running MCP server (stdio: the agent's session
+//   is open), refreshed every few seconds. Only the studio's server
 // sends tasks (enable(root)); the CLI's `rigkit ask` never does, so an agent
 // using the CLI can't end up waiting on itself. A later "connect your account"
 // mode can be another source of the same tasks.
@@ -42,14 +44,8 @@ const HARNESS = 'Between tasks call rigkit_agent_wait in a loop (it answers as s
   + 'Keep checking rigkit_agent_tasks every few seconds until the person tells you to stop.';
 let ENABLED = null; // the project root whose studio sends tasks to an agent
 
-const dirOf = (root) => path.join(root, '.rigkit', 'agent');
-const tasksDir = (root) => path.join(dirOf(root), 'tasks');
-const taskFile = (root, id) => {
-  if (!/^t[\w-]{6,40}$/.test(String(id))) throw new Error(`bad task id "${id}"`);
-  return path.join(tasksDir(root), `${id}.json`);
-};
-const writeJson = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = `${f}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify(o, null, 1)); fs.renameSync(tmp, f); };
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+const ST = require('./state');
+const checkId = (id) => { if (!/^t[\w-]{6,40}$/.test(String(id))) throw new Error(`bad task id "${id}"`); return String(id); };
 
 // The studio starts: tasks left open or claimed by an earlier run have nobody waiting for them.
 function enable(root) {
@@ -67,16 +63,16 @@ function ignoreIt(root) {
 }
 
 // The agent: every MCP call counts as a heartbeat.
-function beat(root, client) { writeJson(path.join(dirOf(root), 'heartbeat.json'), { at: Date.now(), client: client || 'an agent' }); }
+function beat(root, client) { ST.set(root, 'agent.heartbeat', { at: Date.now(), client: client || 'an agent' }); }
 function connected(root) {
-  const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'heartbeat.json'));
+  const h = ST.get(root || ENABLED || '.', 'agent.heartbeat');
   return h && Date.now() - h.at < FRESH_MS ? { client: h.client, at: h.at } : null;
 }
 // The agent's session is open (its MCP server runs) though it may be between turns.
 const PRESENT_MS = 15000;
-function present(root, client) { writeJson(path.join(dirOf(root), 'presence.json'), { at: Date.now(), client: client || 'an agent', pid: process.pid }); }
+function present(root, client) { ST.set(root, 'agent.presence', { at: Date.now(), client: client || 'an agent', pid: process.pid }); }
 function presence(root) {
-  const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'presence.json'));
+  const h = ST.get(root || ENABLED || '.', 'agent.presence');
   return h && Date.now() - h.at < PRESENT_MS ? { client: h.client, at: h.at } : null;
 }
 // Where the agent is: 'active' (a call in the last 30 s), 'idle' (its session is
@@ -84,7 +80,7 @@ function presence(root) {
 function whereIs(root) {
   const c = connected(root); if (c) return { state: 'active', client: c.client };
   const p = presence(root); if (p) return { state: 'idle', client: p.client };
-  const h = readJson(path.join(dirOf(root || ENABLED || '.'), 'heartbeat.json'));
+  const h = ST.get(root || ENABLED || '.', 'agent.heartbeat');
   return { state: 'away', client: h ? h.client : null };
 }
 // The studio can send it work: connected, or in a "my agent" project at all (it waits).
@@ -106,40 +102,25 @@ async function waitWork(root, seconds, client) {
   }
 }
 
-function list(root, { all = false } = {}) {
-  const d = tasksDir(root);
-  if (!fs.existsSync(d)) return [];
-  return fs.readdirSync(d).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(d, f))).filter(Boolean)
-    .filter((t) => all || t.state === 'open' || t.state === 'claimed').sort((a, b) => a.created - b.created);
-}
-function get(root, id) { const t = readJson(taskFile(root, id)); if (!t) throw new Error(`no task ${id}`); return t; }
-// Read-modify-write under an exclusive lock file (O_EXCL), so two processes
-// (two MCP servers, the studio) can't both claim a task or lose an update.
+function list(root, { all = false } = {}) { return ST.taskList(root, { all }); }
+function get(root, id) { const t = ST.taskGet(root, checkId(id)); if (!t) throw new Error(`no task ${id}`); return t; }
+// Read-modify-write under the database's write lock, so two processes (two
+// MCP servers, the studio) can't both claim a task or lose an update.
 function update(root, id, fn) {
-  const f = taskFile(root, id), lock = `${f}.lock`;
-  const t0 = Date.now();
-  let fd = null;
-  for (;;) {
-    try { fd = fs.openSync(lock, 'wx'); break; } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) { fs.rmSync(lock, { force: true }); continue; } } catch (e2) { continue; } // a stale lock (a crashed writer)
-      if (Date.now() - t0 > 3000) throw new Error(`task ${id} is busy`);
-      const until = Date.now() + 10; while (Date.now() < until) { /* a short spin */ }
-    }
-  }
-  try {
-    const t = readJson(f);
+  checkId(id);
+  return ST.tx(root, () => {
+    const t = ST.taskGet(root, id);
     if (!t) throw new Error(`no task ${id}`);
-    fn(t); t.updated = Date.now(); writeJson(f, t);
+    fn(t); t.updated = Date.now(); ST.taskPut(root, t);
     return t;
-  } finally { fs.closeSync(fd); fs.rmSync(lock, { force: true }); }
+  });
 }
 
 function submit(root, kind, input, title) {
   const id = 't' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
-  writeJson(taskFile(root, id), { id, kind, title: title || kind, state: 'open', created: Date.now(), input, progress: [] });
+  ST.taskPut(root, { id, kind, title: title || kind, state: 'open', created: Date.now(), input, progress: [] });
   // Old finished tasks go after a day.
-  for (const t of list(root, { all: true })) if (t.state !== 'open' && t.state !== 'claimed' && Date.now() - (t.updated || t.created) > 864e5) fs.rmSync(taskFile(root, t.id), { force: true });
+  ST.taskDrop(root, Date.now() - 864e5);
   return id;
 }
 function claim(root, id, client) {

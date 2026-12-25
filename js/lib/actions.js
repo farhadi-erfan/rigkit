@@ -1,7 +1,7 @@
 // The project's actions, shared by the studio's routes and the MCP tools, so
 // both sides do the same thing and every open page hears about it.
 //
-// Each action records what it did in <project>/.rigkit/changes.jsonl
+// Each action records what it did in the project's change log (state.js)
 // ({at, type, character, dir, by, ...}). The studio's live stream
 // (serve.js liveEvents) reads new lines and sends them to its pages, whichever
 // process made the change: the studio itself, `rigkit mcp` over stdio, or the
@@ -13,41 +13,13 @@
 const fs = require('fs');
 const path = require('path');
 
-const KEEP = 400; // lines kept in the change log
+const ST = require('./state');
 
-function logFile(root) { return path.join(root, '.rigkit', 'changes.jsonl'); }
-
-// Append one change; the log is trimmed now and then.
-function record(root, change) {
-  const f = logFile(root);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  const line = JSON.stringify({ at: Date.now(), ...change });
-  fs.appendFileSync(f, line + '\n');
-  try {
-    if (fs.statSync(f).size > 200000) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').trim().split('\n').slice(-KEEP).join('\n') + '\n');
-  } catch (e) { /* another writer trimmed it */ }
-  return JSON.parse(line);
-}
-
-// Changes after byte offset `from`: -> {changes, offset}. A log trimmed since
-// (shorter than from) is read from the start.
-function since(root, from = 0) {
-  const f = logFile(root);
-  let size = 0;
-  try { size = fs.statSync(f).size; } catch (e) { return { changes: [], offset: 0 }; }
-  if (size < from) from = 0;
-  if (size === from) return { changes: [], offset: size };
-  const fd = fs.openSync(f, 'r');
-  try {
-    const buf = Buffer.alloc(size - from);
-    fs.readSync(fd, buf, 0, buf.length, from);
-    const text = buf.toString('utf8');
-    const end = text.lastIndexOf('\n') + 1; // a half-written last line waits
-    const changes = text.slice(0, end).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
-    return { changes, offset: from + Buffer.byteLength(text.slice(0, end)) };
-  } finally { fs.closeSync(fd); }
-}
-function end(root) { try { return fs.statSync(logFile(root)).size; } catch (e) { return 0; } }
+// Append one change; the log keeps the newest few hundred.
+function record(root, change) { return ST.logAdd(root, change); }
+// Changes after `from` (a position from end() or an earlier call): -> {changes, offset}.
+function since(root, from = 0) { return ST.logSince(root, from); }
+function end(root) { try { return ST.logEnd(root); } catch (e) { return 0; } }
 
 // ---- the actions --------------------------------------------------------------
 // ctx: {config (rigkit.config.js path), root (project folder), by ('studio' | 'mcp' | 'cli')}
@@ -153,4 +125,4 @@ function mark(ctx, { character, id, notes, picked }) {
   record(ctx.root, { type: 'marked', character: c.name, dir: c.rel, id, by: ctx.by });
 }
 
-module.exports = { importRef, record, since, end, logFile, charOf, sourceDir, providerFor, newCharacter, exportChar, importChar, generate, choose, reference, mark };
+module.exports = { importRef, record, since, end, charOf, sourceDir, providerFor, newCharacter, exportChar, importChar, generate, choose, reference, mark };

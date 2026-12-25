@@ -97,7 +97,7 @@ function plain(v, drop, at) {
 
 // Messages from the project-wide coordinator chat about this character.
 function coordinatorFor(root, name) {
-  try { return JSON.parse(fs.readFileSync(path.join(root, '.rigkit', 'coordinator.json'), 'utf8')).filter((m) => m.character === name); } catch (e) { return []; }
+  try { return (require('./state').get(root, 'coordinator', []) || []).filter((m) => m.character === name); } catch (e) { return []; }
 }
 
 function exportChar(cfg, ch, { history = true } = {}) {
@@ -188,11 +188,8 @@ function importPackage(cfgFile, buf, { name: want } = {}) {
     // The coordinator's messages about it join this project's coordinator chat.
     const coord = files.find((f) => f.name === 'history/coordinator.json');
     if (coord) {
-      const cf = path.join(root, '.rigkit', 'coordinator.json');
-      let have = []; try { have = JSON.parse(fs.readFileSync(cf, 'utf8')); } catch (e) { /* none */ }
       const add = JSON.parse(coord.data.toString('utf8')).map((m) => ({ ...m, character: name, imported: true }));
-      fs.mkdirSync(path.dirname(cf), { recursive: true });
-      fs.writeFileSync(cf, JSON.stringify([...have, ...add], null, 2));
+      require('./state').change(root, 'coordinator', (have) => [...(Array.isArray(have) ? have : []), ...add], []);
     }
     const notes = [], log = [];
     if (fits) {
@@ -238,7 +235,7 @@ function importPackage(cfgFile, buf, { name: want } = {}) {
 
 // ---- the assistant chats, kept so they survive a reload and travel ------
 // Per character in source/chats.json ({areas: {parts, animate, generate}});
-// the project-wide coordinator in .rigkit/coordinator.json (each message
+// the project-wide coordinator in the project's state database (each message
 // names the character it was about).
 const tidy = (list) => (Array.isArray(list) ? list : []).slice(-200).map(({ live, ...m }) => m);
 function saveChats(root, charDir, { areas, coordinator } = {}) {
@@ -248,27 +245,21 @@ function saveChats(root, charDir, { areas, coordinator } = {}) {
     if (Object.keys(keep).length || fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ areas: keep }, null, 2)); }
   }
   if (Array.isArray(coordinator)) {
-    const f = path.join(root, '.rigkit', 'coordinator.json');
     // An agent's messages (rigkit_agent_say) the page hasn't shown yet stay.
-    let had = []; try { had = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { /* none */ }
     const ids = new Set(coordinator.map((m) => m && m.id).filter(Boolean));
-    const keep = had.filter((m) => m.said && m.id && !ids.has(m.id));
-    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(tidy([...coordinator, ...keep]), null, 2));
+    require('./state').change(root, 'coordinator', (had) => tidy([...coordinator, ...(Array.isArray(had) ? had : []).filter((m) => m.said && m.id && !ids.has(m.id))]), []);
   }
 }
 // A message from the agent into the coordinator chat (rigkit_agent_say).
 function say(root, { text, character, choices, images } = {}) {
   if (typeof text !== 'string' || !text.trim()) throw new Error('say needs a message');
-  const f = path.join(root, '.rigkit', 'coordinator.json');
-  let list = []; try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { /* none yet */ }
   const m = { role: 'ai', text: text.slice(0, 4000), character: character || null, choices: (Array.isArray(choices) ? choices : []).slice(0, 4).map(String), images: (Array.isArray(images) ? images : []).slice(0, 12), id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), said: true, at: Date.now() };
-  list.push(m);
-  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(list, null, 2));
+  require('./state').change(root, 'coordinator', (list) => [...(Array.isArray(list) ? list : []), m], []);
   return m;
 }
 function loadChats(root, charDir) {
   const read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
-  return { areas: charDir ? read(path.join(charDir, 'source', 'chats.json'), { areas: {} }).areas || {} : {}, coordinator: read(path.join(root, '.rigkit', 'coordinator.json'), []) };
+  return { areas: charDir ? read(path.join(charDir, 'source', 'chats.json'), { areas: {} }).areas || {} : {}, coordinator: (() => { try { return require('./state').get(root, 'coordinator', []) || []; } catch (e) { return []; } })() };
 }
 
 module.exports = { exportChar, importPackage, readPackage, zip, unzip, setupOf, saveChats, loadChats, say };

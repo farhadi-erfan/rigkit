@@ -1,7 +1,8 @@
 // Character versions: snapshots of one character's own work (draw.py, its rig,
 // parts, studio edits, poses, behavior; not its Generate gallery), to list,
-// compare side by side and restore. They live in .rigkit/versions/<name>/<id>/
-// and work with or without git; in a git project, the commits that touched the
+// compare side by side and restore. They live in the project's state database
+// (state.js: each file stored once, however many versions hold it) and work
+// with or without git; in a git project, the commits that touched the
 // character's folder are listed as versions too ("git:<sha>").
 //   rigkit versions <char> [list] | save [note] | compare <a> [b] [--state s --view v --frame n]
 //                         | restore <id> | note <id> <text> | rm <id>
@@ -20,7 +21,7 @@ const AUTO_KEEP = 40;
 const SKIP = (rel) => /^source\//.test(rel) || /(^|\/)(__pycache__|\.DS_Store)(\/|$)/.test(rel) || /^preview-[\w-]+\.png$/.test(rel);
 
 const charDir = (ch) => path.dirname(ch.rig);
-const store = (root, name) => path.join(root, '.rigkit', 'versions', name);
+const ST = require('./state');
 const hash = (buf) => crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12);
 
 function walk(dir, base = dir, out = []) {
@@ -40,15 +41,9 @@ function filesNow(ch) {
   return out;
 }
 
-function readMeta(root, name, id) {
-  try { return JSON.parse(fs.readFileSync(path.join(store(root, name), id, 'version.json'), 'utf8')); } catch (e) { return null; }
-}
+function readMeta(root, name, id) { return ST.versionGet(root, name, id); }
 
-function own(root, name) {
-  const d = store(root, name);
-  if (!fs.existsSync(d)) return [];
-  return fs.readdirSync(d).map((id) => readMeta(root, name, id)).filter(Boolean).sort((a, b) => (a.at < b.at ? 1 : -1));
-}
+function own(root, name) { return ST.versionList(root, name); }
 
 // The commits that touched the character's folder, newest first.
 function gitVersions(ch, limit = 30) {
@@ -82,21 +77,17 @@ function save(root, ch, { note = '', by = 'you', auto = false } = {}) {
     if (!auto && note && !latest.auto) return latest; // already saved as-is
     if (auto) return latest;
   }
-  const id = newId(), dir = path.join(store(root, ch.name), id), src = charDir(ch);
-  for (const f of Object.keys(files)) {
-    const to = path.join(dir, 'files', f);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(path.join(src, f), to);
-  }
+  const id = newId(), src = charDir(ch), data = {};
+  for (const [f, h] of Object.entries(files)) if (!data[h] && !ST.hasBlob(root, h)) data[h] = fs.readFileSync(path.join(src, f));
   const meta = { id, name: ch.name, at: new Date().toISOString(), by, note: String(note || ''), auto: !!auto, files };
-  fs.writeFileSync(path.join(dir, 'version.json'), JSON.stringify(meta, null, 2));
+  ST.versionPut(root, meta, data);
   thin(root, ch.name);
   return meta;
 }
 
 function thin(root, name) {
   const autos = own(root, name).filter((v) => v.auto);
-  for (const v of autos.slice(AUTO_KEEP)) fs.rmSync(path.join(store(root, name), v.id), { recursive: true, force: true });
+  for (const v of autos.slice(AUTO_KEEP)) ST.versionDrop(root, name, v.id);
 }
 
 // A version's files as {rel: Buffer}.
@@ -118,8 +109,8 @@ function filesOf(root, ch, id) {
   }
   const meta = readMeta(root, ch.name, id);
   if (!meta) throw new Error(`${ch.name} has no version "${id}" (rigkit versions ${ch.name} list)`);
-  const out = {}, base = path.join(store(root, ch.name), id, 'files');
-  for (const f of Object.keys(meta.files)) out[f] = fs.readFileSync(path.join(base, f));
+  const out = {};
+  for (const [f, h] of Object.entries(meta.files)) { const b = ST.blob(root, h); if (b) out[f] = b; }
   return out;
 }
 
@@ -162,17 +153,16 @@ function restore(root, ch, id, { by = 'you' } = {}) {
 }
 
 function setNote(root, ch, id, note) {
-  const f = path.join(store(root, ch.name), id, 'version.json');
   const m = readMeta(root, ch.name, id);
   if (!m) throw new Error(`${ch.name} has no version "${id}"`);
   m.note = String(note || ''); m.auto = false; // a noted version is kept like a hand-saved one
-  fs.writeFileSync(f, JSON.stringify(m, null, 2));
+  ST.versionPut(root, m);
   return m;
 }
 
 function remove(root, ch, id) {
   if (!readMeta(root, ch.name, id)) throw new Error(`${ch.name} has no version "${id}"`);
-  fs.rmSync(path.join(store(root, ch.name), id), { recursive: true, force: true });
+  ST.versionDrop(root, ch.name, id);
 }
 
 // Build a version's art (the same build as rigkit build) into a scratch folder,
@@ -289,4 +279,4 @@ async function run(cfgFile, argv, { by = 'you', size } = {}) {
   throw new Error(USAGE);
 }
 
-module.exports = { run, USAGE, beforeAgentEdit, SESSION_MS,  list, save, diff, restore, compare, setNote, remove, filesOf, filesNow, buildVersion, describe, store, AUTO_KEEP };
+module.exports = { run, USAGE, beforeAgentEdit, SESSION_MS,  list, save, diff, restore, compare, setNote, remove, filesOf, filesNow, buildVersion, describe, AUTO_KEEP };

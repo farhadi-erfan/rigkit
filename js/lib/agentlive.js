@@ -1,7 +1,7 @@
-// An agent and a person on one project: the MCP server records each call
-// (.rigkit/agent.json), so an open studio can show the agent working, follow
+// An agent and a person on one project: the MCP server records each edit
+// (the project's state database, state.js), so an open studio can show the agent working, follow
 // it to the character, tab and state it's on, and lock editing meanwhile; the
-// studio can pause it (.rigkit/agent-control.json), which makes the agent's
+// studio can pause it (the same database), which makes the agent's
 // edits wait, and on resume the agent's next answer says what the person
 // changed. Plain files, so it works whichever process runs the MCP server
 // (stdio for Codex or Claude Code, or the studio's own /mcp).
@@ -10,10 +10,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ACTIVE_MS = 60 * 1000; // a call this recent counts as working
-const fileOf = (root) => path.join(root, '.rigkit', 'agent.json');
-const controlOf = (root) => path.join(root, '.rigkit', 'agent-control.json');
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
-const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = `${f}.${process.pid}.tmp`; fs.writeFileSync(t, JSON.stringify(v, null, 2) + '\n'); fs.renameSync(t, f); };
+const ST = require('./state');
+const LAST = 'agent.last', CONTROL = 'agent.control';
 
 // Calls that only read (they never wait for a pause).
 const READ_TOOLS = new Set(['rigkit_export', 'rigkit_characters', 'rigkit_status', 'rigkit_render_frame', 'rigkit_verify', 'rigkit_gait', 'rigkit_mocap', 'rigkit_build', 'rigkit_agent_tasks', 'rigkit_agent_wait', 'rigkit_agent_claim', 'rigkit_agent_progress', 'rigkit_agent_complete', 'rigkit_agent_fail', 'rigkit_agent_show', 'rigkit_agent_say']);
@@ -52,18 +50,18 @@ function watchedFiles(config) {
 }
 
 const ago = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`);
-const control = (root) => readJson(controlOf(root)) || { paused: false };
+const control = (root) => { try { return ST.get(root, CONTROL) || { paused: false }; } catch (e) { return { paused: false }; } };
 function setPaused(root, paused, config) {
   const c = control(root);
   // The files as they were at the pause, to tell the agent what changed.
   const snap = () => Object.fromEntries([...watchedFiles(config)].map(([f, t]) => [path.relative(root, f).split(path.sep).join('/'), t]));
-  if (paused) { if (!c.paused) writeJson(controlOf(root), { paused: true, since: Date.now(), files: config ? snap() : null }); }
-  else if (c.paused) writeJson(controlOf(root), { paused: false, pausedAt: c.since, resumedAt: Date.now(), told: false, files: c.files || null });
+  if (paused) { if (!c.paused) ST.set(root, CONTROL, { paused: true, since: Date.now(), files: config ? snap() : null }); }
+  else if (c.paused) ST.set(root, CONTROL, { paused: false, pausedAt: c.since, resumedAt: Date.now(), told: false, files: c.files || null });
   return status(root);
 }
 
 function status(root) {
-  const a = readJson(fileOf(root));
+  let a = null; try { a = ST.get(root, LAST); } catch (e) { /* no state yet */ }
   const c = control(root);
   return { paused: !!c.paused, since: c.since || null, last: a, working: !!(a && Date.now() - a.at < ACTIVE_MS) };
 }
@@ -77,7 +75,7 @@ function gate(root, config, tool, args) {
     return { blocked: `rigkit: paused. The user paused you in the rigkit studio ${ago(Date.now() - c.since)} ago to edit by hand, so edits wait until they press resume there. Don't retry this edit now: tell the user you're waiting, or carry on with reading (show, list, status, render). When they resume, your next call says what they changed.` };
   }
   if (!c.paused && c.resumedAt && !c.told) {
-    writeJson(controlOf(root), { ...c, told: true });
+    ST.set(root, CONTROL, { ...c, told: true });
     const now = Object.fromEntries([...watchedFiles(config)].map(([f, t]) => [path.relative(root, f).split(path.sep).join('/'), t]));
     const before = c.files;
     const changed = before
@@ -94,7 +92,7 @@ function record(root, tool, args, ok) {
   if (!isWrite(tool, args)) return;
   const a = (args && args.args) || [];
   try {
-    writeJson(fileOf(root), {
+    ST.set(root, LAST, {
       at: Date.now(), tool, write: isWrite(tool, args), ok,
       character: args && typeof args.character === 'string' ? args.character : (tool === 'rigkit_new_character' || tool === 'rigkit_import') && args && typeof args.name === 'string' ? args.name.toLowerCase() : null,
       target: args && typeof args.target === 'string' ? args.target : null,
@@ -103,4 +101,4 @@ function record(root, tool, args, ok) {
   } catch (e) { /* a read-only project: no live view */ }
 }
 
-module.exports = { isWrite, watchedFiles, control, setPaused, status, gate, record, ACTIVE_MS, fileOf, controlOf };
+module.exports = { isWrite, watchedFiles, control, setPaused, status, gate, record, ACTIVE_MS };

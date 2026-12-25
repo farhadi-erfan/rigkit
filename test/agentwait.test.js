@@ -21,8 +21,8 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   process.env.OPENAI_API_KEY = 'sk-test-not-used';
   AG.enable(tmp);
   const setMode = (mode) => { const f = path.join(tmp, 'rigkit.project.json'); const j = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { 'rigkit-project': 1 }; j.ai = { ...(j.ai || {}), mode }; fs.writeFileSync(f, JSON.stringify(j)); };
-  const agentDir = path.join(tmp, '.rigkit', 'agent');
-  const clear = () => { for (const f of ['heartbeat.json', 'presence.json']) fs.rmSync(path.join(agentDir, f), { force: true }); };
+  const ST = require(path.join(tmp, 'js/lib/state'));
+  const clear = () => { ST.del(tmp, 'agent.heartbeat'); ST.del(tmp, 'agent.presence'); };
 
   // 1. Keys mode with no agent: the keys, as before.
   setMode('keys'); clear();

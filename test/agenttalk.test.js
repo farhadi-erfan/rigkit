@@ -55,9 +55,9 @@ const G = require(path.join(tmp, 'js/lib/golzar'));
       // The agent posts to the coordinator chat; a page save without it keeps it.
       const said = await call('rigkit_agent_say', { message: 'g5 is ready in the gallery', character: 'cat', choices: ['Use it', 'Change something'] });
       assert.ok(!said.isError, said.content[0].text);
-      const coord = () => JSON.parse(fs.readFileSync(path.join(tmp, '.rigkit/coordinator.json'), 'utf8'));
+      const coord = () => require(path.join(tmp, 'js/lib/state')).get(tmp, 'coordinator', []);
       assert.strictEqual(coord().slice(-1)[0].text, 'g5 is ready in the gallery');
-      const changes = fs.readFileSync(path.join(tmp, '.rigkit/changes.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      const changes = require(path.join(tmp, 'js/lib/state')).logSince(tmp, 0).changes;
       assert.ok(changes.some((c) => c.type === 'say' && c.choices.length === 2), 'the studio hears it as a change');
       G.saveChats(tmp, null, { coordinator: [{ role: 'you', text: 'an older page' }] });
       assert.deepStrictEqual(coord().map((m) => m.text), ['an older page', 'g5 is ready in the gallery'], 'the post survives a page save');
@@ -77,7 +77,7 @@ const G = require(path.join(tmp, 'js/lib/golzar'));
       // rigkit_agent_show: the studio follows the agent to a tab, character, state and view.
       const sh = await call('rigkit_agent_show', { tab: 'animate', character: 'cat', state: 'idle', view: 'side' });
       assert.ok(!sh.isError, sh.content[0].text);
-      const last = fs.readFileSync(path.join(tmp, '.rigkit/changes.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop();
+      const last = require(path.join(tmp, 'js/lib/state')).logSince(tmp, 0).changes.pop();
       assert.deepStrictEqual([last.type, last.tab, last.character, last.state, last.view, last.by], ['show', 'animate', 'cat', 'idle', 'side', 'mcp']);
       assert.ok((await call('rigkit_agent_show', { tab: 'nowhere' })).isError, 'an unknown tab is refused');
       assert.ok((await call('rigkit_agent_show', { tab: 'parts', character: 'nobody' })).isError, 'an unknown character is refused');

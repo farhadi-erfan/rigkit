@@ -95,7 +95,7 @@ try {
     assert.ok((await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['key', 'walk', 'tail'] }))).error, 'only the allowed commands');
     let r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['new-state', 'pivwalk', '--view', 'side'] }));
     assert.ok(!r.error, r.error);
-    const own = () => require(path.join(P, 'js/lib/versions')).store(P, 'cat'), count = () => (fs.existsSync(own()) ? fs.readdirSync(own()).length : 0);
+    const count = () => require(path.join(P, 'js/lib/state')).versionList(P, 'cat').length;
     const before = count();
     r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', json: true, args: ['from-mocap', `upload:${up.token}`, '--state', 'pivwalk', '--view', 'side', '--apply'] }));
     assert.ok(!r.error, r.error);
