@@ -24,7 +24,7 @@ rigkit grew out of [TomStretch](https://github.com/farhadi-erfan/TomStretch), wh
 
 ## Quick start
 
-You need Node 18+ and Python 3.9+, plus these Python packages:
+You need Node 22.13+ (rigkit keeps its working state with its built-in SQLite) and Python 3.9+, plus these Python packages:
 
 ```bash
 pip install shapely pymupdf pillow
@@ -104,7 +104,7 @@ In the game, one built character serves a crowd: `npc.setColors({hair: 'red'})`,
 
 ## Versions
 
-Every character keeps versions in `.rigkit/versions/<name>/`: its drawing, rig, parts, studio edits, poses and behavior (not its gallery). In a git project, the commits that touched it are listed too.
+Every character keeps versions in the project's state database (`.rigkit/state.db`, each file stored once): its drawing, rig, parts, studio edits, poses and behavior (not its gallery). In a git project, the commits that touched it are listed too.
 
 ```
 rigkit versions cat                  # list (newest first)
@@ -144,7 +144,7 @@ Build outputs stay out of the package: the importing project builds its own anim
 
 In the studio, use **Export** (with or without history) and **Import** next to Build. Agents have the same as `rigkit_export` and `rigkit_import`.
 
-The studio also keeps the assistant chats in the project: `source/chats.json` per character and `.rigkit/coordinator.json`. They survive a reload and travel with the character.
+The studio also keeps the assistant chats in the project: `source/chats.json` per character, and the coordinator chat in `.rigkit/state.db`. They survive a reload and travel with the character.
 
 ## How it fits together
 
@@ -1030,7 +1030,8 @@ When an agent is connected through `rigkit mcp`, the studio sends it the AI work
 - **Between the agent's turns:** a harness only polls while it's taking a turn. In a project set to "My agent", the studio's work always goes to the agent and waits for it (up to 30 minutes), never quietly to the keys. While its session is open but idle, the studio says it's "between turns" and how to wake it (send it any message), with Stop waiting and, if a key is set, a "send it to OpenAI instead (paid)" button for that one message. The agent stays reachable by calling `rigkit_agent_wait` in a loop: it answers as soon as there's work and costs nothing while it waits.
 - **Fallbacks:** in a project not set to "My agent", with no agent connected, or if it doesn't pick a task up within 30 seconds, the studio uses the project's keys as before (`chat: { agent: false }` in the config, or `RIGKIT_CHAT_AGENT=0`, turns the bridge off). Only the studio sends tasks; `rigkit ask` never does.
 - **What the agent is told:** rigkit's MCP instructions, `rigkit_agent_tasks` and every chat task end with the same short brief: the person is in the studio, so talk there (task replies, `rigkit_agent_progress`, `rigkit_agent_say`), answer in the task's schema so the studio previews it, and list any files changed directly in the answer's `changed` (the coordinator's, Parts' and Animate's answers have it). The studio shows those lines in the chat and reloads the character; Versions undoes them.
-- **Where tasks live:** in `.rigkit/agent/` in the project, which rigkit adds to an existing `.gitignore`. So a stdio `rigkit mcp` in another process and the studio share them.
+- **Where tasks live:** in the project's state database, `.rigkit/state.db` (SQLite; rigkit adds `.rigkit/` to an existing `.gitignore`). So a stdio `rigkit mcp` in another process and the studio share them safely.
+- **rigkit's working state** (the agent's tasks and presence, the pause switch, the change log, the coordinator chat and versions) is all in that one file. The project's content (drawings, rigs, parts, edits, behavior, scenarios, the config) stays in plain files for git and for agents. Older projects' `.rigkit/` files are moved in the first time.
 
 
 **Working alongside an agent.** An open studio follows an agent's MCP edits as they happen. It switches to the character, tab, state and part the agent edited, and reloads what changed.

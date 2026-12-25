@@ -108,9 +108,9 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   assert.strictEqual(fr.status, 400); assert.match(await fr.text(), /couldn't do it: not today/);
 
   // The agent goes quiet while the page still thinks it's there: no silent paid call (409, with the fallback named).
-  const hbf = path.join(tmp, '.rigkit/agent/heartbeat.json');
-  const saved = fs.readFileSync(hbf, 'utf8');
-  fs.writeFileSync(hbf, JSON.stringify({ at: Date.now() - 60000, client: 'Test Agent' }));
+  const ST = require(path.join(tmp, 'js/lib/state'));
+  const saved = ST.get(tmp, 'agent.heartbeat');
+  ST.set(tmp, 'agent.heartbeat', { at: Date.now() - 60000, client: 'Test Agent' });
   const gone = await fetch(`${B}/studio/cat/assist`, { method: 'POST', body: JSON.stringify({ message: 'x', state: 'wave', expect: 'agent' }) });
   assert.strictEqual(gone.status, 409);
   const gj = await gone.json();
@@ -119,12 +119,11 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
     const r2 = await fetch(`${B}${u}`, { method: 'POST', body: JSON.stringify({ id: 'cat', message: 'x', view: 'front', expect: 'agent' }) });
     assert.strictEqual(r2.status, 409, u);
   }
-  fs.writeFileSync(hbf, saved);
+  ST.set(tmp, 'agent.heartbeat', saved);
 
   // 3. The agent goes quiet: back to the keys.
   c.close();
-  const hb = path.join(tmp, '.rigkit/agent/heartbeat.json');
-  fs.writeFileSync(hb, JSON.stringify({ at: Date.now() - 60000, client: 'Test Agent' }));
+  ST.set(tmp, 'agent.heartbeat', { at: Date.now() - 60000, client: 'Test Agent' });
   assert.notStrictEqual((await ai()).kind, 'agent');
   s.close();
   fs.rmSync(tmp, { recursive: true, force: true });

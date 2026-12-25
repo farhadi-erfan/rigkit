@@ -39,7 +39,7 @@ const dir = path.join(tmp, 'examples/cat');
     s = S.read(dir);
     assert.strictEqual(s.base.file, 'source/media/costume.png', 'importing a reference keeps the chosen image');
     assert.strictEqual(s.media.file, 'source/media/costume.png');
-    const changes = fs.readFileSync(path.join(tmp, '.rigkit/changes.jsonl'), 'utf8');
+    const changes = JSON.stringify(require(path.join(__dirname, '..', 'js/lib/state')).logSince(tmp, 0).changes);
     assert.ok(/"type":"imported"/.test(changes), 'the studio hears about it');
 
     // Several references, in order, by name; the run records them.
