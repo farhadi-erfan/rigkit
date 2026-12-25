@@ -88,7 +88,8 @@ class Project {
     this.db.exec('BEGIN IMMEDIATE');
     this.depth++;
     this.stamp = Date.now(); // every change in one transaction shares its time: one edit in the history
-    try { const r = fn(); this.depth--; this.stamp = 0; this.db.exec('COMMIT'); return r; } catch (e) { this.depth--; this.stamp = 0; try { this.db.exec('ROLLBACK'); } catch (x) { /* already gone */ } throw e; }
+    // After each save the log goes back into the file, so the .barare alone (what git commits, what gets copied) is complete.
+    try { const r = fn(); this.depth--; this.stamp = 0; this.db.exec('COMMIT'); try { this.db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch (x) { /* a reader holds it: next save */ } return r; } catch (e) { this.depth--; this.stamp = 0; try { this.db.exec('ROLLBACK'); } catch (x) { /* already gone */ } throw e; }
   }
 
   meta(key, value) {
@@ -383,6 +384,7 @@ function cmd(argv) {
     const c = compare(out, folder);
     if (!c.same) throw new Error(`the project file doesn't match the folder (${[...c.missing, ...c.differ, ...c.extra].slice(0, 5).join(', ')}); nothing was changed in the folder`);
     open(out).close();
+    try { if (require('child_process').spawnSync('git', ['rev-parse'], { cwd: path.dirname(out) }).status === 0) console.error('rigkit: this is a git repository: rigkit git setup gives readable diffs and merges for the project file'); } catch (e) { /* no git */ }
     return say(`${path.relative(process.cwd(), out) || out}: ${r.entries} files, ${kb(r.bytes)} of content in ${kb(fs.statSync(out).size)}; matches the folder file for file. The folder is unchanged.`, { ...r, size: fs.statSync(out).size, same: true });
   }
   if (verb !== 'barare' || !rest[0]) return console.log(USAGE);
@@ -408,4 +410,5 @@ function cmd(argv) {
   } finally { p.close(); }
 }
 
-module.exports = { cmd, USAGE, open, pack, unpack, compare, contentOf, isProjectFile, merge3, hashOf, FORMAT };
+const isJson = (p) => kindOf(p) === 'json';
+module.exports = { sqlite, isJson, cmd, USAGE, open, pack, unpack, compare, contentOf, isProjectFile, merge3, hashOf, FORMAT };

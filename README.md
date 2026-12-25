@@ -1128,6 +1128,13 @@ rigkit barare art.barare unpack ./out   # lay it out as files again
   - **A stale copy is safe:** each file remembers the revision it came from. Edits made since to other fields merge (the folder gets the result); an edit to the same field is refused rather than overwriting newer work.
   - **Leftovers stay out:** backup and editor files (`.bak`, `.orig`, `~`, `.swp`) are never taken in.
   - **For agents:** `rigkit_files` does the same.
+- **Git:** run `rigkit git setup` once in each clone.
+  - **Diffs:** `git diff`, `git log -p` and `git show` then print a project file's changed documents as text, and pictures by name, size and hash.
+  - **Merges:** a document only one branch changed is taken from that branch, and JSON both changed is merged field by field.
+  - **Clashes:** a field both changed (or a picture or script both changed) keeps your version and is listed. Choose with `rigkit git take <path> mine|theirs` (`rigkit git clashes` lists them), then `git add` the file.
+  - **Committing:** setup adds a line to `.gitattributes`; commit it, so other clones know the files. Ignore `.rigkit/` and `*.barare-wal`/`*.barare-shm`. Every save folds its log back into the file, so what you commit is complete.
+  - **GitHub's web pages** can't run rigkit, so pull requests there still show the file as binary. Read the change with `git diff` locally.
+  - **Switching branches** is safe: the working copy's notes live in `.rigkit/` on your machine, so the checked-out file always wins.
 - **What goes in:** each file keeps its exact bytes. Builds, packages and caches (`rigkit-build`, `node_modules`, `.rigkit`) stay out.
 - **History:** every save is kept, compressed, so history is cheap.
 - **Saves can't overwrite each other:** two edits to different fields of a document made at the same time are merged. Edits to the same field are refused with what clashed.

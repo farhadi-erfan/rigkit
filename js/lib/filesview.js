@@ -23,14 +23,8 @@ const W = require('./workcopy');
 const STAMP = '.rigkit-files.json';
 const KEPT = /(^|\/)(\.rigkit-files\.json|[^/]*\.(mine|bak|orig|swp|tmp|pyc)|[^/]*~|\.DS_Store|__pycache__\/.*)$/; // never taken in
 
-function seen(p, dir) {
-  p.db.exec('CREATE TABLE IF NOT EXISTS copies(folder TEXT NOT NULL, path TEXT NOT NULL, rev INTEGER NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(folder, path))');
-  return new Map(p.db.prepare('SELECT path, rev, hash FROM copies WHERE folder = ?').all(dir).map((r) => [r.path, { rev: r.rev, hash: r.hash }]));
-}
-function mark(p, dir, rel, rev, hash) {
-  if (rev == null) p.db.prepare('DELETE FROM copies WHERE folder = ? AND path = ?').run(dir, rel);
-  else p.db.prepare('INSERT INTO copies(folder, path, rev, hash) VALUES(?, ?, ?, ?) ON CONFLICT(folder, path) DO UPDATE SET rev = excluded.rev, hash = excluded.hash').run(dir, rel, rev, hash);
-}
+// What's laid out where: kept beside the project file, per machine (workcopy.js).
+const seen = (p, dir) => W.seen(p, dir), mark = (p, dir, rel, rev, hash, ehash) => W.mark(p, dir, rel, rev, hash, ehash);
 
 // The character's folder inside the project file (from its config entry).
 function prefixOf(file, name) {
@@ -82,7 +76,7 @@ function open(file, name, { to } = {}) {
         const f = path.join(dir, ...sub.split('/'));
         fs.mkdirSync(path.dirname(f), { recursive: true });
         fs.writeFileSync(f, buf);
-        mark(p, dir, e.path, e.rev, B.hashOf(buf));
+        mark(p, dir, e.path, e.rev, B.hashOf(buf), e.hash);
         files.push(sub);
       }
     });
@@ -164,7 +158,7 @@ function save(file, dir, { by = 'files', build = true } = {}) {
           (r.merged ? out.merged : out.saved).push(ch.path);
           const now = W.toCopy(ch.path, p.get(ch.path, { as: 'buffer' }).data);
           if (!now.equals(buf)) fs.writeFileSync(abs, now); // merged with newer edits: the folder gets the result
-          mark(p, dir, ch.path, r.rev, B.hashOf(now));
+          mark(p, dir, ch.path, r.rev, B.hashOf(now), p.db.prepare('SELECT hash FROM entries WHERE path = ?').get(ch.path).hash);
         } catch (e) {
           if (e.code !== 'conflict') throw e;
           out.clashes.push({ path: ch.path, message: e.message });
@@ -180,7 +174,7 @@ function close(file, dir, { force = false } = {}) {
   const c = changes(file, dir);
   if (c.changed.length && !force) throw new Error(`${c.changed.length} unsaved change${c.changed.length === 1 ? '' : 's'} there: rigkit files save, or close with --force to drop them`);
   const p = B.open(file);
-  try { p.tx(() => { for (const [rel] of seen(p, dir)) mark(p, dir, rel, null); }); } finally { p.close(); }
+  try { W.forget(p, dir); } finally { p.close(); }
   fs.rmSync(dir, { recursive: true, force: true });
   return { closed: dir, dropped: c.changed.length };
 }
