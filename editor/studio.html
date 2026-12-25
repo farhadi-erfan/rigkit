@@ -15,6 +15,7 @@
   body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
   header { display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   header h1 { font-size: 15px; margin: 0 6px 0 0; }
+  header a.b { text-decoration: none; }
   nav { display: flex; gap: 2px; }
   nav button, .sub button { font: inherit; padding: 6px 14px; border: 1px solid var(--line); background: var(--field); cursor: pointer; }
   nav button:first-child, .sub button:first-child { border-radius: 8px 0 0 8px; }
@@ -389,6 +390,7 @@
 </head>
 <body>
 <header>
+  <a class="b" id="homeBtn" href="/" hidden title="All your projects: recent, pinned, new and open">⌂ Projects</a>
   <h1>rigkit studio</h1>
   <button class="b" id="projBtn" title="Project settings: the assistant and image keys, the views every character is drawn in, and the characters" aria-label="Project settings"><span id="projName"></span><span class="pi">ⓘ</span></button>
   <span class="crumb" aria-hidden="true">›</span>
@@ -643,6 +645,8 @@ async function pickByName(name, toTab) {
   return c;
 }
 // The project's name on the settings button: its saved name, else the folder's.
+// Opened from rigkit home: a way back to every project.
+if (window.RIGKIT_HOME) { $('homeBtn').href = window.RIGKIT_HOME; $('homeBtn').hidden = false; }
 async function projectName(j) {
   try { j = j || await (await fetch(U('/studio/project'))).json(); } catch (e) { return null; }
   const full = (j.settings && j.settings.name) || j.folder || '';

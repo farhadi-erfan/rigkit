@@ -1040,7 +1040,21 @@ When an agent is connected through `rigkit mcp`, the studio sends it the AI work
 - **Where tasks live:** in the project's state database, `.rigkit/state.db` (SQLite; rigkit adds `.rigkit/` to an existing `.gitignore`). So a stdio `rigkit mcp` in another process and the studio share them safely.
 - **rigkit's working state** (the agent's tasks and presence, the pause switch, the change log, the coordinator chat and versions) is all in that one file. The project's content (drawings, rigs, parts, edits, behavior, scenarios, the config) stays in plain files for git and for agents. Older projects' `.rigkit/` files are moved in the first time.
 
-### Project files (.barare), in progress
+### Your projects at one address: `rigkit home`
+
+```bash
+npx rigkit home            # http://127.0.0.1:8800/
+```
+
+- **The home page:** your projects, recent and pinned, each with its characters. It also has New project, Open (a folder's path) and Find projects (looks a few folders deep and adds what it finds).
+- **Opening a project:** opens its studio at `/p/<id>/` on the same address, with a Projects button back home.
+  - Each project's studio runs on its own, so keys and state never mix.
+  - It uses the project's own rigkit when one is installed there, and this rigkit otherwise.
+  - Projects kept as one file (`.barare`) and projects kept in folders both open.
+- **The list** is kept on this computer (`~/.config/rigkit/projects.db`, or `RIGKIT_CONFIG_DIR`). Every studio you open with `rigkit editor` is added to it too.
+- **From the command line:** `rigkit projects` lists it, with `add <dir>`, `find <dir>`, `pin`, `unpin` and `forget <id>`.
+
+## Project files (.barare), in progress
 
 A project can be kept as one file, `.barare`, instead of a tree of folders. The design is in `docs/design/project-file.md`. What works today:
 
@@ -1059,7 +1073,7 @@ rigkit barare art.barare unpack ./out   # lay it out as files again
 - **Format version:** a file saved by a newer rigkit is refused, with a note to update.
 - **Working on it:** in a folder with a project file, every command, the studio (`rigkit editor`) and the agent server (`rigkit mcp`) work on it.
   - They use a working copy in `.rigkit/work` beside the file: rigkit's drawing step, builds and renderer need real files.
-  - What changes there is saved back into the project file: after each command, and every moment while the studio or the agent server runs.
+  - What changes there is saved back into the project file: after each command, and a moment after each change while the studio or the agent server runs.
   - Changes made in the project file elsewhere come back into the copy.
   - If a folder has several project files, pick one with `--project <file>`.
 - **rigkit's working state** (agent tasks, chat, versions, the change log) is kept inside the project file too, in its own tables.
