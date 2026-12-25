@@ -26,6 +26,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              a project file's edits: undo one (the last by
                              default), or take the whole project back to just
                              after one (both are edits you can undo)
+  rigkit files open <character> [--to dir] | status | save [--no-build] | close [--force]
+                             one character of a project file as plain files to edit;
+                             save checks them (they must parse and build) and takes
+                             them back, merging with newer edits
   rigkit migrate [folder] [--out art.barare]
                              the project as one project file (.barare), checked
                              file for file against the folder; the folder stays
@@ -650,7 +654,7 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
 
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
-if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'projects', 'history'].includes(cmd)) {
+if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'projects', 'history', 'files'].includes(cmd)) {
   const src = fs.readFileSync(__filename, 'utf8');
   const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
   const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
@@ -762,6 +766,15 @@ try {
       const HI = require('../js/lib/history');
       const r = HI.run(HI.fileFor('.'), positional().slice(0), { by: 'cli', limit: +opt('--limit', 30) || 30 });
       console.log(flag('--json') ? JSON.stringify(r.data, null, 1) : r.text);
+    } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+  }
+  else if (cmd === 'files') {
+    // One character of a project file as plain files to edit, then checked and taken back (filesview.js).
+    try {
+      const HI = require('../js/lib/history');
+      const r = require('../js/lib/filesview').run(HI.fileFor('.'), positional(), { by: 'cli', to: opt('--to') && path.resolve(opt('--to')), build: !flag('--no-build'), force: flag('--force') });
+      console.log(flag('--json') ? JSON.stringify(r.data, null, 1) : r.text);
+      if (r.failed) process.exit(1);
     } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'migrate' || cmd === 'barare') {

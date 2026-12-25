@@ -1117,6 +1117,17 @@ rigkit barare art.barare unpack ./out   # lay it out as files again
   rigkit history back <id>       # the whole project as it was just after that edit
   ```
   Undo leaves alone anything that changed again since. Both are edits too, so they can be undone. The studio has the same in its History window, and agents have `rigkit_history`.
+- **Big edits by hand or by an agent:** the files view lays one character out as plain files to edit with ordinary tools, then checks them and takes them back.
+  ```bash
+  rigkit files open cat          # cat's drawing code, rig, poses, parts… in .rigkit/files/cat (or --to a folder)
+  rigkit files status            # what changed there
+  rigkit files save              # check, then take the changes back into the project file
+  rigkit files close [--force]   # drop the folder (--force drops unsaved changes)
+  ```
+  - **What save checks:** JSON and Python must parse, a changed drawing must run, and the character must still build. The build runs in a throwaway copy, so your built art isn't touched. If anything fails, nothing is saved.
+  - **A stale copy is safe:** each file remembers the revision it came from. Edits made since to other fields merge (the folder gets the result); an edit to the same field is refused rather than overwriting newer work.
+  - **Leftovers stay out:** backup and editor files (`.bak`, `.orig`, `~`, `.swp`) are never taken in.
+  - **For agents:** `rigkit_files` does the same.
 - **What goes in:** each file keeps its exact bytes. Builds, packages and caches (`rigkit-build`, `node_modules`, `.rigkit`) stay out.
 - **History:** every save is kept, compressed, so history is cheap.
 - **Saves can't overwrite each other:** two edits to different fields of a document made at the same time are merged. Edits to the same field are refused with what clashed.

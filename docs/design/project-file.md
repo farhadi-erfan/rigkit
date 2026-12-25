@@ -247,7 +247,7 @@ that uses rigkit today:
      History window and the `rigkit_history` agent tool.
    - Still to do: following `changes` directly instead of through the working
      copy.
-3. **Exchange and history.** Done so far: `.ezati` (export and import by body role, CLI, studio Share… and drop, agent tool through `rigkit_anim`); `.ayish` (limb choices by view, matched by view name or kind; CLI, studio and drop); `.modiri` (one behavior; its character plays as the target, `--map` for others; CLI, Behavior tab and drop); scenarios inside scenarios and `.hatami` (with or without characters; placeholders for left-out characters are still to do).
+3. **Exchange and history.** Done so far: `.ezati` (export and import by body role, CLI, studio Share… and drop, agent tool through `rigkit_anim`); `.ayish` (limb choices by view, matched by view name or kind; CLI, studio and drop); `.modiri` (one behavior; its character plays as the target, `--map` for others; CLI, Behavior tab and drop); scenarios inside scenarios and `.hatami` (with or without characters; placeholders for left-out characters are still to do). The files view: `rigkit files open|status|save|close` and `rigkit_files` (save checks parse, drawing and build in a throwaway copy, then merges by revision).
    `.modiri` (behaviors as their own documents),
    `.hatami` (sequences inside sequences, placeholders), `.ezati` (animations
    by body part, plus BVH export), `.ayish` (saved mappings), drag and drop for

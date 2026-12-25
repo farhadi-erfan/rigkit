@@ -20,6 +20,7 @@ function isWrite(tool, args) {
   if (READ_TOOLS.has(tool)) return false;
   if (tool === 'rigkit_project') return ['set', 'remove', 'start'].includes(args && args.action);
   if (tool === 'rigkit_history') return ['undo', 'back'].includes(args && args.action);
+  if (tool === 'rigkit_files') return (args && args.action) === 'save'; // open, status and close don't change the project
   // rigkit_source's status (as step or args) only reads; its other steps write.
   if (tool === 'rigkit_source') return ((args && args.step) || ((args && args.args) || [])[0] || 'status') !== 'status';
   const a = (args && args.args) || [];
