@@ -23,7 +23,7 @@ const untilde = (p) => (p === '~' ? os.homedir() : p.startsWith('~/') ? path.joi
 let DB = null;
 function db() {
   if (DB) return DB;
-  const { DatabaseSync } = require('node:sqlite');
+  const DatabaseSync = require('./state').sqlite();
   fs.mkdirSync(dirOf(), { recursive: true });
   DB = new DatabaseSync(path.join(dirOf(), 'projects.db'));
   DB.exec(`PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;

@@ -95,6 +95,24 @@ const w = (rel, data) => { const f = path.join(src, rel); fs.mkdirSync(path.dirn
   assert.strictEqual(Object.keys(r1.get('doc.json').data).length, 75, 'every key from every process is there');
   r1.close();
 
+  // A big animations file is kept one animation per piece: a new revision that
+  // changes one animation adds little, and every revision reads back exactly.
+  const big = path.join(tmp, 'big.barare'), pb = B.open(big, { create: true });
+  const anims = {}; for (let i = 0; i < 12; i++) anims['a' + i] = { frames: Array.from({ length: 300 }, (_, j) => ({ t: j, r: (i * 7 + j * 13) % 360 })) };
+  const text0 = JSON.stringify(anims, null, 2) + '\n';
+  pb.put('characters/c/edits/poses.json', text0);
+  const blobBytes = () => pb.db.prepare('SELECT SUM(LENGTH(data)) AS n FROM blobs').get().n;
+  const before = blobBytes();
+  assert.strictEqual(pb.db.prepare('SELECT packed FROM blobs WHERE hash = ?').get(pb.get('characters/c/edits/poses.json').hash).packed, 2, 'stored in pieces');
+  const d1 = JSON.parse(text0); d1.a3.frames[0].r = 999; pb.put('characters/c/edits/poses.json', d1);
+  assert.ok(blobBytes() - before < before / 6, `one changed animation adds little (${blobBytes() - before} of ${before})`);
+  assert.strictEqual(pb.at('characters/c/edits/poses.json', 1, { as: 'text' }), text0, 'the first revision reads back exactly');
+  assert.strictEqual(pb.get('characters/c/edits/poses.json').data.a3.frames[0].r, 999);
+  const odd = '{"x": 1,\n "y": ' + JSON.stringify('z'.repeat(70000)) + '}';
+  pb.put('odd.json', odd);
+  assert.strictEqual(pb.get('odd.json', { as: 'text' }).data, odd, 'JSON in its own layout is kept whole, as written');
+  pb.close();
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('barare: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

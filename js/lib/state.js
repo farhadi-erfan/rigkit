@@ -224,4 +224,4 @@ function cleanOld(root) {
   try { if (!fs.readdirSync(path.join(dir, 'agent')).length) fs.rmdirSync(path.join(dir, 'agent')); } catch (e) { /* not there */ }
 }
 
-module.exports = { db, close, tx, fileOf, get, set, del, change, taskGet, taskPut, taskList, taskDrop, logAdd, logSince, logEnd, versionList, versionGet, versionPut, versionDrop, hasBlob, blob, KEEP };
+module.exports = { sqlite, db, close, tx, fileOf, get, set, del, change, taskGet, taskPut, taskList, taskDrop, logAdd, logSince, logEnd, versionList, versionGet, versionPut, versionDrop, hasBlob, blob, KEEP };

@@ -77,6 +77,12 @@ names(kind, id, label)              versions and named points in history
 work(…)                             rigkit's working state: agent tasks, live status, chat (what state.db holds today)
 ```
 
+- **Big JSON is kept in pieces.** A JSON document over 64 KB whose top level is
+  an object (a character's animations) is stored one top-level key per piece,
+  plus a short list of the pieces. A revision that changes one animation stores
+  only that animation; the document's hash, history and reads are unchanged.
+  Documents in a layout of their own are kept whole, so every revision still
+  reads back byte for byte.
 - **Documents stay JSON.** A rig, a state's poses or a sequence is one JSON
   document, so adding a field never needs a database migration. SQLite can
   index fields inside the JSON when a search needs it.
