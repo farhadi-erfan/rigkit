@@ -397,10 +397,10 @@
   <select id="char" aria-label="Character"></select>
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
   <button class="b" id="hExport" title="Save this character as one file to share or keep: its drawing, rig, parts, animations and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
-  <button class="b" id="hImport" title="Add a character from a file saved with Export">Import</button>
+  <button class="b" id="hImport" title="Add a character from a file saved with Export, or put shared animations on the character open now">Import</button>
   <button class="b" id="hHistory" hidden title="Every edit to this project, newest first: by you, your agent or a command. Undo one, or take the whole project back to how it was just after one.">History</button>
   <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
-  <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
+  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati" hidden>
   <span id="jobs" role="status"></span>
   <nav>
     <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="scenarios" title="Scenarios: the project's characters together on a timeline, exported as a page or a video">Scenarios</button><button data-tab="build">Build</button>
@@ -445,7 +445,7 @@
       <h2 style="margin-top:0">Preview inputs</h2>
       <div id="aInputs"></div>
       <div id="aInputsOff" class="hint" hidden></div>
-      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
+      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aShare" title="Save animations as a file to put on characters in other projects (drop the file on the studio to use it)">Share…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <div class="row" style="margin:6px 0 0;gap:8px;align-items:center"><label class="inp" id="aPlaysOn" hidden title="The view this animation plays on. One made for a view this character doesn't have plays on the nearest one it has.">Plays on <select aria-label="The view this state plays on"></select></label><span class="hint" id="aStandIn" hidden></span><button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button></div>
     </aside>
@@ -2469,6 +2469,23 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && LIB.open && !docu
 const editCmd = async (body) => { const r = await fetch(U('/studio/edit-cmd'), { method: 'POST', body: JSON.stringify(body) }); const j = await r.json().catch(() => ({ error: r.statusText })); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j.out; };
 const escH = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+$('aShare').onclick = async () => {
+  if (!D || !cur) return;
+  const st = stateOf().name, all = D.states.map((s) => s.name);
+  const el = document.createElement('div'); el.className = 'pj';
+  el.innerHTML = `<p>Save ${escH(cur.name)}'s animations as one file. Drop it on any rigkit studio to put them on the character open there: parts with the same name get the keys, and the rest go by body part (an arm onto an arm).</p>
+    <fieldset><legend>Animations</legend>${all.map((n) => `<label class="tick"><input type="checkbox" value="${escH(n)}"${n === st ? ' checked' : ''}> ${escH(n)}</label>`).join(' ')}
+      <div><button class="b" type="button" id="shAll">All</button></div></fieldset>`;
+  el.querySelector('#shAll').onclick = () => el.querySelectorAll('fieldset input').forEach((x) => { x.checked = true; });
+  const v = await UI.win({ title: 'Share animations', body: el, wide: true, buttons: [{ label: 'Cancel', value: null }, { label: 'Save', value: true, primary: true }],
+    check: () => (el.querySelectorAll('fieldset input:checked').length ? null : 'Pick at least one animation.') });
+  if (!v) return;
+  const pick = [...el.querySelectorAll('fieldset input:checked')].map((x) => x.value);
+  const a = document.createElement('a');
+  a.href = U(`/studio/animations-file?character=${encodeURIComponent(cur.name)}&states=${encodeURIComponent(pick.join(','))}`);
+  a.download = `${cur.name}-${pick.length === 1 ? pick[0] : 'animations'}.ezati`;
+  document.body.append(a); a.click(); a.remove();
+};
 $('aCopy').onclick = async () => {
   if (!D || !cur) return;
   const st = stateOf().name, others = chars.filter((c) => c.name !== cur.name && !c.noConfig).map((c) => c.name);
@@ -2805,10 +2822,35 @@ $('hExport').onclick = (e) => {
   ]);
 };
 $('hImport').onclick = () => $('hImportFile').click();
-$('hImportFile').onchange = () => { const f = $('hImportFile').files[0]; $('hImportFile').value = ''; if (f) importCharacter(f); };
+$('hImportFile').onchange = () => { const f = $('hImportFile').files[0]; $('hImportFile').value = ''; if (f) window.rigkitImport(f); };
 // A character file into the project (Import, or dropped anywhere in the studio):
 // -> its name, or null. open: false stays on the tab you're on.
-window.rigkitImport = (f, o) => importCharacter(f, o);
+window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : importCharacter(f, o));
+// Animations from a shared file onto the open character: by part name, else by
+// body part (its forearm onto this one's forearm). Asks before replacing.
+async function importAnimations(f) {
+  if (!cur) { toast('Open a character first: the animations go on it.'); return null; }
+  say(`Reading ${f.name}…`);
+  try {
+    const up = await fetch(U(`/studio/motion-upload?name=${encodeURIComponent(f.name)}`), { method: 'POST', body: f });
+    const t = await up.text(); let j = {}; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!up.ok || j.error) throw new Error(j.error || up.statusText);
+    let res = await editCmd({ tool: 'anim', character: cur.name, json: true, args: ['import', `upload:${j.token}`] });
+    const taken = res.filter((r) => /state already/.test(r.skipped || '')).map((r) => /"([^"]+)"/.exec(r.skipped)[1]);
+    if (taken.length && (await UI.confirm(`${cur.name} has ${taken.join(', ')} already`, `Replace ${taken.length > 1 ? 'their' : 'its'} keys with the ones in ${f.name}? ${cur.name} is saved as a version first, so you can undo it.`, { ok: 'Replace', cancel: 'Keep mine' }))) {
+      const again = await editCmd({ tool: 'anim', character: cur.name, json: true, args: ['import', `upload:${j.token}`, '--state', taken.join(','), '--replace'] });
+      res = res.filter((r) => !taken.some((n) => (r.skipped || '').includes(`"${n}"`))).concat(again);
+    }
+    const done = res.filter((r) => !r.skipped);
+    const lines = res.map((r) => r.skipped ? `<li>skipped: ${escH(r.skipped)}</li>` : `<li><b>${escH(r.state)}</b>: ${r.parts.length} parts${r.byRole ? `, ${Object.keys(r.byRole).length} by body part` : ''}${r.missing.length ? `; nothing here for ${escH(r.missing.join(', '))}` : ''}${r.note ? ` <span class="hint">(${escH(r.note)})</span>` : ''}</li>`).join('');
+    if (done.length) await run('build', { character: cur.name }, async () => { D = null; });
+    say(done.length ? `${done.length} animation${done.length > 1 ? 's' : ''} from ${f.name} on ${cur.name}.` : `Nothing from ${f.name} went on ${cur.name}.`);
+    const box = document.createElement('div'); box.className = 'pj';
+    box.innerHTML = `<ul style="margin:0;padding-left:18px">${lines}</ul>`;
+    await UI.win({ title: `${f.name} on ${cur.name}`, body: box, wide: true, buttons: [{ label: 'OK', value: true, primary: true }] });
+    if (done.length && tab !== 'animate') await show('animate');
+    return cur.name;
+  } catch (e) { say(`Couldn't use ${f.name}: ${e.message || e}`, true); return null; }
+}
 async function importCharacter(f, { open = true } = {}) {
   // A name for it when the one it carries is taken.
   const askName = async (taken) => {
