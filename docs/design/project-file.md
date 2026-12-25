@@ -257,6 +257,8 @@ that uses rigkit today:
 4. **The desktop app.** Electron, running the project's own rigkit when it has
    one; offers to update itself when a project needs a newer rigkit.
 
+Stable identity (keys and labels, parts as data linked to the drawing code) has its own plan: [keys-and-labels.md](keys-and-labels.md).
+
 ## Decided
 
 - A code project can have several `.barare` files.
