@@ -832,10 +832,20 @@ async function studio(req, res, p, configFile, root) {
     return json(cfg.characters.map((ch) => {
       const dir = path.dirname(ch.rig);
       // rive: the project opted in to the Rive export (a fallback; the SVG art is the output).
-      return { name: ch.name, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')), rive: ch.rive != null ? !!ch.rive : !!cfg.rive };
+      let label = ch.name; try { label = require('./naming').list({ cfg, cfgFile: configFile }, 'character').find((x) => x.key === ch.name).label; } catch (e) { /* the key */ }
+      return { name: ch.name, label, dir: rel(dir), rig: rel(ch.rig), built: fs.existsSync(ch.rig), parts: fs.existsSync(path.join(dir, 'parts', 'layout.json')), draw: fs.existsSync(path.join(dir, 'draw.py')), rive: ch.rive != null ? !!ch.rive : !!cfg.rive };
     }));
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+  // Keys and labels (naming.js): GET every label (?character=), POST {kind, key, label, character?, ...} renames.
+  if (p === '/studio/labels') {
+    const N = require('./naming'), ctx = { cfg, cfgFile: configFile };
+    if (req.method !== 'POST') return json(N.all(ctx, new URL(req.url, 'http://x').searchParams.get('character') || undefined));
+    const a = JSON.parse((await readBody()) || '{}');
+    const r = N.setLabel(ctx, a.kind, a.key, a.label == null ? '' : a.label, { character: a.character, expression: a.expression, scenario: a.scenario, behavior: a.behavior });
+    require('./actions').record(path.dirname(configFile), { type: 'labels', character: a.character || null, by: 'studio' });
+    return json(r);
+  }
   // A project file's history (history.js): its edits; undo one, or go back to just after one.
   if (p === '/studio/history') {
     const HI = require('./history'), file = HI.fileFor(path.dirname(configFile));
@@ -1049,6 +1059,8 @@ async function studio(req, res, p, configFile, root) {
     viewOf,
     tree,
     labels: require('./labels').all(rig, E.read(ch, 'labels')),
+    // The labels of its animations and expressions (naming.js): what the studio shows; keys stay in files.
+    names: (() => { try { const N = require('./naming'), all = N.all({ cfg, cfgFile: configFile }, ch.name); return { states: Object.fromEntries(all.state.map((x) => [x.key, x.label])), expressions: Object.fromEntries(all.expression.map((x) => [x.key, x.label])), options: all.option.reduce((o, x) => ((o[x.expression] = o[x.expression] || {})[x.key] = x.label, o), {}) }; } catch (e) { return { states: {}, expressions: {}, options: {} }; } })(),
     variants: OPS.variantList(cfg, ch),
     // Each part run's paths as drawn (before edits/paint.json), for Appearance.
     paths: require('./paint').list(readRig(ch, { paint: false })),

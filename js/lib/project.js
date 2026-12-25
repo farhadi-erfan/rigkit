@@ -89,6 +89,7 @@ function validate(p) {
   }
   if (p.make != null && !(typeof p.make === 'string' && p.make.length <= 500)) throw new Error('make: the command that makes the rigs from the drawings (at most 500 characters)');
   viewsSpec(p.views, 'views');
+  require('./naming').validateLabels(p.labels);
   if (p.inputs != null) {
     if (typeof p.inputs !== 'object' || Array.isArray(p.inputs)) throw new Error('inputs: {name: null} drops a variable the config defines');
     for (const [n, d] of Object.entries(p.inputs)) {

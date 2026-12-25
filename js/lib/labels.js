@@ -60,6 +60,16 @@ function all(rig, saved = {}) {
 const MAX = 40;
 function validate(data) {
   for (const [k, v] of Object.entries(data)) {
+    if (k === '_') { // the character's other labels (naming.js)
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('labels._: {character, states, expressions, options, shapes}');
+      for (const [sec, m] of Object.entries(v)) {
+        if (sec === 'character') { if (typeof m !== 'string' || !m.trim() || m.length > MAX) throw new Error(`labels._.character: a label of 1 to ${MAX} characters`); continue; }
+        if (!['states', 'expressions', 'options', 'shapes'].includes(sec) || !m || typeof m !== 'object') throw new Error(`labels._.${sec}: states, expressions, options or shapes`);
+        const leaves = sec === 'options' ? Object.values(m).flatMap((o) => Object.values(o || {})) : Object.values(m);
+        if (!leaves.every((t) => typeof t === 'string' && t.trim() && t.length <= MAX)) throw new Error(`labels._.${sec}: labels of 1 to ${MAX} characters`);
+      }
+      continue;
+    }
     if (typeof v !== 'string' || !v.trim() || v.length > MAX) throw new Error(`labels.${k}: a name of 1 to ${MAX} characters`);
   }
 }

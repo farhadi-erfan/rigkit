@@ -1097,6 +1097,24 @@ rigkit scenario import outer.hatami [--id new-name]
 
 A placed scenario plays its characters, effects, captions and sounds inside the outer one for its stretch (its own camera and backdrop don't), and can hold others. Exports (page and video) include it. A `.hatami` carries the scenario, the ones inside it, their pictures and sounds and, unless `--no-characters`, its characters; on import, taken names get a new one and characters the project already has are used as they are. In the studio: **Scenarios inside** in the scenario's settings and its own timeline row (drag to move), **Share…** in the toolbar, and drop a `.hatami` anywhere.
 
+### Keys and labels: renaming without breaking anything
+
+- **Two names for everything:**
+  - The **key** is what files, references and app code use (`setState('walk')`). It never changes when something is renamed.
+  - The **label** is what people see and type, and can be any text.
+  - This covers characters, parts, animations, expressions and their options, shape keys, scenarios and their actors, behavior nodes, and the project's inputs, actions, events and vars.
+- **Renaming sets the label:** `rigkit label state pip walk "Easy walk"`, or double-click a name in the studio. Nothing that refers to it changes, so scenarios, behaviors and apps keep working. A rename on one git branch and an edit on another also merge cleanly.
+  - `rigkit labels [character]` lists every key and its label.
+  - Commands and agent tools accept a label wherever they take a key, when only one thing has that label.
+  - An empty label (`""`) goes back to the one made from the key ("walkTired" shows as "Walk tired").
+- **Changing a key** is rare and on purpose: `rigkit rekey state pip wave wave-hello` rewrites every file that uses it (poses, scenarios, behaviors, expressions, part edits, labels).
+  - Works for parts, animations, expressions and options made in the studio, scenarios, actors and behavior nodes.
+  - Keys from the project's code (its preset or `rigkit.config.js`) can't change, and a character's key changes once characters live inside the project file. Give those a label instead.
+  - App code that uses the old key won't follow.
+- **Agents:** the `rigkit_labels` tool (list, label, rekey).
+- **Where labels live:** a character's `edits/labels.json` (parts at the top as before, the rest under `_`), a scenario's title and its actors' `label`, a behavior node's `label`, and `labels` in `rigkit.project.json`.
+- The plan for stable identity, including parts becoming data linked to the drawing code: [docs/design/keys-and-labels.md](docs/design/keys-and-labels.md).
+
 ## Project files (.barare), in progress
 
 A project can be kept as one file, `.barare`, instead of a tree of folders. The design is in `docs/design/project-file.md`. What works today:
