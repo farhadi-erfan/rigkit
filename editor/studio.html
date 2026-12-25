@@ -525,7 +525,7 @@
         <button class="b" id="bTidy" title="Lay the graph out again">Tidy</button>
         <span class="grow"></span>
       </div>
-      <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
+      <div class="row" id="bDescribe" style="margin:6px 8px 0;gap:6px"><input id="bDescIn" style="flex:1;min-width:0" placeholder="Describe what it should do: waves when clicked, naps if left alone for a minute…" aria-label="Describe the behavior for the assistant"><button class="b" id="bDescGo" title="The assistant writes it into the graph; you Apply or Discard">Ask the assistant</button></div><div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
       <div id="bPrev" aria-label="Preview">
         <div id="bStage"></div>
         <div id="bLog" aria-live="polite"></div>
@@ -2691,6 +2691,7 @@ const AREA_NAME = { any: 'The coordinator', generate: 'Generate', parts: 'Parts'
 const TAB_OF = { generate: 'generate', parts: 'parts', animate: 'animate', behavior: 'behavior' };
 let AREA = null;
 const agentOn = () => !!(AI && AI.chat && AI.chat.kind === 'agent');
+window.asstOpen = (a, o) => asstOpen(a, o);
 async function asstOpen(area, { focus = true } = {}) {
   $('asst').hidden = false; $('asstBtn').setAttribute('aria-expanded', 'true');
   await setArea(area || AREA || 'any', { focus });
