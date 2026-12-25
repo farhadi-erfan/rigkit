@@ -1067,6 +1067,13 @@ rigkit barare art.barare history characters/cat/edits/poses.json
 rigkit barare art.barare unpack ./out   # lay it out as files again
 ```
 
+- **History:** every save is an edit you can take back.
+  ```bash
+  rigkit history                 # the edits, newest first, each with an id
+  rigkit history undo [id]       # take one back (the newest by default); again to redo
+  rigkit history back <id>       # the whole project as it was just after that edit
+  ```
+  Undo leaves alone anything that changed again since. Both are edits too, so they can be undone. The studio has the same in its History window, and agents have `rigkit_history`.
 - **What goes in:** each file keeps its exact bytes. Builds, packages and caches (`rigkit-build`, `node_modules`, `.rigkit`) stay out.
 - **History:** every save is kept, compressed, so history is cheap.
 - **Saves can't overwrite each other:** two edits to different fields of a document made at the same time are merged. Edits to the same field are refused with what clashed.

@@ -240,8 +240,13 @@ that uses rigkit today:
      (`projects.db`), New, Open and Find. Each project's studio runs as its own
      process behind `/p/<id>/`, using the project's own rigkit when installed.
      A project file saves a moment after each change.
-   - Still to do: undo and history from `changes` in the studio, and following
-     `changes` directly instead of through the working copy.
+   - History (done): `changes` read as edits (one per save: changes in one
+     transaction share its time). Undo one edit (pieces changed since are
+     left alone; undoing an undo redoes it), or take the whole project back to
+     just after an edit; both are new edits. `rigkit history`, the studio's
+     History window and the `rigkit_history` agent tool.
+   - Still to do: following `changes` directly instead of through the working
+     copy.
 3. **Exchange and history.** `.modiri` (behaviors as their own documents),
    `.hatami` (sequences inside sequences, placeholders), `.ezati` (animations
    by body part, plus BVH export), `.ayish` (saved mappings), drag and drop for

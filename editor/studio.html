@@ -247,7 +247,7 @@
   .pj { overflow-x: hidden; }
   .pj .hint { margin: 0; }
   .pj .warn { color: var(--warn-ink); }
-  .ver { display: flex; flex-direction: column; gap: 8px; width: min(820px, 86vw); white-space: normal; }
+  .ver { display: flex; flex-direction: column; gap: 8px; width: min(780px, 82vw); max-width: 100%; white-space: normal; }
   .ver .vlist { max-height: 34vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
   .ver table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   .ver td { padding: 4px 6px; border-top: 1px solid var(--line); vertical-align: top; }
@@ -398,6 +398,7 @@
   <button class="b" id="hStatus" title="Build: puts the studio's edits in the app's art" hidden>Build</button>
   <button class="b" id="hExport" title="Save this character as one file to share or keep: its drawing, rig, parts, animations and behavior, with or without its history (gallery, references, assistant chats)">Export</button>
   <button class="b" id="hImport" title="Add a character from a file saved with Export">Import</button>
+  <button class="b" id="hHistory" hidden title="Every edit to this project, newest first: by you, your agent or a command. Undo one, or take the whole project back to how it was just after one.">History</button>
   <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
   <input type="file" id="hImportFile" accept=".golzar,.zip" hidden>
   <span id="jobs" role="status"></span>
@@ -3548,6 +3549,51 @@ window.projectDialog = projectDialog;
 $('projBtn').onclick = () => show('project');
 document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-ver]'); if (b) versionsDialog(b.dataset.ver); });
 $('hVersions').onclick = () => { if (cur) versionsDialog(cur.name); };
+// A project kept as one file keeps every edit: the History window lists them.
+$('hHistory').onclick = () => historyDialog();
+fetch(U('/studio/history')).then((r) => r.json()).then((j) => { $('hHistory').hidden = !j.file; }).catch(() => { /* older server */ });
+// An edit's pieces, in words: "stick: animations, joints; the scenario intro".
+function editWords(paths) {
+  const groups = new Map();
+  const add = (k, w) => { if (!groups.has(k)) groups.set(k, new Set()); if (w) groups.get(k).add(w); };
+  for (const f of paths) {
+    let m;
+    if ((m = /^characters\/([^/]+)\//.exec(f))) add(m[1], fileWord(f) === 'other files' ? 'its files' : fileWord(f));
+    else if ((m = /^scenarios\/([^/.]+)/.exec(f))) add(`the scenario ${m[1]}`);
+    else if (/^rigkit\.project\.json$/.test(f)) add('project settings');
+    else if (/^rigkit\.config\.js$/.test(f)) add('the project\u2019s setup');
+    else add('other project files');
+  }
+  const parts = [...groups].map(([k, ws]) => (ws.size ? `${k}: ${[...ws].join(', ')}` : k));
+  return parts.length > 4 ? `${parts.slice(0, 4).join('; ')}; and ${parts.length - 4} more` : parts.join('; ');
+}
+async function historyDialog() {
+  const el = document.createElement('div'); el.className = 'ver';
+  const when = (at) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  el.innerHTML = `<div class="hint">Every edit to this project, newest first. Undo takes back one edit (undo the undo to redo it). Go back here returns the whole project to just after that edit. Both are new edits, so you can undo them too.</div>
+    <div class="vlist"><table><tbody id="hRows"><tr><td class="hint">Loading\u2026</td></tr></tbody></table></div><div id="hOut" class="hint"></div>`;
+  const q = (s) => el.querySelector(s);
+  const load = async () => {
+    const j = await (await fetch(U('/studio/history'))).json();
+    q('#hRows').innerHTML = (j.edits || []).map((e, i) => `<tr data-id="${e.id}"><td style="white-space:nowrap">${esc(when(e.at))}</td><td>${esc(e.who[0].toUpperCase() + e.who.slice(1))}</td><td>${esc(editWords(e.paths))}</td>
+      <td style="white-space:nowrap"><button class="b" data-undo="${e.id}" type="button">${e.by === 'undo' ? 'Redo' : 'Undo'}</button>${i ? ` <button class="b" data-back="${e.id}" type="button">Go back here\u2026</button>` : ''}</td></tr>`).join('') || '<tr><td class="hint">No edits yet.</td></tr>';
+  };
+  q('#hRows').onclick = async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const back = b.dataset.back;
+    if (back && !(await UI.confirm('Take the whole project back?', 'Every character, scenario and setting goes back to how it was just after this edit. This is a new edit, so you can undo it.'))) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(U('/studio/history'), { method: 'POST', body: JSON.stringify(back ? { back: +back } : { undo: +b.dataset.undo }) });
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+      const d = j.data || {}, changed = d.undone || d.changed || [];
+      q('#hOut').textContent = changed.length ? `Done: ${editWords(changed)}.${d.skipped && d.skipped.length ? ` Left as they are, since they changed again after it: ${editWords(d.skipped)}.` : ''} The studio follows in a moment.` : 'Nothing to change: it\u2019s already like that.';
+      await load();
+    } catch (e) { q('#hOut').textContent = `Couldn\u2019t do it: ${e.message}`; b.disabled = false; }
+  };
+  load().catch((e) => { q('#hRows').innerHTML = `<tr><td class="warn">${esc(e.message)}</td></tr>`; });
+  await UI.win({ title: 'Project history', body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+}
 
 // A character's versions: click one to compare it (left) with now (right),
 // shift-click a second to compare the two; restore one (what it replaces is

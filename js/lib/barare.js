@@ -87,7 +87,8 @@ class Project {
     if (this.depth) return fn();
     this.db.exec('BEGIN IMMEDIATE');
     this.depth++;
-    try { const r = fn(); this.depth--; this.db.exec('COMMIT'); return r; } catch (e) { this.depth--; try { this.db.exec('ROLLBACK'); } catch (x) { /* already gone */ } throw e; }
+    this.stamp = Date.now(); // every change in one transaction shares its time: one edit in the history
+    try { const r = fn(); this.depth--; this.stamp = 0; this.db.exec('COMMIT'); return r; } catch (e) { this.depth--; this.stamp = 0; try { this.db.exec('ROLLBACK'); } catch (x) { /* already gone */ } throw e; }
   }
 
   meta(key, value) {
@@ -160,7 +161,7 @@ class Project {
       }
       const hash = this.keep(buf, { json: kindOf(p) === 'json' });
       if (cur && cur.hash === hash) return { path: p, rev: cur.rev, changed: false };
-      const rev = (cur ? cur.rev : 0) + 1, at = Date.now();
+      const rev = (cur ? cur.rev : 0) + 1, at = this.stamp || Date.now();
       this.db.prepare('INSERT INTO entries(path, kind, rev, hash, size, updated, by) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, rev = excluded.rev, hash = excluded.hash, size = excluded.size, updated = excluded.updated, by = excluded.by')
         .run(p, kindOf(p), rev, hash, buf.length, at, by);
       this.db.prepare('INSERT INTO changes(at, by, path, rev, hash) VALUES(?, ?, ?, ?, ?)').run(at, by, p, rev, hash);
@@ -175,7 +176,7 @@ class Project {
       if (!cur) return { path: p, changed: false };
       if (base != null && cur.rev !== base) throw conflict(p, base, cur, []);
       this.db.prepare('DELETE FROM entries WHERE path = ?').run(p);
-      this.db.prepare('INSERT INTO changes(at, by, path, rev, hash) VALUES(?, ?, ?, ?, NULL)').run(Date.now(), by, p, cur.rev + 1);
+      this.db.prepare('INSERT INTO changes(at, by, path, rev, hash) VALUES(?, ?, ?, ?, NULL)').run(this.stamp || Date.now(), by, p, cur.rev + 1);
       return { path: p, rev: cur.rev + 1, changed: true };
     });
   }
@@ -196,6 +197,66 @@ class Project {
   since(seq = 0) {
     const rows = this.db.prepare('SELECT seq, at, by, path, rev, hash FROM changes WHERE seq > ? ORDER BY seq LIMIT 1000').all(seq);
     return { changes: rows.map((r) => ({ seq: r.seq, at: r.at, by: r.by, path: r.path, rev: r.rev, deleted: r.hash == null })), end: rows.length ? rows[rows.length - 1].seq : seq };
+  }
+
+  // ---- the project's history as edits ----------------------------------------
+  // An edit: the changes one program saved together (one save: they share its
+  // time and who saved it). -> newest first [{id, at, by, paths, n}]; id is
+  // the edit's last change, and what undo and back take.
+  edits({ limit = 50, before } = {}) {
+    const rows = this.db.prepare('SELECT seq, at, by, path FROM changes WHERE seq < ? ORDER BY seq DESC LIMIT 20000').all(before || Number.MAX_SAFE_INTEGER);
+    const out = [];
+    let g = null;
+    for (const r of rows) {
+      if (g && g.by === r.by && g.first === r.at) { g.first = r.at; g.from = r.seq; if (!g.paths.includes(r.path)) g.paths.push(r.path); g.n++; continue; }
+      if (out.length >= limit) break;
+      g = { id: r.seq, from: r.seq, at: r.at, first: r.at, by: r.by, paths: [r.path], n: 1 };
+      out.push(g);
+    }
+    if (out.length > limit) out.length = limit;
+    return out.map(({ first, ...e }) => ({ ...e, paths: e.paths.sort() }));
+  }
+  edit(id) {
+    const e = this.edits({ limit: 1, before: Number(id) + 1 })[0];
+    if (!e || e.id !== Number(id)) throw new Error(`no edit ${id} in the history (rigkit history lists them)`);
+    return e;
+  }
+
+  // Undoes one edit: each piece it changed goes back to how it was before it,
+  // unless that piece changed again since (those are skipped). One new edit.
+  // -> {undone: [paths], skipped: [paths]}
+  undo(id, { by = 'undo' } = {}) {
+    return this.tx(() => {
+      const e = this.edit(id), out = { undone: [], skipped: [] };
+      for (const p of e.paths) {
+        const rows = this.db.prepare('SELECT rev FROM changes WHERE path = ? AND seq BETWEEN ? AND ? ORDER BY seq').all(p, e.from, e.id);
+        const before = rows[0].rev - 1;
+        if (this.db.prepare('SELECT MAX(seq) AS s FROM changes WHERE path = ?').get(p).s > e.id) { out.skipped.push(p); continue; } // changed again since
+        const old = before > 0 ? this.at(p, before, { as: 'buffer' }) : null;
+        const r = old == null ? this.del(p, { by }) : this.put(p, old, { by });
+        if (r.changed) out.undone.push(p);
+      }
+      return out;
+    });
+  }
+
+  // The whole project as it was right after an edit. One new edit.
+  // -> {changed: [paths]}
+  back(id, { by = 'back' } = {}) {
+    return this.tx(() => {
+      const e = this.edit(id), out = { changed: [] };
+      const then = this.db.prepare('SELECT c.path, c.hash FROM changes c JOIN (SELECT path, MAX(seq) AS s FROM changes WHERE seq <= ? GROUP BY path) m ON c.path = m.path AND c.seq = m.s').all(e.id);
+      const was = new Map(then.map((r) => [r.path, r.hash]));
+      for (const cur of this.db.prepare('SELECT path, hash FROM entries').all()) if (!was.has(cur.path) || was.get(cur.path) == null) { this.del(cur.path, { by }); out.changed.push(cur.path); }
+      for (const [p, h] of was) {
+        if (h == null) continue;
+        const cur = this.db.prepare('SELECT hash FROM entries WHERE path = ?').get(p);
+        if (cur && cur.hash === h) continue;
+        this.put(p, this.blob(h), { by }); out.changed.push(p);
+      }
+      out.changed.sort();
+      return out;
+    });
   }
 
   close() {
