@@ -22,6 +22,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              scenarios: several characters on one stage on a timeline
                              (scenarios/<name>.json), like a video editor's sequences;
                              export a standalone page or a video. rigkit scenario --help
+  rigkit history [list] [--limit n] [--json] | undo [id] | back <id>
+                             a project file's edits: undo one (the last by
+                             default), or take the whole project back to just
+                             after one (both are edits you can undo)
   rigkit migrate [folder] [--out art.barare]
                              the project as one project file (.barare), checked
                              file for file against the folder; the folder stays
@@ -317,7 +321,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const flag = (name) => args.includes(name);
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const VALUED = ['--preset', '--check', '--kind', '--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
+const VALUED = ['--preset', '--limit', '--check', '--kind', '--access-token-env', '--repo', '--branch', '--draft-branch', '--workdir', '--base', '--host', '--token-file', '--allow-origin', '--env', '--chat-provider', '--chat-model', '--only', '--config', '--port', '--frame', '--time', '--prompt', '--count', '--reference', '--view', '--stage', '--provider', '--model', '--column', '--quality', '--shape', '--at', '--note', '--picked'];
 const positional = () => args.slice(1).filter((a, i, all) => !a.startsWith('--') && !(i > 0 && VALUED.includes(all[i - 1])) && !(i > 0 && all[i - 1] === '--turnaround' && ['project', 'biped', 'topdown'].includes(a)));
 
 function artModule(name, art) {
@@ -618,6 +622,7 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
   let file = null;
   try { file = require('../js/lib/workcopy').find(path.resolve(at || '.'), named); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   if (file) {
+    process.env.RIGKIT_PROJECT_FILE = file;
     const WC = require('../js/lib/workcopy'), work = WC.workOf(file);
     const tell = (r) => { for (const c of r.clashes) console.error(`rigkit: ${c.message} Your version is kept as ${path.relative(process.cwd(), path.join(work, c.path))}.mine.`); };
     try { tell(WC.sync(file, { by: cmd })); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
@@ -645,7 +650,7 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
 
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
-if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'projects'].includes(cmd)) {
+if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'projects', 'history'].includes(cmd)) {
   const src = fs.readFileSync(__filename, 'utf8');
   const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
   const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
@@ -751,6 +756,13 @@ try {
   }
   else if (cmd === 'scenario' || cmd === 'scenarios') {
     require('../js/lib/scenario').cmd(cmd === 'scenarios' && !args[1] ? ['list', ...args.slice(1)] : args.slice(1)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'history') {
+    try {
+      const HI = require('../js/lib/history');
+      const r = HI.run(HI.fileFor('.'), positional().slice(0), { by: 'cli', limit: +opt('--limit', 30) || 30 });
+      console.log(flag('--json') ? JSON.stringify(r.data, null, 1) : r.text);
+    } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'migrate' || cmd === 'barare') {
     try { require('../js/lib/barare').cmd(args); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }

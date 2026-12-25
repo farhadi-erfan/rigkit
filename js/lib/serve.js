@@ -764,6 +764,14 @@ async function studio(req, res, p, configFile, root) {
     }));
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+  // A project file's history (history.js): its edits; undo one, or go back to just after one.
+  if (p === '/studio/history') {
+    const HI = require('./history'), file = HI.fileFor(path.dirname(configFile));
+    if (req.method !== 'POST') return json({ file: !!file, edits: file ? HI.run(file, ['list'], { limit: 60 }).data : [] });
+    const a = JSON.parse((await readBody()) || '{}');
+    const r = HI.run(file, a.undo != null ? ['undo', String(a.undo)] : ['back', String(a.back)], { by: 'studio' });
+    return json({ text: r.text, data: r.data });
+  }
   // Character versions: list, save, compare (two renders), restore.
   if (p === '/studio/versions') {
     const V = require('./versions'), pr = path.dirname(configFile);
