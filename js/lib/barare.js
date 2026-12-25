@@ -34,6 +34,8 @@ function sqlite() {
   process.emitWarning = (w, ...a) => (String(w).includes('SQLite') ? undefined : warn.call(process, w, ...a));
   try { return require('node:sqlite'); } catch (e) { throw new Error(`rigkit needs Node 22.13 or newer for project files (this is ${process.version})`); } finally { process.emitWarning = warn; }
 }
+// JSON documents bigger than this are kept one top-level key per piece.
+const SPLIT_OVER = 64 * 1024;
 const hashOf = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const kindOf = (p) => (/\.json$/i.test(p) ? 'json' : TEXT.test(p) ? 'text' : 'bin');
 const norm = (p) => {
@@ -96,10 +98,34 @@ class Project {
 
   // Content by hash. Stored deflated when that saves space (text and JSON shrink
   // a lot, so keeping every revision of a big file stays affordable).
-  blob(hash) { const r = this.db.prepare('SELECT data, packed FROM blobs WHERE hash = ?').get(hash); return r ? (r.packed ? zlib.inflateRawSync(r.data) : Buffer.from(r.data)) : null; }
-  keep(buf) {
+  //
+  // A big JSON object (a character's animations, say) is kept as one piece per
+  // top-level key plus a short list of those pieces (packed = 2), so a new
+  // revision that changes one animation stores only that animation. The hash is
+  // still the whole content's, so everything else sees one document.
+  blob(hash) {
+    const r = this.db.prepare('SELECT data, packed FROM blobs WHERE hash = ?').get(hash);
+    if (!r) return null;
+    if (r.packed === 2) {
+      const obj = {};
+      for (const [k, h] of JSON.parse(zlib.inflateRawSync(r.data).toString('utf8'))) obj[k] = JSON.parse(this.blob(h).toString('utf8'));
+      return Buffer.from(JSON.stringify(obj, null, 2) + '\n', 'utf8');
+    }
+    return r.packed ? zlib.inflateRawSync(r.data) : Buffer.from(r.data);
+  }
+  keep(buf, { json = false } = {}) {
     const h = hashOf(buf);
     if (this.db.prepare('SELECT 1 FROM blobs WHERE hash = ?').get(h)) return h;
+    if (json && buf.length > SPLIT_OVER) {
+      let obj = null;
+      try { obj = JSON.parse(buf.toString('utf8')); } catch (e) { /* not JSON after all */ }
+      // Only when rebuilding gives back exactly these bytes.
+      if (plain(obj) && Object.keys(obj).length > 1 && Buffer.from(JSON.stringify(obj, null, 2) + '\n', 'utf8').equals(buf)) {
+        const list = Object.keys(obj).map((k) => [k, this.keep(Buffer.from(JSON.stringify(obj[k]), 'utf8'))]);
+        this.db.prepare('INSERT INTO blobs(hash, data, packed, size) VALUES(?, ?, 2, ?)').run(h, zlib.deflateRawSync(Buffer.from(JSON.stringify(list), 'utf8')), buf.length);
+        return h;
+      }
+    }
     const z = buf.length > 512 ? zlib.deflateRawSync(buf) : null, small = z && z.length < buf.length * 0.9;
     this.db.prepare('INSERT INTO blobs(hash, data, packed, size) VALUES(?, ?, ?, ?)').run(h, small ? z : buf, small ? 1 : 0, buf.length);
     return h;
@@ -132,7 +158,7 @@ class Project {
         if (clashes.length) throw conflict(p, base, cur, clashes);
         buf = toBuf(p, out); merged = true;
       }
-      const hash = this.keep(buf);
+      const hash = this.keep(buf, { json: kindOf(p) === 'json' });
       if (cur && cur.hash === hash) return { path: p, rev: cur.rev, changed: false };
       const rev = (cur ? cur.rev : 0) + 1, at = Date.now();
       this.db.prepare('INSERT INTO entries(path, kind, rev, hash, size, updated, by) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, rev = excluded.rev, hash = excluded.hash, size = excluded.size, updated = excluded.updated, by = excluded.by')
@@ -206,7 +232,7 @@ function open(file, { create = false, name } = {}) {
   const { DatabaseSync } = sqlite();
   if (!exists) fs.mkdirSync(path.dirname(f), { recursive: true });
   const db = new DatabaseSync(f);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   const p = new Project(f, db);
   p.tx(() => {
     db.exec(SCHEMA);
