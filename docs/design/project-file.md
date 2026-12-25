@@ -247,7 +247,8 @@ that uses rigkit today:
      History window and the `rigkit_history` agent tool.
    - Still to do: following `changes` directly instead of through the working
      copy.
-3. **Exchange and history.** `.modiri` (behaviors as their own documents),
+3. **Exchange and history.** Done so far: `.ezati` (export and import by body role, CLI, studio Share… and drop, agent tool through `rigkit_anim`).
+   `.modiri` (behaviors as their own documents),
    `.hatami` (sequences inside sequences, placeholders), `.ezati` (animations
    by body part, plus BVH export), `.ayish` (saved mappings), drag and drop for
    all of them, the files view for agents, and the git text view and merge

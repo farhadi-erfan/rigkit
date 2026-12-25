@@ -1054,6 +1054,15 @@ npx rigkit home            # http://127.0.0.1:8800/
 - **The list** is kept on this computer (`~/.config/rigkit/projects.db`, or `RIGKIT_CONFIG_DIR`). Every studio you open with `rigkit editor` is added to it too.
 - **From the command line:** `rigkit projects` lists it, with `add <dir>`, `find <dir>`, `pin`, `unpin` and `forget <id>`.
 
+### Sharing animations: `.ezati`
+
+```bash
+rigkit anim stick export walk,wave --out stick.ezati   # or "all"
+rigkit anim pip import stick.ezati [--state walk] [--as walk2] [--replace] [--scale 0.8]
+```
+
+An `.ezati` file holds animations with each part's body role (its forearm, its head), so they go on any character: parts with the same name get the keys, the rest go by body role, and parts the character doesn't have are listed. The character is saved as a version first. In the studio: **Share…** in Animate saves one, and dropping one anywhere (or Import) puts it on the character open now, asking before replacing an animation it has.
+
 ## Project files (.barare), in progress
 
 A project can be kept as one file, `.barare`, instead of a tree of folders. The design is in `docs/design/project-file.md`. What works today:
