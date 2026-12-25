@@ -1072,6 +1072,15 @@ rigkit anim pip limbs import scout-limbs.ayish [--replace]
 
 For a character built the same way in another project: each view's choices go on the view with the same name, else one of the same kind (front, side…), for the parts it has; the rest are listed. In the studio: **Share…** and **Use a file…** in the limbs window, or drop the file anywhere.
 
+### Sharing a behavior: `.modiri`
+
+```bash
+rigkit behavior cat export --out cat.modiri
+rigkit behavior pip import cat.modiri [--replace] [--map cat=pip]
+```
+
+A behavior made for one character plays as the one it's given to; `--map` renames others. The new one is checked against what the character has, and the old one is saved as a version first. In the studio: **Share…** and **Use a file…** in the Behavior tab's toolbar, or drop the file anywhere.
+
 ## Project files (.barare), in progress
 
 A project can be kept as one file, `.barare`, instead of a tree of folders. The design is in `docs/design/project-file.md`. What works today:

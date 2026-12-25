@@ -590,6 +590,27 @@ async function studio(req, res, p, configFile, root) {
   // commands (rigkit anim <c> copy, rigkit parts <c> slot|slots), answered as JSON.
   // Motion files for Import motion: kept in the temp folder, named by a token.
   const motionDir = path.join(require('os').tmpdir(), 'rigkit-motion');
+  // A behavior as a shared file (.modiri): download one (GET), or bring one in (POST the file).
+  if (p === '/studio/behavior-file') {
+    const u = new URL(req.url, 'http://x'), target = String(u.searchParams.get('target') || '');
+    if (!/^(project:)?[\w-]+$/.test(target)) throw new Error('a behavior in the project');
+    const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-modiri-')), kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
+    const cli = (args) => { const r = require('child_process').spawnSync(process.execPath, [kit, 'behavior', target, ...args, '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8' }); if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed'); return r.stdout; };
+    try {
+      if (req.method === 'POST') {
+        const f = path.join(dir, 'in.modiri');
+        fs.writeFileSync(f, await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); }));
+        const r = JSON.parse(cli(['import', f, '--json', ...(u.searchParams.get('replace') ? ['--replace'] : [])]));
+        const ch0 = cfg.characters.find((c) => c.name === target);
+        if (ch0) require('./actions').record(path.dirname(configFile), { type: 'edited', character: target, tab: 'behavior', by: 'studio' });
+        return json(r);
+      }
+      const out = path.join(dir, `${target.replace(/^project:/, '')}.modiri`);
+      cli(['export', '--out', out]);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(out)}"`, 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(out));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
   // A character's limb choices as a shared file (.ayish), to download.
   if (p === '/studio/limbs-file') {
     const who = String(new URL(req.url, 'http://x').searchParams.get('character') || '');

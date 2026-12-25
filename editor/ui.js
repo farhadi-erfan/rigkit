@@ -192,7 +192,7 @@
   // Dropping a character file (.golzar) or animations (.ezati) anywhere imports it: the studio page
   // does it (window.rigkitImport); a page inside it passes the file up. A page
   // can take a drop itself first (UI.onCharacterDrop(fn): fn(file, event) -> true when handled).
-  const isChar = (f) => /\.(golzar|zip|ezati|ayish)$/i.test(f.name || ''); // characters; animations and limb mappings for the open one
+  const isChar = (f) => /\.(golzar|zip|ezati|ayish|modiri)$/i.test(f.name || ''); // characters; animations, limb mappings and behaviors for the open one
   const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
   let ownDrop = null;
   function onCharacterDrop(fn) { ownDrop = fn; }

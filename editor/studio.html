@@ -416,7 +416,7 @@
   <button class="b" id="hImport" title="Add a character from a file saved with Export, or put shared animations on the character open now">Import</button>
   <button class="b" id="hHistory" hidden title="Every edit to this project, newest first: by you, your agent or a command. Undo one, or take the whole project back to how it was just after one.">History</button>
   <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
-  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati,.ayish" hidden>
+  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati,.ayish,.modiri" hidden>
   <span id="jobs" role="status"></span>
   <nav>
     <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="scenarios" title="Scenarios: the project's characters together on a timeline, exported as a page or a video">Scenarios</button><button data-tab="build">Build</button>
@@ -523,6 +523,9 @@
         <button class="b" id="bDelete" title="Delete the selected node or edge (Delete)">Delete</button>
         <span class="sep"></span>
         <button class="b" id="bTidy" title="Lay the graph out again">Tidy</button>
+        <span class="sep"></span>
+        <button class="b" id="bShare" title="Save this behavior as a file, to give to a character in another project">Share…</button>
+        <button class="b" id="bUseFile" title="Use a behavior saved from another character in place of this one">Use a file…</button><input type="file" id="bUseIn" accept=".modiri" hidden>
         <span class="grow"></span>
       </div>
       <div id="bGraphBox"><svg id="bGraph" aria-label="Behavior graph"></svg><div id="bBanner" hidden></div><div id="bEmpty" hidden></div></div>
@@ -2844,7 +2847,31 @@ $('hImport').onclick = () => $('hImportFile').click();
 $('hImportFile').onchange = () => { const f = $('hImportFile').files[0]; $('hImportFile').value = ''; if (f) window.rigkitImport(f); };
 // A character file into the project (Import, or dropped anywhere in the studio):
 // -> its name, or null. open: false stays on the tab you're on.
-window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : /\.ayish$/i.test(f.name || '') ? importLimbs(f) : importCharacter(f, o));
+window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : /\.ayish$/i.test(f.name || '') ? importLimbs(f) : /\.modiri$/i.test(f.name || '') ? importBehavior(f) : importCharacter(f, o));
+// A shared behavior as the open character's own (or the behavior open in the
+// Behavior tab): its one character plays as this one. Asks before replacing.
+window.importBehavior = (f, t) => importBehavior(f, t);
+async function importBehavior(f, target) {
+  const who = target || (tab === 'behavior' && window.behaviorTarget && window.behaviorTarget()) || (cur && cur.name);
+  if (!who) { toast('Open a character first: the behavior goes on it.'); return null; }
+  const send = async (replace) => { const r = await fetch(U(`/studio/behavior-file?target=${encodeURIComponent(who)}${replace ? '&replace=1' : ''}`), { method: 'POST', body: f }); const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j; };
+  const name = who.replace(/^project:/, '');
+  try {
+    let r;
+    try { r = await send(false); } catch (e) {
+      if (!/has a behavior already/.test(e.message)) throw e;
+      if (!(await UI.confirm(`${name} has a behavior already`, `Put the one in ${f.name} in its place? The one there now is saved as a version first, so you can get it back.`, { ok: 'Replace', cancel: 'Keep mine' }))) return null;
+      r = await send(true);
+    }
+    const box = document.createElement('div'); box.className = 'pj';
+    const ren = Object.entries(r.renamed || {}).map(([a, b]) => `${a} plays as ${b}`);
+    box.innerHTML = `<p>${escH(r.from || 'The file')}'s behavior is ${escH(name)}'s now${ren.length ? ` (${escH(ren.join(', '))})` : ''}.</p>${(r.errors || []).length + (r.warnings || []).length ? `<p>To look at in the Behavior tab:</p><ul style="margin:0;padding-left:18px">${[...(r.errors || []), ...(r.warnings || [])].map((m) => `<li>${escH(m)}</li>`).join('')}</ul>` : '<p class="hint">No problems found.</p>'}`;
+    await UI.win({ title: `${f.name} on ${name}`, body: box, wide: true, buttons: [{ label: 'OK', value: true, primary: true }] });
+    if (window.behaviorReload) window.behaviorReload();
+    if (tab !== 'behavior') await show('behavior');
+    return name;
+  } catch (e) { say(`Couldn't use ${f.name}: ${e.message || e}`, true); return null; }
+}
 // A shared limb mapping onto the open character: its choices for the same views
 // (or the same kinds of view), for the parts it has.
 async function importLimbs(f) {
