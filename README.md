@@ -1040,6 +1040,25 @@ When an agent is connected through `rigkit mcp`, the studio sends it the AI work
 - **Where tasks live:** in the project's state database, `.rigkit/state.db` (SQLite; rigkit adds `.rigkit/` to an existing `.gitignore`). So a stdio `rigkit mcp` in another process and the studio share them safely.
 - **rigkit's working state** (the agent's tasks and presence, the pause switch, the change log, the coordinator chat and versions) is all in that one file. The project's content (drawings, rigs, parts, edits, behavior, scenarios, the config) stays in plain files for git and for agents. Older projects' `.rigkit/` files are moved in the first time.
 
+### Project files (.barare), in progress
+
+A project can be kept as one file, `.barare`, instead of a tree of folders. The design is in `docs/design/project-file.md`. What works today:
+
+```bash
+rigkit migrate                          # the project's content into <folder>.barare, checked file for file; the folder stays
+rigkit barare art.barare info           # what's in it
+rigkit barare art.barare ls characters/cat
+rigkit barare art.barare cat characters/cat/edits/poses.json [--rev 2]
+rigkit barare art.barare history characters/cat/edits/poses.json
+rigkit barare art.barare unpack ./out   # lay it out as files again
+```
+
+- **What goes in:** each file keeps its exact bytes. Builds, packages and caches (`rigkit-build`, `node_modules`, `.rigkit`) stay out.
+- **History:** every save is kept, compressed, so history is cheap.
+- **Saves can't overwrite each other:** two edits to different fields of a document made at the same time are merged. Edits to the same field are refused with what clashed.
+- **Format version:** a file saved by a newer rigkit is refused, with a note to update.
+- **Not yet:** the studio, the command line and the agent tools still work on the folders. Moving them onto the project file is the next step.
+
 
 **Working alongside an agent.** An open studio follows an agent's MCP edits as they happen. It switches to the character, tab, state and part the agent edited, and reloads what changed.
 
