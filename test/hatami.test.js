@@ -50,7 +50,9 @@ const fails = async (re, ...a) => { try { await run(...a); } catch (e) { assert.
   // A saved scenario never keeps the inner ones.
   SC.write(cfgFile, { ...outer, nested: { inner: SC.read(cfgFile, 'inner') } });
   assert.ok(!('nested' in JSON.parse(fs.readFileSync(SC.fileOf(cfgFile, 'outer'), 'utf8'))));
-  // The exported page carries them.
+  // The exported page carries them (it inlines the built art: a stand-in where nothing is built, as on CI).
+  { const out = require(path.join(tmp, 'js/lib/config')).load(cfgFile).out, f = path.join(out, 'scout.rigkit.js');
+    if (!fs.existsSync(f)) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(f, '/* stand-in */'); } }
   assert.match(SC.html(cfgFile, SC.read(cfgFile, 'outer'), { embed: true }), /"nested":\{"inner":/);
 
   // Sharing: with its characters by default, without when asked.
