@@ -183,7 +183,7 @@ function importPackage(cfgFile, buf, { name: want } = {}) {
     }
     // draw.py: point it at this project's rigkit (installed, vendored, or
     // rigkit's own repo), else the one running this.
-    const own = [['node_modules', 'rigkit'], ['vendor', 'rigkit'], []].map((q) => path.join(root, ...q, 'python')).find((q) => fs.existsSync(path.join(q, 'rigkit'))) || path.join(KIT, 'python');
+    const own = [['node_modules', 'rigkit'], ['vendor', 'rigkit'], []].map((q) => path.join(root, ...q, 'python')).find((q) => fs.existsSync(path.join(q, 'rigkit', '__init__.py'))) || path.join(KIT, 'python'); // a complete copy, not an empty folder
     repoint(path.join(into, 'draw.py'), own, fits ? name : old, old);
     // The coordinator's messages about it join this project's coordinator chat.
     const coord = files.find((f) => f.name === 'history/coordinator.json');

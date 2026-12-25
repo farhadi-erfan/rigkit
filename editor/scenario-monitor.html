@@ -104,6 +104,15 @@ stage.addEventListener('pointerup', (e) => {
   drag = null;
 });
 tell('ready');
+// A character file dropped on the stage goes to the Scenarios page, with the actor it landed on.
+addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files') && parent.monitorDrop) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+addEventListener('drop', (e) => {
+  const files = [...e.dataTransfer.files].filter((f) => /\.(golzar|zip)$/i.test(f.name));
+  if (!files.length || !parent.monitorDrop) return;
+  e.preventDefault();
+  const hit = e.target.closest && e.target.closest('[data-actor]');
+  (async () => { for (const f of files) await parent.monitorDrop(f, hit ? hit.dataset.actor : null); })();
+});
 </script>
 </body>
 </html>
