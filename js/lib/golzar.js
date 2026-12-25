@@ -1,5 +1,6 @@
-// One character as one file: a .golzar package (a plain zip, so any unzip opens
-// it). It carries the editable character — draw.py, its rig, parts, studio
+// One character as one file: a .golzar package, in the same container as a
+// project file (SQLite, barare.js), so importing and exporting is copying
+// entries. Older .golzar files (plain zips) still import. It carries the editable character — draw.py, its rig, parts, studio
 // edits, poses, behavior — its config entry, and, with history, everything
 // that led to it: the Generate gallery (prompts, test generations, imported
 // inspirations) and the assistant chats. Build outputs (the animated SVG, the
@@ -119,12 +120,42 @@ function exportChar(cfg, ch, { history = true } = {}) {
     const coord = coordinatorFor(cfg.root, name);
     if (coord.length) zipFiles.push({ name: 'history/coordinator.json', data: Buffer.from(JSON.stringify(coord, null, 2)) });
   }
-  return { file: `${name}.golzar`, data: zip(zipFiles), manifest };
+  return { file: `${name}.golzar`, data: pack(zipFiles, { kind: 'golzar', name }), manifest };
+}
+
+// ---- the container ----------------------------------------------------------
+// Entries [{name, data}] as one package file's bytes (a project-file container
+// with kind: golzar, modiri, hatami, ezati or ayish).
+function pack(entries, { kind = 'golzar', name } = {}) {
+  const B = require('./barare'), os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-pack-')), f = path.join(dir, `p.${kind}`);
+  try {
+    const p = B.open(f, { create: true, name });
+    p.meta('kind', kind);
+    p.tx(() => { for (const e of entries) p.put(e.name, e.data, { by: 'export' }); });
+    p.close();
+    return fs.readFileSync(f);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+// A package file's entries [{name, data}], from the container or an older zip -> {kind, files}.
+function entries(buf) {
+  const B = require('./barare'), os = require('os');
+  if (!buf.subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) return { kind: 'golzar', files: unzip(buf) };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-pack-')), f = path.join(dir, 'p.pkg');
+  try {
+    fs.writeFileSync(f, buf);
+    const p = B.open(f);
+    const out = { kind: p.meta('kind') || 'project', files: p.list().map((e) => ({ name: e.path, data: p.blob(e.hash) })) };
+    p.close();
+    return out;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 // ---- import ----------------------------------------------------------------
 function readPackage(buf) {
-  const files = unzip(buf), m = files.find((f) => f.name === 'golzar.json');
+  const pk = entries(buf);
+  if (pk.kind !== 'golzar') throw new Error(`this is a ${pk.kind === 'project' ? 'whole project (.barare)' : `.${pk.kind}`} file, not a character (.golzar)`);
+  const files = pk.files, m = files.find((f) => f.name === 'golzar.json');
   if (!m) throw new Error('no golzar.json inside: not a rigkit character package');
   const manifest = JSON.parse(m.data.toString('utf8'));
   if (!manifest.golzar || manifest.golzar > FORMAT) throw new Error(`a package from a newer rigkit (format ${manifest.golzar}): update rigkit`);
@@ -262,4 +293,4 @@ function loadChats(root, charDir) {
   return { areas: charDir ? read(path.join(charDir, 'source', 'chats.json'), { areas: {} }).areas || {} : {}, coordinator: (() => { try { return require('./state').get(root, 'coordinator', []) || []; } catch (e) { return []; } })() };
 }
 
-module.exports = { exportChar, importPackage, readPackage, zip, unzip, setupOf, saveChats, loadChats, say };
+module.exports = { exportChar, importPackage, readPackage, pack, entries, zip, unzip, setupOf, saveChats, loadChats, say };

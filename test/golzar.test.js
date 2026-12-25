@@ -32,16 +32,18 @@ const ctxB = { config: path.join(B, 'rigkit.config.js'), root: B, by: 'test' };
     // Export, with and without history.
     const full = ACT.exportChar(ctxA, { character: 'mouse' });
     const bare = ACT.exportChar(ctxA, { character: 'mouse', history: false });
-    const names = (buf) => G.unzip(buf).map((f) => f.name);
+    const names = (buf) => G.entries(buf).files.map((f) => f.name);
     assert.ok(names(full.data).includes('character/source/chats.json') && names(full.data).includes('history/coordinator.json'), 'history packed');
     assert.ok(!names(bare.data).some((n) => n.startsWith('character/source/') || n.startsWith('history/')), 'character only leaves history out');
     assert.ok(names(full.data).includes('character/draw.py') && names(full.data).includes('character/mouse.rig.json'));
     assert.deepStrictEqual(full.manifest.entry.options, { look: 1.8, headLimit: 80, simpleArms: true }, 'config entry data travels');
     assert.strictEqual(full.manifest.setup, 'side');
-    if (spawnSync('unzip', ['-v']).status === 0) { // a plain zip
-      const f = path.join(tmp, 'm.golzar'); fs.writeFileSync(f, full.data);
-      assert.strictEqual(spawnSync('unzip', ['-tq', f]).status, 0, 'unzip reads it');
-    }
+    // The same container as a project file; an older zip package still reads, and other kinds are refused.
+    assert.ok(full.data.subarray(0, 15).toString() === 'SQLite format 3', 'a project-file container');
+    assert.strictEqual(G.entries(full.data).kind, 'golzar');
+    const asZip = G.zip(G.entries(full.data).files);
+    assert.deepStrictEqual(G.readPackage(asZip).manifest.name, 'mouse', 'an older zip .golzar still reads');
+    assert.throws(() => G.readPackage(G.pack([{ name: 'a.json', data: Buffer.from('{}') }], { kind: 'hatami' })), /\.hatami file, not a character/);
 
     // Import into B: the name is taken, so rename; path, config, parts, history.
     assert.throws(() => ACT.importChar(ctxB, full.data), /already/);
