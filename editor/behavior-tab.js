@@ -188,6 +188,19 @@ function layout(doc, all) {
   if (all || !doc.layout['*']) doc.layout['*'] = [40, 40 + (rows + 0.6) * (NH + 30) - 10];
 }
 $('bTidy').onclick = () => { edit((d) => layout(d, true)); fit(); bRender(); };
+// Share: this behavior as a file; Use a file: a shared one in its place (the studio page does it).
+window.behaviorTarget = () => BV.id || null;
+$('bShare').onclick = async () => {
+  if (!BV.id || BV.empty) return toast('There is no behavior here to share yet.');
+  if (bDirty() && !(await UI.confirm('Save first?', 'The file holds the saved behavior; your unsaved changes aren\u2019t in it.', { ok: 'Share the saved one', cancel: 'Cancel' }))) return;
+  const a = document.createElement('a'); a.href = U(`/studio/behavior-file?target=${encodeURIComponent(BV.id)}`); a.download = `${String(BV.id).replace(/^project:/, '')}.modiri`; document.body.append(a); a.click(); a.remove();
+};
+$('bUseFile').onclick = () => $('bUseIn').click();
+$('bUseIn').onchange = async () => {
+  const f = $('bUseIn').files[0]; $('bUseIn').value = ''; if (!f) return;
+  if (bDirty() && !(await UI.confirm('Discard the unsaved changes?', 'The behavior from the file takes this one\u2019s place.', { ok: 'Discard', danger: true }))) return;
+  if (window.importBehavior) await window.importBehavior(f, BV.id);
+};
 function fit() {
   const d = shown(); if (!d) return;
   const box = $('bGraph').getBoundingClientRect();

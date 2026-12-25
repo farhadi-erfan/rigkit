@@ -552,6 +552,9 @@ function rolesOf(ch) {
 const EZATI_FORMAT = 1;
 // The shared limb mapping's format (.ayish).
 const AYISH_FORMAT = 1;
+// The shared behavior's format (.modiri).
+const MODIRI_FORMAT = 1;
+const say0 = (opt, m) => { if (!opt.quiet) console.log(m); };
 function carryState(cfg, ch, st, n, opts = {}) {
   const { setup, table } = stateTable(cfg, ch);
   const src = table[st];
@@ -1413,6 +1416,35 @@ async function behaviorCmd(argv) {
   if (sub === 'run') {
     const r = await runBehavior(cfg, entry, doc, opt);
     return out(r, opt.json, () => r.trace.map((x) => `${String(x.at).padStart(7)}ms  ${x.kind === 'node' ? x.text : '  ' + x.text}`).join('\n') + `\n(ran ${r.until}ms of simulated time, actions stubbed; ended in ${r.end})`);
+  }
+  // A behavior as a shared file (.modiri): its nodes, edges, vars and steps.
+  if (sub === 'export') {
+    if (!entry.exists) throw new Error(`${entry.name} has no behavior yet: nothing to share`);
+    const outFile = path.resolve(String(opt.out || `${entry.name}.modiri`));
+    fs.writeFileSync(outFile, require('./golzar').pack([{ name: 'modiri.json', data: JSON.stringify({ modiri: MODIRI_FORMAT, from: entry.name, project: !!entry.project, doc }, null, 1) + '\n' }], { kind: 'modiri', name: `${entry.name} behavior` }));
+    return say0(opt, `${entry.name}'s behavior saved to ${rel(outFile)}; rigkit behavior <character> import ${path.basename(outFile)} gives it to another`);
+  }
+  if (sub === 'import') {
+    const f = pos[2];
+    if (!f || f === true || !fs.existsSync(f)) throw new Error('import <file.modiri> [--map old=new,...] [--replace]');
+    const pk = require('./golzar').entries(fs.readFileSync(f));
+    if (pk.kind !== 'modiri') throw new Error(`this is a ${pk.kind === 'project' ? 'whole project (.barare)' : `.${pk.kind}`} file, not a behavior (.modiri)`);
+    const e0 = pk.files.find((x) => x.name === 'modiri.json'), body = e0 ? JSON.parse(e0.data.toString('utf8')) : {};
+    if (!body.modiri || body.modiri > MODIRI_FORMAT) throw new Error(`a behavior from a newer rigkit (format ${body.modiri}): update rigkit`);
+    if (entry.exists && Object.keys(doc.nodes || {}).length && !opt.replace) throw new Error(`${entry.name} has a behavior already: --replace to put this one in its place (the old one is kept as a version)`);
+    const next = JSON.parse(JSON.stringify(body.doc || {}));
+    // Actors: a behavior made for one character plays this one; --map renames others.
+    const map = {};
+    for (const pair of opt.map && opt.map !== true ? String(opt.map).split(',') : []) { const [x, y] = pair.split('=').map((t) => t.trim()); if (!x || !y) throw new Error('--map old=new,old2=new2'); map[x] = y; }
+    if (!entry.project && (next.actors || []).length === 1 && !map[next.actors[0]]) map[next.actors[0]] = entry.name;
+    const ren = (n) => (n && map[n] ? map[n] : n);
+    next.actors = (next.actors || entry.actors).map(ren);
+    for (const n of Object.values(next.nodes || {})) for (const st of n.steps || []) if (st.actor) st.actor = ren(st.actor);
+    try { const ch0 = cfg.characters.find((c) => c.name === entry.name); if (ch0 && entry.exists) require('./versions').save(cfg.root, ch0, { note: `before using ${body.from || 'a shared'} behavior`, by: 'rigkit', auto: true }); } catch (e) { /* versions are a convenience */ }
+    OPS.saveBehavior(entry, next);
+    const r = BH.validate(next, ctx);
+    const res = { from: body.from, renamed: map, errors: r.errors, warnings: r.warnings };
+    return out(res, opt.json, () => [`${body.from || 'The file'}'s behavior is ${entry.name}'s now${Object.keys(map).length ? ` (${Object.entries(map).map(([x, y]) => `${x} plays as ${y}`).join(', ')})` : ''}; saved to ${where}`, ...r.errors.map((m) => `  error: ${m}`), ...r.warnings.map((m) => `  warning: ${m}`)].join('\n'));
   }
   // Edits: change the doc, then save it the way the Behavior tab's Save does.
   const save = (what) => {
