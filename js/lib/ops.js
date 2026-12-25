@@ -430,6 +430,21 @@ async function askBehavior(cfg, entry, doc, message, { history = [], expect } = 
   const answer = await A.ask(set, BA.prompt(ctx, doc, String(message || '').slice(0, 2000), history.slice(-8)), BA.schema(), 'rigkit_behavior');
   return { ...BA.normalize(answer, doc, ctx), by: set.label };
 }
+// Scenarios: from a written script, a proposed scenario (applied to a copy, not saved).
+async function askScenario(cfg, cfgFile, name, message, { history = [], expect } = {}) {
+  const SC = require('./scenario'), SA = require('./scenarioassist'), A = require('./assistant');
+  const s = SC.read(cfgFile, name);
+  const characters = cfg.characters.map((ch) => {
+    let states = [], inputs = {};
+    try { const st = require('./config').setupFor(cfg, ch); states = Object.keys(st.states); inputs = typeof st.inputs === 'function' ? st.inputs(ch.options || {}) : st.inputs || {}; } catch (e) { /* not drawn yet */ }
+    return { name: ch.name, states, inputs };
+  });
+  const others = SC.list(cfgFile).map((x) => x.name).filter((n) => n !== name && !SC.loops(cfgFile, name, n));
+  const set = chatFor(cfg, expect);
+  const answer = await A.ask(set, SA.prompt({ scenario: s, characters, others }, String(message || '').slice(0, 8000), history.slice(-8)), SA.schema(), 'rigkit_scenario');
+  const r = SA.normalize(answer, s, { apply: SC.apply, normalize: SC.normalize });
+  return { ...r, warnings: r.scenario ? SC.check(cfgFile, r.scenario) : [], by: set.label };
+}
 // "Anything" (the assistant's last area): a free-form task for the connected
 // agent, which does it with rigkit's MCP tools on the project's files (parts,
 // rig, anim, behavior, source, build), across every step. Only with an agent:
@@ -455,7 +470,7 @@ function coordinatorSchema() {
           type: 'object',
           properties: {
             do: { type: 'string', enum: COORD_ACTIONS },
-            name: S('new_character: the name, lowercase letters, digits and -'),
+            name: S('new_character: the name, lowercase letters, digits and -; ask scenarios: the scenario (made if new)'),
             kind: S('new_character: null for the project\'s views (the usual), or "topdown" to force a top-down character'),
             character: S('generate / use / ask: the character it is for (a new one by its name)'),
             prompt: S('generate: a complete image prompt for one image style: who the character is, the style, the look'),
@@ -468,8 +483,8 @@ function coordinatorSchema() {
             view: S('use: one of the project\'s views (named in the prompt), e.g. "front", "side"'),
             column: S('use: which view of a sheet with several side by side, "i/n" (e.g. "1/4" the first of four); null for the whole image'),
             row: S('use: which band of a sheet with rows, "i/n" from the top (e.g. "1/2": the views above a row of parts); null for all'),
-            area: S('ask: "parts", "animate" or "behavior"'),
-            message: S('ask: the instruction for that area\'s assistant; import: what the reference shows and why'),
+            area: S('ask: "parts", "animate", "behavior" or "scenarios"'),
+            message: S('ask: the instruction for that area\'s assistant (scenarios: the whole script, in the user\'s words); import: what the reference shows and why'),
           },
           required: ['do', 'name', 'kind', 'character', 'prompt', 'count', 'reference', 'references', 'url', 'licence', 'pick', 'view', 'column', 'row', 'area', 'message'],
           additionalProperties: false,
@@ -502,7 +517,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   const prompt = [
     'You are the coordinator in the rigkit studio, an app for making animated vector characters (drawn as SVG parts, rigged and animated).',
     `The project's characters: ${names.join(', ') || 'none yet'}. The user is on ${character ? `"${character}"` : 'no character'}, ${tab || 'generate'} tab${state ? `, state "${state}"` : ''}.`,
-    'The studio\'s areas: generate (reference images and style ideas for one character, made by the project\'s image provider), parts (the drawing: move, recolour, redraw, split parts, expressions), animate (states, keys, inputs), behavior (the behavior graph).',
+    'The studio\'s areas: generate (reference images and style ideas for one character, made by the project\'s image provider), parts (the drawing: move, recolour, redraw, split parts, expressions), animate (states, keys, inputs), behavior (the behavior graph), scenarios (several characters on one stage on a timeline: a script, scenes or narration become one, as an ask action with name and the script as message).',
     'Work that belongs to one area (redrawing or adding parts, a new expression, keying or retiming an animation, a behavior change) goes to that area as an ask action (area, character, message), so it shows in that area\'s chat, the user can follow and steer it there, and it runs at the effort the user set for that area (drawing usually high). Keep for yourself only planning, creating characters, imports and generate. When it isn\'t clear which area, or whether to hand it off, ask the user with choices.',
     'Break the request into actions the studio runs in order: new_character (name, kind), generate (character, prompt, count, reference: one action per style or idea; reference true starts from the chosen image; a new character can be generated for in the same answer), use (character, pick, view, column: set up one view of an image as what Parts draws over, then open Parts; one action per view), ask (area, character, message: an instruction for that area\'s own assistant).',
     (() => { try { const pv = require('./project').viewsOf(require('path').join(cfg.root || '.', 'rigkit.config.js')); return `The project's views (every character is drawn in these, left to right in a turnaround): ${pv.map((v) => `${v.name} (${v.kind})`).join(', ')}. A generate prompt that describes a turnaround asks for exactly these.`; } catch (e) { return ''; } })(),
@@ -528,7 +543,7 @@ async function coordinate(cfg, { message, character, tab, state, history = [], e
   const actions = [].concat(j.actions || []).filter((a) => a && COORD_ACTIONS.includes(a.do)).slice(0, 12).map((a) => ({
     do: a.do, name: str(a.name), kind: a.kind === 'topdown' ? 'topdown' : null, character: str(a.character), prompt: str(a.prompt),
     count: Math.max(1, Math.min(4, Math.round(+a.count || 1))), reference: a.reference === true, pick: str(a.pick),
-    view: str(a.view) || null, column: /^\d+\/\d+$/.test(a.column || '') ? a.column.split('/').map(Number) : null, area: ['parts', 'animate', 'behavior'].includes(a.area) ? a.area : null, message: str(a.message),
+    view: str(a.view) || null, column: /^\d+\/\d+$/.test(a.column || '') ? a.column.split('/').map(Number) : null, area: ['parts', 'animate', 'behavior', 'scenarios'].includes(a.area) ? a.area : null, message: str(a.message),
   })).filter((a) => (a.do === 'new_character' ? a.name : a.do === 'generate' ? a.prompt : a.do === 'use' ? a.view : a.area && a.message));
   return { reply: String(j.reply || ''), changed: [].concat(j.changed || []).map(String).slice(0, 40), choices: [].concat(j.choices || []).map(String).filter(Boolean).slice(0, 4), actions, by: set.label };
 }
@@ -560,4 +575,4 @@ function previewsOf(ch) {
   return fs.readdirSync(dir).filter((f) => /^preview-.*\.png$/.test(f)).sort().map((f) => ({ name: f, file: path.join(dir, f), at: fs.statSync(path.join(dir, f)).mtimeMs }));
 }
 
-module.exports = { importBrief, makeKey, dropKey, keyList, makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };
+module.exports = { askScenario, importBrief, makeKey, dropKey, keyList, makeVariant, pickVariant, dropVariant, variantList, sizeOf, layoutOf, saveLayout, svgText, saveSvg, revertShapes, keepShapes, setPathD, pathList, splitPart, mapD, transformPaths, layers, askAnim, mergeAnim, applyAnim, askParts, askBehavior, coordinate, coordinatorSchema, saveBehavior, previewsOf };

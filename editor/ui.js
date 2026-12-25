@@ -124,7 +124,7 @@
     return (await win({ title, body, buttons: [{ label: cancel, value: false }, { label: ok, value: true, primary: true, danger }] })) === true;
   }
 
-  // form({title, intro, fields: [{k, label, value, options, placeholder, title}], ok, check})
+  // form({title, intro, fields: [{k, label, value, options, placeholder, title, multiline, rows}], ok, check})
   // -> Promise of {k: value} (trimmed), or undefined on Cancel/Esc. check(values)
   // returns an error to keep the window open.
   function form({ title, intro = '', fields = [], ok = 'OK', check = null, wide = false }) {
@@ -134,6 +134,7 @@
       const l = document.createElement('label'); l.className = 'wrow'; if (x.title) l.title = x.title;
       l.innerHTML = `<span>${esc(x.label)}</span>` + (x.options
         ? `<select data-k="${esc(x.k)}">${x.options.map((o) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${v === x.value ? ' selected' : ''}>${esc(t)}</option>`; }).join('')}</select>`
+        : x.multiline ? `<textarea data-k="${esc(x.k)}" rows="${+x.rows || 6}" placeholder="${esc(x.placeholder || '')}" style="width:100%;min-width:min(560px,70vw);resize:vertical">${esc(x.value ?? '')}</textarea>`
         : `<input data-k="${esc(x.k)}" value="${esc(x.value ?? '')}" placeholder="${esc(x.placeholder || '')}" spellcheck="false">`);
       l.lastChild.setAttribute('aria-label', x.label);
       b.append(l);

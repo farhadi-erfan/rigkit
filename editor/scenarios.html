@@ -77,12 +77,20 @@
   <span class="sep"></span>
   <button class="b" id="undo" type="button" title="Undo (Ctrl/⌘ Z)" disabled>Undo</button>
   <button class="b" id="redo" type="button" title="Redo (Shift+Ctrl/⌘ Z)" disabled>Redo</button>
+  <span class="sep"></span>
+  <button class="b" id="asst" type="button" title="Give the assistant a script (scenes, narration, who does what) and it lays the scenario out; you see it here and Apply or Discard it">From a script…</button>
   <span class="grow"></span>
   <label class="hint"><input type="checkbox" id="safe"> Safe area</label>
   <button class="b" id="openPage" type="button" title="Open the scenario as a page of its own, to play full screen and record">Open player</button>
   <button class="b" id="share" type="button" title="Save the scenario as a file to bring into another project: with the scenarios inside it and its characters">Share…</button><button class="b" id="savePage" type="button" title="Save the scenario as one web page (characters, sound and all), to share or put on a site">Export page</button>
   <button class="b" id="saveVideo" type="button" title="Make a video of the scenario (each frame drawn, with its sound)">Export video</button>
   <a class="b" id="getVideo" hidden download>Download video</a>
+</div>
+<div class="tbar" id="propBar" role="status" style="display:none;background:var(--sel-bg, var(--panel));gap:8px">
+  <span id="propSay" class="grow" style="min-width:0"></span>
+  <button class="b" id="propMore" type="button">Details…</button>
+  <button class="b primary" id="propApply" type="button">Apply</button>
+  <button class="b" id="propDiscard" type="button">Discard</button>
 </div>
 <div class="main">
   <aside class="panel" id="left" aria-label="Characters">
@@ -169,6 +177,7 @@ function chars() {
 // ---- changes ----------------------------------------------------------------
 async function op(o, { keepSel = true } = {}) {
   if (!S) return;
+  if (PROP) return say('Apply or Discard the assistant\u2019s proposal first.');
   const before = S;
   try {
     OWN = Date.now();
@@ -642,6 +651,66 @@ $('share').onclick = async () => {
   location.assign(U(`/studio/scenario-hatami?name=${encodeURIComponent(NAME)}${v.chars === 'without' ? '&characters=0' : ''}`));
 };
 window.openScenario = (name) => loadList(name);
+
+// ---- the assistant: a script in, a proposed scenario out (shown here, saved only on Apply) ----
+let PROP = null, CHAT = {};
+function propShow() {
+  $('propBar').style.display = PROP ? '' : 'none';
+  if (!PROP) return;
+  const r = PROP.r;
+  $('propSay').textContent = `Showing the assistant\u2019s proposal: ${r.reply}${r.missing.length ? ` (${r.missing.length} thing${r.missing.length === 1 ? '' : 's'} missing)` : ''}`;
+}
+async function propDetails() {
+  if (!PROP) return;
+  const r = PROP.r, li = (x) => `<li>${esc(x)}</li>`;
+  const box = document.createElement('div');
+  box.innerHTML = `<p>${esc(r.reply)}</p>${r.beats.length ? `<p class="hint">The timeline</p><ul style="margin:0;padding-left:18px">${r.beats.map(li).join('')}</ul>` : ''}${r.missing.length ? `<p class="hint">What the script needs that the project doesn\u2019t have</p><ul style="margin:0;padding-left:18px">${r.missing.map(li).join('')}</ul>` : ''}${r.errors.length ? `<p class="hint">Steps that didn\u2019t work (left out)</p><ul style="margin:0;padding-left:18px">${r.errors.map(li).join('')}</ul>` : ''}${(r.warnings || []).length ? `<p class="hint">Notes</p><ul style="margin:0;padding-left:18px">${r.warnings.map(li).join('')}</ul>` : ''}`;
+  await UI.win({ title: 'The assistant\u2019s proposal', body: box, wide: true, buttons: [{ label: 'Close', value: true }] });
+}
+$('asst').onclick = async () => {
+  // (runScript below does the asking)
+  if (!NAME || !S) return say('Make or pick a scenario first: the assistant lays out the one open here.');
+  if (PROP) return say('Apply or Discard the proposal you have first.');
+  const ai = parent.studioAI && parent.studioAI(), c = ai && ai.chat;
+  const who = !c ? 'The assistant needs a rigkit project.' : c.kind === 'agent' ? `Sent to ${c.label} as a task: no paid request.` : c.kind === 'command' ? 'Uses your project\u2019s chat command.' : c.ready ? `${c.label}: one paid request.` : 'No assistant set up: connect your agent or add a key in the Project tab.';
+  const v = await UI.form({ title: `Lay out ${S.title || NAME} from a script`, ok: 'Send', wide: true, intro: `${esc(who)} Write the scenes, the narration or dialogue, and who does what. It uses this project\u2019s characters and their animations, and tells you what\u2019s missing.${S.actors.length || (S.nests || []).length ? ' It works on the scenario as it is; ask it to start over if you want.' : ''}`, fields: [{ k: 'text', label: 'Script', value: CHAT.last || '', multiline: true, rows: 10, placeholder: 'Scene 1: Pip walks in from the left and waves. Narrator: “Meet Pip.” …' }] });
+  if (!v || !String(v.text || '').trim()) return;
+  if (!c || (c.kind === 'provider' && !c.ready)) return say(who);
+  CHAT.last = v.text;
+  await runScript(v.text, c);
+};
+// The script to the assistant; its proposal shown here. -> its answer (or throws).
+async function runScript(text, c) {
+  const log = (CHAT[NAME] = CHAT[NAME] || []);
+  say(`Asking ${c ? c.label : 'the assistant'}…`); $('asst').disabled = true;
+  try {
+    const r = await parent.askServer(U('/studio/scenario-assist'), { name: NAME, message: text, history: log.slice(-8) });
+    log.push({ role: 'user', text }, { role: 'assistant', text: r.reply });
+    if (!r.scenario) { await UI.win({ title: 'The assistant', body: Object.assign(document.createElement('p'), { textContent: r.reply }), buttons: [{ label: 'OK', value: true }] }); return r; }
+    PROP = { r, saved: S };
+    S = r.scenario; SEL = null; T = 0;
+    await show(); propShow();
+    if (r.errors.length || r.missing.length) propDetails();
+    return r;
+  } catch (e) { say(`The assistant failed: ${e.message || e}`); throw e; }
+  finally { $('asst').disabled = false; }
+}
+// From the studio's assistant: a script for a scenario (made if there's none by that name).
+window.askScript = async (name, text) => {
+  if (PROP) throw new Error('a proposal is waiting in Scenarios: Apply or Discard it first');
+  name = String(name || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || 'scene';
+  if (!LIST.some((x) => x.name === name)) await api('/studio/scenario', { name, create: { width: 1920, height: 1080, fps: 24, duration: 10 } });
+  T = 0; await loadList(name);
+  return runScript(text, parent.studioAI && parent.studioAI() && parent.studioAI().chat);
+};
+$('propMore').onclick = propDetails;
+$('propApply').onclick = async () => {
+  if (!PROP) return;
+  const p = PROP; PROP = null; propShow();
+  try { await whole(S); HIST.push(p.saved); FUT = []; history(); say('Applied: Undo takes it back.'); }
+  catch (e) { PROP = p; propShow(); say(e.message); }
+};
+$('propDiscard').onclick = async () => { if (!PROP) return; S = PROP.saved; PROP = null; propShow(); await show(); say('Discarded.'); };
 $('savePage').onclick = () => { if (NAME) location.assign(U(`/studio/scenario-html?name=${encodeURIComponent(NAME)}&download=1`)); };
 $('saveVideo').onclick = async () => {
   if (!NAME) return;

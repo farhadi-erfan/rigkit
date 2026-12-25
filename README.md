@@ -786,6 +786,12 @@ A scenario is a sequence, like one in a video editor: several of the project's b
   - **What carries over:** the actor's timing and moves stay. The animations it plays are put on the new character by body part: the same part name, else the same role (an arm on an arm, whatever each calls it). Animations the new character already has stay its own, and anything that doesn't carry over is listed.
   - **Keep both** leaves the actor and adds a copy beside it, played by the new character. The Character box lists the characters that have played the part first, so you can switch back.
   - **Duplicate** makes another actor with the same motion.
+- **From a script:** **From a script…** in the Scenarios toolbar takes a written script (scenes, narration or dialogue, who does what) and has the assistant lay the open scenario out from it.
+  - **What it makes:** characters placed and walking, an animation clip each time a character's acting changes, captions for the lines, markers at the beats, and a little camera.
+  - **What it uses:** only the project's characters and their animations. What the script needs and the project doesn't have (a yawn, a prop) is listed, with what it used instead.
+  - **Reviewing it:** the proposal shows on the stage and timeline. **Apply** saves it (Undo takes it back) and **Discard** drops it.
+  - **Who answers:** the same assistant as the other tabs. Your connected agent costs nothing; a key is one paid request per script.
+  - **From the main Assistant:** asking it for a scene from a script hands the script to Scenarios, the same way it hands work to Parts or Animate.
 - **Dropping a character file anywhere** in the studio imports it.
 - **Command line** (`rigkit scenario`):
 

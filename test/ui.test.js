@@ -90,4 +90,11 @@ assert.ok(/pick\(vis\[0\], ev\.shiftKey\)/.test(editor), 'shift-click in Layers 
 assert.ok(/if \(ev\.shiftKey\) \{ pick\(n, true\)/.test(editor), 'shift-click on the stage adds to the selection');
 assert.ok(/for \(const \[e, l, t\] of drag\.at\)/.test(editor), 'dragging moves every selected part');
 assert.ok(/Shift\+click/.test(editor), 'the keys list names shift-click');
+// A top-level function is already window.<name>: "window.f = (...) => f(...)" replaces it with itself (endless calls).
+for (const f of fs.readdirSync(ED).filter((x) => /\.(html|js)$/.test(x))) {
+  const src = read(f);
+  for (const m of src.matchAll(/window\.(\w+)\s*=\s*\([^)]*\)\s*=>\s*(\w+)\(/g)) {
+    assert.ok(!(m[1] === m[2] && new RegExp(`(^|\\n)(async\\s+)?function\\s+${m[1]}\\b`).test(src)), `${f}: window.${m[1]} wraps the top-level function of the same name and calls itself forever`);
+  }
+}
 console.log('ui: ok');
