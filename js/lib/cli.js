@@ -550,6 +550,8 @@ function rolesOf(ch) {
 // it). -> {character, state, parts, missing, replaced, version, byRole} or {character, skipped}.
 // The shared animation file's format (.ezati): a newer one is refused with a note to update.
 const EZATI_FORMAT = 1;
+// The shared limb mapping's format (.ayish).
+const AYISH_FORMAT = 1;
 function carryState(cfg, ch, st, n, opts = {}) {
   const { setup, table } = stateTable(cfg, ch);
   const src = table[st];
@@ -874,6 +876,46 @@ function animCmd(argv) {
     const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
     walk(rig.views[view], null);
     const name = (r) => (r ? `${r.role}${r.side ? ` ${r.side}` : ''}` : '');
+    // A limb mapping as a shared file (.ayish): the choices made here, by view,
+    // for a character built the same way (same part names, same kinds of view).
+    const VKl = require('./viewkinds');
+    const kindOfView = (c, v) => { try { return VKl.kindOf(v, setupFor(cfg, c).viewKinds || {}); } catch (e) { return v; } };
+    if (pos[2] === 'export') {
+      const views = opt.view && opt.view !== true ? [view] : Object.keys(saved).filter((v) => rig.views[v]);
+      if (!views.length) throw new Error(`${ch.name} has no limb choices saved: the automatic mapping needs no file (set some with rigkit anim ${ch.name} limbs <part> <limb>)`);
+      const body = { ayish: AYISH_FORMAT, from: ch.name, views: {} };
+      for (const v of views) {
+        const l = []; const w = (n, parent) => { if (n.kind === 'part') { l.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) w(c, n.name); } }; w(rig.views[v], null);
+        const eff = M.mapParts(l, { map: saved[v] || {} });
+        body.views[v] = { kind: kindOfView(ch, v), saved: saved[v] || {}, follows: Object.fromEntries(l.map((p) => [p.name, name(eff[p.name])]).filter(([, r]) => r)) };
+      }
+      const outFile = path.resolve(String(opt.out || `${ch.name}-limbs.ayish`));
+      fs.writeFileSync(outFile, require('./golzar').pack([{ name: 'ayish.json', data: JSON.stringify(body, null, 2) + '\n' }], { kind: 'ayish', name: `${ch.name} limbs` }));
+      return say(`${ch.name}'s limb choices (${views.join(', ')}) saved to ${rel(outFile)}; rigkit anim <character> limbs import ${path.basename(outFile)} uses them on another character`);
+    }
+    if (pos[2] === 'import') {
+      const f = pos[3];
+      if (!f || f === true || !fs.existsSync(f)) throw new Error('limbs import <file.ayish> [--replace]');
+      const pk = require('./golzar').entries(fs.readFileSync(f));
+      if (pk.kind !== 'ayish') throw new Error(`this is a ${pk.kind === 'project' ? 'whole project (.barare)' : `.${pk.kind}`} file, not a limb mapping (.ayish)`);
+      const e0 = pk.files.find((x) => x.name === 'ayish.json'), body = e0 ? JSON.parse(e0.data.toString('utf8')) : {};
+      if (!body.ayish || body.ayish > AYISH_FORMAT) throw new Error(`a limb mapping from a newer rigkit (format ${body.ayish}): update rigkit`);
+      const res = [];
+      for (const [v0, m] of Object.entries(body.views || {})) {
+        // The same view by name, else one of the same kind (front, side…).
+        const v = rig.views[v0] ? v0 : vnames.find((x) => kindOfView(ch, x) === m.kind);
+        if (!v) { res.push({ from: v0, skipped: `${ch.name} has no ${m.kind || v0} view` }); continue; }
+        const l = []; const w = (n, parent) => { if (n.kind === 'part') { l.push(n.name); for (const c of n.children || []) w(c, n.name); } }; w(rig.views[v], null);
+        const have = new Set(l), set = {}, unknown = [];
+        for (const [part, role] of Object.entries(m.saved || {})) (have.has(part) ? (set[part] = role) : unknown.push(part));
+        saved[v] = { ...(opt.replace ? {} : saved[v] || {}), ...set };
+        if (!Object.keys(saved[v]).length) delete saved[v];
+        res.push({ from: v0, view: v, set: Object.keys(set), unknown });
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(saved, null, 2) + '\n');
+      return out({ from: body.from, views: res }, opt.json, () => res.map((r) => (r.skipped ? `${r.from}: skipped, ${r.skipped}` : `${r.view}${r.view !== r.from ? ` (from ${r.from})` : ''}: ${r.set.length} part${r.set.length === 1 ? '' : 's'} set${r.unknown.length ? `; ${ch.name} has no ${r.unknown.join(', ')}` : ''}`)).join('\n'));
+    }
     if (pos[2] && pos[2] !== true) {
       const part = pos[2], to = pos[3] === undefined || pos[3] === true ? null : String(pos[3]);
       if (!list.some((p) => p.name === part)) throw new Error(`${view} has no part "${part}" (rigkit anim ${ch.name} limbs --view ${view} lists them)`);
