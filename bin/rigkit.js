@@ -22,6 +22,11 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              scenarios: several characters on one stage on a timeline
                              (scenarios/<name>.json), like a video editor's sequences;
                              export a standalone page or a video. rigkit scenario --help
+  rigkit migrate [folder] [--out art.barare]
+                             the project as one project file (.barare), checked
+                             file for file against the folder; the folder stays
+  rigkit barare <file> info | ls | cat <path> | history <path> | unpack <folder>
+                             look inside a project file, or lay it out as files
   rigkit export <char> [--out f.golzar] [--no-history]
                              one character as a .golzar file (a zip): draw.py, rig,
                              parts, edits, poses, behavior, config entry; with its
@@ -705,6 +710,9 @@ try {
   }
   else if (cmd === 'scenario' || cmd === 'scenarios') {
     require('../js/lib/scenario').cmd(cmd === 'scenarios' && !args[1] ? ['list', ...args.slice(1)] : args.slice(1)).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'migrate' || cmd === 'barare') {
+    try { require('../js/lib/barare').cmd(args); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();
