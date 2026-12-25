@@ -119,7 +119,7 @@ Checks report and never decide art. A finding the user says is deliberate can be
 
 ## Moving a character between projects: `.golzar`
 
-One character is one `.golzar` file, a plain zip that any unzip tool opens. It holds:
+One character is one `.golzar` file, in the same container as a project file (`.barare`; `rigkit barare <file> ls` looks inside). Older `.golzar` files, which were zips, still import. It holds:
 - **The character:** its `draw.py`, rig, parts, studio edits, poses and behavior.
 - **Its config entry:** artboard and options. Code in the entry, such as functions, stays out, and the import says so.
 - **A manifest:** its views and their kinds, states, and the rigkit version.
@@ -1062,6 +1062,7 @@ rigkit barare art.barare unpack ./out   # lay it out as files again
   - What changes there is saved back into the project file: after each command, and every moment while the studio or the agent server runs.
   - Changes made in the project file elsewhere come back into the copy.
   - If a folder has several project files, pick one with `--project <file>`.
+- **rigkit's working state** (agent tasks, chat, versions, the change log) is kept inside the project file too, in its own tables.
 - **Builds** go to the project's own `rigkit-build` (or the config's `out`), as before, and stay out of the project file.
 - **Paths to rigkit's own code** (a config's presets, `draw.py`'s python folder) are kept neutral inside the file, so a project doesn't depend on where rigkit is installed.
 - **Clashes:** when the same setting changed in the file and in the copy, the file's version wins. Yours is kept beside it as `<file>.mine`, and rigkit says so.

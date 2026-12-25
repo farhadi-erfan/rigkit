@@ -28,7 +28,7 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
   rigkit barare <file> info | ls | cat <path> | history <path> | unpack <folder>
                              look inside a project file, or lay it out as files
   rigkit export <char> [--out f.golzar] [--no-history]
-                             one character as a .golzar file (a zip): draw.py, rig,
+                             one character as a .golzar file: draw.py, rig,
                              parts, edits, poses, behavior, config entry; with its
                              history (gallery, references, assistant chats) unless
                              --no-history
