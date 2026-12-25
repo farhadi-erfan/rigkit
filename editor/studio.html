@@ -2683,6 +2683,7 @@ async function askServer(url, body) {
   }
 }
 window.askServer = askServer;
+window.studioAI = () => AI; // the Scenarios tab (a frame) asks who answers
 
 // ---- one assistant for the whole pipeline: a drawer on the right, opened from the header ----
 // Areas: Generate (images), Parts, Animate, Behavior, and Anything (only with a
@@ -2690,11 +2691,11 @@ window.askServer = askServer;
 // The area follows the tab; picking an area goes to its tab, where its
 // proposals show.
 const AREA_OF = { generate: 'generate', parts: 'parts', rig: 'parts', animate: 'animate', behavior: 'behavior', build: 'any' };
-const AREA_NAME = { any: 'The coordinator', generate: 'Generate', parts: 'Parts', animate: 'Animate', behavior: 'Behavior' };
+const AREA_NAME = { any: 'The coordinator', generate: 'Generate', parts: 'Parts', animate: 'Animate', behavior: 'Behavior', scenarios: 'Scenarios' };
 const TAB_OF = { generate: 'generate', parts: 'parts', animate: 'animate', behavior: 'behavior' };
 let AREA = null;
 const agentOn = () => !!(AI && AI.chat && AI.chat.kind === 'agent');
-window.asstOpen = (a, o) => asstOpen(a, o);
+// (asstOpen is a top-level function, so frames reach it as parent.asstOpen.)
 async function asstOpen(area, { focus = true } = {}) {
   $('asst').hidden = false; $('asstBtn').setAttribute('aria-expanded', 'true');
   await setArea(area || AREA || 'any', { focus });
@@ -2872,7 +2873,6 @@ async function importScenario(f) {
 }
 // A shared behavior as the open character's own (or the behavior open in the
 // Behavior tab): its one character plays as this one. Asks before replacing.
-window.importBehavior = (f, t) => importBehavior(f, t);
 async function importBehavior(f, target) {
   const who = target || (tab === 'behavior' && window.behaviorTarget && window.behaviorTarget()) || (cur && cur.name);
   if (!who) { toast('Open a character first: the behavior goes on it.'); return null; }
@@ -2966,7 +2966,7 @@ function xHeader() {
   saveChats();
   const c = AI && AI.chat;
   const who = !c ? 'nothing' : c.kind === 'agent' ? `<b>${esc(c.label)}</b>, which can also do the work itself with rigkit's tools` : c.kind === 'provider' ? (c.ready ? `<b>${esc(c.label)}</b> (each message is a paid request)` : `nothing yet: it needs ${esc(keyWords(c.needs))} (Project tab)`) : `<b>${esc(c.label)}</b>`;
-  $('xChatWho').innerHTML = `Across the whole project: it creates characters, asks Generate for images (your image provider, paid per image), and hands work to Parts, Animate and Behavior, which you can follow in their tabs. Answered by ${who}.`;
+  $('xChatWho').innerHTML = `Across the whole project: it creates characters, asks Generate for images (your image provider, paid per image), and hands work to Parts, Animate, Behavior and Scenarios, which you can follow in their tabs. Answered by ${who}.`;
   $('xChatSend').disabled = !c || (c.kind === 'provider' && !c.ready); // open while it works: new messages reach the running task
   const log = $('xChatLog'); log.innerHTML = '';
   for (const m of XCHAT) {
@@ -3094,6 +3094,14 @@ async function runActions(actions, msg) {
         $('genFrame').contentWindow.location.reload();
         await partsTo(c.dir);
         note(`✓ ${who}'s ${(used && used.view) || a.view} view is ready to draw over (Parts)`);
+      } else if (a.do === 'ask' && a.area === 'scenarios') {
+        busyText(`Scenarios: ${a.message.slice(0, 60)}…`);
+        show('scenarios');
+        const fr = $('scFrame');
+        for (let i = 0; i < 50 && !(fr.contentWindow && fr.contentWindow.askScript); i++) await new Promise((ok) => setTimeout(ok, 200));
+        await new Promise((ok) => setTimeout(ok, 400));
+        const r = await fr.contentWindow.askScript(a.name || 'scene', a.message);
+        note(`✓ asked Scenarios: ${(r && r.reply) || a.message.slice(0, 80)}${r && r.scenario ? '; its proposal is on the timeline: Apply or Discard it there' : ''}`);
       } else if (a.do === 'ask') {
         const who = a.character || (cur && cur.name);
         busyText(`${AREA_NAME[a.area]}: ${a.message.slice(0, 60)}…`);

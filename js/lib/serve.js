@@ -745,6 +745,13 @@ async function studio(req, res, p, configFile, root) {
       fs.writeFileSync(path.join(SC.assetsOf(configFile, name), f), buf);
       return json({ file: f });
     }
+    if (p === '/studio/scenario-assist' && req.method === 'POST') {
+      // {name, message, history, expect}: the assistant's proposal for the scenario (not saved).
+      const a = await body();
+      const r = await OPS.askScenario(cfg, configFile, a.name, a.message, { history: a.history || [], expect: a.expect });
+      if (r.scenario) r.scenario = withNested(r.scenario);
+      return json(r);
+    }
     if (p === '/studio/scenario-hatami') {
       // GET ?name= downloads the scenario as a .hatami (with what's inside and its characters; &characters=0 without);
       // POST the file to bring one in.
