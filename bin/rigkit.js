@@ -26,6 +26,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              a project file's edits: undo one (the last by
                              default), or take the whole project back to just
                              after one (both are edits you can undo)
+  rigkit git setup | clashes | take <path> mine|theirs
+                             readable git diffs and merges for project files;
+                             a merge takes what one side changed, merges JSON field
+                             by field, and lists what both changed to choose
   rigkit files open <character> [--to dir] | status | save [--no-build] | close [--force]
                              one character of a project file as plain files to edit;
                              save checks them (they must parse and build) and takes
@@ -619,7 +623,7 @@ function skill() {
 // A project kept as one file (.barare): commands work on its working copy
 // (.rigkit/work, workcopy.js), laid out before and saved back after. --project
 // names the file when a folder has several.
-if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home', 'projects'].includes(cmd)) {
+if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home', 'projects', 'git'].includes(cmd)) {
   const named = opt('--project');
   if (named) args.splice(args.indexOf('--project'), 2);
   const at = ['editor', 'mcp'].includes(cmd) ? positional()[0] : null;
@@ -766,6 +770,14 @@ try {
       const HI = require('../js/lib/history');
       const r = HI.run(HI.fileFor('.'), positional().slice(0), { by: 'cli', limit: +opt('--limit', 30) || 30 });
       console.log(flag('--json') ? JSON.stringify(r.data, null, 1) : r.text);
+    } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+  }
+  else if (cmd === 'git') {
+    // Readable diffs and merges for project files (gitview.js); git calls textconv and merge itself.
+    try {
+      let file = null;
+      try { file = require('../js/lib/workcopy').find(process.cwd(), opt('--project')); } catch (e) { /* several: name one */ }
+      process.exitCode = require('../js/lib/gitview').cmd(args.slice(1).filter((a, i, l) => a !== '--project' && l[i - 1] !== '--project'), { file });
     } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'files') {

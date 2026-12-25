@@ -72,14 +72,45 @@ const toCopy = (rel, buf) => (POINTED.test(rel) && isText(rel) ? Buffer.from(poi
 const workOf = (file) => path.join(path.dirname(path.resolve(file)), '.rigkit', 'work');
 
 // What the copy held at the last sync: {path -> {rev, hash}} (hash of the file as written to the copy).
-function seen(p, work) {
-  p.db.exec('CREATE TABLE IF NOT EXISTS copies(folder TEXT NOT NULL, path TEXT NOT NULL, rev INTEGER NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(folder, path))');
-  return new Map(p.db.prepare('SELECT path, rev, hash FROM copies WHERE folder = ?').all(work).map((r) => [r.path, { rev: r.rev, hash: r.hash }]));
+// What's laid out in a folder (the working copy, a files view): per path, the
+// revision and content hash of the entry it came from, and its bytes' hash.
+// Kept beside the project file in .rigkit/ (per machine, never committed): if
+// it lived in the .barare, switching git branches would bring back another
+// time's notes, and an old branch's files would be saved over the new one.
+const COPIES = new Map();
+function copiesDb(file) {
+  const f = path.join(path.dirname(path.resolve(file)), '.rigkit', 'copies.sqlite');
+  if (COPIES.has(f)) return COPIES.get(f);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const db = new (B.sqlite().DatabaseSync)(f);
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS copies(folder TEXT NOT NULL, path TEXT NOT NULL, rev INTEGER NOT NULL, hash TEXT NOT NULL, ehash TEXT, PRIMARY KEY(folder, path))');
+  COPIES.set(f, db);
+  return db;
 }
-function mark(p, work, rel, rev, hash) {
-  if (rev == null) p.db.prepare('DELETE FROM copies WHERE folder = ? AND path = ?').run(work, rel);
-  else p.db.prepare('INSERT INTO copies(folder, path, rev, hash) VALUES(?, ?, ?, ?) ON CONFLICT(folder, path) DO UPDATE SET rev = excluded.rev, hash = excluded.hash').run(work, rel, rev, hash);
+function seen(p, folder) {
+  const db = copiesDb(p.file);
+  let rows = db.prepare('SELECT path, rev, hash, ehash FROM copies WHERE folder = ?').all(folder);
+  // Notes from before they moved out of the project file: taken once, then dropped from it.
+  if (!rows.length) {
+    let old = [];
+    try { old = p.db.prepare('SELECT path, rev, hash FROM copies WHERE folder = ?').all(folder); } catch (e) { /* none */ }
+    if (old.length) {
+      const now = new Map(p.list().map((e) => [e.path, e]));
+      for (const r of old) { const e = now.get(r.path); mark(p, folder, r.path, r.rev, r.hash, e && e.rev === r.rev ? e.hash : null); }
+      try { p.db.prepare('DELETE FROM copies WHERE folder = ?').run(folder); } catch (e) { /* read-only */ }
+      rows = db.prepare('SELECT path, rev, hash, ehash FROM copies WHERE folder = ?').all(folder);
+    }
+  }
+  return new Map(rows.map((r) => [r.path, { rev: r.rev, hash: r.hash, ehash: r.ehash }]));
 }
+function mark(p, folder, rel, rev, hash, ehash = null) {
+  const db = copiesDb(p.file);
+  if (rev == null) db.prepare('DELETE FROM copies WHERE folder = ? AND path = ?').run(folder, rel);
+  else db.prepare('INSERT INTO copies(folder, path, rev, hash, ehash) VALUES(?, ?, ?, ?, ?) ON CONFLICT(folder, path) DO UPDATE SET rev = excluded.rev, hash = excluded.hash, ehash = excluded.ehash').run(folder, rel, rev, hash, ehash);
+}
+function forget(p, folder) { copiesDb(p.file).prepare('DELETE FROM copies WHERE folder = ?').run(folder); }
+// The same entry it was laid out from (a revision number alone can repeat on another git branch).
+const sameEntry = (w, e) => w && (w.ehash ? w.ehash === e.hash : w.rev === e.rev);
 function write(work, rel, buf) { const f = path.join(work, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); }
 
 // Saves the copy's changes, then lays out the project file's -> {saved, merged, removed, written, deleted, clashes}.
@@ -92,16 +123,25 @@ function sync(file, { by = 'rigkit' } = {}) {
     const was = seen(p, work);
     // 1. What changed in the copy goes in.
     const here = new Set(B.contentOf(work));
+    const entries = new Map(p.list().map((e) => [e.path, e]));
     for (const rel of here) {
       const abs = path.join(work, ...rel.split('/'));
       const buf = fs.readFileSync(abs), h = B.hashOf(buf), w = was.get(rel);
       if (w && w.hash === h) continue;
+      if (!w && entries.has(rel)) {
+        // Laid out before any notes were kept here: the same as the file, or kept aside as yours.
+        // (Compared as stored: the paths to rigkit's code in a copy depend on where it is.)
+        const e = entries.get(rel), stored = toStore(rel, buf, path.dirname(abs));
+        if (B.hashOf(Buffer.isBuffer(stored) ? stored : Buffer.from(stored)) !== e.hash) { fs.writeFileSync(abs + '.mine', buf); out.clashes.push({ path: rel, message: `${rel} in the working copy didn't match the project file, which wins.` }); }
+        mark(p, work, rel, -1, ''); // laid out below
+        continue;
+      }
       try {
         const r = p.put(rel, toStore(rel, buf, path.dirname(abs)), { by, base: w ? w.rev : 0 });
         if (r.merged) out.merged.push(rel); else if (r.changed) out.saved.push(rel);
         const now = toCopy(rel, p.get(rel, { as: 'buffer' }).data);
         if (!now.equals(buf)) write(work, rel, now);
-        mark(p, work, rel, r.rev, B.hashOf(now));
+        mark(p, work, rel, r.rev, B.hashOf(now), p.db.prepare('SELECT hash FROM entries WHERE path = ?').get(rel).hash);
       } catch (e) {
         if (e.code !== 'conflict') throw e;
         fs.writeFileSync(abs + '.mine', buf); // yours, kept beside it
@@ -118,10 +158,10 @@ function sync(file, { by = 'rigkit' } = {}) {
     for (const e of p.list()) {
       inFile.add(e.path);
       const w = now.get(e.path);
-      if (w && w.rev === e.rev) continue;
+      if (sameEntry(w, e)) { if (!w.ehash) mark(p, work, e.path, w.rev, w.hash, e.hash); continue; }
       const buf = toCopy(e.path, p.blob(e.hash));
       write(work, e.path, buf);
-      mark(p, work, e.path, e.rev, B.hashOf(buf));
+      mark(p, work, e.path, e.rev, B.hashOf(buf), e.hash);
       out.written.push(e.path);
     }
     for (const [rel] of now) if (!inFile.has(rel)) { fs.rmSync(path.join(work, ...rel.split('/')), { force: true }); mark(p, work, rel, null); out.deleted.push(rel); }
@@ -150,4 +190,4 @@ function find(dir = process.cwd(), named) {
   return l.length ? path.join(dir, l[0]) : null;
 }
 
-module.exports = { sync, find, workOf, neutral, pointed, rigkitRoot, toStore, toCopy, KIT };
+module.exports = { seen, mark, forget, sameEntry, sync, find, workOf, neutral, pointed, rigkitRoot, toStore, toCopy, KIT };
