@@ -105,7 +105,10 @@ function write(cfgFile, s) {
   if (fs.existsSync(f)) {
     const keep = path.join(path.dirname(cfgFile), '.rigkit', 'scenarios');
     fs.mkdirSync(keep, { recursive: true });
-    fs.copyFileSync(f, path.join(keep, `${n.name}.${Date.now()}.json`));
+    // Named by time; two saves in the same millisecond get the next number, not the same file.
+    let at = Date.now();
+    while (fs.existsSync(path.join(keep, `${n.name}.${at}.json`))) at++;
+    fs.copyFileSync(f, path.join(keep, `${n.name}.${at}.json`));
     const old = fs.readdirSync(keep).filter((x) => x.startsWith(n.name + '.') && /^\d+$/.test(x.slice(n.name.length + 1, -5))).sort();
     for (const x of old.slice(0, Math.max(0, old.length - 20))) fs.rmSync(path.join(keep, x), { force: true });
   }
@@ -170,8 +173,20 @@ function apply(s, op) {
       for (const [k, v] of Object.entries(op.values || {})) {
         if (!['character', 'x', 'y', 'width', 'scale', 'rot', 'opacity', 'z', 'flip', 'blendMs', 'id'].includes(k)) throw new Error(`${k} isn't an actor setting`);
         if (k === 'id') { if (!NAME.test(v) || taken(s, v)) throw new Error(`can't rename ${a.id} to ${v}`); a.id = v; continue; }
+        // The characters this slot has had stay listed, so it can switch back.
+        if (k === 'character' && v !== a.character) a.cast = [...new Set([...(a.cast || []), a.character, v])];
         a[k] = k === 'character' ? v : k === 'flip' ? v === true || v === 'true' : num(v, k);
       }
+      return s;
+    }
+    case 'actor-dup': {
+      // Another slot with the same motion (to play two characters side by side).
+      const a = actorOf(s, op.id), id = op.as || `${a.id}-2`;
+      if (!NAME.test(id) || taken(s, id)) throw new Error(`can't make a copy called ${id}`);
+      const b = JSON.parse(JSON.stringify(a));
+      b.id = id; if (op.character) { b.cast = [...new Set([...(b.cast || []), b.character, op.character])]; b.character = op.character; }
+      if (op.dx != null) b.x = r3(b.x + num(op.dx, 'dx'));
+      s.actors.splice(s.actors.indexOf(a) + 1, 0, b);
       return s;
     }
     case 'actor-rm': { actorOf(s, op.id); s.actors = s.actors.filter((a) => a.id !== op.id); return s; }
@@ -257,6 +272,36 @@ function apply(s, op) {
     }
     default: throw new Error(`no operation "${op.do}"`);
   }
+}
+
+// ---- replacing a slot's character --------------------------------------------
+// The animations a slot plays, put on another character: the ones it already
+// has stay its own; the rest are copied from the slot's character by body
+// part (same name, else same role). -> {states: [{state, how, parts?, missing?}], problems}
+function carryTo(cfgFile, s, id, character) {
+  const C = require('./cli'), cfg = require('./config').load(cfgFile);
+  const a = actorOf(s, id);
+  if (!cfg.characters.some((c) => c.name === character)) throw new Error(`there's no character called ${character}`);
+  if (a.character === character) return { states: [], problems: [] };
+  const from = cfg.characters.find((c) => c.name === a.character);
+  const states = [...new Set(a.clips.map((c) => c.state))];
+  const out = { states: [], problems: [] };
+  for (const st of states) {
+    if (!from) { out.problems.push(`${a.character} isn't in the project any more, so ${st} can't be copied`); continue; }
+    const r = C.carryState(cfg, from, st, character, {});
+    if (r.skipped && /has a "/.test(r.skipped)) out.states.push({ state: st, how: 'its own' });
+    else if (r.skipped) { out.states.push({ state: st, how: 'not carried' }); out.problems.push(`${st}: ${r.skipped}`); }
+    else {
+      out.states.push({ state: st, how: 'copied', parts: r.parts.length, missing: r.missing, byRole: r.byRole });
+      if (r.missing.length) out.problems.push(`${st}: ${character} has nothing matching ${r.missing.join(', ')}, so those stay still`);
+      if (r.note) out.problems.push(r.note);
+    }
+  }
+  // Its built art plays what it now has (and a character just imported has none yet).
+  if (out.states.some((x) => x.how === 'copied') || !fs.existsSync(path.join(cfg.out, character + '.rigkit.js'))) {
+    try { require('child_process').execFileSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'build', character, '--config', cfgFile], { stdio: 'pipe' }); } catch (e) { out.problems.push(`${character} didn't build: ${String(e.stderr || e.message).trim().split('\n').pop()}`); }
+  }
+  return out;
 }
 
 // ---- export ----------------------------------------------------------------
@@ -412,6 +457,12 @@ rigkit scenario set <name> --title t | --width w | --height h | --fps n | --dura
                  | --backdrop-box "x,y,width,height" (where the picture goes, stage px; "" fills the frame)
 rigkit scenario actor <name> add <character> [--id id] [--x px] [--y px] [--width px] [--state s]
 rigkit scenario actor <name> set <id> [--x] [--y] [--width] [--scale] [--rot] [--opacity] [--z] [--flip true|false] [--character c] [--rename id]
+rigkit scenario actor <name> replace <id> <character> [--keep] [--id copy-id]
+                 (another character plays this actor's part: its timing stays, and the animations
+                  it uses are put on the new character by body part, same name or same role; ones
+                  the new character already has stay its own. --keep leaves this actor and adds a
+                  copy beside it playing the new character. The actor remembers who played it.)
+rigkit scenario actor <name> dup <id> [--id copy-id] [--character c]
 rigkit scenario actor <name> rm <id>
 rigkit scenario effect <name> add <id> --picture file | --text "…" | --box   [--x px] [--y px] [--width px] [--height px]
                  [--size px] [--color c] [--fill c] [--line c] [--line-width px] [--radius px|50%] [--z n] [--screen]
@@ -437,7 +488,7 @@ rigkit scenario frame <name> <t> --out frame.png`;
 async function cmd(argv, { config } = {}) {
   const C = require('./cli');
   const { pos, opt } = C.parseArgs(argv);
-  C.checkFlags(opt, new Set(['config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world']), 'rigkit scenario');
+  C.checkFlags(opt, new Set(['keep', 'config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world']), 'rigkit scenario');
   const cfgFile = path.resolve(opt.config || config || 'rigkit.config.js');
   const [sub, name, ...rest] = pos;
   const say = (text, data) => (opt.json ? console.log(JSON.stringify(data !== undefined ? data : { ok: true, text }, null, 2)) : console.log(text));
@@ -496,13 +547,23 @@ async function cmd(argv, { config } = {}) {
     const [what, who] = rest;
     if (what === 'add') return save(apply(s, { do: 'actor-add', character: who, id: opt.id, x: opt.x, y: opt.y, width: opt.width, state: opt.state || statesOf(cfgFile, who)[0] }), `${name}: added ${opt.id || who}`);
     if (what === 'rm') return save(apply(s, { do: 'actor-rm', id: who }), `${name}: removed ${who}`);
+    if (what === 'replace') {
+      const to = rest[2];
+      if (!who || !to) throw new Error('rigkit scenario actor <name> replace <actor> <character> [--keep]');
+      const r = carryTo(cfgFile, s, who, to);
+      const n = opt.keep ? apply(s, { do: 'actor-dup', id: who, character: to, as: opt.id || `${who}-${to}`.slice(0, 40), dx: Math.round(s.width / 6) }) : apply(s, { do: 'actor-set', id: who, values: { character: to } });
+      const lines = r.states.map((x) => `  ${x.state}: ${x.how === 'its own' ? `${to}'s own` : x.how === 'copied' ? `copied (${x.parts} parts${x.byRole ? `, ${Object.keys(x.byRole).length} by role` : ''})` : 'not carried'}`);
+      const saved = write(cfgFile, n);
+      return say([`${name}: ${opt.keep ? `a copy of ${who} plays ${to}` : `${who} now plays ${to}`}`, ...lines, ...r.problems.map((p) => `note: ${p}`)].join('\n'), { ok: true, ...r, scenario: saved });
+    }
+    if (what === 'dup') return save(apply(s, { do: 'actor-dup', id: who, as: opt.id, character: opt.character }), `${name}: copied ${who}`);
     if (what === 'set') {
       const values = {};
       for (const k of ['x', 'y', 'width', 'scale', 'rot', 'opacity', 'z', 'flip', 'character']) if (opt[k] != null) values[k] = opt[k];
       if (opt.rename) values.id = opt.rename;
       return save(apply(s, { do: 'actor-set', id: who, values }), `${name}: ${who} set ${Object.keys(values).join(', ')}`);
     }
-    throw new Error('rigkit scenario actor <name> add|set|rm …');
+    throw new Error('rigkit scenario actor <name> add|set|replace|dup|rm …');
   }
   if (sub === 'effect' || sub === 'overlay') {
     const [what, id] = rest;
@@ -563,4 +624,4 @@ async function cmd(argv, { config } = {}) {
   throw new Error(USAGE);
 }
 
-module.exports = { FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };
+module.exports = { carryTo, FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };

@@ -189,5 +189,22 @@
     return win({ title, body: t, buttons: [{ label: 'Close', value: true, primary: true }] });
   }
 
-  window.UI = { esc, fmt, scrub, typeIn, wireHot, hot, toast, win, confirm, form, menu, shortcuts };
+  // Dropping a character file (.golzar) anywhere imports it: the studio page
+  // does it (window.rigkitImport); a page inside it passes the file up. A page
+  // can take a drop itself first (UI.onCharacterDrop(fn): fn(file, event) -> true when handled).
+  const isChar = (f) => /\.(golzar|zip)$/i.test(f.name || '');
+  const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  let ownDrop = null;
+  function onCharacterDrop(fn) { ownDrop = fn; }
+  function importer() { try { if (window.rigkitImport) return window.rigkitImport; if (window.parent !== window && window.parent.rigkitImport) return window.parent.rigkitImport; } catch (e) { /* another origin */ } return null; }
+  if (typeof addEventListener === 'function') addEventListener('dragover', (e) => { if (hasFiles(e) && importer() && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  if (typeof addEventListener === 'function') addEventListener('drop', async (e) => {
+    if (!hasFiles(e) || e.defaultPrevented) return;
+    const files = [...e.dataTransfer.files].filter(isChar), imp = importer();
+    if (!files.length || !imp) return;
+    e.preventDefault();
+    for (const f of files) { if (ownDrop && (await ownDrop(f, e))) continue; await imp(f); }
+  });
+
+  window.UI = { esc, fmt, scrub, typeIn, wireHot, hot, toast, win, confirm, form, menu, shortcuts, onCharacterDrop };
 })();

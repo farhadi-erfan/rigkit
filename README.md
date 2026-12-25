@@ -782,12 +782,19 @@ A scenario is a sequence, like one in a video editor: several of the project's b
 - **Export:**
   - **Open player** and **Export page** make one self-contained web page, with the characters, sound and all inlined. Play it full screen to record the screen, or put it on a site. `?t=2.5` opens it at a moment, `?captions=0` hides captions, and `window.show(t)` seeks it from a script.
   - **Export video** draws every frame in Chromium and makes an MP4 with the sound, using ffmpeg. It needs `rigkit render --setup` once, plus ffmpeg on the PATH.
+- **Replace a character:** pick another character for an actor (its Character box), or drop a character file (`.golzar`) on the actor's row or on it on the stage.
+  - **What carries over:** the actor's timing and moves stay. The animations it plays are put on the new character by body part: the same part name, else the same role (an arm on an arm, whatever each calls it). Animations the new character already has stay its own, and anything that doesn't carry over is listed.
+  - **Keep both** leaves the actor and adds a copy beside it, played by the new character. The Character box lists the characters that have played the part first, so you can switch back.
+  - **Duplicate** makes another actor with the same motion.
+- **Dropping a character file anywhere** in the studio imports it.
 - **Command line** (`rigkit scenario`):
 
 ```bash
 rigkit scenario new intro --duration 8 --width 1920 --height 1080 --fps 24
 rigkit scenario actor intro add cat --x 600              # starts in idle; --y is where its feet stand
 rigkit scenario clip intro cat 2 wave                    # cat plays wave from 2s ("-" removes)
+rigkit scenario actor intro replace cat mouse            # mouse plays cat's part: same timing, cat's animations put on mouse
+rigkit scenario actor intro replace cat mouse --keep     # …or keep cat and add mouse beside it
 rigkit scenario key intro cat x 3 1200 --ease back       # actor x y scale rot opacity z, or an input
 rigkit scenario key intro camera zoom 4 1.4              # camera x y zoom rot shake
 rigkit scenario caption intro 2 "Hello" --dur 2

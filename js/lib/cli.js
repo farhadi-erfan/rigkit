@@ -524,6 +524,71 @@ function tOf(v, frames) {
 }
 const keysText = (v, frames) => (typeof v === 'number' ? `${+v.toFixed(3)} (held)` : v.map((k) => `${Math.round(k.t * frames)}f:${+k.v.toFixed(3)}${k.ease && k.ease !== 'inout' ? ` ${k.ease}` : ''}`).join('  '));
 
+// Body parts by role ('forearm|L', 'head|'), per character, over all its views,
+// with its saved limbs (edits/limbs.json): {name -> key} and {key -> [names]}.
+function rolesOf(ch) {
+  const M = require('./mocap'), rig = readRig(ch), byName = {}, byKey = {};
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(path.join(path.dirname(ch.rig), 'edits', 'limbs.json'), 'utf8')) || {}; } catch (e) { /* none */ }
+  for (const [view, root] of Object.entries(rig.views || {})) {
+    const list = [];
+    const walk = (n, parent) => { if (n.kind === 'part') { list.push({ name: n.name, parent, pivot: n.pivot }); for (const c of n.children || []) walk(c, n.name); } };
+    walk(root, null);
+    const m = M.mapParts(list, { map: saved[view] || {} });
+    for (const [name, r] of Object.entries(m)) {
+      if (!r || !r.role) continue;
+      const key = `${r.role}|${r.side || ''}`;
+      byName[name] = { key, view };
+      (byKey[key] = byKey[key] || []).push({ name, view });
+    }
+  }
+  return { byName, byKey };
+}
+
+// One state of ch onto another character: parts with the same name first, then
+// parts with the same role (its forearm onto their forearm, whatever each calls
+// it). -> {character, state, parts, missing, replaced, version, byRole} or {character, skipped}.
+function carryState(cfg, ch, st, n, { as = st, only = null, scale = 1, replace = false } = {}) {
+  const { setup, table } = stateTable(cfg, ch);
+  const src = table[st];
+  if (!src) return { character: n, skipped: `${ch.name} has no "${st}" state` };
+  const V = require('./versions'), root = cfg.root;
+  const t = charOf(cfg, n);
+  try {
+    const tParts = new Set(Object.keys(require('./states').partsOf(readRig(t))));
+    const tSetup = stateTable(cfg, t).setup, tEdits = E.read(t, 'poses');
+    const exists = !!tSetup.states[as];
+    if (exists && !replace) return { character: n, skipped: `has a "${as}" state already (--replace to overwrite its keys, or --as another name)` };
+    let R = null; // roles, worked out only when a name doesn't match
+    const parts = {}, missing = [], byRole = {};
+    for (const [p, chs] of Object.entries(src.parts || {})) {
+      if (only && !only.has(p)) continue;
+      let to = tParts.has(p) ? p : null;
+      if (!to) {
+        R = R || { from: rolesOf(ch), to: rolesOf(t) };
+        const mine = R.from.byName[p], theirs = mine && (R.to.byKey[mine.key] || []).filter((x) => tParts.has(x.name) && !parts[x.name]);
+        if (theirs && theirs.length) { to = (theirs.find((x) => x.view === mine.view) || theirs[0]).name; byRole[p] = to; }
+      }
+      if (!to) { missing.push(p); continue; }
+      parts[to] = {};
+      // A channel is a list of keys or one value held through the state.
+      const sc = (v) => (typeof v === 'number' ? +(v * scale).toFixed(3) : v);
+      for (const [c, keys] of Object.entries(chs)) parts[to][c] = (c === 'x' || c === 'y') && scale !== 1 ? (Array.isArray(keys) ? keys.map((k) => (k && typeof k === 'object' ? { ...k, v: sc(k.v) } : sc(k))) : sc(keys)) : keys;
+    }
+    if (!Object.keys(parts).length) return { character: n, skipped: `shares no parts with ${ch.name}'s ${st}${missing.length ? ` (it has none of ${missing.join(', ')})` : ''}` };
+    const before = V.save(root, t, { note: `before copying ${ch.name}'s ${st}`, by: 'rigkit', auto: true });
+    const poses = JSON.parse(JSON.stringify(tEdits));
+    const view = (setup.states[st] || {}).view;
+    poses[as] = { ...(poses[as] || {}), frames: src.frames, loop: !!src.loop, ...(view && !exists ? { view } : {}), parts: { ...((exists && poses[as] && poses[as].parts) || {}), ...parts } };
+    E.write(t, 'poses', poses);
+    // The views each is drawn in, by kind: a difference means only parts with the same names or roles moved.
+    const VKc = require('./viewkinds');
+    const kindsOf = (c) => { try { const k = setupFor(cfg, c).viewKinds || {}; return [...new Set(Object.keys(JSON.parse(fs.readFileSync(c.rig, 'utf8')).views || {}).map((v) => VKc.kindOf(v, k)))].sort().join(', '); } catch (e) { return ''; } };
+    const note = kindsOf(t) !== kindsOf(ch) ? `${n} is drawn in ${kindsOf(t) || 'other'} views and ${ch.name} in ${kindsOf(ch) || 'other'}: only matching parts moved; check it in each view` : null;
+    return { character: n, state: as, parts: Object.keys(parts), missing, replaced: exists, version: before && before.id, ...(Object.keys(byRole).length ? { byRole } : {}), ...(note ? { note } : {}) };
+  } catch (e) { return { character: n, skipped: e.message }; }
+}
+
 function animCmd(argv) {
   const { pos, opt } = parseArgs(argv);
   checkFlags(opt, known('anim'), 'anim');
@@ -961,35 +1026,7 @@ function animCmd(argv) {
     const scale = opt.scale != null ? num(opt.scale, 'scale') : 1;
     const V = require('./versions'), root = cfg.root;
     const results = [];
-    for (const n of names) {
-      const t = charOf(cfg, n);
-      try {
-        const tParts = new Set(Object.keys(require('./states').partsOf(readRig(t))));
-        const tSetup = stateTable(cfg, t).setup, tEdits = E.read(t, 'poses');
-        const exists = !!tSetup.states[as];
-        if (exists && !opt.replace) { results.push({ character: n, skipped: `has a "${as}" state already (--replace to overwrite its keys, or --as another name)` }); continue; }
-        const parts = {}, missing = [];
-        for (const [p, chs] of Object.entries(src.parts || {})) {
-          if (only && !only.has(p)) continue;
-          if (!tParts.has(p)) { missing.push(p); continue; }
-          parts[p] = {};
-          // A channel is a list of keys or one value held through the state.
-          const sc = (v) => (typeof v === 'number' ? +(v * scale).toFixed(3) : v);
-          for (const [c, keys] of Object.entries(chs)) parts[p][c] = (c === 'x' || c === 'y') && scale !== 1 ? (Array.isArray(keys) ? keys.map((k) => (k && typeof k === 'object' ? { ...k, v: sc(k.v) } : sc(k))) : sc(keys)) : JSON.parse(JSON.stringify(keys));
-        }
-        if (!Object.keys(parts).length) { results.push({ character: n, skipped: `shares no parts with ${ch.name}'s ${st}${missing.length ? ` (it has none of ${missing.join(', ')})` : ''}` }); continue; }
-        const before = V.save(root, t, { note: `before copying ${ch.name}'s ${st}`, by: 'rigkit', auto: true });
-        const poses = JSON.parse(JSON.stringify(tEdits));
-        const view = (setup.states[st] || {}).view;
-        poses[as] = { ...(poses[as] || {}), frames: src.frames, loop: !!src.loop, ...(view && !exists ? { view } : {}), parts: { ...((exists && poses[as] && poses[as].parts) || {}), ...parts } };
-        E.write(t, 'poses', poses);
-        // The views each is drawn in, by kind: a difference means only parts with the same names moved.
-        const VKc = require('./viewkinds');
-        const kindsOf = (c) => { try { const k = setupFor(cfg, c).viewKinds || {}; return [...new Set(Object.keys(JSON.parse(fs.readFileSync(c.rig, 'utf8')).views || {}).map((v) => VKc.kindOf(v, k)))].sort().join(', '); } catch (e) { return ''; } };
-        const note = kindsOf(t) !== kindsOf(ch) ? `${n} is drawn in ${kindsOf(t) || 'other'} views and ${ch.name} in ${kindsOf(ch) || 'other'}: only parts with the same names moved; check it in each view` : null;
-        results.push({ character: n, state: as, parts: Object.keys(parts), missing, replaced: exists, version: before && before.id, ...(note ? { note } : {}) });
-      } catch (e) { results.push({ character: n, skipped: e.message }); }
-    }
+    for (const n of names) results.push(carryState(cfg, ch, st, n, { as, only, scale, replace: !!opt.replace }));
     return out({ from: ch.name, state: st, as, results }, opt.json, () => [
       `${ch.name}'s ${st}${as !== st ? ` as ${as}` : ''}${scale !== 1 ? ` (moves x${scale})` : ''}:`,
       ...results.map((r) => r.skipped ? `  ${r.character}: skipped: ${r.skipped}` : `  ${r.character}: ${r.replaced ? 'replaced the keys of' : 'new state'} ${r.state} (${r.parts.length} parts${r.missing.length ? `; it has no ${r.missing.join(', ')}` : ''})${r.version ? `; its previous version is ${r.version}` : ''}${r.note ? `\n    note: ${r.note}` : ''}`),
@@ -1490,4 +1527,4 @@ function mocapCmd(argv, root = process.cwd()) {
   throw new Error(`mocap: unknown command "${sub}" (list, search <words>, get <clip>, credits, measure)`);
 }
 
-module.exports = { mocapCmd, parseArgs, checkFlags, knownFlags, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
+module.exports = { carryState, rolesOf, mocapCmd, parseArgs, checkFlags, knownFlags, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };

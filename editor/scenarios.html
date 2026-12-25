@@ -182,6 +182,37 @@ async function op(o, { keepSel = true } = {}) {
     await show();
   } catch (e) { say(e.message); }
 }
+// A free actor name like the one given (walker-2, walker-3…).
+function free(id) { const used = new Set([...S.actors.map((x) => x.id), ...S.overlays.map((x) => x.id)]); let n = id, i = 2; while (used.has(n)) n = `${id.replace(/-\d+$/, '')}-${i++}`; return n; }
+// Another character plays an actor's part: the server puts the actor's animations on it (and rebuilds it).
+async function replaceActor(a, character, keep) {
+  if (!S || character === a.character) return;
+  const before = S;
+  try {
+    OWN = Date.now();
+    say(`Putting ${a.id}'s animations on ${character}…`);
+    const j = await api('/studio/scenario', { name: NAME, replace: { id: a.id, character, keep } });
+    HIST.push(before); FUT = [];
+    const l = await api('/studio/scenarios'); CHARS = Object.fromEntries(l.characters.map((c) => [c.name, c])); chars();
+    S = j.scenario; WARN = j.warnings;
+    if (keep) { const b = S.actors[S.actors.findIndex((x) => x.id === a.id) + 1]; if (b) SEL = { kind: 'actor', actor: b.id }; }
+    const c = j.carried || { states: [], problems: [] };
+    const copied = c.states.filter((x) => x.how === 'copied').map((x) => x.state), own = c.states.filter((x) => x.how === 'its own').map((x) => x.state);
+    say([`${keep ? `A copy of ${a.id}` : a.id} is now ${character}.`, copied.length ? `Copied: ${copied.join(', ')}.` : '', own.length ? `Its own: ${own.join(', ')}.` : '', ...c.problems].filter(Boolean).join(' '));
+    await show();
+  } catch (e) { say(e.message); }
+}
+// A character file dropped on an actor (its timeline row, or on the stage) plays its part.
+async function dropOnActor(f, id) {
+  const imp = window.parent && window.parent.rigkitImport;
+  if (!imp) return false;
+  const a = S && S.actors.find((x) => x.id === id);
+  const name = await imp(f, { open: false });
+  if (name && a) await replaceActor(a, name, false); else if (name) { await loadList(NAME); say(`${name} is in the project: pick it for an actor, or add it.`); }
+  return true;
+}
+UI.onCharacterDrop((f, e) => { const row = e.target.closest && e.target.closest('[data-row]'); return dropOnActor(f, row && row.dataset.row); });
+window.monitorDrop = (f, id) => dropOnActor(f, id);
 async function whole(s) {
   OWN = Date.now();
   const j = await api('/studio/scenario', { name: NAME, scenario: s });
@@ -446,15 +477,20 @@ function props() {
     const inDefaults = Object.fromEntries(Object.entries(ch.inputs || {}).map(([k, d]) => [k, d.default != null ? d.default : 0]));
     P.innerHTML = `<div class="props">
       <label>Name</label><input id="aId" type="text" value="${esc(a.id)}"><span></span>
-      <label>Character</label><select id="aChar">${Object.keys(CHARS).map((n) => `<option${n === a.character ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><span></span>
+      <label>Character</label><select id="aChar" title="Another character plays this part: its timing stays, and the animations it uses are put on the new character">${(() => {
+        const opt = (n) => `<option${n === a.character ? ' selected' : ''}>${esc(n)}</option>`, had = (a.cast || []).filter((n) => CHARS[n]);
+        const rest = Object.keys(CHARS).filter((n) => !had.includes(n));
+        return had.length ? `<optgroup label="Has played this part">${had.map(opt).join('')}</optgroup><optgroup label="Others">${rest.map(opt).join('')}</optgroup>` : rest.map(opt).join('');
+      })()}</select><label class="hint" style="display:flex;align-items:center;gap:4px;white-space:nowrap" title="Leave this actor as it is and add a copy beside it, played by the character you pick"><input id="aKeep" type="checkbox">keep both</label>
       <label>Width (px)</label><input id="aW" type="number" step="1" value="${a.width}"><span></span>
       <label>Plays now</label><select id="aPlay"><option value="">(choose to start one here)</option>${ch.states.map((s) => `<option>${esc(s)}</option>`).join('')}</select><span></span></div>
       <h2>Place and look</h2>${keyRows(a.id, a.keys, PROPS, base)}
       ${Object.keys(ch.inputs || {}).length ? `<h2>Its variables</h2>${keyRows(a.id, a.inputs, Object.fromEntries(Object.keys(ch.inputs).map((k) => [k, k])), inDefaults, ch.inputs)}` : ''}
       <p class="hint">Drag it on the stage to move it. ◆ keys a value at the playhead; once something has keys, changing it keys it there.</p>
-      <div class="props"><button class="b" id="aUp" type="button" title="Up a row on the timeline">↑</button><button class="b" id="aDown" type="button" title="Down a row">↓</button><button class="b" id="aRm" type="button">Remove ${esc(a.id)}</button></div>`;
+      <div class="props"><button class="b" id="aDup" type="button" title="Another actor with the same motion, beside this one">Duplicate</button><button class="b" id="aUp" type="button" title="Up a row on the timeline">↑</button><button class="b" id="aDown" type="button" title="Down a row">↓</button><button class="b" id="aRm" type="button">Remove ${esc(a.id)}</button></div>`;
     $('aId').onchange = () => { const v = $('aId').value.trim(); SEL = { kind: 'actor', actor: v }; op({ do: 'actor-set', id: a.id, values: { id: v } }); };
-    $('aChar').onchange = () => op({ do: 'actor-set', id: a.id, values: { character: $('aChar').value } });
+    $('aChar').onchange = () => replaceActor(a, $('aChar').value, $('aKeep').checked);
+    $('aDup').onclick = () => { const id = free(`${a.id}-2`); SEL = { kind: 'actor', actor: id }; op({ do: 'actor-dup', id: a.id, as: id, dx: Math.round(S.width / 6) }); };
     $('aW').onchange = () => op({ do: 'actor-set', id: a.id, values: { width: +$('aW').value } });
     $('aPlay').onchange = () => { if ($('aPlay').value) op({ do: 'clip', actor: a.id, t: T, state: $('aPlay').value }); };
     $('aUp').onclick = () => op({ do: 'actor-move', id: a.id, by: -1 });

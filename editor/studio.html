@@ -2800,27 +2800,38 @@ $('hExport').onclick = (e) => {
   ]);
 };
 $('hImport').onclick = () => $('hImportFile').click();
-$('hImportFile').onchange = async () => {
-  const f = $('hImportFile').files[0]; $('hImportFile').value = '';
-  if (!f) return;
-  const fromName = f.name.replace(/\.(golzar|zip)$/i, '').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^[^a-z]+/, '');
-  const taken = chars.some((c) => c.name === fromName);
-  let name = '';
-  if (taken) {
-    const v = await UI.form({ title: `Import ${f.name}`, intro: `There's a ${fromName} already.`, fields: [{ k: 'name', label: 'Name this one', value: `${fromName}-2` }], ok: 'Import',
+$('hImportFile').onchange = () => { const f = $('hImportFile').files[0]; $('hImportFile').value = ''; if (f) importCharacter(f); };
+// A character file into the project (Import, or dropped anywhere in the studio):
+// -> its name, or null. open: false stays on the tab you're on.
+window.rigkitImport = (f, o) => importCharacter(f, o);
+async function importCharacter(f, { open = true } = {}) {
+  // A name for it when the one it carries is taken.
+  const askName = async (taken) => {
+    const v = await UI.form({ title: `Import ${f.name}`, intro: `There's a ${taken} already.`, fields: [{ k: 'name', label: 'Name this one', value: `${taken}-2` }], ok: 'Import',
       check: (x) => (/^[a-z][a-z0-9-]{0,40}$/.test(x.name) ? (chars.some((c) => c.name === x.name) ? `There's a ${x.name} too` : null) : 'Lowercase letters, digits and -, starting with a letter') });
-    if (!v) return; name = v.name;
-  }
+    return v ? v.name : null;
+  };
+  const fromName = f.name.replace(/\.(golzar|zip)$/i, '').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^[^a-z]+/, '');
+  let name = '';
+  if (chars.some((c) => c.name === fromName)) { name = await askName(fromName); if (!name) return null; }
   say(`Importing ${f.name}…`);
   try {
-    const res = await fetch(U(`/studio/import${name ? `?name=${encodeURIComponent(name)}` : ''}`), { method: 'POST', body: f });
-    const r = await res.json();
-    if (!res.ok || r.error) throw new Error(r.error || res.statusText);
-    await loadChars(); await pickByName(r.name, 'parts');
-    say(`Imported ${r.name}${r.history ? ' with its history' : ''}.`);
-    if ((r.notes || []).length) UI.confirm(`${r.name} is in`, r.notes.join('\n\n'), { ok: 'OK', cancel: 'Close' });
-  } catch (e) { say(`Couldn't import ${f.name}: ${e.message || e}`, true); }
-};
+    for (let tries = 0; tries < 3; tries++) {
+      const res = await fetch(U(`/studio/import${name ? `?name=${encodeURIComponent(name)}` : ''}`), { method: 'POST', body: f });
+      const text = await res.text();
+      let r; try { r = JSON.parse(text); } catch (e) { r = { error: text.trim() || res.statusText }; }
+      // The file's own character name is taken (the file name said something else): ask, and try again.
+      const clash = !res.ok && /there's a character called ([a-z][a-z0-9-]*) already/.exec(r.error || '');
+      if (clash) { name = await askName(clash[1]); if (!name) return null; continue; }
+      if (!res.ok || r.error) throw new Error(r.error || res.statusText);
+      await loadChars(); if (open) await pickByName(r.name, 'parts');
+      say(`Imported ${r.name}${r.history ? ' with its history' : ''}.`);
+      if ((r.notes || []).length) UI.confirm(`${r.name} is in`, r.notes.join('\n\n'), { ok: 'OK', cancel: 'Close' });
+      return r.name;
+    }
+    return null;
+  } catch (e) { say(`Couldn't import ${f.name}: ${e.message || e}`, true); return null; }
+}
 function xHeader() {
   saveChats();
   const c = AI && AI.chat;
