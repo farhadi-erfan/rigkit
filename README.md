@@ -1057,7 +1057,15 @@ rigkit barare art.barare unpack ./out   # lay it out as files again
 - **History:** every save is kept, compressed, so history is cheap.
 - **Saves can't overwrite each other:** two edits to different fields of a document made at the same time are merged. Edits to the same field are refused with what clashed.
 - **Format version:** a file saved by a newer rigkit is refused, with a note to update.
-- **Not yet:** the studio, the command line and the agent tools still work on the folders. Moving them onto the project file is the next step.
+- **Working on it:** in a folder with a project file, every command, the studio (`rigkit editor`) and the agent server (`rigkit mcp`) work on it.
+  - They use a working copy in `.rigkit/work` beside the file: rigkit's drawing step, builds and renderer need real files.
+  - What changes there is saved back into the project file: after each command, and every moment while the studio or the agent server runs.
+  - Changes made in the project file elsewhere come back into the copy.
+  - If a folder has several project files, pick one with `--project <file>`.
+- **Builds** go to the project's own `rigkit-build` (or the config's `out`), as before, and stay out of the project file.
+- **Paths to rigkit's own code** (a config's presets, `draw.py`'s python folder) are kept neutral inside the file, so a project doesn't depend on where rigkit is installed.
+- **Clashes:** when the same setting changed in the file and in the copy, the file's version wins. Yours is kept beside it as `<file>.mine`, and rigkit says so.
+- **Don't edit `.rigkit/work` by hand while nothing is running:** it's saved at the next command, but treat it as rigkit's cache.
 
 
 **Working alongside an agent.** An open studio follows an agent's MCP edits as they happen. It switches to the character, tab, state and part the agent edited, and reloads what changed.

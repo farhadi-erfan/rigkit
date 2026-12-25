@@ -163,6 +163,21 @@ work(…)                             rigkit's working state: agent tasks, live 
   because the game imports them. They're always rebuilt from the project file,
   and `rigkit check` confirms they match it.
 
+## The working copy (decided)
+
+rigkit's drawing step (Python), builds and renderer need real files. So a project
+file is laid out in `.rigkit/work` beside it, and the command line, the studio
+and the agent server work there.
+
+- **Saving back:** changes in the copy are saved into the project file after
+  every command, and every moment while the studio or the agent server runs.
+  Each save names the revision it started from, so the revision rules apply.
+- **Paths to rigkit:** paths to rigkit's own code are kept in the file as
+  `rigkit:<path inside rigkit>` and pointed at the running rigkit in the copy.
+- **Builds:** the copy's build folder links to the project's own, so built art
+  lands where the app imports it.
+- **The project folder** shows the `.barare`, the built art and `.rigkit/`.
+
 ## Agents
 
 - **rigkit's tools first.** Agents use the MCP tools and the command line as

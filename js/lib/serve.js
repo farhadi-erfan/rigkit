@@ -783,7 +783,11 @@ async function studio(req, res, p, configFile, root) {
           parts: [...new Set([...(d.toggle ? [...Object.keys(d.toggle.on || {}), ...Object.keys(d.toggle.off || {})] : []), ...(d.blend ? d.blend.poses.flatMap((x) => Object.keys(x)) : [])])] }));
       } catch (e) { /* no config yet */ }
       const pviews = P.viewsOf(configFile);
-      return json({ views: pviews, viewSet: P.setOf(pviews), viewSets: require('./viewkinds').SETS, variables, exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: path.basename(pr) });
+      return json({ views: pviews, viewSet: P.setOf(pviews), viewSets: require('./viewkinds').SETS, variables, exists: P.exists(configFile), settings: P.read(configFile) || {}, check: P.check(configFile), keys: P.keys(), harness: P.harnesses(pr), perspectives: P.PERSPECTIVES, file: path.basename(P.fileOf(configFile)), folder: (() => {
+        // A project kept as one file is opened through its working copy (.rigkit/work): show the file's name.
+        if (path.basename(pr) === 'work' && path.basename(path.dirname(pr)) === '.rigkit') { const d = path.dirname(path.dirname(pr)); const f = fs.readdirSync(d).find((x) => /\.barare$/i.test(x)); if (f) return f.replace(/\.barare$/i, ''); }
+        return path.basename(pr);
+      })() });
     }
     if (req.method !== 'POST') throw new Error('POST it');
     const a = JSON.parse((await readBody()) || '{}');
