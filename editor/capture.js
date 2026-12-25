@@ -56,7 +56,7 @@
     const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H);
     const css = getComputedStyle(cv);
-    const accent = css.getPropertyValue('--accent').trim() || 'currentColor';
+    const accent = css.getPropertyValue('--blue').trim() || 'currentColor'; // tracking: sky blue
     const [bx, by, bw, bh] = box || [0, 0, 1, 1];
     if (box) {
       const sx = mirror ? 1 - bx - bw : bx; // the box is in the camera's picture; shown mirrored
@@ -81,10 +81,10 @@
       dlg.className = 'rk-capture';
       dlg.innerHTML = `
         <style>
-          .rk-capture { width: min(780px, 94vw); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 14px; }
+          .rk-capture { width: min(780px, 94vw); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 16px 18px; box-shadow: 0 24px 64px var(--shadow); }
           .rk-capture::backdrop { background: var(--scrim); }
           .rk-capture h3 { margin: 0 0 8px; font-size: 15px; }
-          .rk-capture .stage { position: relative; background: var(--stage-bg); border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; max-height: 56vh; margin: 0 auto; display: grid; place-items: center; }
+          .rk-capture .stage { position: relative; background: var(--stage-bg); border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; max-height: 56vh; margin: 0 auto; display: grid; place-items: center; }
           .rk-capture video, .rk-capture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
           .rk-capture canvas.crop { cursor: crosshair; }
           .rk-capture .mirror { transform: scaleX(-1); }

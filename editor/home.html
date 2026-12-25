@@ -10,31 +10,35 @@
 <script src="/rigkit/editor/ui.js"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, sans-serif; }
   button, input { font: inherit; color: var(--ink); }
-  header { display: flex; gap: 8px; align-items: center; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 15px; margin: 0 12px 0 0; }
+  header { display: flex; gap: 8px; align-items: center; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { display: inline-flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 800; letter-spacing: -.01em; margin: 0 14px 0 0; }
+  header h1::before { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--accent); }
   header .grow { flex: 1; }
-  .b { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
-  .b:hover { background: var(--hover); }
-  .b.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  .b.sm { padding: 1px 8px; font-size: 12px; }
-  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
-  h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; min-height: 120px; }
-  .card:hover, .card:focus-visible { border-color: var(--accent); outline: none; }
+  header > .b:not(.primary) { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
+  header > .b:not(.primary):hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
+  .b.sm { min-height: 24px; padding: 1px 9px; font-size: 12px; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 40px; }
+  h2 { font-size: 20px; font-weight: 750; letter-spacing: -.01em; margin: 24px 0 12px; color: var(--ink); }
+  section:first-child h2, #pinnedSec[hidden] + section h2 { margin-top: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 7px; cursor: pointer; min-height: 136px; box-shadow: 0 1px 2px var(--shadow-soft); transition: border-color .12s, box-shadow .12s; }
+  .card:hover { border-color: var(--line-strong); box-shadow: 0 6px 18px var(--shadow-soft); }
+  .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .card.gone { opacity: .55; cursor: default; }
-  .card .name { font-size: 15px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .card .name { font-size: 15.5px; font-weight: 700; display: flex; gap: 6px; align-items: center; }
   .card .name .pin { margin-left: auto; }
   .card .where { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .card .chars { display: flex; flex-wrap: wrap; gap: 4px; }
-  .chip { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; font-size: 12px; }
-  .card .foot { margin-top: auto; display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+  .chip { background: var(--tag-bg); border: 1px solid var(--tag-line); border-radius: 999px; padding: 0 9px; font-size: 12px; }
+  .card .foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--rowline); display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
   .card .foot .grow { flex: 1; }
-  .live { color: var(--accent); }
+  .card .foot .b:not(.primary) { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
+  .card .foot .b:not(.primary):hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
+  .live { color: var(--blue-ink); font-weight: 600; }
   .empty { color: var(--muted); padding: 30px 0; }
-  #q { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 220px; }
+  #q { min-width: 240px; min-height: 30px; border-radius: 8px; padding: 4px 10px; }
 </style>
 </head>
 <body>

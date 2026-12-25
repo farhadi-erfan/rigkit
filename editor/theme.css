@@ -4,83 +4,103 @@
    light, dark or checker), since art is judged on its real background.
    Every page of the studio (studio.html, editor.html, source.html) uses only
    these; test/theme.test.js checks that, and the contrast of the pairs below. */
+/* Two families, two meanings. Burnt sienna (--accent) is "do it" and "you
+   are here": primary buttons, the active tab, the playhead, a selected
+   keyframe. Sky blue (--blue, --blue-ink, --sel) is "selected" and "the agent
+   is at work": selected rows and parts, curves, tags and chips, the agent's
+   activity. In light, --blue is only a fill or a line under dark text; blue
+   text and thin lines use --blue-ink. */
 :root, html[data-theme="light"] {
   color-scheme: light;
-  --bg: #f4ecdd;          /* the window behind the panels */
-  --panel: #fffaf0;       /* panels, cards, dialogs */
+  --bg: #f7f5f4;          /* the window behind the panels */
+  --panel: #fdfcfb;       /* panels, cards, dialogs */
   --field: #ffffff;       /* buttons, inputs, lists, chips */
-  --ink: #3b2a20;         /* text */
-  --muted: #6b5a4c;       /* secondary text */
-  --faint: #7d6d60;       /* hints, icons, dimmed rows */
-  --line: #d9c7a7;        /* borders */
-  --rowline: #efe4d2;     /* timeline and table row rules */
-  --accent: #a4442a;      /* burnt sienna: selection, primary buttons */
+  --ink: #3f332d;         /* text */
+  --muted: #6b5f58;       /* secondary text */
+  --faint: #8a7e77;       /* hints, icons, dimmed rows */
+  --line: #ddd5d0;        /* borders */
+  --line-strong: #c4b8b1; /* a hovered border */
+  --rowline: #eeeae7;     /* timeline and table row rules */
+  --accent: #a64732;      /* burnt sienna: primary buttons, the active tab */
+  --accent-hover: #8e3a27;
   --on-accent: #ffffff;   /* text on --accent */
-  --accent-ink: #8f3a23;  /* accent as text or a thin line */
-  --hover: #fbefe9;
-  --sel: #f4d3c8;         /* a selected row */
-  --you: #f8e1d8;         /* your chat messages */
+  --accent-ink: #a64732;  /* accent as text or a thin line */
+  --blue: #56b4e9;        /* sky blue: a fill or a line, with dark text */
+  --blue-ink: #1f78b4;    /* blue as text or a thin line */
+  --on-blue: #0f2b3d;     /* text on --blue */
+  --focus: #1f78b4;       /* the keyboard focus ring */
+  --hover: #f2eeeb;
+  --sel: #ddf3ff;         /* a selected row */
+  --sel-line: #56b4e9;    /* its edge */
+  --you: #f9e8e1;         /* your chat messages */
   --edit: #2f7d6b;        /* edited (saved in edits/) */
   --ok: #2f7d4f; --ok-bg: #e3f4ea;
   --warn: #c77700; --warn-bg: #fff4e0; --warn-ink: #8a5a00;
   --err: #b3261e; --err-bg: #fde7e9; --err-ink: #7a0010; --err-line: #f3b8be;
-  --track: #fffdf8;       /* timeline channel rows, the behavior graph */
-  --sum: #f8efe2;         /* timeline part rows */
-  --ruler: #f3e9d8; --tick: #8a7a66;
+  --track: #ffffff;       /* timeline channel rows, the behavior graph */
+  --sum: #f7f4f2;         /* timeline part rows */
+  --ruler: #f2eeeb; --tick: #8a7e77;
   --key: #ffffff;         /* a keyframe diamond */
-  --key-line: #3b2a20;
-  --key-sel-line: #7e3019;
-  --key-sum: #8f7752;     /* a part row's summary diamond */
-  --curve: #5f86b8;
-  --playhead: #d0021b;
-  --node-line: #b9a68a;   /* behavior graph nodes and edges */
-  --edge: #8a7a6c;
-  --tag-bg: #eef4fb; --tag-line: #7a9cc6;
-  --log-bg: #241b15; --log-ink: #f1e6d8;
-  --overlay: rgba(255, 250, 240, .97);
-  --scrim: rgba(40, 30, 20, .55);
-  --shadow: #0003; --backdrop: #0005;
+  --key-line: #3f332d;
+  --key-sel-line: #6e2a1c;
+  --key-sum: #8c7b70;     /* a part row's summary diamond */
+  --curve: #1f78b4;
+  --playhead: #a64732;
+  --node-line: #c4b8b1;   /* behavior graph nodes and edges */
+  --edge: #8c807a;
+  --tag-bg: #e8f6fe; --tag-line: #56b4e9;
+  --log-bg: #221c19; --log-ink: #f1e9e4;
+  --overlay: rgba(253, 252, 251, .97);
+  --scrim: rgba(40, 30, 25, .45);
+  --shadow: #3f332d33; --shadow-soft: #3f332d12; --backdrop: #0005;
   --media: #222222;       /* behind videos */
   --thumb: #eeeeee;       /* behind thumbnails */
 }
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1d1d1d;
-  --panel: #262626;
-  --field: #323232;
-  --ink: #e6e6e6;
-  --muted: #b0b0b0;
-  --faint: #959595;
-  --line: #474747;
-  --rowline: #333333;
+  --bg: #161312;
+  --panel: #1f1b19;
+  --field: #2a2522;
+  --ink: #eee8e4;
+  --muted: #b8ada7;
+  --faint: #978c86;
+  --line: #433a36;
+  --line-strong: #5a4f4a;
+  --rowline: #2b2624;
   --accent: #e97451;
-  --on-accent: #1a1a1a;
-  --accent-ink: #f0937a;
-  --hover: #3a2c27;
-  --sel: #5a3329;
-  --you: #4a2d25;
+  --accent-hover: #f08b6b;
+  --on-accent: #1f110c;
+  --accent-ink: #f08e70;
+  --blue: #56b4e9;
+  --blue-ink: #56b4e9;
+  --on-blue: #0f2b3d;
+  --focus: #56b4e9;
+  --hover: #2e2825;
+  --sel: #183447;
+  --sel-line: #56b4e9;
+  --you: #3c2720;
   --edit: #5cc2a8;
   --ok: #6ccf93; --ok-bg: #1f3a2a;
   --warn: #f0a63a; --warn-bg: #3d3019; --warn-ink: #f5c272;
   --err: #ff8a80; --err-bg: #4a1f1f; --err-ink: #ffb4ab; --err-line: #7a3434;
-  --track: #222222;
-  --sum: #2c2c2c;
-  --ruler: #303030; --tick: #8c8c8c;
-  --key: #d9d9d9;
-  --key-line: #d9d9d9;
-  --key-sel-line: #ffc9b8;
-  --key-sum: #8f8f8f;
-  --curve: #7fa6d6;
-  --playhead: #ff4b5c;
-  --node-line: #6b6b6b;
-  --edge: #9a9a9a;
-  --tag-bg: #26303b; --tag-line: #5f86b8;
-  --log-bg: #141414; --log-ink: #e0e0e0;
-  --overlay: rgba(38, 38, 38, .97);
+  --track: #1b1817;
+  --sum: #24201e;
+  --ruler: #2a2522; --tick: #8f847e;
+  --key: #e2dbd6;
+  --key-line: #e2dbd6;
+  --key-sel-line: #ffd2c2;
+  --key-sum: #978a83;
+  --curve: #56b4e9;
+  --playhead: #e97451;
+  --node-line: #5a504b;
+  --edge: #9c918b;
+  --tag-bg: #17303f; --tag-line: #3f8dbb;
+  --log-bg: #0f0d0c; --log-ink: #e6dfda;
+  --overlay: rgba(31, 27, 25, .97);
   --scrim: rgba(0, 0, 0, .6);
-  --shadow: #0008; --backdrop: #0009;
-  --media: #111111;
-  --thumb: #3a3a3a;
+  --shadow: #000000aa; --shadow-soft: #00000055; --backdrop: #0009;
+  --media: #0d0b0a;
+  --thumb: #38322f;
 }
 /* The stage: the background the artwork is shown on. */
 :root, html[data-stage="light"] { --stage: #fffdf8; --stage-bg: #fffdf8; --stage-halo: #ffffff; --stage-ink: #3b2a20; }
@@ -88,4 +108,4 @@ html[data-stage="dark"] { --stage: #2a2a2a; --stage-bg: #2a2a2a; --stage-halo: #
 html[data-stage="checker"] { --stage: #e9e9e9; --stage-bg: repeating-conic-gradient(#d9d9d9 0 25%, #f5f5f5 0 50%) 0 0 / 16px 16px; --stage-halo: #ffffff; --stage-ink: #3b2a20; }
 /* The header's theme and stage pickers. */
 .theme-pick { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
-.theme-pick select { font: inherit; font-size: 12px; background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; }
+.theme-pick select { font: inherit; font-size: 12px; background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px; min-height: 26px; }
