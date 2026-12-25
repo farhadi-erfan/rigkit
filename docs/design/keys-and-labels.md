@@ -1,6 +1,6 @@
 # Keys and labels: stable identity in rigkit
 
-Status: agreed plan (2026-12-25). Stage 1 is next.
+Status: agreed plan (2026-12-25). Stage 1 built: `rigkit label | labels | rekey`, the `rigkit_labels` tool, labels in the studio's character menu and animation list (js/lib/naming.js). Labels in the studio's other lists (expressions, scenarios, behavior nodes) come next.
 
 ## The problem
 

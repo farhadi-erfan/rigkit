@@ -22,6 +22,8 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              scenarios: several characters on one stage on a timeline
                              (scenarios/<name>.json), like a video editor's sequences;
                              export a standalone page or a video. rigkit scenario --help
+  rigkit label <kind> [where] <key or label> "<label>"   rename (the key stays); rigkit labels [character]
+  rigkit rekey <kind> [where] <key or label> <new-key>   change a key on purpose (every use is rewritten)
   rigkit history [list] [--limit n] [--json] | undo [id] | back <id>
                              a project file's edits: undo one (the last by
                              default), or take the whole project back to just
@@ -791,6 +793,31 @@ try {
   }
   else if (cmd === 'migrate' || cmd === 'barare') {
     try { require('../js/lib/barare').cmd(args); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+  }
+  else if (cmd === 'label' || cmd === 'labels' || cmd === 'rekey') {
+    // Keys and labels (naming.js): renaming sets a label; keys and everything using them stay.
+    try {
+      const N = require('../js/lib/naming'), cfgFile = path.resolve(opt('--config') || 'rigkit.config.js');
+      const ctx = { cfg: require('../js/lib/config').load(cfgFile), cfgFile }, a = positional();
+      if (cmd === 'labels') {
+        const all = N.all(ctx, a[0]);
+        console.log(flag('--json') ? JSON.stringify(all, null, 1) : Object.entries(all).filter(([, l]) => l.length).map(([k, l]) => `${k}s:\n` + l.map((x) => `  ${(x.expression ? x.expression + '.' : '') + x.key}${x.label !== x.key ? `  "${x.label}"` : ''}${x.set ? '' : '  (made from the key)'}`).join('\n')).join('\n') || 'nothing yet');
+      } else {
+        const kind = a[0];
+        if (!N.KINDS.includes(kind)) throw new Error(N.USAGE);
+        const where = ['part', 'state', 'expression', 'shape'].includes(kind) ? { character: a[1] } : kind === 'option' ? { character: a[1], expression: a[2] } : kind === 'actor' ? { scenario: a[1] } : kind === 'node' && a.length > 3 ? { behavior: a[1] } : {};
+        const rest = a.slice(1 + Object.keys(where).length);
+        if (rest.length !== 2) throw new Error(N.USAGE);
+        if (cmd === 'rekey') {
+          const r = N.rekey(ctx, kind, rest[0], rest[1], where);
+          console.log(`${r.kind} ${r.from} has the key ${r.to} now${r.changed.length ? `; rewritten: ${r.changed.join(', ')}` : ''}`);
+          for (const w of r.warnings) console.error('note:', w);
+        } else {
+          const r = N.setLabel(ctx, kind, rest[0], rest[1], where);
+          console.log(`${r.kind} ${r.key} is labelled "${r.label}" (its key stays ${r.key})`);
+        }
+      }
+    } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
   }
   else if (cmd === 'init') init();
   else if (cmd === 'skill') skill();

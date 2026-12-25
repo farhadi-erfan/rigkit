@@ -651,7 +651,7 @@ async function loadChars() {
   const extra = await (await fetch(U('/source-dirs'))).json();
   for (const d of extra) if (!chars.some((c) => c.dir === d)) chars.push({ name: d.split('/').pop(), dir: d, noConfig: true });
   $('char').innerHTML = '';
-  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir.split('/').pop()} (${CONFIG_ERROR ? "settings didn't load" : 'not in the project yet'})` : !c.built && !c.draw ? `${c.name} (not drawn yet)` : c.name, c.dir));
+  for (const c of chars) $('char').add(new Option(c.noConfig ? `${c.dir.split('/').pop()} (${CONFIG_ERROR ? "settings didn't load" : 'not in the project yet'})` : !c.built && !c.draw ? `${c.label || c.name} (not drawn yet)` : c.label || c.name, c.dir));
   $('char').add(new Option('+ New character…', '__new'));
   if (cur) $('char').value = cur.dir;
 }
@@ -1058,8 +1058,10 @@ function animate() {
     const b = document.createElement('button'); b.dataset.state = s; b.setAttribute('role', 'option');
     const info = D.states.find((x) => x.name === s) || {};
     const isNew = (D.newStates || []).includes(s), ed = !!D.edits.poses[s];
-    b.innerHTML = `<span class="nm">${esc(s)}</span><span class="sm">${info.frames || ''}f${info.loop ? ' ↻' : ''}</span>`;
-    b.title = `${s}: ${info.frames} frames${info.loop ? ', loops' : ''}${isNew ? ' (a new state, from the studio)' : ed ? ' (edited here)' : ''}`;
+    const lab = stateLabel(s);
+    b.innerHTML = `<span class="nm">${esc(lab)}</span><span class="sm">${info.frames || ''}f${info.loop ? ' ↻' : ''}</span>`;
+    b.title = `${lab}${lab !== s ? ` (key ${s})` : ''}: ${info.frames} frames${info.loop ? ', loops' : ''}${isNew ? ' (a new state, from the studio)' : ed ? ' (edited here)' : ''}. Double-click to rename.`;
+    b.ondblclick = (e) => { e.preventDefault(); if (A.state !== s) { A.state = s; A.t = 0; A.sel.clear(); applyAll(); } renameLabel('state', s, b.querySelector('.nm')); };
     b.classList.toggle('ed', ed || isNew);
     b.onclick = () => { A.state = s; A.t = 0; A.sel.clear(); applyAll(); };
     $('states').append(b);
@@ -1531,6 +1533,34 @@ function setAnchor(part, i, v) {
   return saveEdits({ poses: D.edits.poses, inputs: D.edits.inputs, pivots });
 }
 // A layer's name (a label: the id stays; rigkit parts <char> label).
+// Labels (what people see) for things whose keys files use: renaming sets the label only.
+const stateLabel = (s) => ((D && D.names && D.names.states && D.names.states[s]) || s);
+function renameLabel(kind, key, el, where = {}) {
+  if (!el || !cur) return;
+  const was = el.textContent;
+  const inp = document.createElement('input');
+  inp.value = was; inp.className = 'hotin'; inp.style.width = '140px'; inp.setAttribute('aria-label', `Name of ${was}`);
+  el.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const fin = async (ok) => {
+    if (done) return; done = true;
+    const text = inp.value.trim().slice(0, 40);
+    inp.replaceWith(el);
+    if (!ok || text === was) return;
+    try {
+      const r = await fetch(U('/studio/labels'), { method: 'POST', body: JSON.stringify({ kind, key, label: text, character: cur.name, ...where }) });
+      if (!r.ok) throw new Error(await r.text());
+      const got = await r.json();
+      if (kind === 'state') {
+        D.names = D.names || { states: {} }; D.names.states[key] = got.label; el.textContent = got.label;
+        const btn = el.closest('button'); if (btn) btn.title = btn.title.replace(/^[^:]*:/, `${got.label}${got.label !== key ? ` (key ${key})` : ''}:`);
+      }
+      say(`Renamed to ${got.label}. The app keeps calling it ${key}.`);
+    } catch (e) { say(String(e.message || e), true); }
+  };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
+  inp.onblur = () => fin(true);
+}
 function renameLayer(part, el) {
   if (!part || !el) return;
   const was = labelOf(part), made = D.labels[part].auto ? D.labels[part].label : D.labels[part].made;
