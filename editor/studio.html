@@ -416,7 +416,7 @@
   <button class="b" id="hImport" title="Add a character from a file saved with Export, or put shared animations on the character open now">Import</button>
   <button class="b" id="hHistory" hidden title="Every edit to this project, newest first: by you, your agent or a command. Undo one, or take the whole project back to how it was just after one.">History</button>
   <button class="b" id="hVersions" title="This character's versions: saved before every agent edit, import and restore. Compare two side by side, restore one, or save one now.">Versions</button>
-  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati" hidden>
+  <input type="file" id="hImportFile" accept=".golzar,.zip,.ezati,.ayish" hidden>
   <span id="jobs" role="status"></span>
   <nav>
     <button data-tab="project" title="The project's settings and variables">Project</button><button data-tab="generate">Generate</button><button data-tab="parts">Parts</button><button data-tab="rig">Rig</button><button data-tab="animate">Animate</button><button data-tab="behavior">Behavior</button><button data-tab="scenarios" title="Scenarios: the project's characters together on a timeline, exported as a page or a video">Scenarios</button><button data-tab="build">Build</button>
@@ -2438,7 +2438,7 @@ $('libLimbs').onclick = async () => {
       .rk-limbs details summary { cursor: pointer; margin: 6px 0; }
     </style>
     <div class="hint">For captures and clips. Left and right are the person's own; a part set to nothing keeps its own motion. Changes are kept for every later capture.</div>
-    <div class="row" style="margin-top:8px"><label>View <select data-k="view"></select></label><span class="grow"></span><button class="b" type="button" data-k="reset">Back to automatic</button></div>
+    <div class="row" style="margin-top:8px"><label>View <select data-k="view"></select></label><span class="grow"></span><button class="b" type="button" data-k="reset">Back to automatic</button> <button class="b" type="button" data-k="share" title="Save these choices as a file, for a character built the same way in another project">Share…</button> <button class="b" type="button" data-k="use" title="Use limb choices saved from another character">Use a file…</button><input type="file" accept=".ayish" data-k="file" hidden></div>
     <div class="list"></div>
     <div class="hint say" aria-live="polite"></div>`;
   const q = (sel) => box.querySelector(sel), say = (t) => { q('.say').textContent = t; };
@@ -2459,6 +2459,9 @@ $('libLimbs').onclick = async () => {
     }
   }
   q('[data-k=view]').onchange = async (e) => { try { await run(['--view', e.target.value]); } catch (err) { say(err.message); } };
+  q('[data-k=share]').onclick = () => { const a = document.createElement('a'); a.href = U(`/studio/limbs-file?character=${encodeURIComponent(cur.name)}`); a.download = `${cur.name}-limbs.ayish`; document.body.append(a); a.click(); a.remove(); };
+  q('[data-k=use]').onclick = () => q('[data-k=file]').click();
+  q('[data-k=file]').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (await importLimbs(f)) { changed = true; await run(['--view', data.view]); } };
   q('[data-k=reset]').onclick = async () => {
     try { for (const r of data.rows.filter((x) => x.saved !== undefined)) await run([r.part, 'auto', '--view', data.view]); changed = true; say('Back to automatic for this view.'); } catch (e) { say(e.message); }
   };
@@ -2841,7 +2844,22 @@ $('hImport').onclick = () => $('hImportFile').click();
 $('hImportFile').onchange = () => { const f = $('hImportFile').files[0]; $('hImportFile').value = ''; if (f) window.rigkitImport(f); };
 // A character file into the project (Import, or dropped anywhere in the studio):
 // -> its name, or null. open: false stays on the tab you're on.
-window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : importCharacter(f, o));
+window.rigkitImport = (f, o) => (/\.ezati$/i.test(f.name || '') ? importAnimations(f) : /\.ayish$/i.test(f.name || '') ? importLimbs(f) : importCharacter(f, o));
+// A shared limb mapping onto the open character: its choices for the same views
+// (or the same kinds of view), for the parts it has.
+async function importLimbs(f) {
+  if (!cur) { toast('Open a character first: the limb choices go on it.'); return null; }
+  try {
+    const up = await fetch(U(`/studio/motion-upload?name=${encodeURIComponent(f.name)}`), { method: 'POST', body: f });
+    const t = await up.text(); let j = {}; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!up.ok || j.error) throw new Error(j.error || up.statusText);
+    const r = await editCmd({ tool: 'anim', character: cur.name, json: true, args: ['limbs', 'import', `upload:${j.token}`] });
+    const lines = r.views.map((v) => v.skipped ? `<li>${escH(viewLabel(v.from))}: skipped, ${escH(v.skipped)}</li>` : `<li><b>${escH(viewLabel(v.view))}</b>${v.view !== v.from ? ` (from ${escH(viewLabel(v.from))})` : ''}: ${v.set.length} part${v.set.length === 1 ? '' : 's'} set${v.unknown.length ? `; ${escH(cur.name)} has no ${escH(v.unknown.map((x) => { try { return labelOf(x); } catch (e) { return x; } }).join(', '))}` : ''}</li>`).join('');
+    const box = document.createElement('div'); box.className = 'pj';
+    box.innerHTML = `<p>${escH(r.from || 'The file')}'s limb choices, for captures and clips on ${escH(cur.name)}:</p><ul style="margin:0;padding-left:18px">${lines}</ul>`;
+    await UI.win({ title: `${f.name} on ${cur.name}`, body: box, wide: true, buttons: [{ label: 'OK', value: true, primary: true }] });
+    return cur.name;
+  } catch (e) { say(`Couldn't use ${f.name}: ${e.message || e}`, true); return null; }
+}
 // Animations from a shared file onto the open character: by part name, else by
 // body part (its forearm onto this one's forearm). Asks before replacing.
 async function importAnimations(f) {

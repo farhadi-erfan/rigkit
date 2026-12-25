@@ -26,6 +26,7 @@ function isWrite(tool, args) {
   const first = a[0] || (tool === 'rigkit_rig' || tool === 'rigkit_behavior' ? 'show' : '');
   if (tool === 'rigkit_rig' && first === 'view') return a[1] && a[1] !== 'list';
   if (tool === 'rigkit_anim' && first === 'inputs') return a[1] && a[1] !== 'list';
+  if (tool === 'rigkit_anim' && first === 'limbs' && a[1] === 'export') return false;
   if (tool === 'rigkit_anim' && (first === 'from-clip' || first === 'from-mocap')) return a.includes('--apply');
   return !(READ_ARGS[tool] || []).includes(first);
 }

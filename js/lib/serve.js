@@ -590,6 +590,18 @@ async function studio(req, res, p, configFile, root) {
   // commands (rigkit anim <c> copy, rigkit parts <c> slot|slots), answered as JSON.
   // Motion files for Import motion: kept in the temp folder, named by a token.
   const motionDir = path.join(require('os').tmpdir(), 'rigkit-motion');
+  // A character's limb choices as a shared file (.ayish), to download.
+  if (p === '/studio/limbs-file') {
+    const who = String(new URL(req.url, 'http://x').searchParams.get('character') || '');
+    if (!cfg.characters.some((c) => c.name === who)) throw new Error('a character in the project');
+    const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-ayish-')), out = path.join(dir, `${who}-limbs.ayish`);
+    try {
+      const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'rigkit.js'), 'anim', who, 'limbs', 'export', '--out', out, '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed');
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(out)}"`, 'Cache-Control': 'no-store' });
+      return res.end(fs.readFileSync(out));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
   // A character's animations as a shared file (.ezati), to download.
   if (p === '/studio/animations-file') {
     const u = new URL(req.url, 'http://x'), who = String(u.searchParams.get('character') || ''), states = String(u.searchParams.get('states') || '');
@@ -605,7 +617,7 @@ async function studio(req, res, p, configFile, root) {
   if (p === '/studio/motion-upload') {
     if (req.method !== 'POST') throw new Error('POST the file');
     const name = String(new URL(req.url, 'http://x').searchParams.get('name') || '');
-    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv|pose\.json|ezati)$/i) || [])[0];
+    const ext = (name.match(/\.(bvh|fbx|glb|gltf|dae|nodemc|stknds|nodes|piv|pose\.json|ezati|ayish)$/i) || [])[0];
     if (!ext) throw new Error('a .bvh, .fbx, .glb, .gltf, .dae, Stick Nodes .nodemc/.stknds/.nodes, Pivot .piv file or a captured take');
     const buf = await new Promise((ok, no) => { const c = []; let n = 0; req.on('data', (d) => { n += d.length; if (n > 64 << 20) { no(new Error('over 64 MB')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); });
     fs.mkdirSync(motionDir, { recursive: true });
@@ -632,6 +644,12 @@ async function studio(req, res, p, configFile, root) {
     const a = JSON.parse((await new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); })) || '{}');
     const args = (a.args || []).map(String);
     // from-mocap: a library clip / CMU id, or a file uploaded to motion-upload (upload:<token>).
+    // A shared limb mapping, uploaded: limbs import upload:<token>.
+    if (a.tool === 'anim' && args[0] === 'limbs' && args[1] === 'import') {
+      const t = String(args[2] || '').replace(/^upload:/, '');
+      if (!/^[\w.-]+\.ayish$/.test(t) || !fs.existsSync(path.join(motionDir, t))) throw new Error('that upload has gone: choose the file again');
+      args[2] = path.join(motionDir, t);
+    }
     if (a.tool === 'anim' && (args[0] === 'from-mocap' || args[0] === 'import')) {
       const src = args[1] || '';
       if (src.startsWith('upload:')) { const t = src.slice(7); if (!/^[\w.-]+$/.test(t) || !fs.existsSync(path.join(motionDir, t))) throw new Error('that upload has gone: choose the file again'); args[1] = path.join(motionDir, t); }
