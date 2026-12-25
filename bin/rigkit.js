@@ -602,6 +602,30 @@ function skill() {
   console.log(`installed the rigkit skill in ${path.relative(process.cwd(), dest) || '.'}`);
 }
 
+// A project kept as one file (.barare): commands work on its working copy
+// (.rigkit/work, workcopy.js), laid out before and saved back after. --project
+// names the file when a folder has several.
+if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h'].includes(cmd)) {
+  const named = opt('--project');
+  if (named) args.splice(args.indexOf('--project'), 2);
+  const at = ['editor', 'mcp'].includes(cmd) ? positional()[0] : null;
+  let file = null;
+  try { file = require('../js/lib/workcopy').find(path.resolve(at || '.'), named); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+  if (file) {
+    const WC = require('../js/lib/workcopy'), work = WC.workOf(file);
+    const tell = (r) => { for (const c of r.clashes) console.error(`rigkit: ${c.message} Your version is kept as ${path.relative(process.cwd(), path.join(work, c.path))}.mine.`); };
+    try { tell(WC.sync(file, { by: cmd })); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
+    if (at) args[args.indexOf(at)] = work; else if (['editor', 'mcp'].includes(cmd)) args.splice(1, 0, work);
+    else if (!args.includes('--config')) args.push('--config', path.join(work, 'rigkit.config.js'));
+    let busy = false;
+    const save = () => { if (busy) return; busy = true; try { tell(WC.sync(file, { by: cmd === 'editor' ? 'studio' : cmd === 'mcp' ? 'agent' : 'cli' })); } catch (e) { console.error('rigkit: saving into', path.basename(file), 'failed:', e.message); } finally { busy = false; } };
+    process.on('exit', save);
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
+    // The studio and an agent's server keep running: save what they change every moment.
+    if (['editor', 'mcp'].includes(cmd)) setInterval(save, 1500).unref();
+  }
+}
+
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
 if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp'].includes(cmd)) {

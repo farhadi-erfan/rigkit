@@ -242,7 +242,10 @@ function pack(folder, file, { by = 'rigkit migrate', replace = false } = {}) {
   const p = open(f, { create: true, name: path.basename(path.resolve(folder)) });
   const files = contentOf(folder);
   let bytes = 0;
-  p.tx(() => { for (const rel of files) { const buf = fs.readFileSync(path.join(folder, rel)); bytes += buf.length; p.put(rel, buf, { by }); } });
+  // Paths to rigkit's own code are kept neutral (workcopy.js), so the project
+  // doesn't depend on where rigkit is installed.
+  const W = require('./workcopy');
+  p.tx(() => { for (const rel of files) { const abs = path.join(folder, rel), buf = fs.readFileSync(abs); bytes += buf.length; p.put(rel, W.toStore(rel, buf, path.dirname(abs)), { by }); } });
   return { file: f, entries: files.length, bytes };
 }
 
@@ -264,7 +267,8 @@ function compare(file, folder) {
   const inFile = new Map(p.list().map((e) => [e.path, e.hash]));
   const onDisk = contentOf(folder);
   const missing = onDisk.filter((r) => !inFile.has(r));
-  const differ = onDisk.filter((r) => inFile.has(r) && inFile.get(r) !== hashOf(fs.readFileSync(path.join(folder, r))));
+  const W = require('./workcopy');
+  const differ = onDisk.filter((r) => inFile.has(r) && inFile.get(r) !== hashOf(W.toStore(r, fs.readFileSync(path.join(folder, r)), path.dirname(path.join(folder, r)))));
   const extra = [...inFile.keys()].filter((r) => !onDisk.includes(r));
   return { same: !missing.length && !differ.length && !extra.length, missing, extra, differ };
 }
