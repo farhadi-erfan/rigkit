@@ -14,12 +14,12 @@
   --faint: #7d6d60;       /* hints, icons, dimmed rows */
   --line: #d9c7a7;        /* borders */
   --rowline: #efe4d2;     /* timeline and table row rules */
-  --accent: #b8561a;      /* selection, primary buttons */
+  --accent: #a4442a;      /* burnt sienna: selection, primary buttons */
   --on-accent: #ffffff;   /* text on --accent */
-  --accent-ink: #a14a12;  /* accent as text or a thin line */
-  --hover: #fff3e8;
-  --sel: #ffd9cc;         /* a selected row */
-  --you: #ffe6d6;         /* your chat messages */
+  --accent-ink: #8f3a23;  /* accent as text or a thin line */
+  --hover: #fbefe9;
+  --sel: #f4d3c8;         /* a selected row */
+  --you: #f8e1d8;         /* your chat messages */
   --edit: #2f7d6b;        /* edited (saved in edits/) */
   --ok: #2f7d4f; --ok-bg: #e3f4ea;
   --warn: #c77700; --warn-bg: #fff4e0; --warn-ink: #8a5a00;
@@ -29,7 +29,7 @@
   --ruler: #f3e9d8; --tick: #8a7a66;
   --key: #ffffff;         /* a keyframe diamond */
   --key-line: #3b2a20;
-  --key-sel-line: #9a3f10;
+  --key-sel-line: #7e3019;
   --key-sum: #8f7752;     /* a part row's summary diamond */
   --curve: #5f86b8;
   --playhead: #d0021b;
@@ -53,12 +53,12 @@ html[data-theme="dark"] {
   --faint: #959595;
   --line: #474747;
   --rowline: #333333;
-  --accent: #e8823f;
+  --accent: #e97451;
   --on-accent: #1a1a1a;
-  --accent-ink: #f09a5e;
-  --hover: #3a3129;
-  --sel: #5a3a24;
-  --you: #4a3324;
+  --accent-ink: #f0937a;
+  --hover: #3a2c27;
+  --sel: #5a3329;
+  --you: #4a2d25;
   --edit: #5cc2a8;
   --ok: #6ccf93; --ok-bg: #1f3a2a;
   --warn: #f0a63a; --warn-bg: #3d3019; --warn-ink: #f5c272;
@@ -68,7 +68,7 @@ html[data-theme="dark"] {
   --ruler: #303030; --tick: #8c8c8c;
   --key: #d9d9d9;
   --key-line: #d9d9d9;
-  --key-sel-line: #ffd0b0;
+  --key-sel-line: #ffc9b8;
   --key-sum: #8f8f8f;
   --curve: #7fa6d6;
   --playhead: #ff4b5c;
