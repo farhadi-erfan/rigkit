@@ -188,6 +188,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
   const AG = require('./agent');
   const projectRoot = config ? path.dirname(config) : root;
   if (config && fs.existsSync(config)) AG.enable(projectRoot);
+  // Note the project in this computer's list (rigkit home), unless it's a throwaway or hosted copy.
+  if (!git) { try { const H = require('./home'), d = H.projectDirOf(projectRoot); if (H.worthNoting(d)) { H.record(d); H.close(); } } catch (e) { /* the list is a convenience */ } }
   // The base for one request: the configured one, or (only with trustProxy) the proxy's X-Forwarded-Prefix.
   const baseOf = (req) => {
     if (trustProxy && req.headers['x-forwarded-prefix']) { try { return normBase(req.headers['x-forwarded-prefix']); } catch (e) { /* ignored */ } }
@@ -198,7 +200,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
   const pageFile = (res, f, B) => {
     if (!fs.existsSync(f)) return send(res, 404, 'not found');
     let html = fs.readFileSync(f, 'utf8');
-    html = html.replace(/<head>/i, `<head>\n<script>window.RIGKIT_BASE = ${JSON.stringify(B)};</script>`);
+    html = html.replace(/<head>/i, `<head>\n<script>window.RIGKIT_BASE = ${JSON.stringify(B)};${process.env.RIGKIT_HOME_URL ? ` window.RIGKIT_HOME = ${JSON.stringify(process.env.RIGKIT_HOME_URL)};` : ''}</script>`);
     if (B) html = html.replace(/(\s(?:src|href)=")\/(?!\/)/g, `$1${B}/`);
     res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
     res.end(html);

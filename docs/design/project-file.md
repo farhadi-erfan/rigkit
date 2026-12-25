@@ -230,6 +230,12 @@ that uses rigkit today:
 2. **The studio on the file.** The browser home page with recent projects, one
    address for every project, live updates from `changes`, and undo and history
    from `changes`.
+   - First part (done): `rigkit home`, with a per-computer project list
+     (`projects.db`), New, Open and Find. Each project's studio runs as its own
+     process behind `/p/<id>/`, using the project's own rigkit when installed.
+     A project file saves a moment after each change.
+   - Still to do: undo and history from `changes` in the studio, and following
+     `changes` directly instead of through the working copy.
 3. **Exchange and history.** `.modiri` (behaviors as their own documents),
    `.hatami` (sequences inside sequences, placeholders), `.ezati` (animations
    by body part, plus BVH export), `.ayish` (saved mappings), drag and drop for

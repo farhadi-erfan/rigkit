@@ -156,7 +156,7 @@ class Project {
 
   // Entries under a folder ('' for all): [{path, kind, rev, size, updated, by}].
   list(prefix = '') {
-    const pre = prefix ? norm(prefix).replace(/\/?$/, '/') : '';
+    const pre = prefix ? norm(String(prefix).replace(/\/+$/, '')) + '/' : '';
     return this.db.prepare('SELECT path, kind, rev, hash, size, updated, by FROM entries WHERE path >= ? AND path < ? ORDER BY path').all(pre, pre + '\uffff');
   }
 

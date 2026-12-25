@@ -82,6 +82,12 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              (edits/names.json) still match the drawing; for tests and CI
   rigkit demo [--port 8790]  page with every built character and every state
                              (--base, --host and --trust-proxy as for editor)
+  rigkit home [--port 8800]
+                             your projects at one address: recent and pinned ones,
+                             New project, Open and Find; each opens in its own
+                             studio (with the project's own rigkit, if installed)
+  rigkit projects [list] | add <dir> | find <dir> | pin <id> | unpin <id> | forget <id>
+                             the list rigkit home shows (kept on this computer)
   rigkit editor [--port 8791] [dir] [--config f] [--env file] [--provider p] [--model m]
                [--chat-provider p] [--chat-model m]
                              the studio, for the project in [dir]: Generate (images,
@@ -605,7 +611,7 @@ function skill() {
 // A project kept as one file (.barare): commands work on its working copy
 // (.rigkit/work, workcopy.js), laid out before and saved back after. --project
 // names the file when a folder has several.
-if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h'].includes(cmd)) {
+if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home', 'projects'].includes(cmd)) {
   const named = opt('--project');
   if (named) args.splice(args.indexOf('--project'), 2);
   const at = ['editor', 'mcp'].includes(cmd) ? positional()[0] : null;
@@ -621,14 +627,25 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h'].inclu
     const save = () => { if (busy) return; busy = true; try { tell(WC.sync(file, { by: cmd === 'editor' ? 'studio' : cmd === 'mcp' ? 'agent' : 'cli' })); } catch (e) { console.error('rigkit: saving into', path.basename(file), 'failed:', e.message); } finally { busy = false; } };
     process.on('exit', save);
     for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
-    // The studio and an agent's server keep running: save what they change every moment.
-    if (['editor', 'mcp'].includes(cmd)) setInterval(save, 1500).unref();
+    // The studio and an agent's server keep running: save each change as it's
+    // written (a moment after the last write), and check every few seconds for
+    // changes made in the project file elsewhere.
+    if (['editor', 'mcp'].includes(cmd)) {
+      let soon = null;
+      try {
+        fs.watch(work, { recursive: true }, (ev, name) => {
+          if (!name || /(^|[\\/])(\.rigkit|rigkit-build|node_modules)([\\/]|$)|\.mine$|\.tmp$/.test(String(name))) return;
+          clearTimeout(soon); soon = setTimeout(save, 250);
+        }).unref();
+      } catch (e) { /* no file watching here: the timer below still saves */ }
+      setInterval(save, 3000).unref();
+    }
   }
 }
 
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
-if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp'].includes(cmd)) {
+if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'projects'].includes(cmd)) {
   const src = fs.readFileSync(__filename, 'utf8');
   const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
   const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
@@ -784,6 +801,19 @@ try {
       /* no config: the default folder */
     }
     serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html', ...where() });
+  } else if (cmd === 'home') {
+    require('../js/lib/home').serveHome({ port: +opt('--port', 8800), host: opt('--host', '127.0.0.1') });
+  } else if (cmd === 'projects') {
+    const H = require('../js/lib/home');
+    const [sub = 'list', arg] = positional();
+    if (sub === 'list') {
+      const l = H.list();
+      if (flag('--json')) console.log(JSON.stringify(l, null, 2));
+      else console.log(l.length ? l.map((p) => `${p.id}  ${p.pinned ? '* ' : '  '}${p.name.padEnd(22)} ${p.shown}${!p.exists ? '  (not found)' : !p.kind ? '  (not a rigkit project)' : ''}`).join('\n') : 'no projects yet: rigkit projects add <dir>, or find <dir>');
+    } else if (sub === 'add') { if (!arg || !H.kindOf(path.resolve(arg))) { console.error(`rigkit: ${arg || '(none)'} isn't a rigkit project folder`); process.exit(1); } console.log(H.add(path.resolve(arg))); }
+    else if (sub === 'find') { const d = H.find(arg || '.'); d.forEach((x) => H.add(x)); console.log(d.length ? d.join('\n') : 'no rigkit projects there'); }
+    else if (['pin', 'unpin', 'forget'].includes(sub) && arg) { if (!H.get(arg)) { console.error(`rigkit: no project ${arg} (rigkit projects list)`); process.exit(1); } sub === 'forget' ? H.forget(arg) : H.pin(arg, sub === 'pin'); }
+    else { console.error('rigkit projects [list] | add <dir> | find <dir> | pin <id> | unpin <id> | forget <id>'); process.exit(1); }
   } else if (cmd === 'editor') {
     let root = path.resolve(positional()[0] || '.');
     // A working copy from Git (a hosted studio): clone, then save to a draft branch.

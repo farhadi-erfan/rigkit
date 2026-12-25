@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rigkit</title>
+<link rel="stylesheet" href="/rigkit/editor/theme.css">
+<script src="/rigkit/editor/theme.js"></script>
+<link rel="stylesheet" href="/rigkit/editor/ui.css">
+<script src="/rigkit/editor/ui.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
+  button, input { font: inherit; color: var(--ink); }
+  header { display: flex; gap: 8px; align-items: center; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 12px 0 0; }
+  header .grow { flex: 1; }
+  .b { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  .b:hover { background: var(--hover); }
+  .b.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .b.sm { padding: 1px 8px; font-size: 12px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
+  h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; min-height: 120px; }
+  .card:hover, .card:focus-visible { border-color: var(--accent); outline: none; }
+  .card.gone { opacity: .55; cursor: default; }
+  .card .name { font-size: 15px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .card .name .pin { margin-left: auto; }
+  .card .where { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  .card .chars { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; font-size: 12px; }
+  .card .foot { margin-top: auto; display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+  .card .foot .grow { flex: 1; }
+  .live { color: var(--accent); }
+  .empty { color: var(--muted); padding: 30px 0; }
+  #q { background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 220px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>rigkit</h1>
+  <button class="b primary" id="newBtn" title="Start a project in a new folder">New project</button>
+  <button class="b" id="openBtn" title="Open a project folder on this computer">Open…</button>
+  <button class="b" id="findBtn" title="Look for rigkit projects in a folder and the folders inside it, and add them here">Find projects…</button>
+  <span class="grow"></span>
+  <input id="q" type="search" placeholder="Filter projects" aria-label="Filter projects">
+</header>
+<main>
+  <section id="pinnedSec" hidden><h2>Pinned</h2><div class="grid" id="pinned"></div></section>
+  <section><h2 id="recentTitle">Recent</h2><div class="grid" id="recent"></div></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let DATA = { projects: [] };
+
+const ago = (t) => {
+  if (!t) return 'not opened here yet';
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'opened just now';
+  if (s < 3600) return `opened ${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `opened ${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 30) return `opened ${Math.round(s / 86400)} days ago`;
+  return 'opened ' + new Date(t).toLocaleDateString();
+};
+async function post(b) {
+  const r = await fetch('/home/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'that didn\u2019t work');
+  return j;
+}
+function card(p) {
+  const d = document.createElement('div');
+  const gone = !p.exists || !p.kind;
+  d.className = 'card' + (gone ? ' gone' : '');
+  d.tabIndex = 0;
+  d.innerHTML = `<div class="name"><span>${esc(p.name)}</span><button class="b sm pin" title="${p.pinned ? 'Unpin' : 'Pin to the top'}" aria-label="${p.pinned ? 'Unpin' : 'Pin'} ${esc(p.name)}">${p.pinned ? '\u2605' : '\u2606'}</button></div>
+    <div class="where">${esc(p.shown)}${gone ? (p.exists ? ' \u00b7 not a rigkit project any more' : ' \u00b7 not found') : p.kind === 'file' ? ' \u00b7 one project file' : ''}</div>
+    <div class="chars">${(p.characters || []).slice(0, 8).map((c) => `<span class="chip">${esc(c)}</span>`).join('')}${(p.characters || []).length > 8 ? `<span class="chip">+${p.characters.length - 8}</span>` : ''}</div>
+    <div class="foot"><span>${p.running ? '<span class="live">\u25cf open</span> \u00b7 ' : ''}${ago(p.opened)}</span><span class="grow"></span>${p.running ? '<button class="b sm stop" title="Stop this project\u2019s studio">Close</button>' : ''}<button class="b sm forget" title="Take it off this list (the project itself stays where it is)">Remove</button></div>`;
+  const open = () => { if (!gone) location.href = `/p/${p.id}/`; };
+  d.onclick = (e) => { if (!e.target.closest('button')) open(); };
+  d.onkeydown = (e) => { if (e.key === 'Enter' && e.target === d) open(); };
+  d.querySelector('.pin').onclick = async () => { await post({ pin: p.id, on: !p.pinned }); load(); };
+  d.querySelector('.forget').onclick = async () => { if (await UI.confirm(`Remove ${p.name} from this list?`, `The project stays in ${p.shown}; you can open it again any time.`, { ok: 'Remove' })) { await post({ forget: p.id }); load(); } };
+  const st = d.querySelector('.stop'); if (st) st.onclick = async () => { await post({ stop: p.id }); load(); };
+  return d;
+}
+function render() {
+  const q = $('q').value.trim().toLowerCase();
+  const all = DATA.projects.filter((p) => !q || (p.name + ' ' + p.shown + ' ' + (p.characters || []).join(' ')).toLowerCase().includes(q));
+  const pinned = all.filter((p) => p.pinned), rest = all.filter((p) => !p.pinned);
+  $('pinnedSec').hidden = !pinned.length;
+  $('pinned').replaceChildren(...pinned.map(card));
+  $('recent').replaceChildren(...rest.map(card));
+  if (!rest.length) $('recent').innerHTML = `<div class="empty">${q ? 'No project matches.' : DATA.projects.length ? 'Every project is pinned.' : 'No projects yet. Start one with New project, open a folder, or use Find projects to look for the ones you already have.'}</div>`;
+  $('recentTitle').textContent = pinned.length ? 'Recent' : 'Projects';
+}
+async function load() { DATA = await (await fetch('/home/projects')).json(); render(); }
+
+$('q').oninput = render;
+$('newBtn').onclick = async () => {
+  const v = await UI.form({ title: 'New project', intro: 'A new folder with a starter character. The studio opens on it and asks for the project\u2019s settings.', fields: [
+    { k: 'name', label: 'Name', placeholder: 'my-project' },
+    { k: 'in', label: 'In folder', value: DATA.suggest || '~/Documents' },
+    { k: 'character', label: 'First character', placeholder: 'hero (optional)' },
+  ], ok: 'Create', check: (v) => (!v.name ? 'Give the project a name.' : /[\/\\]/.test(v.name) ? 'No slashes in the name.' : null) });
+  if (!v) return;
+  try { const r = await post({ create: v.name, in: v.in, character: v.character || undefined }); location.href = `/p/${r.id}/`; }
+  catch (e) { UI.toast(e.message); }
+};
+$('openBtn').onclick = async () => {
+  const v = await UI.form({ title: 'Open a project', intro: 'The folder that holds the project (its project file, or its settings).', fields: [{ k: 'dir', label: 'Folder', placeholder: '~/Documents/my-project' }], ok: 'Open', wide: true, check: (v) => (!v.dir ? 'Type the folder\u2019s path.' : null) });
+  if (!v) return;
+  try { const r = await post({ open: v.dir }); location.href = `/p/${r.id}/`; }
+  catch (e) { UI.toast(e.message); }
+};
+$('findBtn').onclick = async () => {
+  const v = await UI.form({ title: 'Find projects', intro: 'Looks a few folders deep for rigkit projects and adds them to this list.', fields: [{ k: 'dir', label: 'Look in', value: DATA.suggest || '~/Documents' }], ok: 'Find', wide: true });
+  if (!v || !v.dir) return;
+  try { const r = await post({ find: v.dir }); UI.toast(r.found ? `Found ${r.found} project${r.found === 1 ? '' : 's'}.` : 'No rigkit projects there.'); load(); }
+  catch (e) { UI.toast(e.message); }
+};
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>
