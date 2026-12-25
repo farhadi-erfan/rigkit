@@ -86,13 +86,24 @@ function bEmptyState(f) {
   box.append(Object.assign(document.createElement('p'), { innerHTML: `<b>${esc(f.name)}</b> has no behavior of its own yet.` }));
   const mk = document.createElement('button'); mk.className = 'b primary'; mk.textContent = `Create one for ${f.name}`;
   mk.onclick = () => { BV.empty = false; BV.saved = ''; bEmptyState(f); fit(); bRender(); say(`A new behavior for ${f.name}: one idle node to start from. Save keeps it.`); };
-  box.append(mk);
+  box.append(mk, Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Or describe what it should do in the box above, and the assistant writes it.' }));
   if (shared.length) {
     box.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: `${f.name} acts in ${shared.length === 1 ? 'a project behavior' : 'these project behaviors'}:` }));
     for (const x of shared) { const b = document.createElement('button'); b.className = 'b'; b.textContent = `Open ${x.name} (${actorsOf(x).join(', ')})`; b.onclick = async () => { await bOpen(x.id); bRender(); }; box.append(b); }
   }
 }
 $('bFile').onchange = async () => { await bOpen($('bFile').value); bRender(); };
+// Describe it: the same assistant as the drawer's Behavior area; its proposal shows in the graph to Apply or Discard.
+$('bDescGo').onclick = async () => {
+  const t = $('bDescIn').value.trim();
+  if (!t) return $('bDescIn').focus();
+  const f = bFileInfo();
+  if (BV.empty && f) { BV.empty = false; BV.saved = ''; bEmptyState(f); fit(); bRender(); }
+  if (window.asstOpen) await window.asstOpen('behavior', { focus: false });
+  $('bChatIn').value = t; $('bDescIn').value = '';
+  await $('bChatSend').onclick();
+};
+$('bDescIn').onkeydown = (e) => { if (e.key === 'Enter') $('bDescGo').click(); };
 
 // ---- editing, undo ------------------------------------------------------------------
 function edit(fn, { keepSel = true } = {}) {
@@ -219,9 +230,9 @@ function fit() {
 // ---- drawing the graph -----------------------------------------------------------------
 const trig = (e) => {
   const ms = (v) => (Array.isArray(v) ? (v[0] >= 1000 && v[1] >= 1000 ? `${+(v[0] / 1000).toFixed(1)}–${+(v[1] / 1000).toFixed(1)}s` : `${fmtMs(v[0])}–${fmtMs(v[1])}`) : fmtMs(v));
-  let t = e.on === 'event' ? `⚡ ${e.event || '?'}` : e.on === 'timer' ? `⏱ ${ms(e.ms)}` : e.on === 'idle' ? `idle ${ms(e.ms)}` : 'done';
+  let t = e.on === 'event' ? `on ${e.event || '?'}` : e.on === 'timer' ? `after ${ms(e.ms)}` : e.on === 'idle' ? `left alone ${ms(e.ms)}` : 'when done';
   if (e.when && e.when.length) t += ` if ${e.when.map((c) => `${c.var}${c.op || '=='}${JSON.stringify(c.value)}`).join(' & ')}`;
-  if (e.chance != null && e.chance < 1) t += ` ${Math.round(e.chance * 100)}%`;
+  if (e.chance != null && e.chance < 1) t += `, ${Math.round(e.chance * 100)}% of the time`;
   if (e.weight != null && e.weight !== 1) t += ` ×${e.weight}`;
   return t;
 };
@@ -306,7 +317,7 @@ function bRender() {
   // The "any node" source, if used.
   if ((d.edges || []).some((e) => e.from === '*')) {
     const ag = document.createElementNS(NS, 'g'); ag.setAttribute('class', 'bn');
-    ag.innerHTML = `<rect x="${anyPos[0]}" y="${anyPos[1]}" width="80" height="32" rx="16" style="stroke-dasharray:5 3"/><text class="t" x="${anyPos[0] + 40}" y="${anyPos[1] + 21}" text-anchor="middle">any ✱</text>`;
+    ag.innerHTML = `<rect x="${anyPos[0]}" y="${anyPos[1]}" width="80" height="32" rx="16" style="stroke-dasharray:5 3"/><text class="t" x="${anyPos[0] + 40}" y="${anyPos[1] + 21}" text-anchor="middle">anywhere</text><title>Reactions: they can start from any node with a lower level</title>`;
     ag.onpointerdown = (ev) => startDrag(ev, '*');
     g.append(ag);
   }
@@ -315,7 +326,7 @@ function bRender() {
     const ng = document.createElementNS(NS, 'g');
     ng.setAttribute('class', `bn${name === (d.start || Object.keys(d.nodes)[0]) ? ' start' : ''}${BV.sel && BV.sel.node === name ? ' sel' : ''}${BV.live === name ? ' live' : ''}${badNodes.has(name) ? ' bad' : ''}${changed.has(name) ? ' changed' : ''}`);
     const steps = n.steps || [];
-    const sub = `${n.priority ? `p${n.priority} · ` : ''}${steps.length ? steps.slice(0, 2).map(stepText).join(', ') + (steps.length > 2 ? ` +${steps.length - 2}` : '') : 'waits'}`;
+    const sub = `${n.priority ? `level ${n.priority} · ` : ''}${steps.length ? steps.slice(0, 2).map(stepText).join(', ') + (steps.length > 2 ? ` +${steps.length - 2}` : '') : 'waits'}`;
     ng.innerHTML = `<rect x="${p[0]}" y="${p[1]}" width="${NW}" height="${NH}" rx="9"/>${n.group ? `<rect x="${p[0]}" y="${p[1]}" width="6" height="${NH}" rx="3" style="fill:${hue(n.group)};stroke:none"/>` : ''}<text class="t" x="${p[0] + 12}" y="${p[1] + 19}">${esc(name)}</text><text class="s" x="${p[0] + 12}" y="${p[1] + 37}">${esc(sub.length > 26 ? sub.slice(0, 25) + '…' : sub)}</text><title>${esc(steps.map(stepText).join('\n') || 'no steps')}</title>`;
     ng.onpointerdown = (ev) => startDrag(ev, name);
     ng.ondblclick = (ev) => { ev.stopPropagation(); const i = $('bIns').querySelector('input'); if (i) i.focus(); };
@@ -524,7 +535,7 @@ function nodesList() {
     const r = el('div', { class: 'lrow' + (BV.sel && BV.sel.node === name ? ' on' : ''), role: 'option', 'aria-selected': String(!!(BV.sel && BV.sel.node === name)), title: `${name}${n.group ? ` (routine: ${n.group})` : ''}${n.priority ? `, priority ${n.priority}` : ''}` });
     r.append(el('span', { class: 'gdot', style: `background:${n.group ? hue(n.group) : 'transparent'}` }), el('span', { class: 'nm', text: name }));
     if (name === start) r.append(el('span', { class: 'tag', text: 'start' }));
-    else if (n.priority) r.append(el('span', { class: 'tag', text: `p${n.priority}` }));
+    else if (n.priority) r.append(el('span', { class: 'tag', text: `level ${n.priority}`, title: 'Reactions only interrupt lower levels' }));
     r.onclick = () => { BV.sel = { node: name }; bRender(); };
     box.append(r);
   }
@@ -563,16 +574,16 @@ function nodeInspector(box, name, ro) {
     BV.sel = { node: v }; bRender();
   }, { disabled: ro, 'aria-label': 'Node name' });
   box.append(el('label', { class: 'inp' }, ['Name', nameIn]));
-  box.append(el('label', { class: 'inp' }, ['Priority', inp(n.priority || 0, (v) => edit((x) => (x.nodes[name].priority = num(v) || 0)), { type: 'number', step: 0.5, style: 'width:70px', disabled: ro, title: 'Edges from "any" only interrupt a node of lower priority' })]));
+  box.append(el('label', { class: 'inp', title: 'A reaction (a connection from anywhere) only interrupts a node with a lower number: 0 for everyday moments, higher for ones that shouldn\u2019t be cut short' }, ['Level', inp(n.priority || 0, (v) => edit((x) => (x.nodes[name].priority = num(v) || 0)), { type: 'number', step: 0.5, style: 'width:70px', disabled: ro, title: 'Edges from "any" only interrupt a node of lower priority' })]));
   box.append(el('label', { class: 'inp', title: 'A routine label: its nodes share a colour and sit together' }, ['Routine', inp(n.group || '', (v) => edit((x) => { if (v) x.nodes[name].group = v; else delete x.nodes[name].group; }), { disabled: ro, placeholder: 'routine label', list: 'bGroups' })]));
   const st = el('input', { type: 'checkbox', checked: (d.start || Object.keys(d.nodes)[0]) === name, disabled: ro });
   st.onchange = () => edit((x) => (x.start = name));
-  box.append(el('label', { class: 'inp' }, ['Start', el('span', {}, [st, el('span', { class: 'hint', text: ' the start node' })])]));
-  box.append(el('div', { class: 'group', text: 'Steps' }), stepsEditor(['nodes', name, 'steps'], n.steps || [], ro));
-  box.append(el('div', { class: 'group', text: 'On exit', title: 'Run (not awaited) whenever the node is left, finished or interrupted: for tidying up' }), stepsEditor(['nodes', name, 'exit'], n.exit || [], ro));
+  box.append(el('label', { class: 'inp' }, ['Start', el('span', {}, [st, el('span', { class: 'hint', text: ' the behavior starts here' })])]));
+  box.append(el('div', { class: 'group', text: 'What it does, in order' }), stepsEditor(['nodes', name, 'steps'], n.steps || [], ro));
+  box.append(el('div', { class: 'group', text: 'When it leaves', title: 'Run (not awaited) whenever the node is left, finished or interrupted: for tidying up' }), stepsEditor(['nodes', name, 'exit'], n.exit || [], ro));
   const outs = d.edges.map((e, i) => [e, i]).filter(([e]) => e.from === name || e.to === name);
-  box.append(el('div', { class: 'group', text: 'Edges' }));
-  for (const [e, i] of outs) box.append(el('div', { class: 'row', style: 'margin:2px 0' }, [el('button', { class: 'b', text: `${e.from === name ? '→ ' + e.to : '← ' + e.from}: ${trig(e)}`, onclick: () => { BV.sel = { edge: i }; bRender(); } })]));
+  box.append(el('div', { class: 'group', text: 'Connections' }));
+  for (const [e, i] of outs) box.append(el('div', { class: 'row', style: 'margin:2px 0' }, [el('button', { class: 'b', text: `${e.from === name ? '→ ' + (e.to === '<back>' ? 'back' : e.to) : '← ' + (e.from === '*' ? 'anywhere' : e.from)}: ${trig(e)}`, onclick: () => { BV.sel = { edge: i }; bRender(); } })]));
   if (!ro) box.append(el('div', { class: 'acts' }, [el('button', { class: 'b', text: 'Connect → …', onclick: bConnectStart }), el('button', { class: 'b', text: 'Delete node', onclick: bDelete })]));
 }
 
@@ -647,16 +658,16 @@ function edgeInspector(box, i, ro) {
   const d = shown(), e = d.edges[i];
   const upd = (k, v) => edit((x) => { const o = x.edges[i]; if (v === undefined || v === '' || v === null) delete o[k]; else o[k] = v; });
   const names = Object.keys(d.nodes);
-  box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: `${e.from === '*' ? 'any' : e.from} → ${e.to === '<back>' ? 'back' : e.to}` })]), el('div', { class: 'pid', text: 'Edge' }));
-  box.append(el('div', { class: 'group', text: 'Edge' }));
-  box.append(el('label', { class: 'inp' }, ['From', sel([['*', '✱ any node'], ...names], e.from, (v) => upd('from', v))]));
+  box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: `${e.from === '*' ? 'any' : e.from} → ${e.to === '<back>' ? 'back' : e.to}` })]), el('div', { class: 'pid', text: 'Connection' }));
+  box.append(el('div', { class: 'group', text: 'Connection' }));
+  box.append(el('label', { class: 'inp' }, ['From', sel([['*', '✱ anywhere (a reaction)'], ...names], e.from, (v) => upd('from', v))]));
   box.append(el('label', { class: 'inp' }, ['To', sel([...names, ['<back>', '↩ back (to what it interrupted)']], e.to, (v) => upd('to', v))]));
   if (e.to === '<back>') box.append(el('p', { class: 'hint', text: e.from === '*' ? 'An edge from any node can\'t go back: pick a node.' : 'Back to the node the last interruption (an edge from any node) interrupted, its steps from the start; the start node if nothing was interrupted.' }));
-  box.append(el('label', { class: 'inp' }, ['When', sel([['done', 'its steps are done'], ['event', 'an event comes'], ['timer', 'a time has passed'], ['idle', 'no event for a time']], e.on, (v) => edit((x) => { const o = x.edges[i]; o.on = v; if (v !== 'event') delete o.event; if (v !== 'timer' && v !== 'idle') delete o.ms; else if (o.ms == null) o.ms = 1000; }))]));
+  box.append(el('label', { class: 'inp' }, ['When', sel([['done', 'it has finished'], ['event', 'something happens'], ['timer', 'some time has passed'], ['idle', 'it\u2019s left alone for a while']], e.on, (v) => edit((x) => { const o = x.edges[i]; o.on = v; if (v !== 'event') delete o.event; if (v !== 'timer' && v !== 'idle') delete o.ms; else if (o.ms == null) o.ms = 1000; }))]));
   if (e.on === 'event') {
     const evs = [...new Set([...(BV.data.events || []), ...d.edges.filter((x) => x.event).map((x) => x.event)])];
     const dl = el('datalist', { id: 'bEvList' }, evs.map((v) => el('option', { value: v })));
-    box.append(dl, el('label', { class: 'inp' }, ['Event', inp(e.event || '', (v) => upd('event', v.trim()), { list: 'bEvList', placeholder: 'name' })]));
+    box.append(dl, el('label', { class: 'inp' }, ['What happens', inp(e.event || '', (v) => upd('event', v.trim()), { list: 'bEvList', placeholder: 'name' })]));
     if (BV.data.eventDocs && BV.data.eventDocs[e.event]) box.append(el('div', { class: 'hint', text: BV.data.eventDocs[e.event] }));
   }
   if (e.on === 'timer' || e.on === 'idle') box.append(el('label', { class: 'inp' }, ['After', el('span', {}, msInputs(e.ms, (v) => upd('ms', v)))]));
