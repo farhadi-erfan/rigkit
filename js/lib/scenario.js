@@ -555,7 +555,7 @@ rigkit scenario frame <name> <t> --out frame.png`;
 async function cmd(argv, { config } = {}) {
   const C = require('./cli');
   const { pos, opt } = C.parseArgs(argv);
-  C.checkFlags(opt, new Set(['keep', 'config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world', 'hatami', 'no-characters']), 'rigkit scenario');
+  C.checkFlags(opt, new Set(['keep', 'keep-stand-in', 'config', 'json', 'title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop', 'backdrop-box', 'id', 'x', 'y', 'state', 'scale', 'rot', 'opacity', 'z', 'flip', 'character', 'rename', 'move', 'to', 'ease', 'dur', 'at', 'gain', 'html', 'mp4', 'from', 'no-captions', 'out', 'help', 'picture', 'text', 'box', 'size', 'color', 'fill', 'line', 'line-width', 'radius', 'screen', 'world', 'hatami', 'no-characters']), 'rigkit scenario');
   const cfgFile = path.resolve(opt.config || config || 'rigkit.config.js');
   const [sub, name, ...rest] = pos;
   const say = (text, data) => (opt.json ? console.log(JSON.stringify(data !== undefined ? data : { ok: true, text }, null, 2)) : console.log(text));
@@ -627,11 +627,16 @@ async function cmd(argv, { config } = {}) {
     if (what === 'rm') return save(apply(s, { do: 'actor-rm', id: who }), `${name}: removed ${who}`);
     if (what === 'replace') {
       const to = rest[2];
-      if (!who || !to) throw new Error('rigkit scenario actor <name> replace <actor> <character> [--keep]');
+      if (!who || !to) throw new Error('rigkit scenario actor <name> replace <actor> <character> [--keep] [--keep-stand-in]');
+      const was = (s.actors.find((a) => a.id === who) || {}).character;
       const r = carryTo(cfgFile, s, who, to);
       const n = opt.keep ? apply(s, { do: 'actor-dup', id: who, character: to, as: opt.id || `${who}-${to}`.slice(0, 40), dx: Math.round(s.width / 6) }) : apply(s, { do: 'actor-set', id: who, values: { character: to } });
       const lines = r.states.map((x) => `  ${x.state}: ${x.how === 'its own' ? `${to}'s own` : x.how === 'copied' ? `copied (${x.parts} parts${x.byRole ? `, ${Object.keys(x.byRole).length} by role` : ''})` : 'not carried'}`);
       const saved = write(cfgFile, n);
+      // A stand-in nothing plays any more goes (to the project's trash), unless it was drawn on.
+      const spare = !opt.keep && !opt['keep-stand-in'] && was && was !== to ? spareStandIn(cfgFile, was) : null;
+      if (spare && spare.edited) lines.push(`${was} was a stand-in and nothing plays it now, but it has been drawn on, so it's still in the project`);
+      else if (spare) { try { const g = require('./project').removeCharacter(cfgFile, was); lines.push(`${was} was a stand-in and nothing plays it now: taken out of the project (${g.moved || 'its folder is shared, so it stays'}; --keep-stand-in leaves it)`); r.removed = was; } catch (e) { lines.push(`note: ${was}, a stand-in nothing plays now, is still in the project: ${e.message}`); } }
       return say([`${name}: ${opt.keep ? `a copy of ${who} plays ${to}` : `${who} now plays ${to}`}`, ...lines, ...r.problems.map((p) => `note: ${p}`)].join('\n'), { ok: true, ...r, scenario: saved });
     }
     if (what === 'dup') return save(apply(s, { do: 'actor-dup', id: who, as: opt.id, character: opt.character }), `${name}: copied ${who}`);
@@ -815,10 +820,31 @@ function standIn(cfgFile, key, ezati) {
   const cfg = require('./config').load(cfgFile);
   const res = require('./cli').ezatiApply(cfg, key, ezati, { replace: true });
   const P = require('./project'), p = P.read(cfgFile) || {};
-  p.characters = p.characters || {}; p.characters[key] = { ...(p.characters[key] || {}), standIn: true };
+  p.characters = p.characters || {}; p.characters[key] = { ...(p.characters[key] || {}), standIn: true, standInDrawing: drawingOf(cfg, key) };
   P.write(cfgFile, p);
   try { require('./naming').setLabel({ cfg, cfgFile }, 'character', key, `${require('./naming').made(key)} (stand-in)`); } catch (e) { /* label is a nicety */ }
   return { states: res.filter((r) => !r.skipped).map((r) => r.state), skipped: res.filter((r) => r.skipped).map((r) => r.skipped) };
 }
 
-module.exports = { HATAMI_FORMAT, exportHatami, importHatami, nestedOf, loops, carryTo, FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };
+// A stand-in's drawing code as it was made, to tell one that was since drawn into a character of its own.
+function drawingOf(cfg, name) {
+  const ch = cfg.characters.find((c) => c.name === name);
+  try { return require('crypto').createHash('sha1').update(fs.readFileSync(path.join(path.dirname(ch.rig), 'draw.py'))).digest('hex'); } catch (e) { return null; }
+}
+
+// Is this character a stand-in nothing plays any more (no scenario, no behavior)?
+// -> null, or {name, edited}: edited when it was drawn on since, so it may be worth keeping.
+function spareStandIn(cfgFile, name) {
+  const s = ((require('./project').read(cfgFile) || {}).characters || {})[name];
+  if (!s || !s.standIn) return null;
+  const cfg = require('./config').load(cfgFile), ch = cfg.characters.find((c) => c.name === name);
+  if (!ch) return null;
+  const all = list(cfgFile);
+  if (all.some((x) => !x.actors || x.actors.includes(name))) return null; // (one that can't be read may use it)
+  const word = JSON.stringify(name);
+  for (const f of (cfg.behavior && cfg.behavior.files) || []) { try { if (fs.readFileSync(path.resolve(path.dirname(cfgFile), f), 'utf8').includes(word)) return null; } catch (e) { /* not there */ } }
+  let shapes = {}; try { shapes = require('./partdoc').get(path.dirname(ch.rig), 'parts') || {}; } catch (e) { /* none */ }
+  return { name, edited: Object.keys(shapes).length > 0 || (!!s.standInDrawing && s.standInDrawing !== drawingOf(cfg, name)) };
+}
+
+module.exports = { spareStandIn, HATAMI_FORMAT, exportHatami, importHatami, nestedOf, loops, carryTo, FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };

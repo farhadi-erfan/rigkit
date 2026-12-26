@@ -101,6 +101,22 @@ const fails = async (re, ...a) => { try { await run(...a); } catch (e) { assert.
   assert.strictEqual(N.all({ cfg: cfg2, cfgFile }).character.find((c) => c.key === 'scout').label, 'Scout (stand-in)');
   assert.ok(li.notes.some((n) => /stand-in/.test(n)));
 
+  // Replaced everywhere it plays, the stand-in goes; until then, and once drawn on, it stays.
+  const sc = require('child_process'), cli = (...a) => sc.spawnSync(process.execPath, [path.join(tmp, 'bin/rigkit.js'), 'scenario', ...a, '--config', cfgFile], { encoding: 'utf8' });
+  assert.strictEqual(SC.spareStandIn(cfgFile, 'scout'), null, 'still playing');
+  assert.strictEqual(SC.spareStandIn(cfgFile, 'cat'), null, 'not a stand-in');
+  const slots = SC.list(cfgFile).flatMap((x) => SC.read(cfgFile, x.name).actors.filter((a) => a.character === 'scout').map((a) => [x.name, a.id]));
+  assert.ok(slots.length > 0);
+  const draw = path.join(path.dirname(cfg2.characters.find((c) => c.name === 'scout').rig), 'draw.py'), was = fs.readFileSync(draw, 'utf8');
+  for (const [i, [n, id]] of slots.entries()) {
+    const o = cli('actor', n, 'replace', id, 'cat');
+    assert.strictEqual(o.status, 0, o.stderr);
+    const last = i === slots.length - 1;
+    assert.strictEqual(/taken out of the project/.test(o.stdout), last, o.stdout);
+    assert.strictEqual(require('child_process').execFileSync(process.execPath, ['-e', `process.stdout.write(String(require(${JSON.stringify(path.join(tmp, 'js/lib/config'))}).load(${JSON.stringify(cfgFile)}).characters.some((c) => c.name === 'scout')))`], { encoding: 'utf8' }), String(!last));
+  }
+  assert.ok(was.length && !fs.existsSync(draw), 'its folder went to the trash');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('hatami: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

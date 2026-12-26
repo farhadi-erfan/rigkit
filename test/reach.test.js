@@ -75,4 +75,39 @@ assert.strictEqual(k2.armL.rot, 5, 'untouched');
   const H = [g.S[0] + g.a * Math.cos(up) + g.b * Math.cos(fo), g.S[1] + g.a * Math.sin(up) + g.b * Math.sin(fo)];
   assert.ok(H[0] < 47 && H[1] > 60, `the left hand goes down and out to the left hip (${H.map((v) => v.toFixed(1))})`);
 }
+// From the side: a person filmed in profile (facing picture left) with a hand
+// on their face; the character faces right, and its hand lands in front of its face.
+const handOf = (keys, arm, fore, k) => {
+  const g = R.armOf(geo, arm, fore), up = (g.restA + keys[arm].rot[k].v) * Math.PI / 180, fo = (g.restF + keys[arm].rot[k].v + keys[fore].rot[k].v) * Math.PI / 180;
+  return [g.S[0] + g.a * Math.cos(up) + g.b * Math.cos(fo), g.S[1] + g.a * Math.sin(up) + g.b * Math.sin(fo)];
+};
+{
+  const p = Array.from({ length: 33 }, () => [0.5, 0.5]), w = Array.from({ length: 33 }, () => [0, 0, 0, 1]);
+  const at = (k, x, y, vis = 1, z = 0) => { p[k] = [x, y]; w[k] = [x - 0.5, y - 0.7, z, vis]; };
+  at(0, 0.42, 0.31); at(7, 0.5, 0.3); at(8, 0.5, 0.3, 0.1); at(9, 0.43, 0.35); at(10, 0.43, 0.35, 0.1);
+  at(11, 0.5, 0.45); at(12, 0.5, 0.45, 0.1); at(23, 0.5, 0.7); at(24, 0.5, 0.7, 0.1);
+  at(13, 0.45, 0.45); at(15, 0.42, 0.36); at(19, 0.42, 0.34); at(16, 0.5, 0.72, 0.1); at(20, 0.5, 0.74, 0.1);
+  const t2 = { fps: 30, width: 100, height: 100, facing: 0.05, frames: Array.from({ length: 30 }, (_, k) => ({ t: k / 30, i: p, w })) };
+  const k2 = { armL: { rot: 0 }, foreL: { rot: 0 }, armR: { rot: 0 }, foreR: { rot: 0 } };
+  const r2 = R.reach(k2, { take: t2, span: [0, 0.97], frames: 58, roles, root, side: true });
+  assert.ok(r2.contacts.face > 0.9 || r2.contacts.head > 0.9, JSON.stringify(r2.contacts));
+  const H = handOf(k2, 'armL', 'foreL', 10);
+  assert.ok(H[0] > 50, `in front of the face, not behind it: ${H}`);
+  assert.ok(H[1] < 45, `up at the head: ${H}`);
+  assert.ok(Math.abs(k2.armR.rot[10].v) < 1, 'the hidden arm keeps its angles');
+  // Facing left, the mirror of it.
+  const k3 = { armL: { rot: 0 }, foreL: { rot: 0 }, armR: { rot: 0 }, foreR: { rot: 0 } };
+  R.reach(k3, { take: t2, span: [0, 0.97], frames: 58, roles, root, side: true, facing: 'left' });
+  assert.ok(handOf(k3, 'armL', 'foreL', 10)[0] < 50, 'the other way round');
+  // Filmed face on, onto the side view: in front too (from the depth).
+  const p4 = Array.from({ length: 33 }, () => [0.5, 0.5]), w4 = p4.map(() => [0, 0, 0, 1]);
+  const a4 = (k, x, y, z) => { p4[k] = [x, y]; w4[k] = [x - 0.5, y - 0.7, z, 1]; };
+  a4(0, 0.5, 0.31, -0.1); a4(7, 0.55, 0.3, 0); a4(8, 0.45, 0.3, 0); a4(9, 0.51, 0.35, -0.1); a4(10, 0.49, 0.35, -0.1);
+  a4(11, 0.6, 0.45, 0); a4(12, 0.4, 0.45, 0); a4(23, 0.56, 0.7, 0); a4(24, 0.44, 0.7, 0); a4(15, 0.51, 0.36, -0.14); a4(19, 0.5, 0.34, -0.14); a4(16, 0.38, 0.72, 0); a4(20, 0.38, 0.74, 0);
+  const k4 = { armL: { rot: 0 }, foreL: { rot: 0 }, armR: { rot: 0 }, foreR: { rot: 0 } };
+  R.reach(k4, { take: { ...t2, facing: 0.98, frames: t2.frames.map(() => ({ i: p4, w: w4 })) }, span: [0, 0.97], frames: 58, roles, root, side: true });
+  const H4 = handOf(k4, 'armL', 'foreL', 10);
+  assert.ok(H4[0] > 50 && H4[1] < 45, `from the front onto the side: ${H4}`);
+}
+
 console.log('reach ok');

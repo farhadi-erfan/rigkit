@@ -81,6 +81,54 @@ function seenPoints(frames) {
   return count.map((c) => withBody.length > 0 && c / withBody.length >= 0.5);
 }
 
+// A limb that leaves the picture for a while: the tracker still guesses where
+// it is, and flails. From the first point outside, a short absence is bridged
+// (from where it was to where it comes back); a longer one lets it hang at
+// rest, eased in and out. Changes raw in place; -> [{what, seconds}] of the longer ones.
+const BRIDGE = 0.35, EASE = 0.3;
+function relaxOut(raw, S, J, limbs) {
+  const n = raw.length, fps = S.fps, said = [];
+  const outside = (f, k) => { const p = f.i && f.i[k]; return !!p && (p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1); };
+  const ez = (x) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+  for (const L of limbs) {
+    // The first point of the limb outside, per frame (pts.length: all in).
+    const from = S.frames.map((f) => { for (let q = 1; q < L.pts.length; q++) if (outside(f, L.pts[q])) return q; return L.pts.length; });
+    let away = 0;
+    for (let q = 1; q < L.pts.length; q++) {
+      const j = L.joints[q], up = L.joints[q - 1];
+      const lens = []; for (let i = 0; i < n; i++) if (from[i] > q) lens.push(Math.hypot(...raw[i][j].map((v, d) => v - raw[i][up][d])));
+      if (!lens.length) continue;
+      lens.sort((a, b) => a - b);
+      const len = lens[Math.floor(lens.length * 0.8)];
+      // This bone's way from its joint, seen or worked out, kept before the frames change.
+      const dir = raw.map((p) => p[j].map((v, d) => v - p[up][d]));
+      for (let i = 0; i < n; i++) {
+        if (from[i] > q) continue;
+        let e = i; while (e + 1 < n && from[e + 1] <= q) e++;
+        const a = i > 0 ? dir[i - 1] : null, b = e < n - 1 ? dir[e + 1] : null, secs = (e - i + 1) / fps;
+        const hang = [0, -len, 0];
+        for (let k = i; k <= e; k++) {
+          const u = (k - i + 1) / (e - i + 2);
+          let v;
+          if (secs <= BRIDGE && a && b) v = a.map((x, d) => x + (b[d] - x) * u);
+          else {
+            const wa = a ? 1 - ez((k - i + 1) / fps / EASE) : 0, wb = b ? 1 - ez((e + 1 - k) / fps / EASE) : 0;
+            v = hang.map((x, d) => x + (a ? (a[d] - x) * wa : 0) + (b ? (b[d] - x) * wb : 0));
+          }
+          dir[k] = v;
+        }
+        if (q === L.pts.length - 1 && secs > BRIDGE) away += secs;
+        i = e;
+      }
+      L.dirs = L.dirs || []; L.dirs[q] = dir;
+    }
+    // Put the limb back together from its top.
+    if (from.some((x) => x < L.pts.length)) for (let i = 0; i < n; i++) if (from[i] < L.pts.length) for (let q = from[i]; q < L.pts.length; q++) if (L.dirs && L.dirs[q]) raw[i][L.joints[q]] = raw[i][L.joints[q - 1]].map((v, d) => v + L.dirs[q][i][d]);
+    if (away) said.push({ what: L.what, seconds: +away.toFixed(1) });
+  }
+  return said;
+}
+
 // The skeleton the mocap code reads: joints (BVH names, so the usual roles
 // apply) and their positions per frame, y up, metres. Only what the camera saw
 // is in it: a limb goes as far as its points were seen (an arm whose hand left
@@ -98,6 +146,7 @@ function skeleton(take) {
   const add = (name, parent, f, end = false) => { J.push({ name, parent, end, offset: [0, 0, 0], channels: [] }); at.push(f); return J.length - 1; };
   const notes = [];
   const missing = [];
+  const limbs = []; // each limb's points and the joints standing at them, root first
   const body = S.bodies >= 2 && ok(L.shoulderL, L.shoulderR);
   if (body) {
     const hipsSeen = ok(L.hipL, L.hipR);
@@ -117,6 +166,7 @@ function skeleton(take) {
     const limb = (side, pts, names, parent, bones) => {
       let p = parent, k = 0;
       for (; k < names.length && ok(pts[k], pts[k + 1]); k++) { const pt = pts[k]; p = add(side + names[k], p, (P) => P(pt)); }
+      if (k) limbs.push({ what: `the ${side.toLowerCase()} ${bones[bones.length - 1] === 'hand' ? 'arm' : 'leg'}`, pts: pts.slice(0, k + 1), joints: Array.from({ length: k }, (_, q) => p - k + 1 + q).concat(p + 1) });
       if (k) { const last = pts[k]; add(side + names[k - 1] + '_end', p, (P) => P(last), true); }
       if (k < names.length) missing.push(k ? `the ${side.toLowerCase()} ${bones.slice(k).join(' and ')}` : `the ${side.toLowerCase()} ${bones[bones.length - 1] === 'hand' ? 'arm' : 'leg'}`);
     };
@@ -158,6 +208,8 @@ function skeleton(take) {
   // the median over the take of their 3D line's share across the picture.
   const sq = body ? S.frames.filter((f) => f.w).map((f) => { const dx = f.w[L.shoulderL][0] - f.w[L.shoulderR][0], dz = f.w[L.shoulderL][2] - f.w[L.shoulderR][2]; return Math.abs(dx) / (Math.hypot(dx, dz) || 1); }).sort((a, b) => a - b) : [];
   const facing = sq.length ? +sq[sq.length >> 1].toFixed(2) : null;
+  const out = raw.length ? relaxOut(raw, S, J, limbs) : [];
+  if (out.length) notes.push(`${out.map((o) => `${o.what} left the picture for ${o.seconds} s`).join(', ')}: ${out.length > 1 ? 'they hang' : 'it hangs'} at rest until ${out.length > 1 ? 'they are' : 'it is'} back`);
   const positions = raw.length ? smooth(raw) : [];
   if (S.lost && body) notes.push(`${S.lost} of ${take.frames.length} frames had no body found; they hold the frame before`);
   return {

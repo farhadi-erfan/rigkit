@@ -209,7 +209,18 @@ async function replaceActor(a, character, keep) {
     const copied = c.states.filter((x) => x.how === 'copied').map((x) => x.state), own = c.states.filter((x) => x.how === 'its own').map((x) => x.state);
     say([`${keep ? `A copy of ${a.id}` : a.id} is now ${character}.`, copied.length ? `Copied: ${copied.join(', ')}.` : '', own.length ? `Its own: ${own.join(', ')}.` : '', ...c.problems].filter(Boolean).join(' '));
     await show();
+    if (j.spare) await offerSpare(j.spare);
   } catch (e) { say(e.message); }
+}
+// A stand-in nothing plays any more: ask whether it goes.
+async function offerSpare({ name, edited }) {
+  const label = (CHARS[name] && CHARS[name].label) || name;
+  const ok = await UI.confirm(`Take ${label} out of the project?`, `It was only standing in, and nothing plays it now.${edited ? ' It has been drawn on since, so keep it if you want that drawing.' : ''} Undoing the swap won't bring it back.`, { ok: 'Take it out', cancel: 'Keep it', danger: edited });
+  if (!ok) return;
+  await api('/studio/project/remove', { character: name });
+  const l = await api('/studio/scenarios'); CHARS = Object.fromEntries(l.characters.map((c) => [c.name, c])); chars();
+  HIST = HIST.filter((h) => !h.actors.some((a) => a.character === name)); FUT = []; history();
+  say(`${label} is out of the project.`);
 }
 // A character file dropped on an actor (its timeline row, or on the stage) plays its part.
 async function dropOnActor(f, id) {
