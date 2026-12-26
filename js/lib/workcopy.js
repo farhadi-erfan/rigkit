@@ -23,7 +23,10 @@ const path = require('path');
 const B = require('./barare');
 
 const KIT = fs.realpathSync(path.join(__dirname, '..', '..'));
-const POINTED = /(^|\/)(rigkit\.config\.js|draw\.py)$/; // the files that name rigkit's code
+// The files that may name rigkit's code: the settings, drawing code, and any
+// script of the project's (helpers the settings require, say). Only paths that
+// lead into rigkit change.
+const POINTED = /\.(js|cjs|py)$/;
 
 // The rigkit a path is inside, if any: its root folder.
 function rigkitRoot(abs) {
@@ -56,15 +59,18 @@ function neutral(rel, text, base) {
     const sub = path.relative(root, path.join(fs.realpathSync(have), ...rest)).split(path.sep).join('/');
     return `${q}rigkit:${sub}${q}`;
   };
-  if (/\.js$/.test(rel)) return text.replace(/require\((['"])([^'"]+)\1\)/g, (m, q, p) => ((p.startsWith('.') || path.isAbsolute(p)) && swap(q, p) ? `require(${swap(q, p)})` : m));
+  if (/\.c?js$/.test(rel)) return text.replace(/require\((['"])([^'"]+)\1\)/g, (m, q, p) => ((p.startsWith('.') || path.isAbsolute(p)) && swap(q, p) ? `require(${swap(q, p)})` : m));
   return text.replace(/(os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*)(['"])([^'"]+)\2/g, (m, head, q, p) => { const s = swap(q, p); return s ? head + s : m; });
 }
 // ...and pointed at the running rigkit, for the working copy.
 function pointed(rel, text) {
   if (!POINTED.test(rel)) return text;
-  return text.replace(/(['"])rigkit:([^'"]*)\1/g, (m, q, sub) => `${q}${path.join(KIT, ...sub.split('/').filter(Boolean)).split(path.sep).join('/')}${q}`);
+  const at = (q, sub) => `${q}${path.join(KIT, ...sub.split('/').filter(Boolean)).split(path.sep).join('/')}${q}`;
+  // Only where neutral() put them: inside require(...) in scripts, after the drawing code's path join in Python.
+  if (/\.c?js$/.test(rel)) return text.replace(/require\((['"])rigkit:([^'"]*)\1\)/g, (m, q, sub) => `require(${at(q, sub)})`);
+  return text.replace(/(os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*)(['"])rigkit:([^'"]*)\2/g, (m, head, q, sub) => head + at(q, sub));
 }
-const isText = (rel) => /\.(js|py)$/.test(rel);
+const isText = (rel) => /\.(js|cjs|py)$/.test(rel);
 const toStore = (rel, buf, base) => (POINTED.test(rel) && isText(rel) ? Buffer.from(neutral(rel, buf.toString('utf8'), base), 'utf8') : buf);
 const toCopy = (rel, buf) => (POINTED.test(rel) && isText(rel) ? Buffer.from(pointed(rel, buf.toString('utf8')), 'utf8') : buf);
 
@@ -166,19 +172,37 @@ function sync(file, { by = 'rigkit' } = {}) {
     }
     for (const [rel] of now) if (!inFile.has(rel)) { fs.rmSync(path.join(work, ...rel.split('/')), { force: true }); mark(p, work, rel, null); out.deleted.push(rel); }
   });
-  linkOut(file, work);
+  linkOut(file, work, p.list().map((e) => e.path));
   return out;
 }
 
-// Builds land in the project's own folder (rigkit-build, or the config's out), not in the copy.
-function linkOut(file, work) {
-  let rel = 'rigkit-build';
-  try { const src = fs.readFileSync(path.join(work, 'rigkit.config.js'), 'utf8'); const m = /\bout\s*:\s*(['"])([^'"]+)\1/.exec(src); if (m && !path.isAbsolute(m[2]) && !m[2].startsWith('..')) rel = m[2]; } catch (e) { /* default */ }
-  const inCopy = path.join(work, rel), real = path.join(path.dirname(path.resolve(file)), rel);
-  fs.mkdirSync(real, { recursive: true });
-  try { if (fs.lstatSync(inCopy).isSymbolicLink()) return; fs.rmSync(inCopy, { recursive: true, force: true }); } catch (e) { /* not there */ }
-  fs.mkdirSync(path.dirname(inCopy), { recursive: true });
-  fs.symlinkSync(real, inCopy, 'dir');
+// Builds land in the project's own folder, not in the copy: the build folder and
+// every other place the settings send output (an app's art, runtime and behavior
+// modules). A folder that also holds the project's content is never replaced by
+// a link; the one output file in it is linked instead.
+function linkOut(file, work, content) {
+  const top = path.dirname(path.resolve(file)), linked = [];
+  const holds = (d) => content.some((c) => c.startsWith(d + '/'));
+  const CP = require('./codeproject');
+  const link = (real, inCopy, type) => {
+    let st = null; try { st = fs.lstatSync(inCopy); } catch (e) { /* not there */ }
+    if (st && st.isSymbolicLink()) { if (path.resolve(path.dirname(inCopy), fs.readlinkSync(inCopy)) === real) return; fs.unlinkSync(inCopy); }
+    else if (st) fs.rmSync(inCopy, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(inCopy), { recursive: true });
+    fs.symlinkSync(real, inCopy, type);
+  };
+  // The app's own scripts the settings use come from the app (first: the settings load below).
+  // One already in the project file stays as it is there.
+  for (const rel of CP.borrowed(work, top)) if (!content.includes(rel) && fs.existsSync(path.join(top, rel)) && !fs.existsSync(path.join(work, rel))) link(path.join(top, rel), path.join(work, rel), 'file');
+  for (const o of CP.outputsOf(work)) {
+    const dir = o.dir || path.posix.dirname(o.file);
+    const rel = dir !== '.' && !holds(dir) ? dir : o.file;
+    if (!rel || content.includes(rel) || linked.some((l) => rel === l || rel.startsWith(l + '/'))) continue;
+    const inCopy = path.join(work, rel), real = path.join(top, rel), isDir = rel === dir;
+    linked.push(rel);
+    fs.mkdirSync(isDir ? real : path.dirname(real), { recursive: true });
+    link(real, inCopy, isDir ? 'dir' : 'file');
+  }
 }
 
 // The project file for a folder: the one .barare in it (or the one named), if any.

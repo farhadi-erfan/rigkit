@@ -30,8 +30,11 @@ const PROVIDERS = {
 
 // KEY=value lines from <dir>/.env into process.env, for names not already set.
 // Only the file the user made; nothing is ever written back.
+// On a project file's working copy, the .env beside the project file (it never goes into the file).
 function loadEnv(dir) {
-  return loadEnvFile(dir && path.join(dir, '.env'));
+  const here = loadEnvFile(dir && path.join(dir, '.env'));
+  const beside = require('./secrets').projectFolder();
+  return (beside && path.resolve(beside) !== path.resolve(dir || '.') ? loadEnvFile(path.join(beside, '.env')) : null) || here;
 }
 
 // KEY=value lines from one file into process.env (names already set win).

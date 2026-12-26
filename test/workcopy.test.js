@@ -81,6 +81,16 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   assert.ok(both.loop === false && both.frames === 120, JSON.stringify(both));
   q.close();
 
+  // 3b. A helper script the settings require, pointing into rigkit by a relative path, is kept neutral too.
+  { const helper = path.join(tmp, 'h'); fs.mkdirSync(path.join(helper, 'anim'), { recursive: true });
+    fs.writeFileSync(path.join(helper, 'rigkit.config.js'), "const a = require('./anim/a');\nmodule.exports = { characters: [] };\n");
+    fs.writeFileSync(path.join(helper, 'anim', 'a.js'), `const m = require('${path.relative(path.join(helper, 'anim'), path.join(ROOT, 'js', 'lib', 'motion')).split(path.sep).join('/')}');\nconst s = 'rigkit:not-a-path';\nmodule.exports = m;\n`);
+    const hf = path.join(helper, 'h.barare'); B.pack(helper, hf);
+    const q2 = B.open(hf); const stored = q2.get('anim/a.js', { as: 'buffer' }).data.toString(); q2.close();
+    assert.ok(stored.includes("require('rigkit:js/lib/motion')"), stored);
+    const back = WC.toCopy('anim/a.js', Buffer.from(stored)).toString();
+    assert.ok(back.includes(`require('${path.join(WC.KIT, 'js', 'lib', 'motion').split(path.sep).join('/')}')`) && back.includes("'rigkit:not-a-path'"), back); }
+
   // 4. The agent's server saves what its tools change.
   const m = spawn(process.execPath, [BIN, 'mcp', proj], { stdio: ['pipe', 'pipe', 'ignore'] });
   let buf = '', id = 0; const waiting = new Map();
