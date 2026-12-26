@@ -819,6 +819,8 @@ rigkit scenario effect intro add burst --picture burst.svg --x 900 --y 400 --wid
 rigkit scenario effect intro add fade --box --fill "#000" --screen    # a whole-screen box
 rigkit scenario key intro fade opacity 7 1                            # effects key like actors
 rigkit scenario audio intro add voice.mp3 --at 0.5
+rigkit scenario library add lamp.png boom.mp3             # kept once, for every scenario
+rigkit scenario effect intro add lamp --picture library:lamp.png
 rigkit scenario shift intro 3 1.5                        # make room: everything from 3s moves 1.5s later
 rigkit scenario frame intro 3.2 --out still.png
 rigkit scenario export intro --html intro.html --mp4 intro.mp4
@@ -1058,6 +1060,9 @@ When an agent is connected through `rigkit mcp`, the studio sends it the AI work
   - A `chat` task carries the assistant's prompt and JSON schema, and the agent answers `{"json": {...}}`. The studio then checks and previews the answer exactly as it would a provider's.
   - An `images` task asks for `count` images for a prompt, returned as base64 PNGs or written into `input.out`.
 - **Between the agent's turns:** a harness only polls while it's taking a turn. In a project set to "My agent", the studio's work always goes to the agent and waits for it (up to 30 minutes), never quietly to the keys. While its session is open but idle, the studio says it's "between turns" and how to wake it (send it any message), with Stop waiting and, if a key is set, a "send it to OpenAI instead (paid)" button for that one message. The agent stays reachable by calling `rigkit_agent_wait` in a loop: it answers as soon as there's work and costs nothing while it waits.
+- **Waking an agent between turns.** An agent only acts while it takes a turn. Two ways to reach it anyway:
+  - *On call:* before its turn ends, the agent starts `rigkit agent watch` as a background command. It ends when the studio sends work, and a harness that resumes when a background command ends (Claude Code does) carries on in the same session. The studio says the agent is on call.
+  - *Wake it:* when nothing is listening, the waiting note in the Assistant has **Wake Claude Code** (or Codex). It starts that agent once, on this computer, with the person's own account, for the work that waits. It gets rigkit's tools only, and the project's API keys are kept from it, so it can't bill them. It never starts by itself.
 - **Fallbacks:** in a project not set to "My agent", with no agent connected, or if it doesn't pick a task up within 30 seconds, the studio uses the project's keys as before (`chat: { agent: false }` in the config, or `RIGKIT_CHAT_AGENT=0`, turns the bridge off). Only the studio sends tasks; `rigkit ask` never does.
 - **What the agent is told:** rigkit's MCP instructions, `rigkit_agent_tasks` and every chat task end with the same short brief: the person is in the studio, so talk there (task replies, `rigkit_agent_progress`, `rigkit_agent_say`), answer in the task's schema so the studio previews it, and list any files changed directly in the answer's `changed` (the coordinator's, Parts' and Animate's answers have it). The studio shows those lines in the chat and reloads the character; Versions undoes them.
 - **Where tasks live:** in the project's state database, `.rigkit/state.db` (SQLite; rigkit adds `.rigkit/` to an existing `.gitignore`). So a stdio `rigkit mcp` in another process and the studio share them safely.
@@ -1128,6 +1133,18 @@ rigkit behavior pip import cat.modiri [--replace] [--map cat=pip]
 ```
 
 A behavior made for one character plays as the one it's given to; `--map` renames others. The new one is checked against what the character has, and the old one is saved as a version first. In the studio: **Share…** and **Use a file…** in the Behavior tab's toolbar, or drop the file anywhere.
+
+### Pictures and sounds every scenario can use
+
+```
+rigkit scenario library                            # what there is, and which scenarios use it
+rigkit scenario library add lamp.png boom.mp3
+rigkit scenario library share intro sky.png        # one intro has of its own, for all of them
+rigkit scenario library replace lamp.png lamp2.png # a new version in every scenario using it
+rigkit scenario library rm boom.mp3                # refused while a scenario uses it
+```
+
+The project keeps them once (`scenarios/_library/`). Give `library:<file>` wherever a picture, backdrop or sound is asked for. In the studio, every picture and sound button opens the library: pick one, add one from your computer, replace or remove one, or share one that a single scenario has. The scenario assistant knows them too, and a shared scenario carries the ones it uses.
 
 ### Scenarios inside scenarios, and sharing one: `.hatami`
 

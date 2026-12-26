@@ -23,7 +23,7 @@ function schema() {
   };
 }
 
-function prompt({ scenario, characters, others }, message, history = []) {
+function prompt({ scenario, characters, others, media = [] }, message, history = []) {
   const chars = characters.map((c) => `- ${c.name}: animations ${c.states.join(', ') || '(none yet)'}${Object.keys(c.inputs || {}).length ? `; inputs ${Object.entries(c.inputs).map(([k, v]) => `${k} (${Array.isArray(v.values) ? v.values.join('/') : v.type || 'number'})`).join(', ')}` : ''}`).join('\n');
   const now = JSON.stringify({ ...scenario, nested: undefined });
   return `You lay out a scenario in rigkit: several characters on one stage, on a timeline, like a video editor's sequence. The user gives you a script (scenes, narration, who does what); you turn it into operations on the scenario.
@@ -33,7 +33,7 @@ The stage is ${scenario.width}x${scenario.height} px at ${scenario.fps} fps. An 
 The project's characters (use only these, and only their animations):
 ${chars || '(none: say so, and add nothing)'}
 ${others.length ? `\nOther scenarios you can place inside this one (nest-add): ${others.join(', ')}` : ''}
-
+${media.length ? `\nPictures and sounds the project has (use these exact names as file or backdrop):\n${media.map((m) => `- ${m.ref}: ${m.kind}`).join('\n')}\n` : ''}
 The scenario now (operations apply to it; to start over, remove what's there first):
 ${now}
 
@@ -48,7 +48,7 @@ Operations (JSON objects; times in seconds, rounded to 0.01):
 - {"do":"caption","t":1,"dur":2.5,"text":"…"}   narration or dialogue shown at the bottom
 - {"do":"marker","t":12,"name":"punchline"}   a named beat
 - {"do":"overlay-add","id":"title","values":{"text":"…","size":96,"color":"#000000","x":960,"y":200}}   words on the stage; {"values":{"fill":"#000000"},"screen":true} is a full-screen box (key its opacity to fade)
-- {"do":"nest-add","scenario":"intro","t":0,"in":0,"out":3,"x":960,"y":540,"scale":1}   another scenario played inside this one
+${media.some((m) => m.kind === 'picture') ? '- {"do":"overlay-add","id":"lamp","file":"../_library/lamp.png","values":{"width":300,"x":960,"y":540}}   one of the pictures; {"do":"set","values":{"backdrop":"../_library/night.png"}} puts one behind everything\n' : ''}${media.some((m) => m.kind === 'sound') ? '- {"do":"audio","file":"../_library/boom.mp3","t":4.2,"gain":1}   one of the sounds, from t\n' : ''}- {"do":"nest-add","scenario":"intro","t":0,"in":0,"out":3,"x":960,"y":540,"scale":1}   another scenario played inside this one
 
 How to lay it out:
 - Time it like the script would be read: narration at about 2.6 words a second, with a short pause between lines; give jokes and reactions room (a beat of silence before a punchline). Set the duration to fit.

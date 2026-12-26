@@ -197,6 +197,8 @@ The container sets the width; the character stands on its bottom edge. State, to
 - Anything you add (a part, an expression option, an outfit, a colour) has to be added in **every** view, then checked in each: render a frame per view.
 - Pick by kind, not by name, and list the parts of a view with `rigkit parts <char> list --view <v>` instead of guessing.
 
+**Pictures and sounds in scenarios** are kept once for all of them: `rigkit scenario library` lists them, `library add <file>` puts one in, and `library:<file>` uses it as a picture, backdrop or sound. Look there before adding one again; `library replace` changes it in every scenario.
+
 **Hands.** `rigkit parts <char> hands` puts a hand with a palm and a back on every arm (expressions `handL`, `handR`); the side that shows follows the forearm by itself. Use it for a character whose hands matter (waving, pointing, holding) instead of drawing one-sided mitts, then redraw the parts to match the reference. A state picks a side only when the automatic one is wrong.
 
 **Other bodies in captures.** `rigkit anim <char> limbs setup four-legs|swap|head-body`, and `limbs <top part> "whole arm R"` for a tail, wing or extra leg.
@@ -233,4 +235,4 @@ Every studio edit has a command that writes the same files through the same code
 - Hosted studio: `rigkit editor --repo <url> --branch <base> [--draft-branch n]` clones into temp storage and pushes every save to the draft branch (debounced, flushed on SIGTERM) with a PR to the base, never the base itself (token: GITHUB_TOKEN). The Build tab can run verify on GitHub (the project's verify.yml calling rigkit-verify.yml) and call a `publish` hook (url + bearer token env) with the draft commit and a channel.
 - `rigkit editor --access-token-env NAME` (or RIGKIT_ACCESS_TOKEN): every request must carry `X-Rigkit-Access: <token>` (the fronting proxy adds it), else 403; `/health` stays open.
 
-- **Staying connected to the studio:** between studio tasks, call `rigkit_agent_wait` in a loop instead of ending your turn; the studio can only reach you while you take a turn. Stop when the person says so.
+- **Staying connected to the studio:** between studio tasks, call `rigkit_agent_wait` in a loop instead of ending your turn; the studio can only reach you while you take a turn. Stop when the person says so. In Claude Code you may instead start `npx rigkit agent watch` in the background and end your turn: it ends when the studio sends work, which wakes you.
