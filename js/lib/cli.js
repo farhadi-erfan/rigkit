@@ -616,6 +616,43 @@ function placeState(cfg, n, from, { as = from.state, only = null, scale = 1, rep
   } catch (e) { return { character: n, skipped: e.message }; }
 }
 
+// A character's animations as a shared file (.ezati): each state with every
+// part's body role, so it goes on any character with the same body parts.
+// names: a list of states, or 'all' (every state that moves). -> {names, data}
+function ezatiPack(cfg, ch, names) {
+  const { setup, table } = stateTable(cfg, ch);
+  if (names === 'all') names = Object.keys(table).filter((n) => table[n] && Object.keys(table[n].parts || {}).length);
+  for (const n of names) if (!table[n]) throw new Error(`no state "${n}" (rigkit anim ${ch.name} states)`);
+  const R = rolesOf(ch), VKc = require('./viewkinds');
+  let kinds = ''; try { const k = setupFor(cfg, ch).viewKinds || {}; kinds = [...new Set(Object.keys(readRig(ch).views || {}).map((v) => VKc.kindOf(v, k)))].sort().join(', '); } catch (e) { /* unknown */ }
+  const files = [{ name: 'ezati.json', data: JSON.stringify({ ezati: EZATI_FORMAT, from: ch.name, kinds, states: names }, null, 2) + '\n' }];
+  for (const n of names) {
+    const src = table[n], roles = {};
+    for (const pn of Object.keys(src.parts || {})) if (R.byName[pn]) roles[pn] = R.byName[pn];
+    files.push({ name: `states/${n}.json`, data: JSON.stringify({ frames: src.frames, loop: !!src.loop, view: (setup.states[n] || {}).view || null, parts: src.parts || {}, roles }, null, 2) + '\n' });
+  }
+  return { names, data: require('./golzar').pack(files, { kind: 'ezati', name: `${ch.name} animations` }) };
+}
+// Puts a .ezati's animations on a character (by part name, then body role). -> [result per state]
+function ezatiApply(cfg, chName, buf, { states = null, as = null, only = null, scale = 1, replace = false } = {}) {
+  const pk = require('./golzar').entries(buf);
+  if (pk.kind !== 'ezati') throw new Error(`this is a ${pk.kind === 'project' ? 'whole project (.barare)' : `.${pk.kind}`} file, not animations (.ezati)`);
+  const get = (n) => { const f = pk.files.find((x) => x.name === n); return f ? JSON.parse(f.data.toString('utf8')) : null; };
+  const man = get('ezati.json') || {};
+  if (!man.ezati || man.ezati > EZATI_FORMAT) throw new Error(`animations from a newer rigkit (format ${man.ezati}): update rigkit`);
+  const pick = states || man.states || [];
+  if (as && pick.length !== 1) throw new Error('--as names one animation: pick it with --state');
+  const results = [];
+  for (const n of pick) {
+    const st = get(`states/${n}.json`);
+    if (!st) { results.push({ character: chName, skipped: `the file has no "${n}" (it has ${(man.states || []).join(', ')})` }); continue; }
+    const to = as || n;
+    if (!/^[\w-]+$/.test(to)) throw new Error('--as: letters, digits, - and _');
+    results.push(placeState(cfg, chName, { from: man.from || 'the file', state: n, src: st, view: st.view, kinds: man.kinds != null ? man.kinds : null, roleOf: (pn) => (st.roles || {})[pn] || null }, { as: to, only, scale, replace }));
+  }
+  return results;
+}
+
 function animCmd(argv) {
   const { pos, opt } = parseArgs(argv);
   checkFlags(opt, known('anim'), 'anim');
@@ -1084,39 +1121,15 @@ function animCmd(argv) {
   if (sub === 'export') {
     const want = String(pos[2] || '');
     if (!want) throw new Error('export <state,state|all> [--out file.ezati]');
-    const names = want === 'all' ? Object.keys(table).filter((n) => table[n] && Object.keys(table[n].parts || {}).length) : want.split(',').map((x) => x.trim()).filter(Boolean);
-    for (const n of names) if (!table[n]) throw new Error(`no state "${n}" (rigkit anim ${ch.name} states)`);
-    const R = rolesOf(ch), VKc = require('./viewkinds');
-    let kinds = ''; try { const k = setupFor(cfg, ch).viewKinds || {}; kinds = [...new Set(Object.keys(readRig(ch).views || {}).map((v) => VKc.kindOf(v, k)))].sort().join(', '); } catch (e) { /* unknown */ }
-    const files = [{ name: 'ezati.json', data: JSON.stringify({ ezati: EZATI_FORMAT, from: ch.name, kinds, states: names }, null, 2) + '\n' }];
-    for (const n of names) {
-      const src = table[n], roles = {};
-      for (const pn of Object.keys(src.parts || {})) if (R.byName[pn]) roles[pn] = R.byName[pn];
-      files.push({ name: `states/${n}.json`, data: JSON.stringify({ frames: src.frames, loop: !!src.loop, view: (setup.states[n] || {}).view || null, parts: src.parts || {}, roles }, null, 2) + '\n' });
-    }
+    const { names, data } = ezatiPack(cfg, ch, want === 'all' ? 'all' : want.split(',').map((x) => x.trim()).filter(Boolean));
     const outFile = path.resolve(String(opt.out || `${ch.name}-${names.length === 1 ? names[0] : 'animations'}.ezati`));
-    fs.writeFileSync(outFile, require('./golzar').pack(files, { kind: 'ezati', name: `${ch.name} animations` }));
+    fs.writeFileSync(outFile, data);
     return say(`${names.length} animation${names.length > 1 ? 's' : ''} (${names.join(', ')}) saved to ${rel(outFile)}; rigkit anim <character> import ${path.basename(outFile)} puts them on another character`);
   }
   if (sub === 'import') {
     const file = pos[2];
     if (!file || !fs.existsSync(file)) throw new Error('import <file.ezati> [--state a,b] [--as name] [--parts a,b] [--scale 0.8] [--replace]');
-    const pk = require('./golzar').entries(fs.readFileSync(file));
-    if (pk.kind !== 'ezati') throw new Error(`this is a ${pk.kind === 'project' ? 'whole project (.barare)' : `.${pk.kind}`} file, not animations (.ezati)`);
-    const get = (n) => { const f = pk.files.find((x) => x.name === n); return f ? JSON.parse(f.data.toString('utf8')) : null; };
-    const man = get('ezati.json') || {};
-    if (!man.ezati || man.ezati > EZATI_FORMAT) throw new Error(`animations from a newer rigkit (format ${man.ezati}): update rigkit`);
-    const pick = opt.state ? String(opt.state).split(',').map((x) => x.trim()) : man.states || [];
-    if (opt.as && pick.length !== 1) throw new Error('--as names one animation: pick it with --state');
-    const only = opt.parts ? new Set(String(opt.parts).split(',').map((x) => x.trim())) : null;
-    const results = [];
-    for (const n of pick) {
-      const st = get(`states/${n}.json`);
-      if (!st) { results.push({ character: ch.name, skipped: `the file has no "${n}" (it has ${(man.states || []).join(', ')})` }); continue; }
-      const as = opt.as || n;
-      if (!/^[\w-]+$/.test(as)) throw new Error('--as: letters, digits, - and _');
-      results.push(placeState(cfg, ch.name, { from: man.from || 'the file', state: n, src: st, view: st.view, kinds: man.kinds != null ? man.kinds : null, roleOf: (pn) => (st.roles || {})[pn] || null }, { as, only, scale: opt.scale != null ? num(opt.scale, 'scale') : 1, replace: !!opt.replace }));
-    }
+    const results = ezatiApply(cfg, ch.name, fs.readFileSync(file), { states: opt.state ? String(opt.state).split(',').map((x) => x.trim()) : null, as: opt.as || null, only: opt.parts ? new Set(String(opt.parts).split(',').map((x) => x.trim())) : null, scale: opt.scale != null ? num(opt.scale, 'scale') : 1, replace: !!opt.replace });
     return out(results, opt.json, () => results.map((r) => (r.skipped ? `${r.character}: skipped, ${r.skipped}` : `${r.state}: ${r.parts.length} parts on ${r.character}${r.byRole ? ` (by body role: ${Object.entries(r.byRole).map(([a, b]) => `${a} -> ${b}`).join(', ')})` : ''}${r.missing.length ? `; ${r.character} has nothing for ${r.missing.join(', ')}` : ''}${r.replaced ? ' (replaced its keys)' : ''}${r.note ? `\nnote: ${r.note}` : ''}`)).join('\n'));
   }
   // One state's motion onto other characters: the keys of every part they share
@@ -1663,4 +1676,4 @@ function mocapCmd(argv, root = process.cwd()) {
   throw new Error(`mocap: unknown command "${sub}" (list, search <words>, get <clip>, credits, measure)`);
 }
 
-module.exports = { carryState, rolesOf, mocapCmd, parseArgs, checkFlags, knownFlags, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };
+module.exports = { ezatiPack, ezatiApply, carryState, rolesOf, mocapCmd, parseArgs, checkFlags, knownFlags, partsCmd, animCmd, rigCmd, behaviorCmd, askCmd, drawCmd, runBehavior, mermaid, diff, tOf };

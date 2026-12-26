@@ -575,7 +575,7 @@ async function cmd(argv, { config } = {}) {
     const warn = check(cfgFile, read(cfgFile, r.main));
     return say([`imported the scenario ${r.main}${r.scenarios.length > 1 ? ` (with ${r.scenarios.slice(1).join(', ')} inside)` : ''}`,
       ...Object.entries(r.renamed).map(([a, b]) => `  ${a} is called ${b} here (the name was taken)`),
-      ...r.characters.map((c) => `  ${c.name}: ${c.how === 'yours' ? 'this project\u2019s own' : 'came in from the file'}`),
+      ...r.characters.map((c) => `  ${c.name}: ${c.how === 'yours' ? 'this project\u2019s own' : c.how === 'stand-in' ? `a stand-in playing ${c.states.join(', ') || 'nothing yet'}${c.skipped.length ? ` (not carried: ${c.skipped.join('; ')})` : ''}` : 'came in from the file'}`),
       ...r.notes.map((n) => `note: ${n}`), ...warn.map((w) => `note: ${w}`)].join('\n'), { ok: true, ...r, warnings: warn });
   }
   if (sub === 'rm') {
@@ -706,7 +706,7 @@ async function cmd(argv, { config } = {}) {
       const r = exportHatami(cfgFile, name, { characters: !opt['no-characters'] });
       const f = path.resolve(opt.hatami === true ? r.file : opt.hatami);
       fs.writeFileSync(f, r.data);
-      say(`wrote ${path.relative(process.cwd(), f)}: ${name}${r.manifest.scenarios.length > 1 ? `, ${r.manifest.scenarios.slice(1).join(', ')} inside` : ''}${r.manifest.carried.length ? `, with ${r.manifest.carried.join(', ')}` : ', without its characters'}; rigkit scenario import ${path.basename(f)} brings it into another project`, { ok: true, file: f, ...r.manifest });
+      say(`wrote ${path.relative(process.cwd(), f)}: ${name}${r.manifest.scenarios.length > 1 ? `, ${r.manifest.scenarios.slice(1).join(', ')} inside` : ''}${r.manifest.carried.length ? `, with ${r.manifest.carried.join(', ')}` : `, without its characters${r.manifest.standIns.length ? ` (stand-ins play their animations: ${r.manifest.standIns.join(', ')})` : ''}`}; rigkit scenario import ${path.basename(f)} brings it into another project`, { ok: true, file: f, ...r.manifest });
     }
     if (opt.html) { const f = path.resolve(opt.html === true ? `${name}.html` : opt.html); fs.writeFileSync(f, html(cfgFile, s)); say(`wrote ${path.relative(process.cwd(), f)}: open it in a browser (Space plays, R restarts)`); }
     if (opt.mp4) { const r = await mp4(cfgFile, s, opt.mp4 === true ? `${name}.mp4` : opt.mp4, { log: (m) => !opt.json && process.stderr.write(m + '\n'), fps: opt.fps, from: +opt.from || 0, to: opt.to != null ? +opt.to : null, captions: !opt['no-captions'] }); say(`wrote ${path.relative(process.cwd(), r.out)}: ${r.seconds}s, ${r.frames} frames at ${r.fps} fps`, r); }
@@ -725,32 +725,34 @@ async function cmd(argv, { config } = {}) {
 // One scenario, the scenarios placed in it (all the way down), their pictures
 // and sounds, and (unless characters: false) each character it uses, packed as
 // its own .golzar inside. Entries: hatami.json, scenarios/<n>.json,
-// scenarios/<n>/<file>, characters/<c>.golzar.
+// scenarios/<n>/<file>, characters/<c>.golzar. Without its characters, each
+// one's animations the scenarios play come as stand-ins/<c>.ezati, so the
+// importing project gets a plain stand-in character that already plays them.
 const HATAMI_FORMAT = 1;
 function exportHatami(cfgFile, name, { characters = true } = {}) {
   const G = require('./golzar');
   const s = read(cfgFile, name), nested = nestedOf(cfgFile, s);
   const names = [s.name, ...Object.keys(nested)];
   const files = [];
-  const chars = new Set();
+  const chars = new Set(), played = {};
   for (const n of names) {
     const x = n === s.name ? s : read(cfgFile, n);
     files.push({ name: `scenarios/${n}.json`, data: Buffer.from(JSON.stringify(x, null, 2)) });
-    for (const a of x.actors) chars.add(a.character);
+    for (const a of x.actors) { chars.add(a.character); for (const c of a.clips || []) (played[a.character] = played[a.character] || new Set()).add(c.state); }
     const dir = assetsOf(cfgFile, n);
     if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (fs.statSync(path.join(dir, f)).isFile()) files.push({ name: `scenarios/${n}/${f}`, data: fs.readFileSync(path.join(dir, f)) });
   }
-  const carried = [];
-  if (characters) {
-    const cfg = require('./config').load(cfgFile);
-    for (const c of chars) {
-      const ch = cfg.characters.find((x) => x.name === c);
-      if (!ch) continue;
-      files.push({ name: `characters/${c}.golzar`, data: G.exportChar(cfg, ch, { history: false }).data });
-      carried.push(c);
-    }
+  const carried = [], standIns = [];
+  const cfg = require('./config').load(cfgFile);
+  for (const c of chars) {
+    const ch = cfg.characters.find((x) => x.name === c);
+    if (!ch) continue;
+    if (characters) { files.push({ name: `characters/${c}.golzar`, data: G.exportChar(cfg, ch, { history: false }).data }); carried.push(c); continue; }
+    const states = [...(played[c] || [])];
+    if (!states.length) continue;
+    try { files.push({ name: `stand-ins/${c}.ezati`, data: require('./cli').ezatiPack(cfg, ch, states).data }); standIns.push(c); } catch (e) { /* its animations can't be read: the slot stays empty */ }
   }
-  const manifest = { hatami: HATAMI_FORMAT, main: s.name, title: s.title, scenarios: names, characters: [...chars], carried, made: new Date().toISOString() };
+  const manifest = { hatami: HATAMI_FORMAT, main: s.name, title: s.title, scenarios: names, characters: [...chars], carried, standIns, made: new Date().toISOString() };
   files.unshift({ name: 'hatami.json', data: Buffer.from(JSON.stringify(manifest, null, 2)) });
   return { file: `${s.name}.hatami`, data: G.pack(files, { kind: 'hatami', name: s.title || s.name }), manifest };
 }
@@ -780,6 +782,13 @@ function importHatami(cfgFile, buf, { as } = {}) {
   for (const c of m.characters || []) {
     if (have.has(c)) { out.characters.push({ name: c, how: 'yours' }); continue; }
     const g = get(`characters/${c}.golzar`);
+    const ez = !g && get(`stand-ins/${c}.ezati`);
+    if (ez) { // a plain stand-in under its key, already playing its animations
+      try {
+        out.characters.push({ name: c, how: 'stand-in', ...standIn(cfgFile, c, ez) });
+        continue;
+      } catch (e) { out.notes.push(`no stand-in for ${c}: ${e.message}`); }
+    }
     if (!g) { out.missing.push(c); continue; }
     const r = G.importPackage(cfgFile, g, { name: c });
     out.characters.push({ name: c, how: 'imported' });
@@ -794,7 +803,22 @@ function importHatami(cfgFile, buf, { as } = {}) {
     write(cfgFile, normalize(x, ren[n]));
   }
   if (out.missing.length) out.notes.push(`the file didn't carry ${out.missing.join(', ')}: put one of your characters in each of those slots (Scenarios, drop a character on it)`);
+  const si = out.characters.filter((c) => c.how === 'stand-in').map((c) => c.name);
+  if (si.length) out.notes.push(`${si.join(', ')} ${si.length > 1 ? 'are stand-ins' : 'is a stand-in'} playing the file's animations: drop one of your characters on ${si.length > 1 ? 'their slots' : 'its slot'} in Scenarios to take over the motion`);
   return out;
+}
+
+// A stand-in: rigkit's plain starter figure under the left-out character's
+// key, with the animations the file played, labelled and marked as a stand-in.
+function standIn(cfgFile, key, ezati) {
+  require('./newchar').create(cfgFile, { name: key });
+  const cfg = require('./config').load(cfgFile);
+  const res = require('./cli').ezatiApply(cfg, key, ezati, { replace: true });
+  const P = require('./project'), p = P.read(cfgFile) || {};
+  p.characters = p.characters || {}; p.characters[key] = { ...(p.characters[key] || {}), standIn: true };
+  P.write(cfgFile, p);
+  try { require('./naming').setLabel({ cfg, cfgFile }, 'character', key, `${require('./naming').made(key)} (stand-in)`); } catch (e) { /* label is a nicety */ }
+  return { states: res.filter((r) => !r.skipped).map((r) => r.state), skipped: res.filter((r) => r.skipped).map((r) => r.skipped) };
 }
 
 module.exports = { HATAMI_FORMAT, exportHatami, importHatami, nestedOf, loops, carryTo, FORMAT, NAME, PROPS, CAMERA, OVERLAY, EASES, dirOf, fileOf, assetsOf, blank, list, read, write, normalize, check, apply, html, mp4, frame, cmd, USAGE };

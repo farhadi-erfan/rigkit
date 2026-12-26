@@ -1095,7 +1095,7 @@ rigkit scenario export outer --hatami outer.hatami [--no-characters]
 rigkit scenario import outer.hatami [--id new-name]
 ```
 
-A placed scenario plays its characters, effects, captions and sounds inside the outer one for its stretch (its own camera and backdrop don't), and can hold others. Exports (page and video) include it. A `.hatami` carries the scenario, the ones inside it, their pictures and sounds and, unless `--no-characters`, its characters; on import, taken names get a new one and characters the project already has are used as they are. In the studio: **Scenarios inside** in the scenario's settings and its own timeline row (drag to move), **Share…** in the toolbar, and drop a `.hatami` anywhere.
+A placed scenario plays its characters, effects, captions and sounds inside the outer one for its stretch (its own camera and backdrop don't), and can hold others. Exports (page and video) include it. A `.hatami` carries the scenario, the ones inside it, their pictures and sounds and, unless `--no-characters`, its characters; on import, taken names get a new one and characters the project already has are used as they are. Saved without its characters, it carries the animations each one plays instead: a project without that character gets a **stand-in** under its key (rigkit's plain starter figure, labelled "… (stand-in)") already playing them, so the scenario plays at once; drop one of your characters on its slot to take over the motion. In the studio: **Scenarios inside** in the scenario's settings and its own timeline row (drag to move), **Share…** in the toolbar, and drop a `.hatami` anywhere.
 
 ### Keys and labels: renaming without breaking anything
 
