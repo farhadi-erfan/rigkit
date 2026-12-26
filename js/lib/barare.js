@@ -309,13 +309,14 @@ function open(file, { create = false, name } = {}) {
 
 // ---- moving a project in and out ------------------------------------------
 // The files of a project folder that are its content: [relative path].
-function contentOf(folder) {
+// scope: only what it accepts (a code project's rigkit content, codeproject.js).
+function contentOf(folder, scope = null) {
   const out = [];
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const abs = path.join(d, e.name), rel = path.relative(folder, abs).split(path.sep).join('/');
       if (SKIP.test(rel) || /\.barare(-wal|-shm)?$/i.test(e.name) || require('./secrets').isSecret(rel)) continue; // secrets stay in the folder
-      if (e.isDirectory()) walk(abs); else if (e.isFile()) out.push(rel);
+      if (e.isDirectory()) walk(abs); else if (e.isFile() && (!scope || scope(rel))) out.push(rel);
     }
   };
   walk(folder);
@@ -324,11 +325,11 @@ function contentOf(folder) {
 
 // A project folder into a project file -> {file, entries, bytes}. Each file
 // keeps its exact bytes; the file must not exist yet (or be given replace).
-function pack(folder, file, { by = 'rigkit migrate', replace = false } = {}) {
+function pack(folder, file, { by = 'rigkit migrate', replace = false, all = false } = {}) {
   const f = path.resolve(file);
   if (fs.existsSync(f)) { if (!replace) throw new Error(`${file} exists already`); for (const x of ['', '-wal', '-shm']) fs.rmSync(f + x, { force: true }); }
   const p = open(f, { create: true, name: path.basename(path.resolve(folder)) });
-  const files = contentOf(folder);
+  const files = contentOf(folder, all ? null : require('./codeproject').scopeOf(folder));
   let bytes = 0;
   // Paths to rigkit's own code are kept neutral (workcopy.js), so the project
   // doesn't depend on where rigkit is installed.
@@ -350,10 +351,10 @@ function unpack(file, folder) {
 }
 
 // Does a project file hold exactly a folder's content? -> {same, missing, extra, differ}
-function compare(file, folder) {
+function compare(file, folder, { all = false } = {}) {
   const p = open(file);
   const inFile = new Map(p.list().map((e) => [e.path, e.hash]));
-  const onDisk = contentOf(folder);
+  const onDisk = contentOf(folder, all ? null : require('./codeproject').scopeOf(folder));
   const missing = onDisk.filter((r) => !inFile.has(r));
   const W = require('./workcopy');
   const differ = onDisk.filter((r) => inFile.has(r) && inFile.get(r) !== hashOf(W.toStore(r, fs.readFileSync(path.join(folder, r)), path.dirname(path.join(folder, r)))));
@@ -362,10 +363,12 @@ function compare(file, folder) {
 }
 
 // ---- command line -------------------------------------------------------------
-const USAGE = `rigkit migrate [folder] [--out art.barare] [--replace]
+const USAGE = `rigkit migrate [folder] [--out art.barare] [--replace] [--all]
                  a project's content (characters, scenarios, settings; not its builds,
                  packages or caches) into one project file, each file byte for byte,
                  then checked against the folder. The folder is left as it is.
+                 In an app's folder only the rigkit content goes in: the settings
+                 and scripts they need, characters, scenarios, behaviors (--all: everything)
 rigkit barare <file> info | ls [folder] | cat <path> [--rev n] | history <path>
                | unpack <folder> | compare <folder>
                  look inside a project file, or lay it out as files`;
@@ -373,19 +376,20 @@ const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.
 function cmd(argv) {
   const C = require('./cli');
   const { pos, opt } = C.parseArgs(argv);
-  C.checkFlags(opt, new Set(['out', 'replace', 'rev', 'json']), 'barare');
+  C.checkFlags(opt, new Set(['out', 'replace', 'all', 'rev', 'json']), 'barare');
   const say = (text, data) => console.log(opt.json ? JSON.stringify(data !== undefined ? data : { text }, null, 2) : text);
   const [verb, ...rest] = pos;
   if (verb === 'migrate') {
     const folder = path.resolve(rest[0] || '.');
     if (!fs.existsSync(path.join(folder, 'rigkit.config.js'))) throw new Error(`${folder} isn't a rigkit project (no rigkit.config.js)`);
     const out = path.resolve(opt.out || path.join(folder, `${path.basename(folder)}.barare`));
-    const r = pack(folder, out, { replace: !!opt.replace });
-    const c = compare(out, folder);
+    const r = pack(folder, out, { replace: !!opt.replace, all: !!opt.all });
+    const c = compare(out, folder, { all: !!opt.all });
+    const code = !opt.all && require('./codeproject').isCodeProject(folder);
     if (!c.same) throw new Error(`the project file doesn't match the folder (${[...c.missing, ...c.differ, ...c.extra].slice(0, 5).join(', ')}); nothing was changed in the folder`);
     open(out).close();
     try { if (require('child_process').spawnSync('git', ['rev-parse'], { cwd: path.dirname(out) }).status === 0) console.error('rigkit: this is a git repository: rigkit git setup gives readable diffs and merges for the project file'); } catch (e) { /* no git */ }
-    return say(`${path.relative(process.cwd(), out) || out}: ${r.entries} files, ${kb(r.bytes)} of content in ${kb(fs.statSync(out).size)}; matches the folder file for file. The folder is unchanged.`, { ...r, size: fs.statSync(out).size, same: true });
+    return say(`${path.relative(process.cwd(), out) || out}: ${r.entries} files, ${kb(r.bytes)} of content in ${kb(fs.statSync(out).size)}; matches the folder file for file. The folder is unchanged.${code ? ' This folder is an app, so only its rigkit content went in (--all takes everything).' : ''}`, { ...r, size: fs.statSync(out).size, same: true });
   }
   if (verb !== 'barare' || !rest[0]) return console.log(USAGE);
   const [file, what = 'info', arg] = rest;
