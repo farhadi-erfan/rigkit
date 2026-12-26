@@ -22,7 +22,11 @@ const crypto = require('crypto');
 const dirOf = (ch) => path.dirname(ch.rig);
 const drawOf = (ch) => path.join(dirOf(ch), 'draw.py');
 const stampOf = (ch) => path.join(dirOf(ch), 'parts', '.drawn');
-const hash = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex').slice(0, 16);
+const sha = (t) => crypto.createHash('sha1').update(t).digest('hex').slice(0, 16);
+// The code's hash without where rigkit is (its sys.path line): that path differs
+// in a project file's working copy, or on another computer, and draws the same.
+const hash = (f) => sha(fs.readFileSync(f, 'utf8').replace(/^(\s*sys\.path\.insert\(\d+,\s*).*$/gm, '$1rigkit)'));
+const rawHash = (f) => sha(fs.readFileSync(f)); // stamps from before that
 
 // Whether the drawing code changed since its parts were drawn. A character
 // without a stamp yet (drawn before this) counts as drawn from what it has now;
@@ -31,7 +35,9 @@ function stale(ch) {
   const draw = drawOf(ch);
   if (!fs.existsSync(draw) || !fs.existsSync(path.join(dirOf(ch), 'parts', 'layout.json'))) return false;
   let was = null; try { was = fs.readFileSync(stampOf(ch), 'utf8').trim(); } catch (e) { stamp(ch); return false; }
-  return was !== hash(draw);
+  if (was === hash(draw)) return false;
+  if (was === rawHash(draw)) { stamp(ch); return false; }
+  return true;
 }
 function stamp(ch) {
   const f = stampOf(ch);
