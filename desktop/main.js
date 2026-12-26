@@ -111,6 +111,7 @@ app.on('open-file', (e, p) => { e.preventDefault(); if (base) openProjectAt(p); 
 app.on('second-instance', (e, argv) => { const p = argv.slice(1).find((a) => !a.startsWith('-') && a !== '.' && require('fs').existsSync(a)); const w = focused(); if (w) { if (w.isMinimized()) w.restore(); w.focus(); } if (p) openProjectAt(p); });
 
 app.whenReady().then(() => {
+  if (L.packaged) { const p = L.shellPath(); if (p) process.env.PATH = p; process.env.PYTHONDONTWRITEBYTECODE = '1'; } // (nothing is written inside the app)
   // The studios run as child processes: Electron's own binary, run as Node.
   server = home.serveHome({ port: 0, host: '127.0.0.1', log: () => {}, nodeEnv: { ELECTRON_RUN_AS_NODE: '1' } });
   server.on('listening', () => {

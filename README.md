@@ -1088,6 +1088,7 @@ npx rigkit home            # http://127.0.0.1:8800/
 npx rigkit app --install   # the first time: fetches Electron (about 100 MB) into rigkit's desktop/ folder
 npx rigkit app             # opens the app
 npx rigkit app art.barare  # opens it on a project (a folder, its project file, or a file inside it)
+npx rigkit app --package   # makes the app itself, to put in Applications (a .dmg on a Mac, in desktop/dist)
 ```
 
 - **The same home page in a window,** with the system's Open dialog (a project folder or its `.barare`) and Choose… buttons for folders.
@@ -1097,7 +1098,10 @@ npx rigkit app art.barare  # opens it on a project (a folder, its project file, 
   - A project file saved by a newer rigkit than the app's doesn't open until the app is updated.
 - **Updating:** when the app runs from a git checkout of rigkit, Check for Updates pulls and reinstalls it, then opens the app again. Otherwise it says what to install.
 - **One app at a time:** opening a project while the app runs (from the command line, or a project file dragged onto its Dock icon) opens it in the running app.
-- **Not yet:** a packaged, signed app to download, and double-clicking `.barare` files in Finder (that needs the packaged app).
+- **The packaged app** (`rigkit app --package`) carries its own rigkit, opens `.barare` files double-clicked in Finder, and finds your tools (ffmpeg, Python, your agent) through your shell's PATH.
+  - It isn't signed with an Apple developer account (that's paid). On the Mac that made it, it opens as usual; on another one, macOS asks first: System Settings › Privacy & Security › Open Anyway.
+  - Windows and Linux builds are set up but untested; make each on its own system.
+  - To update it, package it again from a newer rigkit.
 
 ### Sharing animations: `.ezati`
 

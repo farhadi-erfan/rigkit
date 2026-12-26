@@ -100,6 +100,9 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              your projects at one address: recent and pinned ones,
                              New project, Open and Find; each opens in its own
                              studio (with the project's own rigkit, if installed)
+  rigkit app --package [--dir]
+                             makes the app itself (a .dmg on a Mac) in desktop/dist, with
+                             this rigkit inside (--dir: just the app, no installer)
   rigkit app [<project>] [--install]
                              rigkit as a desktop app: your projects in a window, each
                              opened with its own rigkit (--install fetches the app's
@@ -915,6 +918,18 @@ try {
       if (!flag('--install')) { console.error(`rigkit: the desktop app needs Electron, about 100 MB, fetched once: run rigkit app --install (or npm install in ${D})`); process.exit(1); }
       const r = require('child_process').spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: D, stdio: 'inherit' });
       if (r.status !== 0) process.exit(r.status || 1);
+    }
+    if (flag('--package')) {
+      // The app as something to put in Applications: it carries this rigkit. Not signed by
+      // Apple (that's paid), so another Mac asks before opening it the first time.
+      const B = path.join(D, 'node_modules', '.bin', 'electron-builder');
+      if (!fs.existsSync(B)) { const r = require('child_process').spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: D, stdio: 'inherit' }); if (r.status !== 0) process.exit(r.status || 1); }
+      const v = require('../package.json').version;
+      const r = require('child_process').spawnSync(B, ['--publish', 'never', ...(flag('--dir') ? ['--dir'] : []), `-c.extraMetadata.version=${v}`], { cwd: D, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
+      if (r.status !== 0) process.exit(r.status || 1);
+      const made = fs.readdirSync(path.join(D, 'dist')).filter((f) => /\.(dmg|exe|AppImage)$/.test(f) || /^(mac|win|linux)/.test(f));
+      console.log(`made the app: ${made.map((f) => path.join(D, 'dist', f)).join('\n              ')}`);
+      process.exit(0);
     }
     const at = positional()[0];
     const child = require('child_process').spawn(require(path.join(D, 'node_modules', 'electron')), [D, ...(at ? [path.resolve(at)] : [])], { detached: true, stdio: 'ignore', env: (({ ELECTRON_RUN_AS_NODE, ...e }) => e)(process.env) });

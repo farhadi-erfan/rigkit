@@ -5,7 +5,26 @@
 const fs = require('fs');
 const path = require('path');
 
-const KIT = path.join(__dirname, '..');
+// rigkit itself: beside this folder when the app runs from rigkit's source, or
+// inside the packaged app (Contents/Resources/rigkit).
+const KIT = (() => {
+  const inside = process.resourcesPath && path.join(process.resourcesPath, 'rigkit');
+  if (inside && fs.existsSync(path.join(inside, 'bin', 'rigkit.js'))) return inside;
+  return path.join(__dirname, '..');
+})();
+const packaged = KIT !== path.join(__dirname, '..');
+
+// Opened from Finder or the Dock, an app gets only the system's own PATH, so
+// ffmpeg, python3, npm or an agent installed with Homebrew or npm wouldn't be
+// found. The person's shell knows the full one; null when it can't say.
+function shellPath({ env = process.env, platform = process.platform, run = require('child_process').spawnSync } = {}) {
+  if (platform === 'win32') return null;
+  const sh = env.SHELL || (platform === 'darwin' ? '/bin/zsh' : '/bin/bash');
+  const r = run(sh, ['-ilc', 'printf "\\n__PATH__%s__END__" "$PATH"'], { encoding: 'utf8', timeout: 5000, env: { ...env, TERM: 'dumb' }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const m = /__PATH__([\s\S]*?)__END__/.exec((r && r.stdout) || '');
+  if (!m || !m[1].includes('/')) return null;
+  return [...new Set([...m[1].split(':'), ...String(env.PATH || '').split(':')].filter(Boolean))].join(':');
+}
 
 // A folder, a project file or a file inside a project -> the project folder, or null.
 function projectDir(p, home) {
@@ -49,6 +68,7 @@ function versionCheck(dir, { kit = KIT } = {}) {
 // How the app updates itself: a git checkout pulls and reinstalls; otherwise the command to run.
 function updatePlan(kit = KIT) {
   if (fs.existsSync(path.join(kit, '.git'))) return { how: 'git', steps: [['git', ['pull', '--ff-only']], ['npm', ['install', '--no-audit', '--no-fund']]], cwd: kit };
+  if (packaged && kit === KIT) return { how: 'manual', text: 'This app carries its own rigkit. To update it, get the newest rigkit and build the app again with rigkit app --package, then replace this app with the new one.' };
   return { how: 'manual', text: 'Install the newest rigkit (npm install -g github:farhadi-erfan/rigkit), then open the app again.' };
 }
 
@@ -74,4 +94,4 @@ function menuTemplate({ mac, recent = [] }) {
   ];
 }
 
-module.exports = { KIT, projectDir, cmpVersion, versionCheck, updatePlan, menuTemplate };
+module.exports = { KIT, packaged, shellPath, projectDir, cmpVersion, versionCheck, updatePlan, menuTemplate };
