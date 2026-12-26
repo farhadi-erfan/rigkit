@@ -260,6 +260,13 @@ that uses rigkit today:
    it helps.
 4. **The desktop app.** Electron, running the project's own rigkit when it has
    one; offers to update itself when a project needs a newer rigkit.
+   - Done (desktop/, `rigkit app`): the home page in a window, the system's
+     Open dialog, File menu with Open Recent, one running app at a time,
+     version checks (a project's own newer rigkit opens with an update offer;
+     a project file of a newer format waits for the update), and updating a
+     git checkout from the app.
+   - Still to do: a packaged, signed app to download (electron-builder), and
+     `.barare` files opening from Finder, which needs the packaged app.
 
 Stable identity (keys and labels, parts as data linked to the drawing code) has its own plan: [keys-and-labels.md](keys-and-labels.md).
 

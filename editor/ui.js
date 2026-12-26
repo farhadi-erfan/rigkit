@@ -124,7 +124,8 @@
     return (await win({ title, body, buttons: [{ label: cancel, value: false }, { label: ok, value: true, primary: true, danger }] })) === true;
   }
 
-  // form({title, intro, fields: [{k, label, value, options, placeholder, title, multiline, rows}], ok, check})
+  // form({title, intro, fields: [{k, label, value, options, placeholder, title, multiline, rows, pick}], ok, check})
+  // pick: async () => a value or null; adds a Choose… button beside the field (a system dialog, say).
   // -> Promise of {k: value} (trimmed), or undefined on Cancel/Esc. check(values)
   // returns an error to keep the window open.
   function form({ title, intro = '', fields = [], ok = 'OK', check = null, wide = false }) {
@@ -137,6 +138,12 @@
         : x.multiline ? `<textarea data-k="${esc(x.k)}" rows="${+x.rows || 6}" placeholder="${esc(x.placeholder || '')}" style="width:100%;min-width:min(560px,70vw);resize:vertical">${esc(x.value ?? '')}</textarea>`
         : `<input data-k="${esc(x.k)}" value="${esc(x.value ?? '')}" placeholder="${esc(x.placeholder || '')}" spellcheck="false">`);
       l.lastChild.setAttribute('aria-label', x.label);
+      if (x.pick) {
+        const c = document.createElement('button'); c.type = 'button'; c.className = 'b sm'; c.textContent = 'Choose\u2026'; c.title = `Choose the ${x.label.toLowerCase()}`;
+        const input = l.querySelector('input');
+        c.onclick = async (e) => { e.preventDefault(); const v = await x.pick(input.value); if (v) input.value = v; };
+        l.append(c);
+      }
       b.append(l);
     }
     const values = (d) => Object.fromEntries([...d.querySelectorAll('[data-k]')].map((e) => [e.dataset.k, e.value.trim()]));

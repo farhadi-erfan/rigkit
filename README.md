@@ -1060,6 +1060,23 @@ npx rigkit home            # http://127.0.0.1:8800/
 - **The list** is kept on this computer (`~/.config/rigkit/projects.db`, or `RIGKIT_CONFIG_DIR`). Every studio you open with `rigkit editor` is added to it too.
 - **From the command line:** `rigkit projects` lists it, with `add <dir>`, `find <dir>`, `pin`, `unpin` and `forget <id>`.
 
+### The desktop app: `rigkit app`
+
+```bash
+npx rigkit app --install   # the first time: fetches Electron (about 100 MB) into rigkit's desktop/ folder
+npx rigkit app             # opens the app
+npx rigkit app art.barare  # opens it on a project (a folder, its project file, or a file inside it)
+```
+
+- **The same home page in a window,** with the system's Open dialog (a project folder or its `.barare`) and Choose… buttons for folders.
+- **Menus:** File › New Project, Open…, Open Recent, Your Projects and New Window; Edit, View and Window as usual; Check for Updates.
+- **Each project opens with its own rigkit** when one is installed there, so the app, the project's command line and its agents agree on one version.
+  - If the project's rigkit is newer than the app's, the project still opens with its own, and the app offers to update.
+  - A project file saved by a newer rigkit than the app's doesn't open until the app is updated.
+- **Updating:** when the app runs from a git checkout of rigkit, Check for Updates pulls and reinstalls it, then opens the app again. Otherwise it says what to install.
+- **One app at a time:** opening a project while the app runs (from the command line, or a project file dragged onto its Dock icon) opens it in the running app.
+- **Not yet:** a packaged, signed app to download, and double-clicking `.barare` files in Finder (that needs the packaged app).
+
 ### Sharing animations: `.ezati`
 
 ```bash
