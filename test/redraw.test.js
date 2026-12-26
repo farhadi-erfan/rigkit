@@ -26,6 +26,17 @@ const built = () => fs.readFileSync(path.join(tmp, 'examples', 'build', 'chest.r
 // First look: drawn from what it has (a stamp), nothing to redraw.
 check();
 assert.ok(fs.existsSync(path.join(chest, 'parts', '.drawn')));
+// Where rigkit is doesn't count as a change (a project file's working copy, another
+// computer, points at another folder), nor does a stamp from before that was so.
+{
+  const f = path.join(chest, 'parts', '.drawn'), src = fs.readFileSync(draw, 'utf8'), was = fs.readFileSync(f, 'utf8');
+  assert.match(src, /^sys\.path\.insert\(/m);
+  fs.writeFileSync(draw, src.replace(/^sys\.path\.insert\(.*$/m, "sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '/somewhere/else/python'))"));
+  assert.ok(!/drawing code changed/.test(check()), 'rigkit in another folder: not a change');
+  fs.writeFileSync(draw, src);
+  fs.writeFileSync(f, require('crypto').createHash('sha1').update(src).digest('hex').slice(0, 16) + '\n');
+  assert.ok(!/drawing code changed/.test(check())); assert.strictEqual(fs.readFileSync(f, 'utf8'), was, 'an older stamp is brought up to date');
+}
 assert.ok(!/redrew/.test(rk('build', '--only', 'chest')));
 const lidMoves = (built().match(/p-lid/g) || []).length;
 assert.ok(lidMoves > 0, 'the open animation moves the lid');
