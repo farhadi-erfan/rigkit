@@ -4230,13 +4230,19 @@ function agentAsleep(a) {
   if (!n) { n = document.createElement('div'); n.id = 'agentAsleep'; n.className = 'hint'; n.setAttribute('role', 'status'); n.style.cssText = 'margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--panel)'; const at = document.querySelector('#asst .pane:not([hidden])') || $('asst'); at.prepend(n); }
   const open = (a.tasks || []).filter((t) => t.state === 'open' && Date.now() - (t.created || 0) > 4000);
   const t = open[open.length - 1];
-  n.hidden = !(t && a.harness && a.where !== 'active');
+  n.hidden = !(t && a.harness && a.where !== 'active' && a.where !== 'oncall'); // on call: the work wakes it
   if (n.hidden) return;
   const at = document.querySelector('#asst .pane:not([hidden])'); if (at && n.parentNode !== at) at.prepend(n);
-  if (n.dataset.task === t.id && n.dataset.where === a.where) return;
-  n.dataset.task = t.id; n.dataset.where = a.where;
+  const wk = a.wake || {}, w = wk.last && wk.last.at > (t.created || 0) - 60000 ? wk.last : null, how = `${a.where}|${w ? w.state : ''}|${wk.can ? wk.can.label : ''}`;
+  if (n.dataset.task === t.id && n.dataset.where === how) return;
+  n.dataset.task = t.id; n.dataset.where = how;
   const keys = AI && AI.keys;
-  n.innerHTML = `<b>${a.where === 'idle' ? 'Your agent is between turns' : 'Your agent isn\'t running'}</b>, so it hasn't picked this up yet. Send it any message in its own chat (for example “check the studio”) and it will: this waits for it, and nothing is sent anywhere else. <div class="row" style="margin-top:6px"><button class="b" type="button" data-k="stop">Stop waiting</button>${keys ? `<button class="b" type="button" data-k="keys">Send it to ${esc(keys)} instead (paid)</button>` : ''}</div>`;
+  const starting = w && w.state === 'running';
+  const can = wk.can && !starting;
+  n.innerHTML = starting ? `<b>${esc(w.label)} is starting</b> and will pick this up in a moment. <div class="row" style="margin-top:6px"><button class="b" type="button" data-k="stop">Stop waiting</button></div>`
+    : `<b>${a.where === 'idle' ? 'Your agent is between turns' : 'Your agent isn\'t running'}</b>, so it hasn't picked this up yet. ${w ? `${esc(w.label)} was started and ended without taking it${w.said ? `: “${esc(w.said.slice(-200))}”` : ''}. ` : ''}${can ? 'Wake it here, or send' : 'Send'} it any message in its own chat (for example “check the studio”): this waits for it, and nothing is sent anywhere else. <div class="row" style="margin-top:6px">${can ? `<button class="b primary" type="button" data-k="wake" title="Starts ${esc(wk.can.label)} on this computer, signed in as you, for the work that waits. It counts toward your own plan, and gets rigkit's tools only.">Wake ${esc(wk.can.label)}</button>` : ''}<button class="b" type="button" data-k="stop">Stop waiting</button>${keys ? `<button class="b" type="button" data-k="keys">Send it to ${esc(keys)} instead (paid)</button>` : ''}</div>${can ? `<div style="margin-top:4px">Waking starts ${esc(wk.can.label)} on this computer with your own account; it counts toward your plan.</div>` : ''}`;
+  const wb = n.querySelector('[data-k=wake]');
+  if (wb) wb.onclick = async () => { wb.disabled = true; wb.textContent = 'Starting…'; try { const r = await fetch(U('/studio/agent/wake'), { method: 'POST', body: '{}' }); if (!r.ok) throw new Error(await r.text()); } catch (e) { toast(e.message); } n.dataset.where = ''; agentWatch(); };
   n.querySelector('[data-k=stop]').onclick = async () => { await fetch(U('/studio/agent/stop'), { method: 'POST', body: JSON.stringify({ id: t.id }) }); n.hidden = true; };
   const kb = n.querySelector('[data-k=keys]');
   if (kb) kb.onclick = async () => { KEYS_ONCE = true; await fetch(U('/studio/agent/stop'), { method: 'POST', body: JSON.stringify({ id: t.id }) }); n.hidden = true; };
@@ -4259,7 +4265,7 @@ async function agentWatch() {
   if (BUSY) { BUSY.task = t; if (a.live && a.live.last && a.live.last.write) BUSY.lastWrite = a.live.last.at; busyRender(); }
   if (BUSY && t) { if (t.state === 'claimed') busyText(note || 'Your agent is thinking…'); for (const x of t.steps && t.steps.length ? t.steps : note ? [note] : []) if (!BUSY.steps.includes(x)) busyStep(x); }
   if (BUSY && a.live && a.live.last && a.live.last.write && a.live.last.at > (BUSY.since || 0)) { BUSY.since = a.live.last.at; busyStep(`${a.live.last.ok ? '✓' : '✗'} ${agentWhat(a.live.last)}`); }
-  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected: the assistant sends it the work; images come from your image provider.` : a.harness ? (a.where === 'idle' ? 'Your agent is between turns: the assistant\'s work waits for it. Send it a message in its own chat to wake it.' : 'Your agent isn\'t running: the assistant\'s work waits for it. Start it, or send it a message.') : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
+  $('asstBtn').title = (a.connected ? `${a.connected.client} is connected: the assistant sends it the work; images come from your image provider.` : a.harness ? (a.where === 'oncall' ? 'Your agent is on call: work you send wakes it.' : a.where === 'idle' ? 'Your agent is between turns: the assistant\'s work waits for it. Send it a message in its own chat to wake it.' : 'Your agent isn\'t running: the assistant\'s work waits for it. Start it, or send it a message.') : 'No agent connected: the assistant uses the project\'s keys.') + (a.tasks.length ? '\nRecent tasks:\n' + a.tasks.slice().reverse().slice(0, 6).map((x) => `${x.title}: ${x.state}${x.error ? ' (' + x.error + ')' : ''}`).join('\n') : '');
 }
 addEventListener('DOMContentLoaded', () => { agentWatch(); setInterval(agentWatch, 3000); });
 addEventListener('DOMContentLoaded', liveUpdates);

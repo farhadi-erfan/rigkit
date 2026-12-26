@@ -310,6 +310,9 @@ commands prints JSON, for scripts and agents. --config <file> for another config
           | action [actor.]<action> k=v... [--no-wait] [--as var] | set <var> <value | +N>
           | join | --json '{...}'   [--at N] [--exit]
           | rm <node> <n> | move <node> <n> <m>   (steps and edges count from 1, as show lists them)
+  rigkit agent watch [--minutes 480]
+                             for an agent, in the background: ends when the studio sends
+                             it work, which wakes a harness that resumes on that
   rigkit ask parts|animate|behavior <char | behavior> "<request>" [--apply] [--yes]
           [--view v] [--state s] [--env f] [--chat-provider p] [--chat-model m]
                              the studio's assistants, headless: prints the proposal
@@ -689,7 +692,7 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
 
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
-if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'app', 'projects', 'history', 'files'].includes(cmd)) {
+if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'app', 'projects', 'history', 'files', 'agent'].includes(cmd)) {
   const src = fs.readFileSync(__filename, 'utf8');
   const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
   const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
@@ -873,6 +876,16 @@ try {
       if (o.json) console.log(JSON.stringify(r, null, 2));
       else { for (const n of r.notes) console.log(`note  ${n}`); console.log(`\nrigkit verify: ${r.pass ? 'pass' : 'FAIL'} (report: ${path.relative(process.cwd(), o.out ? path.resolve(o.out) : path.join(require('../js/lib/config').load(o.config).root, 'rigkit-verify')) || '.'}/report.json, index.html, sheets/)`); }
       if (!r.pass) process.exitCode = 1;
+    }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
+  }
+  else if (cmd === 'agent') {
+    // On call: ends when the studio sends work, which wakes an agent whose harness resumes on that.
+    if (positional()[0] !== 'watch') throw new Error('rigkit agent watch [--minutes 480]   (leave it running in the background: it ends when the studio sends work)');
+    const minutes = +opt('--minutes', 480);
+    if (!(minutes > 0)) throw new Error('--minutes: how long to watch');
+    require('../js/lib/agentwake').watch(path.dirname(path.resolve(opt('--config') || 'rigkit.config.js')), { minutes }).then((open) => {
+      console.log(open.length ? `The studio sent work: call rigkit_agent_tasks, then claim and finish ${open.length > 1 ? `these ${open.length}` : 'it'}: ${open.map((t) => t.title).join('; ')}` : 'No work came. Start it again to stay on call.');
+      process.exit(0);
     }).catch((e) => { console.error('rigkit:', e.message); process.exit(1); });
   }
   else if (cmd === 'mcp') {

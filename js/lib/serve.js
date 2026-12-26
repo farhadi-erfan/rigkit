@@ -384,6 +384,14 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
     if (p === '/studio/agent/stop' && req.method === 'POST') {
       try { const a = JSON.parse((await body(req)) || '{}'); AG.stop(projectRoot, String(a.id || '')); return send(res, 200, '{"stopped":true}', 'application/json'); } catch (e) { return send(res, 400, e.message); }
     }
+    // Start the person's own agent for the work that waits (agentwake.js): only from this
+    // computer, and only from the studio's own page.
+    if (p === '/studio/agent/wake' && req.method === 'POST') {
+      const from = req.socket.remoteAddress || '', site = req.headers['sec-fetch-site'], origin = req.headers.origin;
+      if (trustProxy || !/^(::1|127\.|::ffff:127\.)/.test(from)) return send(res, 403, 'only the computer the studio runs on can start its agent');
+      if ((site && site !== 'same-origin') || (origin && origin.replace(/^https?:\/\//, '') !== req.headers.host)) return send(res, 403, 'only the studio can start the agent');
+      try { return send(res, 200, JSON.stringify(require('./agentwake').wake(projectRoot)), 'application/json'); } catch (e) { return send(res, 400, e.message); }
+    }
     // A message to the coordinator's running task (the chat stays open while it works).
     if (p === '/studio/agent/tell' && req.method === 'POST') {
       const a = JSON.parse((await body(req)) || '{}');
@@ -392,7 +400,7 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
       AG.tell(projectRoot, t.id, String(a.text || ''));
       return send(res, 200, JSON.stringify({ delivered: t.id }), 'application/json');
     }
-    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), where: AG.whereIs(projectRoot).state, harness: AG.harness(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, created: t.created, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, lastAt: (t.progress[t.progress.length - 1] || {}).at || t.created || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
+    if (p === '/studio/agent') return send(res, 200, JSON.stringify({ live: require('./agentlive').status(projectRoot), connected: AG.connected(projectRoot), where: AG.whereIs(projectRoot).state, wake: (() => { try { const W = require('./agentwake'); return { can: W.can(projectRoot), last: W.last(projectRoot) }; } catch (e) { return null; } })(), harness: AG.harness(projectRoot), tasks: AG.list(projectRoot, { all: true }).slice(-8).map((t) => ({ id: t.id, kind: t.kind, title: t.title, state: t.state, created: t.created, claimedBy: t.claimedBy || null, progress: (t.progress[t.progress.length - 1] || {}).message || null, lastAt: (t.progress[t.progress.length - 1] || {}).at || t.created || null, error: t.error || null, created: t.created, unread: AG.unread(t), steps: t.state === 'claimed' ? t.progress.filter((x) => x.message !== 'claimed').map((x) => x.message).slice(-30) : [] })) }), 'application/json');
     if (req.method === 'POST') {
       let m = p.match(/^\/save\/([^/]+)$/);
       if (m) {

@@ -34,7 +34,8 @@ const crypto = require('crypto');
 const FRESH_MS = 30000;
 // What every agent working the studio's tasks is told (MCP instructions, the
 // task tool, each chat task): the person is in the studio, so that's where it talks.
-const HARNESS = 'Between tasks call rigkit_agent_wait in a loop (it answers as soon as the studio sends work, or after a few quiet minutes) rather than ending your turn, until the person tells you to stop: the studio only reaches you while you are taking a turn. '
+const HARNESS = 'Between tasks call rigkit_agent_wait in a loop (it answers as soon as the studio sends work, or after a few quiet minutes) rather than ending your turn, until the person tells you to stop: the studio only reaches you while you take a turn. '
+  + 'If your harness wakes you when a background command ends (Claude Code does), you may end your turn instead once `npx rigkit agent watch` runs in the background in the project\'s folder: it ends when the studio sends work, and you then call rigkit_agent_tasks. '
   + 'Working for the rigkit studio: the person is in the studio, not in your own chat, so say everything for them there: '
   + 'each task\'s answer (its reply), rigkit_agent_progress while you work, and rigkit_agent_say for anything after. In your own chat write a line at most. '
   + 'When you start on another area or character, move the studio there with rigkit_agent_show (tab, character, state, view), so they watch the work where it happens. '
@@ -76,9 +77,10 @@ function presence(root) {
   return h && Date.now() - h.at < PRESENT_MS ? { client: h.client, at: h.at } : null;
 }
 // Where the agent is: 'active' (a call in the last 30 s), 'idle' (its session is
-// open but it's between turns), or 'away'.
+// open but it's between turns), 'oncall' (idle, but the work wakes it: agentwake.js), or 'away'.
 function whereIs(root) {
   const c = connected(root); if (c) return { state: 'active', client: c.client };
+  const o = require('./agentwake').onCall(root || ENABLED || '.'); if (o) return { state: 'oncall', client: (presence(root) || o).client }; // between turns, and woken by the work itself
   const p = presence(root); if (p) return { state: 'idle', client: p.client };
   const h = ST.get(root || ENABLED || '.', 'agent.heartbeat');
   return { state: 'away', client: h ? h.client : null };
@@ -199,7 +201,7 @@ function wait(root, id, { claimMs = harness(root) ? 30 * 60000 : 30000, timeoutM
         // Cancel only if it's still open under the lock (it may have just been claimed).
         let cancelled = false;
         try { update(root, id, (x) => { if (x.state === 'open') { x.state = 'cancelled'; cancelled = true; } }); } catch (e) { /* gone */ }
-        if (cancelled) return no(new Error(harness(root) ? 'your agent didn\'t pick it up in 30 minutes: send it a message in its own chat to wake it, then try again' : 'your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)'));
+        if (cancelled) return no(new Error(harness(root) ? 'your agent didn\'t pick it up in 30 minutes: wake it in the studio, or send it a message in its own chat, then try again' : 'your agent didn\'t pick the task up (is it polling rigkit_agent_tasks?)'));
         return setTimeout(tick, every);
       }
       if (t.state === 'cancelled' && /stopped waiting/.test(t.error || '')) return no(new Error('you stopped waiting for your agent'));

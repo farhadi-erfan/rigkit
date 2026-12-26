@@ -408,7 +408,7 @@ function providerPicker() {
   const list = (S.providers || []).slice();
   if (S.configured === 'command') sel.add(new Option('the project\'s own generator', 'command'));
   for (const p of list) sel.add(new Option(p.label + (p.ready ? '' : ` (needs ${keyWords(p.needs)})`), p.name));
-  if (S.agent) sel.add(new Option(`Your agent${S.agent.where === 'active' ? '' : ' (between turns: it waits)'}`, 'agent'));
+  if (S.agent) sel.add(new Option(`Your agent${S.agent.where === 'active' ? '' : S.agent.where === 'oncall' ? ' (on call)' : ' (between turns: it waits)'}`, 'agent'));
   sel.value = keep && [...sel.options].some((o) => o.value === keep) ? keep
     : S.configured || (list.find((p) => p.ready && p.paid) || list.find((p) => p.ready) || {}).name || '';
   providerHint();
