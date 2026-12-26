@@ -1152,6 +1152,7 @@ A project can be kept as one file, `.barare`, instead of a tree of folders. The 
 
 ```bash
 rigkit migrate                          # the project's content into <folder>.barare, checked file for file; the folder stays
+                                        # (secrets such as .env, private keys and credentials never go in)
 rigkit barare art.barare info           # what's in it
 rigkit barare art.barare ls characters/cat
 rigkit barare art.barare cat characters/cat/edits/poses.json [--rev 2]
@@ -1159,6 +1160,7 @@ rigkit barare art.barare history characters/cat/edits/poses.json
 rigkit barare art.barare unpack ./out   # lay it out as files again
 ```
 
+- **Secrets stay out:** `.env` files (but not `.env.example`), private keys and credentials are never put into a project file, a shared character or a version. A project kept as one file reads its `.env` from the folder beside it.
 - **History:** every save is an edit you can take back.
   ```bash
   rigkit history                 # the edits, newest first, each with an id

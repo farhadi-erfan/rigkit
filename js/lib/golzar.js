@@ -64,7 +64,7 @@ function unzip(buf) { // -> [{name, data}]
 }
 
 // ---- what goes in --------------------------------------------------------
-const SKIP = (rel) => /(^|\/)(__pycache__|\.DS_Store)(\/|$)/.test(rel) || /^preview-[\w-]+\.png$/.test(rel);
+const SKIP = (rel) => /(^|\/)(__pycache__|\.DS_Store)(\/|$)/.test(rel) || /^preview-[\w-]+\.png$/.test(rel) || require('./secrets').isSecret(rel);
 
 function walk(dir, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

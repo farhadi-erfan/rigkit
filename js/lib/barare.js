@@ -314,7 +314,7 @@ function contentOf(folder) {
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const abs = path.join(d, e.name), rel = path.relative(folder, abs).split(path.sep).join('/');
-      if (SKIP.test(rel) || /\.barare(-wal|-shm)?$/i.test(e.name)) continue;
+      if (SKIP.test(rel) || /\.barare(-wal|-shm)?$/i.test(e.name) || require('./secrets').isSecret(rel)) continue; // secrets stay in the folder
       if (e.isDirectory()) walk(abs); else if (e.isFile()) out.push(rel);
     }
   };

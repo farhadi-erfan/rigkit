@@ -97,8 +97,10 @@ function projectEnv({ root, config, env = [], provider, model, chatProvider, cha
   const G = require('./generate');
   const cfgDir = config ? path.dirname(config) : root;
   let cfgEnv = [];
-  try { if (config && fs.existsSync(config)) { cfgEnv = [].concat(require('./config').requireConfig(config).env || []).map((e) => path.resolve(cfgDir, e)); } } catch (e) { /* config errors are reported elsewhere */ }
-  const files = [...env.map((e) => path.resolve(e)), ...cfgEnv, path.join(cfgDir, '.env')].filter((f) => fs.existsSync(f));
+  // On a project file's working copy, env files are read from the folder beside the project file.
+  const beside = require('./secrets').projectFolder();
+  try { if (config && fs.existsSync(config)) { cfgEnv = [].concat(require('./config').requireConfig(config).env || []).flatMap((e) => [path.resolve(cfgDir, e), ...(beside ? [path.resolve(beside, e)] : [])]); } } catch (e) { /* config errors are reported elsewhere */ }
+  const files = [...new Set([...env.map((e) => path.resolve(e)), ...cfgEnv, path.join(cfgDir, '.env'), ...(beside ? [path.join(beside, '.env')] : [])])].filter((f) => fs.existsSync(f));
   for (const f of files) G.loadEnvFile(f);
   if (provider) process.env.RIGKIT_GENERATE = provider;
   if (model) { const p = G.PROVIDERS[provider || 'openai']; if (p && p.model) process.env[p.model] = model; }

@@ -18,7 +18,7 @@ const { spawnSync } = require('child_process');
 
 const AUTO_KEEP = 40;
 // What a version holds: the character's folder minus its gallery and previews.
-const SKIP = (rel) => /^source\//.test(rel) || /(^|\/)(__pycache__|\.DS_Store)(\/|$)/.test(rel) || /^preview-[\w-]+\.png$/.test(rel);
+const SKIP = (rel) => /^source\//.test(rel) || /(^|\/)(__pycache__|\.DS_Store)(\/|$)/.test(rel) || /^preview-[\w-]+\.png$/.test(rel) || require('./secrets').isSecret(rel);
 
 const charDir = (ch) => path.dirname(ch.rig);
 const ST = require('./state');
