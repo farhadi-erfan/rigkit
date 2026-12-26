@@ -480,7 +480,7 @@ function inspector() {
   // The behavior as a whole.
   const f = bFileInfo();
   box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: f ? f.name : 'Behavior' })]));
-  box.append(el('div', { class: 'pid', text: 'Behavior' }));
+  box.append(el('div', { class: 'pkind', text: 'Behavior' }));
   const chars = BV.data.characters;
   box.append(el('div', { class: 'group', text: 'Actors', title: 'The characters it drives' }));
   const ar = el('div', { class: 'tickrow' });
@@ -561,7 +561,7 @@ $('bHelp').onclick = bHelp;
 
 function nodeInspector(box, name, ro) {
   const d = shown(), n = d.nodes[name];
-  box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: name })]), el('div', { class: 'pid', text: 'Node' }));
+  box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: name })]), el('div', { class: 'pkind', text: 'Node' }));
   box.append(el('div', { class: 'group', text: 'Node' }));
   // Name: what people see (any text). Key: what the behavior's connections and app code use.
   const labelIn = inp(n.label || '', (v) => { v = v.trim().slice(0, 40); edit((x) => { if (v && v !== name) x.nodes[name].label = v; else delete x.nodes[name].label; }); bRender(); }, { disabled: ro, 'aria-label': 'Node name', placeholder: madeLabel(name) });
@@ -664,7 +664,7 @@ function edgeInspector(box, i, ro) {
   const d = shown(), e = d.edges[i];
   const upd = (k, v) => edit((x) => { const o = x.edges[i]; if (v === undefined || v === '' || v === null) delete o[k]; else o[k] = v; });
   const names = Object.keys(d.nodes);
-  box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: `${e.from === '*' ? 'any' : e.from} → ${e.to === '<back>' ? 'back' : e.to}` })]), el('div', { class: 'pid', text: 'Connection' }));
+  box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: `${e.from === '*' ? 'any' : e.from} → ${e.to === '<back>' ? 'back' : e.to}` })]), el('div', { class: 'pkind', text: 'Connection' }));
   box.append(el('div', { class: 'group', text: 'Connection' }));
   box.append(el('label', { class: 'inp' }, ['From', sel([['*', '✱ anywhere (a reaction)'], ...names], e.from, (v) => upd('from', v))]));
   box.append(el('label', { class: 'inp' }, ['To', sel([...names, ['<back>', '↩ back (to what it interrupted)']], e.to, (v) => upd('to', v))]));

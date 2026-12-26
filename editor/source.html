@@ -333,7 +333,7 @@ $('gSize').oninput = gSize; gSize();
 $('sHelp').onclick = () => {
   const b = document.createElement('div'); b.style.cssText = 'font-size:13px;max-width:540px';
   b.innerHTML = '<p><b>1 · Import</b> an image or a video: drop it, paste it, choose a file, or give a link. From a video, scrub to a frame and <b>Use this frame</b>.</p><p><b>2 · Generate</b> (optional): alternatives from a prompt, with the provider you pick; a turnaround asks for the views the character needs, side by side. Paid providers bill each alternative to your own account; Placeholder cards cost nothing.</p><p><b>3 · Choose</b> an image on the left, then <b>Use as the &lt;view&gt; reference</b>: it fits the image onto the stage, standing on the bottom margin, ready to draw over. Draw over it and open its parts in the Parts tab.</p><p class="hint">Everything here is kept with the character\'s images, so you can come back and choose again.</p>';
-  UI.win({ title: 'Generate: how it works', body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  UI.win({ title: 'Generate: how it works', body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true, plain: true }] });
 };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') lbClose(); if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) $('sHelp').click(); });
 if (window.top !== window) document.body.classList.add('embedded');

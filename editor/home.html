@@ -18,7 +18,6 @@
   header .grow { flex: 1; }
   header > .b:not(.primary) { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
   header > .b:not(.primary):hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
-  .b.sm { min-height: 24px; padding: 1px 9px; font-size: 12px; }
   main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 40px; }
   h2 { font-size: 20px; font-weight: 750; letter-spacing: -.01em; margin: 24px 0 12px; color: var(--ink); }
   section:first-child h2, #pinnedSec[hidden] + section h2 { margin-top: 0; }
@@ -37,7 +36,8 @@
   .card .foot .b:not(.primary) { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
   .card .foot .b:not(.primary):hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
   .live { color: var(--blue-ink); font-weight: 600; }
-  .empty { color: var(--muted); padding: 30px 0; }
+  .empty { grid-column: 1 / -1; color: var(--muted); padding: 36px 24px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 14px; line-height: 1.6; }
+  .empty p { margin: 0 auto 12px; max-width: 52ch; }
   #q { min-width: 240px; min-height: 30px; border-radius: 8px; padding: 4px 10px; }
 </style>
 </head>
@@ -98,7 +98,8 @@ function render() {
   $('pinnedSec').hidden = !pinned.length;
   $('pinned').replaceChildren(...pinned.map(card));
   $('recent').replaceChildren(...rest.map(card));
-  if (!rest.length) $('recent').innerHTML = `<div class="empty">${q ? 'No project matches.' : DATA.projects.length ? 'Every project is pinned.' : 'No projects yet. Start one with New project, open a folder, or use Find projects to look for the ones you already have.'}</div>`;
+  if (!rest.length) $('recent').innerHTML = `<div class="empty">${q ? `<p>No project matches “${esc(q)}”.</p>` : DATA.projects.length ? '<p>Every project is pinned.</p>' : '<p>No projects yet. Start one, or open or find the ones you already have.</p><button class="b" type="button" data-go="newBtn">New project</button> <button class="b" type="button" data-go="openBtn">Open…</button> <button class="b" type="button" data-go="findBtn">Find projects…</button>'}</div>`;
+  $('recent').querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => $(b.dataset.go).click(); });
   $('recentTitle').textContent = pinned.length ? 'Recent' : 'Projects';
 }
 async function load() { DATA = await (await fetch('/home/projects')).json(); render(); if (location.hash === '#new') { history.replaceState(null, '', location.pathname); $('newBtn').click(); } }

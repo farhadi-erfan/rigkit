@@ -83,7 +83,11 @@
         <style>
           .rk-capture { width: min(780px, 94vw); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 16px 18px; box-shadow: 0 24px 64px var(--shadow); }
           .rk-capture::backdrop { background: var(--scrim); }
-          .rk-capture h3 { margin: 0 0 8px; font-size: 15px; }
+          .rk-capture .cbar { display: flex; align-items: center; gap: 8px; margin: -4px -6px 10px 0; }
+          .rk-capture h3 { margin: 0; font-size: 15px; font-weight: 700; flex: 1; }
+          .rk-capture .wx { border: 0; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; width: 28px; height: 28px; border-radius: 7px; }
+          .rk-capture .wx:hover { color: var(--ink); background: var(--hover); }
+          .rk-capture .msg { max-width: 40ch; text-align: center; }
           .rk-capture .stage { position: relative; background: var(--stage-bg); border-radius: 10px; overflow: hidden; aspect-ratio: 16/9; max-height: 56vh; margin: 0 auto; display: grid; place-items: center; }
           .rk-capture video, .rk-capture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
           .rk-capture canvas.crop { cursor: crosshair; }
@@ -95,7 +99,7 @@
           .rk-capture input[type=range] { flex: 1; min-width: 160px; }
           .rk-capture input[type=number] { width: 70px; }
         </style>
-        <h3>Capture motion from a person</h3>
+        <div class="cbar"><h3>Capture motion from a person</h3><button class="wx" type="button" data-k="x" aria-label="Close" title="Close (Esc)">×</button></div>
         <div class="stage"><video playsinline muted></video><canvas></canvas><div class="big" hidden></div><div class="hint msg">Use your webcam, or pick a video of a person moving.</div></div>
         <div class="row" data-k="trim" hidden>
           <input type="range" min="0" step="0.01" value="0" aria-label="Where in the video">
@@ -143,6 +147,7 @@
       function finish(v) { busy = false; stop(); dlg.close(); dlg.remove(); done(v); }
       dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(null); });
       $('[data-k=cancel]').onclick = () => finish(null);
+      $('[data-k=x]').onclick = () => finish(null);
       // Face only (lip sync): the body's points are left out of the take.
       $('[data-k=use]').onclick = () => finish(take && !$('[data-k=body]').checked ? { ...take, frames: take.frames.map(({ w, i, ...f }) => f) } : take);
       $('[data-k=body]').onchange = (e) => { if (!e.target.checked) $('[data-k=face]').checked = true; };
