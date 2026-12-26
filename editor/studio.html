@@ -469,7 +469,7 @@
       <div id="aInputs"></div>
       <div id="aInputsOff" class="hint" hidden></div>
       <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><button class="b sm" id="aNew" title="A new state, starting from one of these">+ New</button></div>
-      <div class="sacts"><button class="b sm" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b sm" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button><button class="b sm" id="aShare" title="Save animations as a file to put on characters in other projects (drop the file on the studio to use it)">Share…</button></div>
+      <div class="sacts"><button class="b sm" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes">Motion library</button> <button class="b sm" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button><button class="b sm" id="aShare" title="Save animations as a file to put on characters in other projects (drop the file on the studio to use it)">Share…</button></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <div class="row" style="margin:6px 0 0;gap:8px;align-items:center"><label class="inp" id="aPlaysOn" hidden title="The view this animation plays on. One made for a view this character doesn't have plays on the nearest one it has.">Plays on <select aria-label="The view this state plays on"></select></label><span class="hint" id="aStandIn" hidden></span><button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button></div>
     </aside>
@@ -504,7 +504,7 @@
       <div class="row" style="margin:0;gap:6px;align-items:center"><span class="hint">Play on</span><span class="seg" id="libView" role="group" aria-label="Play on which view"></span></div>
       <div id="libInfo" class="hint" aria-live="polite"></div>
       <div class="row" style="margin:0;gap:4px"><input id="libName" placeholder="state name" aria-label="Keep it as the state" style="flex:1"><button class="b primary" id="libKeep" disabled title="Save it as this state (a version is saved first)">Keep</button><button class="b" id="libDrop" disabled title="Drop the preview">Discard</button></div>
-      <div class="row" style="margin:0;gap:6px"><button class="b" id="libCap" title="Record yourself on the webcam, or pick a video of a person: the body and face go onto this character">Capture…</button><button class="b" id="libAgent" title="Have your agent do this import: it previews the motion, checks it on the character, fixes the view, trimming and limbs, and puts it in a state">Ask the agent…</button><button class="b" id="libLimbs" title="Which part of a person moves each of this character's parts, for captures and clips; your changes are kept for later ones">Limbs…</button><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), Stick Nodes .nodemc/.stknds/.nodes or Pivot .piv file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes / Pivot: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
+      <div class="row" style="margin:0;gap:6px"><button class="b" id="libCap" title="Record yourself on the webcam, or pick a video of a person: the body and face go onto this character">Capture…</button><button class="b" id="libAgent" title="Have your agent do this import: it previews the motion, checks it on the character, fixes the view, trimming and limbs, and puts it in a state">Ask the agent…</button><button class="b" id="libLimbs" title="Which part of a person moves each of this character's parts, for captures and clips; your changes are kept for later ones">Limbs…</button><button class="b" id="libFile" title="A BVH, FBX/glTF/DAE (needs Blender), or Stick Nodes .nodemc/.stknds/.nodes file">From a file…</button><input type="file" id="libFileIn" accept=".bvh,.fbx,.glb,.gltf,.dae,.nodemc,.stknds,.nodes,.piv" hidden><label class="tick" title="Long captures: use one loop of it. Library clips are trimmed already"><input type="checkbox" id="libCycle"> one loop</label><label class="tick" title="Stick Nodes: the figure is drawn face on"><input type="checkbox" id="libDrawn"> drawn face on</label></div>
     </aside>
     <aside id="aSide" aria-label="Properties">
       <h2>Properties</h2>
@@ -2266,7 +2266,7 @@ $('aNew').onclick = async () => {
   }
 };
 
-// ---- import motion: mocap, library clips, Stick Nodes and Pivot files ------------
+// ---- import motion: mocap, library clips, Stick Nodes files ------------
 // ---- the motion library: click a clip, it plays on this character ------------------
 // Each click runs from-mocap without --apply (the keys come back as JSON) and
 // previews them as a proposal; Keep saves a version and applies it.
