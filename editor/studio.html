@@ -2466,7 +2466,7 @@ $('libAgent').onclick = async () => {
 // Limbs: which body part of a person moves each part, per view. Worked out
 // from the parts' names; a change is kept for every later capture and clip.
 const LIMB_SAY = { hips: 'hips', spine: 'spine', head: 'head', arm: 'upper arm', forearm: 'forearm', hand: 'hand', thigh: 'thigh', shin: 'shin', foot: 'foot' };
-const limbSay = (v) => { if (!v) return 'nothing (keeps its own motion)'; const [r, sd] = v.split(' '); return `${sd === 'L' ? 'left ' : sd === 'R' ? 'right ' : ''}${LIMB_SAY[r] || r}`; };
+const limbSay = (v) => { if (!v) return 'nothing (keeps its own motion)'; const w = /^whole (arm|leg) ([LR])$/.exec(v); if (w) return `the whole ${w[2] === 'L' ? 'left' : 'right'} ${w[1]}, down from here`; const [r, sd] = v.split(' '); return `${sd === 'L' ? 'left ' : sd === 'R' ? 'right ' : ''}${LIMB_SAY[r] || r}`; };
 $('libLimbs').onclick = async () => {
   if (!D || !cur) return;
   const box = document.createElement('div');
@@ -2481,7 +2481,8 @@ $('libLimbs').onclick = async () => {
       .rk-limbs .r.set span { font-weight: 600; }
       .rk-limbs details summary { cursor: pointer; margin: 6px 0; }
     </style>
-    <div class="hint">For captures and clips. Left and right are the person's own; a part set to nothing keeps its own motion. Changes are kept for every later capture.</div>
+    <div class="row"><label title="Set every part of this view at once; change any of them after">Body <select data-k="setup"><option value="">Choose a setup…</option><option value="auto">Like a person (automatic)</option><option value="four-legs">Four legs: arms move the front ones</option><option value="swap">Swap left and right</option><option value="head-body">Only the head and body follow</option></select></label></div>
+    <div class="hint" style="margin-top:8px">For captures and clips. Left and right are the person's own; a part set to nothing keeps its own motion. For a tail, a wing or an extra leg, pick a whole arm or leg for its top part: the parts below follow too. Changes are kept for every later capture.</div>
     <div class="row" style="margin-top:8px"><label>View <select data-k="view"></select></label><span class="grow"></span><button class="b" type="button" data-k="reset">Back to automatic</button> <button class="b" type="button" data-k="share" title="Save these choices as a file, for a character built the same way in another project">Share…</button> <button class="b" type="button" data-k="use" title="Use limb choices saved from another character">Use a file…</button><input type="file" accept=".ayish" data-k="file" hidden></div>
     <div class="list"></div>
     <div class="hint say" aria-live="polite"></div>`;
@@ -2492,17 +2493,22 @@ $('libLimbs').onclick = async () => {
     const vs = q('[data-k=view]');
     if (!vs.options.length) vs.innerHTML = data.views.map((v) => `<option value="${escH(v)}">${escH(v)}</option>`).join('');
     vs.value = data.view;
-    const opts = (r) => [`<option value="auto">automatic: ${escH(limbSay(r.auto))}</option>`, ...data.limbs.map((l) => `<option value="${escH(l)}">${escH(limbSay(l))}</option>`), '<option value="none">nothing (keeps its own motion)</option>'].join('');
+    const opts = (r) => [`<option value="auto">automatic: ${escH(limbSay(r.auto))}</option>`, ...data.limbs.map((l) => `<option value="${escH(l)}">${escH(limbSay(l))}</option>`), ...(r.chain && r.chain.length > 1 ? [`<optgroup label="With the parts below">${data.whole.map((l) => `<option value="${escH(l)}">${escH(limbSay(l))}</option>`).join('')}</optgroup>`] : []), '<option value="none">nothing (keeps its own motion)</option>'].join('');
     const row = (r) => `<div class="r${r.saved !== undefined ? ' set' : ''}"><span title="${escH(r.part)}">${escH(labelOf(r.part))}</span><select data-part="${escH(r.part)}" aria-label="What moves ${escH(labelOf(r.part))}">${opts(r)}</select></div>`;
     const moved = data.rows.filter((r) => r.auto || r.saved !== undefined), rest = data.rows.filter((r) => !(r.auto || r.saved !== undefined));
     q('.list').innerHTML = moved.map(row).join('') + (rest.length ? `<details><summary>Other parts (${rest.length})</summary>${rest.map(row).join('')}</details>` : '');
     for (const sel of q('.list').querySelectorAll('select')) {
       const r = data.rows.find((x) => x.part === sel.dataset.part);
       sel.value = r.saved === undefined ? 'auto' : r.saved === '' ? 'none' : r.saved;
-      sel.onchange = async () => { try { await run([sel.dataset.part, sel.value, '--view', data.view]); changed = true; say(`${labelOf(sel.dataset.part)}: ${sel.value === 'auto' ? 'automatic' : limbSay(sel.value === 'none' ? '' : sel.value)}.`); } catch (e) { say(e.message); } };
+      sel.onchange = async () => { const was = q('.list').scrollTop; try { await run([sel.dataset.part, sel.value, '--view', data.view]); changed = true; say(`${labelOf(sel.dataset.part)}: ${sel.value === 'auto' ? 'automatic' : limbSay(sel.value === 'none' ? '' : sel.value)}.`); } catch (e) { say(e.message); } q('.list').scrollTop = was; };
     }
   }
   q('[data-k=view]').onchange = async (e) => { try { await run(['--view', e.target.value]); } catch (err) { say(err.message); } };
+  q('[data-k=setup]').onchange = async (e) => {
+    const how = e.target.value, label = e.target.selectedOptions[0].textContent; e.target.value = '';
+    if (!how) return;
+    try { await run(['setup', how, '--view', data.view]); changed = true; say(`${label}: set for this view.`); } catch (err) { say(err.message.replace(/^rigkit:\s*/, '')); }
+  };
   q('[data-k=share]').onclick = () => { const a = document.createElement('a'); a.href = U(`/studio/limbs-file?character=${encodeURIComponent(cur.name)}`); a.download = `${cur.name}-limbs.ayish`; document.body.append(a); a.click(); a.remove(); };
   q('[data-k=use]').onclick = () => q('[data-k=file]').click();
   q('[data-k=file]').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (await importLimbs(f)) { changed = true; await run(['--view', data.view]); } };

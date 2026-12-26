@@ -123,6 +123,68 @@ function bvhRoles(bvh) {
   return out;
 }
 
+// A whole limb: what its parts follow from the top down.
+const CHAINS = { arm: ['arm', 'forearm', 'hand'], leg: ['thigh', 'shin', 'foot'] };
+const WHOLE = ['arm L', 'arm R', 'leg L', 'leg R'].map((x) => `whole ${x}`);
+// The parts down a limb from its top: at each step the child with the most
+// below it, the farther one if they tie. (A two-part leg: two parts.)
+function chainOf(parts, top) {
+  const kids = (n) => parts.filter((p) => p.parent === n);
+  const deep = (n) => 1 + Math.max(0, ...kids(n).map((k) => deep(k.name)));
+  const far = (a, b) => (a && b && a.pivot && b.pivot ? Math.hypot(a.pivot[0] - b.pivot[0], a.pivot[1] - b.pivot[1]) : 0);
+  const out = [top];
+  for (let n = parts.find((p) => p.name === top); n && out.length < 3;) {
+    const k = kids(n.name).map((x) => [deep(x.name), far(x, n), x]).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
+    if (!k) break;
+    n = k[2]; out.push(n.name);
+  }
+  return out;
+}
+// {part: 'forearm L'...} for a limb given from its top part. to: 'arm L', 'leg R'.
+function wholeLimb(parts, top, to) {
+  const m = /^(?:whole )?(arm|leg) ([LR])$/.exec(to);
+  if (!m) throw new Error(`"${to}": one of ${WHOLE.join(', ')}`);
+  return Object.fromEntries(chainOf(parts, top).map((n, i) => [n, `${CHAINS[m[1]][i]} ${m[2]}`]));
+}
+
+// Body setups: a whole view's choices at once. -> {part: role or ''}
+//   swap        the person's left and right the other way round
+//   four-legs   the person's arms move the front legs, their legs the hind legs
+//   head-body   only the head and body follow (a blob, no arms or legs to move)
+const SETUPS = ['auto', 'swap', 'four-legs', 'head-body'];
+function setupLimbs(parts, how, map = {}) {
+  const now = mapParts(parts, { map });
+  const say = (x) => `${x.role}${x.side ? ` ${x.side}` : ''}`;
+  if (how === 'auto') return {};
+  if (how === 'swap') return Object.fromEntries(Object.entries(now).filter(([, x]) => x.side).map(([n, x]) => [n, say({ ...x, side: x.side === 'L' ? 'R' : 'L' })]).concat(Object.entries(map).filter(([, v]) => v === '')));
+  if (how === 'head-body') return Object.fromEntries(Object.entries(now).filter(([, x]) => !['head', 'spine', 'hips'].includes(x.role)).map(([n]) => [n, '']));
+  if (how !== 'four-legs') throw new Error(`"${how}": one of ${SETUPS.join(', ')}`);
+  const LEG = /leg|thigh|paw|hoof|arm|limb/i, isLeg = (n) => LEG.test(n), by = Object.fromEntries(parts.map((p) => [p.name, p]));
+  const inLeg = (p) => { let q = p.parent; while (q && by[q]) { if (isLeg(q)) return true; q = by[q].parent; } return false; };
+  const tops = parts.filter((p) => isLeg(p.name) && p.pivot && !inLeg(p));
+  if (tops.length < 3) throw new Error(`four legs need three or four leg parts in this view; found ${tops.length ? tops.map((p) => p.name).join(', ') : 'none'}. Set each limb by itself instead`);
+  // Front or hind: by name (frontLeg, hindLeg, legFL, legBR), else by place (a side view faces right).
+  const end = (n) => (/front|fore/i.test(n) || /F[LRNF]$/.test(n) ? 'front' : /hind|back|rear/i.test(n) || /[BH][LRNF]$/.test(n) ? 'hind' : null);
+  const named = tops.every((p) => end(p.name));
+  const byX = tops.slice().sort((a, b) => b.pivot[0] - a.pivot[0]), half = Math.ceil(tops.length / 2);
+  const arms = tops.filter((p) => /arm/i.test(p.name)); // arms and legs by name: the arms are the front ones
+  const front = named ? tops.filter((p) => end(p.name) === 'front') : arms.length && arms.length < tops.length ? arms : byX.slice(0, half), hind = tops.filter((p) => !front.includes(p));
+  const out = {};
+  for (const [set, limb] of [[front, 'arm'], [hind, 'leg']]) {
+    const taken = new Set();
+    for (const p of set) {
+      const s = sideOfPart(p.name), want = s === 'near' || s === 'L' ? 'L' : s === 'far' || s === 'R' ? 'R' : null;
+      const side = want && !taken.has(want) ? want : taken.has('L') ? 'R' : 'L';
+      if (taken.has(side)) continue; // a third leg at one end keeps its own motion
+      taken.add(side);
+      Object.assign(out, wholeLimb(parts, p.name, `${limb} ${side}`));
+    }
+  }
+  // Anything else that followed a limb would now follow it twice.
+  for (const [n, x] of Object.entries(now)) if (x.side && out[n] === undefined) out[n] = '';
+  return out;
+}
+
 // parts: [{name, parent, pivot}] for the view. Returns part -> {role, side}.
 // A body role a part can follow, by name: 'head', 'spine', 'hips', or a
 // limb and a side ('arm L', 'forearm R', 'thigh L'...): the person's left is L.
@@ -511,4 +573,4 @@ function load(file, tmpDir, opts = {}) {
   return parse(fs.readFileSync(f, 'utf8'));
 }
 
-module.exports = { tipOf, LIMBS, roleOf, parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };
+module.exports = { WHOLE, SETUPS, chainOf, wholeLimb, setupLimbs, tipOf, LIMBS, roleOf, parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };
