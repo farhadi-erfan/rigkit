@@ -22,6 +22,7 @@ const KIT = path.join(__dirname, '..', '..');
 const dirOf = (cfgFile) => path.join(path.dirname(cfgFile), 'scenarios');
 const fileOf = (cfgFile, name) => path.join(dirOf(cfgFile), name + '.json');
 const assetsOf = (cfgFile, name) => path.join(dirOf(cfgFile), name);
+const ML = () => require('./medialib'); // the pictures and sounds every scenario can use
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 function blank(name, o = {}) {
@@ -65,6 +66,7 @@ function normalize(s, name) {
 }
 
 // Problems a scenario has against the project: [{problem}] (warnings, not errors).
+const missing = (f) => (ML().fileIn(f) ? `${ML().fileIn(f)} isn't in the project's library` : `${f} isn't in the scenario's folder`);
 function check(cfgFile, s) {
   const out = [];
   let cfg = null;
@@ -80,8 +82,8 @@ function check(cfgFile, s) {
     try { states = Object.keys(require('./config').setupFor(cfg, ch).states); } catch (e) { /* not drawn */ }
     if (states) for (const c of a.clips) if (!states.includes(c.state)) out.push(`${a.id} at ${c.t}s: ${a.character} has no animation called ${c.state}`);
   }
-  for (const x of s.audio) if (x.file && !/^(https?:|data:)/.test(x.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), x.file))) out.push(`the sound ${x.file} isn't in the scenario's folder`);
-  for (const o of s.overlays) if (o.file && !/^(https?:|data:)/.test(o.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), o.file))) out.push(`${o.id}: the picture ${o.file} isn't in the scenario's folder`);
+  for (const x of s.audio) if (x.file && !/^(https?:|data:)/.test(x.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), x.file))) out.push(`the sound ${missing(x.file)}`);
+  for (const o of s.overlays) if (o.file && !/^(https?:|data:)/.test(o.file) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), o.file))) out.push(`${o.id}: the picture ${missing(o.file)}`);
   for (const o of s.overlays) if (ids.has(o.id)) out.push(`${o.id} names an actor and an effect`);
   for (const n of s.nests || []) {
     if (ids.has(n.id)) out.push(`${n.id} names an actor or effect and a placed scenario`);
@@ -90,7 +92,7 @@ function check(cfgFile, s) {
     if (n.out != null && n.in != null && n.out <= n.in) out.push(`${n.id}: it ends before it starts`);
     try { for (const w of check(cfgFile, read(cfgFile, n.scenario))) out.push(`in ${n.scenario}: ${w}`); } catch (e) { /* read failed above */ }
   }
-  if (s.backdrop && !/^(https?:|data:)/.test(s.backdrop) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), s.backdrop))) out.push(`the backdrop ${s.backdrop} isn't in the scenario's folder`);
+  if (s.backdrop && !/^(https?:|data:)/.test(s.backdrop) && !fs.existsSync(path.join(assetsOf(cfgFile, s.name), s.backdrop))) out.push(`the backdrop ${missing(s.backdrop)}`);
   return out;
 }
 
@@ -546,6 +548,9 @@ rigkit scenario unkey <name> <actor|effect|camera> <prop> <t>
 rigkit scenario marker <name> <t> <label>            (label - removes it)
 rigkit scenario caption <name> <t> <text> [--dur s]  (text - removes it)
 rigkit scenario audio <name> add <file> [--at t] [--gain 1] | rm <file>   (the file is copied into scenarios/<name>/)
+rigkit scenario library [list] | add <file>… | share <scenario> <file> | replace <file> <new file> | rm <file>
+                 (pictures and sounds kept once for every scenario: use one as library:<file> wherever a
+                  picture, backdrop or sound is asked for; replace changes it in every scenario using it)
 rigkit scenario shift <name> <t> <by>               (everything from t on moves by "by" seconds)
 rigkit scenario check <name>
 rigkit scenario rm <name>
@@ -562,6 +567,19 @@ async function cmd(argv, { config } = {}) {
   const save = (s, text) => { const n = write(cfgFile, s); const warn = check(cfgFile, n); say(text + (warn.length ? `\nnote: ${warn.join('\nnote: ')}` : ''), { ok: true, text, warnings: warn, scenario: n }); return n; };
   if (!sub || opt.help) return console.log(USAGE);
   if (sub === 'list') { const l = list(cfgFile); return say(l.length ? l.map((x) => (x.error ? `${x.name}: ${x.error}` : `${x.name.padEnd(16)} ${x.duration}s ${x.width}x${x.height} @${x.fps}  ${x.actors.join(', ') || '(no actors)'}`)).join('\n') : 'no scenarios yet (rigkit scenario new <name>)', l); }
+  if (sub === 'library') {
+    const L = ML(), [a, b] = rest, bytes = (f) => { if (!f || !fs.existsSync(path.resolve(f))) throw new Error(`there's no file ${f || '(name one)'}`); return fs.readFileSync(path.resolve(f)); };
+    if (!name || name === 'list') {
+      const l = L.list(cfgFile), kb = (n) => `${Math.max(1, Math.round(n / 1024))} KB`;
+      return say([...(l.shared.length ? l.shared.map((x) => `${x.file}  ${x.kind}, ${kb(x.size)}  ${x.used.length ? `used in ${x.used.join(', ')}` : 'not used'}`) : ['nothing in the library yet: rigkit scenario library add <file>']),
+        ...(l.own.length ? ['', 'In one scenario only (rigkit scenario library share <scenario> <file>):', ...l.own.map((x) => `  ${x.scenario}: ${x.file}`)] : [])].join('\n'), l);
+    }
+    if (name === 'add') { const files = rest.map((f) => L.put(cfgFile, f, bytes(f))); if (!files.length) throw new Error('rigkit scenario library add <file>…'); return say(`in the library: ${files.join(', ')}. Use one as library:${files[0]}`, { ok: true, files }); }
+    if (name === 'rm') return say(`removed ${L.remove(cfgFile, a)} from the library (kept in .rigkit/trash)`);
+    if (name === 'replace') { const x = L.replace(cfgFile, a, bytes(b), b); return say(`replaced ${x.file}${x.used.length ? `: ${x.used.join(', ')} show${x.used.length > 1 ? '' : 's'} the new one` : ''}`, { ok: true, ...x }); }
+    if (name === 'share') { const f = L.share(cfgFile, a, b); return say(`${f} is in the library now; ${a} uses it from there`, { ok: true, file: f }); }
+    throw new Error('rigkit scenario library [list] | add <file>… | share <scenario> <file> | replace <file> <new file> | rm <file>');
+  }
   if (!name) throw new Error(USAGE);
   if (sub === 'new') {
     if (!NAME.test(name)) throw new Error('name a scenario with lowercase letters, digits and -, starting with a letter');
@@ -614,7 +632,9 @@ async function cmd(argv, { config } = {}) {
     const values = {};
     for (const k of ['title', 'width', 'height', 'fps', 'duration', 'background', 'backdrop']) if (opt[k] != null) values[k] = opt[k];
     if (opt['backdrop-box'] != null) values.backdropBox = opt['backdrop-box'] === true ? '' : opt['backdrop-box'];
-    if (opt.backdrop && opt.backdrop !== true && fs.existsSync(path.resolve(opt.backdrop)) && path.dirname(path.resolve(opt.backdrop)) !== assetsOf(cfgFile, name)) {
+    const lib = opt.backdrop && opt.backdrop !== true ? ML().pick(cfgFile, opt.backdrop) : null;
+    if (lib) values.backdrop = lib;
+    else if (opt.backdrop && opt.backdrop !== true && fs.existsSync(path.resolve(opt.backdrop)) && path.dirname(path.resolve(opt.backdrop)) !== assetsOf(cfgFile, name)) {
       fs.mkdirSync(assetsOf(cfgFile, name), { recursive: true });
       fs.copyFileSync(path.resolve(opt.backdrop), path.join(assetsOf(cfgFile, name), path.basename(opt.backdrop)));
       values.backdrop = path.basename(opt.backdrop);
@@ -668,7 +688,9 @@ async function cmd(argv, { config } = {}) {
     for (const [f, k] of Object.entries(flag)) if (opt[f] != null && opt[f] !== true) values[k] = opt[f];
     // A picture is copied into the scenario's folder.
     let file = opt.picture && opt.picture !== true ? String(opt.picture) : null;
-    if (file && fs.existsSync(path.resolve(file)) && path.dirname(path.resolve(file)) !== assetsOf(cfgFile, name)) {
+    const lib = file && ML().pick(cfgFile, file);
+    if (lib) file = lib;
+    else if (file && fs.existsSync(path.resolve(file)) && path.dirname(path.resolve(file)) !== assetsOf(cfgFile, name)) {
       fs.mkdirSync(assetsOf(cfgFile, name), { recursive: true });
       fs.copyFileSync(path.resolve(file), path.join(assetsOf(cfgFile, name), path.basename(file)));
       file = path.basename(file);
@@ -699,10 +721,10 @@ async function cmd(argv, { config } = {}) {
   if (sub === 'shift') { const [t, by] = rest; return save(apply(s, { do: 'shift', t, by }), `${name}: everything from ${t}s moved by ${by}s`); }
   if (sub === 'audio') {
     const [what, file] = rest;
-    if (what === 'rm') return save(apply(s, { do: 'audio', file, remove: true }), `${name}: removed ${file}`);
+    if (what === 'rm') return save(apply(s, { do: 'audio', file: s.audio.some((a) => a.file === file) ? file : ML().refOf(file.replace(/^library:/, '')), remove: true }), `${name}: removed ${file}`);
     if (what !== 'add' || !file) throw new Error('rigkit scenario audio <name> add <file> [--at t] [--gain g] | rm <file>');
-    let f = file;
-    if (fs.existsSync(path.resolve(file))) { fs.mkdirSync(assetsOf(cfgFile, name), { recursive: true }); const to = path.join(assetsOf(cfgFile, name), path.basename(file)); if (path.resolve(file) !== to) fs.copyFileSync(path.resolve(file), to); f = path.basename(file); }
+    let f = ML().pick(cfgFile, file) || file;
+    if (f === file && fs.existsSync(path.resolve(file))) { fs.mkdirSync(assetsOf(cfgFile, name), { recursive: true }); const to = path.join(assetsOf(cfgFile, name), path.basename(file)); if (path.resolve(file) !== to) fs.copyFileSync(path.resolve(file), to); f = path.basename(file); }
     return save(apply(s, { do: 'audio', file: f, t: opt.at || 0, gain: opt.gain }), `${name}: sound ${f} at ${opt.at || 0}s`);
   }
   if (sub === 'export') {
@@ -730,7 +752,8 @@ async function cmd(argv, { config } = {}) {
 // One scenario, the scenarios placed in it (all the way down), their pictures
 // and sounds, and (unless characters: false) each character it uses, packed as
 // its own .golzar inside. Entries: hatami.json, scenarios/<n>.json,
-// scenarios/<n>/<file>, characters/<c>.golzar. Without its characters, each
+// scenarios/<n>/<file>, library/<file> (the shared pictures and sounds they
+// use), characters/<c>.golzar. Without its characters, each
 // one's animations the scenarios play come as stand-ins/<c>.ezati, so the
 // importing project gets a plain stand-in character that already plays them.
 const HATAMI_FORMAT = 1;
@@ -747,6 +770,9 @@ function exportHatami(cfgFile, name, { characters = true } = {}) {
     const dir = assetsOf(cfgFile, n);
     if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (fs.statSync(path.join(dir, f)).isFile()) files.push({ name: `scenarios/${n}/${f}`, data: fs.readFileSync(path.join(dir, f)) });
   }
+  // The library's files these scenarios use.
+  const shared = [...new Set(names.flatMap((n) => ML().refs(n === s.name ? s : read(cfgFile, n)).map((x) => ML().fileIn(x.ref)).filter(Boolean)))];
+  for (const f of shared) if (fs.existsSync(path.join(ML().dirOf(cfgFile), f))) files.push({ name: `library/${f}`, data: fs.readFileSync(path.join(ML().dirOf(cfgFile), f)) });
   const carried = [], standIns = [];
   const cfg = require('./config').load(cfgFile);
   for (const c of chars) {
@@ -799,9 +825,13 @@ function importHatami(cfgFile, buf, { as } = {}) {
     out.characters.push({ name: c, how: 'imported' });
     out.notes.push(...(r.notes || []));
   }
+  // The library's: one of the same name but another picture here gets a new name.
+  const lib = {};
+  for (const f of pk.files.filter((e) => e.name.startsWith('library/'))) { const b = path.basename(f.name); try { lib[ML().refOf(b)] = ML().refOf(ML().put(cfgFile, b, f.data)); } catch (e) { out.notes.push(`${b} wasn't brought in: ${e.message}`); } }
   for (const n of m.scenarios) {
     const x = JSON.parse(get(`scenarios/${n}.json`).toString('utf8'));
     x.name = ren[n];
+    for (const f of ML().refs(x)) if (lib[f.ref]) f.set(lib[f.ref]);
     for (const k of x.nests || []) if (ren[k.scenario]) k.scenario = ren[k.scenario];
     const dir = assetsOf(cfgFile, ren[n]);
     for (const f of pk.files.filter((e) => e.name.startsWith(`scenarios/${n}/`))) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, path.basename(f.name)), f.data); }

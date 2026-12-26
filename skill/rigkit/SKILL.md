@@ -197,6 +197,8 @@ The container sets the width; the character stands on its bottom edge. State, to
 - Anything you add (a part, an expression option, an outfit, a colour) has to be added in **every** view, then checked in each: render a frame per view.
 - Pick by kind, not by name, and list the parts of a view with `rigkit parts <char> list --view <v>` instead of guessing.
 
+**Pictures and sounds in scenarios** are kept once for all of them: `rigkit scenario library` lists them, `library add <file>` puts one in, and `library:<file>` uses it as a picture, backdrop or sound. Look there before adding one again; `library replace` changes it in every scenario.
+
 **Hands.** `rigkit parts <char> hands` puts a hand with a palm and a back on every arm (expressions `handL`, `handR`); the side that shows follows the forearm by itself. Use it for a character whose hands matter (waving, pointing, holding) instead of drawing one-sided mitts, then redraw the parts to match the reference. A state picks a side only when the automatic one is wrong.
 
 **Other bodies in captures.** `rigkit anim <char> limbs setup four-legs|swap|head-body`, and `limbs <top part> "whole arm R"` for a tail, wing or extra leg.

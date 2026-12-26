@@ -63,6 +63,17 @@
   .marker.sel span { outline: 2px solid var(--blue-ink); }
   #ph { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--playhead); z-index: 5; pointer-events: none; }
   #endline { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--faint); z-index: 2; pointer-events: none; }
+  .media { white-space: normal; width: min(720px, 80vw); max-width: 100%; }
+  .media h2 { margin: 14px 0 6px; font-size: 13px; }
+  .mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .mcard { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .mcard small { color: var(--muted); }
+  .muse { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; min-width: 0; }
+  .muse:hover, .muse:focus-visible { border-color: var(--accent); }
+  .muse img, .mnote { height: 84px; width: 100%; object-fit: contain; }
+  .mnote { display: grid; place-items: center; font-size: 32px; color: var(--muted); }
+  .muse span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mact { display: flex; gap: 4px; flex-wrap: wrap; }
   .tfoot { display: flex; gap: 10px; align-items: center; padding: 0 20px 12px; margin-top: -6px; }
   .tfoot input[type=range] { width: 120px; }
 </style>
@@ -323,7 +334,7 @@ function timeline() {
   }
   row('cam', '<b>Camera</b>', keyDiamonds('camera', S.camera.keys), 'data-row="camera" data-kind="keys"', 22);
   row('caps', '<b>Captions</b>', S.captions.map((c) => `<div class="clip cap${SEL && SEL.kind === 'caption' && SEL.t === c.t ? ' sel' : ''}" data-caption="${c.t}" style="left:${c.t * PX}px;width:${Math.max(8, (c.dur || 2) * PX - 2)}px" title="${esc(c.text)}">${esc(c.text)}</div>`).join(''), 'data-row="captions"', 26);
-  row('snd', '<b>Sound</b>', S.audio.map((c, i) => `<div class="clip snd${SEL && SEL.kind === 'audio' && SEL.i === i ? ' sel' : ''}" data-audio="${i}" style="left:${c.t * PX}px;width:${Math.max(8, (SOUNDLEN[c.file] || 2) * PX - 2)}px" title="${esc(c.file)}">♪ ${esc(c.file)}</div>`).join(''), 'data-row="sound"', 26);
+  row('snd', '<b>Sound</b>', S.audio.map((c, i) => `<div class="clip snd${SEL && SEL.kind === 'audio' && SEL.i === i ? ' sel' : ''}" data-audio="${i}" style="left:${c.t * PX}px;width:${Math.max(8, (SOUNDLEN[c.file] || 2) * PX - 2)}px" title="${esc(c.file)}">♪ ${esc(mediaName(c.file))}</div>`).join(''), 'data-row="sound"', 26);
   $('tlIn').innerHTML = rows.join('') + `<div id="endline" style="left:${130 + S.duration * PX}px" title="The end"></div><div id="ph" style="left:${130 + T * PX}px"></div>`;
   $('tlIn').style.width = W + 'px';
   soundLengths();
@@ -455,7 +466,7 @@ function props() {
     const rm = { marker: { do: 'marker', t: it.t, name: null }, caption: { do: 'caption', t: it.t, text: null }, audio: { do: 'audio', file: it.file, t: it.t, remove: true } }[sel.kind];
     const put = (ch) => op({ do: 'batch', ops: [rm, sel.kind === 'marker' ? { do: 'marker', t: ch.t, name: ch.name } : sel.kind === 'caption' ? { do: 'caption', t: ch.t, text: ch.text, dur: ch.dur } : { do: 'audio', file: it.file, t: ch.t, gain: ch.gain }] });
     const f = sel.kind === 'marker' ? [['name', 'Name', 'text']] : sel.kind === 'caption' ? [['text', 'Text', 'text'], ['dur', 'For (s)', 'number']] : [['gain', 'Volume', 'number']];
-    P.innerHTML = `<div class="props">${sel.kind === 'audio' ? `<span class="full hint">${esc(it.file)}</span>` : ''}${[['t', 'At (s)', 'number'], ...f].map(([k, l, ty]) => `<label>${l}</label><input data-f="${k}" type="${ty}" step="any" value="${esc(it[k])}"><span></span>`).join('')}<button class="b full" id="xRm" type="button">Remove</button></div>`;
+    P.innerHTML = `<div class="props">${sel.kind === 'audio' ? `<span class="full hint">${esc(mediaName(it.file))}</span>` : ''}${[['t', 'At (s)', 'number'], ...f].map(([k, l, ty]) => `<label>${l}</label><input data-f="${k}" type="${ty}" step="any" value="${esc(it[k])}"><span></span>`).join('')}<button class="b full" id="xRm" type="button">Remove</button></div>`;
     for (const i of P.querySelectorAll('[data-f]')) i.onchange = () => { const ch = { ...it, [i.dataset.f]: i.type === 'number' ? +i.value : i.value }; if (sel.kind !== 'audio') SEL.t = r3(ch.t); put(ch); };
     $('xRm').onclick = () => { SEL = null; op(rm); };
     return;
@@ -469,10 +480,10 @@ function props() {
     P.innerHTML = `<div class="props">
       <label>Name</label><input id="oId" type="text" value="${esc(o.id)}"><span></span>
       <label>On the screen</label><input id="oScreen" type="checkbox" ${o.screen ? 'checked' : ''} style="width:auto;justify-self:start" title="Stays still above everything (a flash, a fade); otherwise it's in the world and moves with the camera"><span></span>
-      ${o.file ? `<label>Picture</label><span class="hint">${esc(/^data:/.test(o.file) ? 'a picture' : o.file)}</span><button class="b sm" id="oPic" type="button" title="Use another picture">…</button>` : ''}</div>
+      ${o.file ? `<label>Picture</label><span class="hint">${esc(mediaName(o.file))}</span><button class="b sm" id="oPic" type="button" title="Use another picture">…</button>` : ''}</div>
       <h2>Look and place</h2>${keyRows(o.id, o.keys, shown, base)}
       <p class="hint">Drag it on the stage to move it. A width or height of 0 sizes it to fit. ◆ keys a value at the playhead; text, colours and corners switch at their keys.</p>
-      <div class="props"><button class="b full" id="oRm" type="button">Remove ${esc(o.id)}</button></div><input type="file" id="file" hidden>`;
+      <div class="props"><button class="b full" id="oRm" type="button">Remove ${esc(o.id)}</button></div>`;
     $('oId').onchange = () => { const v = $('oId').value.trim(); SEL = { kind: 'overlay', id: v }; op({ do: 'overlay-set', id: o.id, values: { id: v } }); };
     $('oScreen').onchange = () => op({ do: 'overlay-set', id: o.id, values: { screen: $('oScreen').checked } });
     if ($('oPic')) $('oPic').onclick = () => uploadTo('image/*', (file) => op({ do: 'overlay-set', id: o.id, values: { file } }));
@@ -533,7 +544,7 @@ function props() {
     <label>Frames/s</label><input data-s="fps" type="number" value="${S.fps}"><span></span>
     <label>Length</label><input data-s="duration" type="number" step="0.1" value="${S.duration}"><span class="hint">s</span>
     <label>Background</label><input data-s="background" type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(S.background) ? S.background : '#ffffff')}"><span></span>
-    <label>Backdrop</label><span class="hint">${S.backdrop ? esc(/^data:/.test(S.backdrop) ? 'a picture' : S.backdrop) : 'none'}</span><span></span>
+    <label>Backdrop</label><span class="hint">${S.backdrop ? esc(mediaName(S.backdrop)) : 'none'}</span><span></span>
     <div class="full addrow"><button class="b sm" id="bdPick" type="button" title="A picture behind everything on the stage">Picture…</button><button class="b sm" id="bdClear" type="button" ${S.backdrop ? '' : 'disabled'}>No picture</button></div>
     ${S.backdrop ? `<label title="Where the picture goes on the stage: across, down, width, height in pixels. Empty fills the frame.">Placed at</label><input data-s="backdropBox" type="text" placeholder="fills the frame" value="${S.backdropBox ? [S.backdropBox.x, S.backdropBox.y, S.backdropBox.width, S.backdropBox.height].map(r3).join(', ') : ''}"><span class="hint">x, y, w, h</span>` : ''}
     <span class="full sect">Add at the playhead</span>
@@ -546,10 +557,10 @@ function props() {
     <div class="full addrow"><button class="b sm" id="ovPic" type="button" title="A picture on the stage: a prop, a light, a burst, a balloon…">+ Picture…</button><button class="b sm" id="ovText" type="button" title="Words on the stage: a sign, a speech balloon, a title">+ Text…</button><button class="b sm" id="ovBox" type="button" title="A coloured box: a flash, a fade to black, a frame">+ Box…</button></div>
   </div>
   <p class="hint">Add characters from the list on the left. Click one on the stage or its row to see its settings.</p>
-  <input type="file" id="file" hidden>`;
+  `;
   for (const i of P.querySelectorAll('[data-s]')) i.onchange = () => op({ do: 'set', values: { [i.dataset.s]: i.value } });
   const upload = uploadTo;
-  $('ovPic').onclick = () => upload('image/*', (file) => { const id = freeId(file.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || 'picture'); SEL = { kind: 'overlay', id }; op({ do: 'overlay-add', id, file, values: { width: Math.round(S.width * 0.2) } }); });
+  $('ovPic').onclick = () => upload('image/*', (file) => { const id = freeId(mediaName(file).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '') || 'picture'); SEL = { kind: 'overlay', id }; op({ do: 'overlay-add', id, file, values: { width: Math.round(S.width * 0.2) } }); });
   $('ovText').onclick = async () => {
     const v = await UI.form({ title: 'Text on the stage', ok: 'Add', fields: [{ k: 'text', label: 'Text', value: '' }, { k: 'look', label: 'Look', value: 'balloon', options: [['balloon', 'In a balloon (white, outlined)'], ['plain', 'Plain']] }] });
     if (!v || !v.text) return;
@@ -587,13 +598,44 @@ function props() {
   $('capPick').onclick = () => addCaption(T);
   $('camPick').onclick = () => { SEL = { kind: 'camera' }; timeline(); props(); };
 }
-// Pick a file and put it in the scenario's folder.
+// A picture or sound for the scenario, from the ones every scenario shares; a
+// file from the computer joins them. then(ref) gets the one chosen.
+const mediaName = (ref) => (/^data:/.test(ref) ? 'a picture' : String(ref).split('/').pop());
+function pickFile(accept) {
+  return new Promise((ok) => { const f = document.createElement('input'); f.type = 'file'; f.accept = accept; f.onchange = () => ok(f.files[0] || null); f.oncancel = () => ok(null); f.click(); });
+}
+async function mediaCall(q, body) {
+  const r = await fetch(U('/studio/scenario-library' + (q ? '?' + new URLSearchParams(q) : '')), body !== undefined ? { method: 'POST', body } : undefined);
+  const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j;
+}
 function uploadTo(accept, then) {
-  let f = $('file');
-  if (!f) { f = document.createElement('input'); f.type = 'file'; f.id = 'file'; f.hidden = true; document.body.appendChild(f); }
-  f.accept = accept;
-  f.onchange = async () => { const x = f.files[0]; if (!x) return; f.value = ''; try { const r = await fetch(U(`/studio/scenario-asset?name=${encodeURIComponent(NAME)}&file=${encodeURIComponent(x.name)}`), { method: 'POST', body: x }); const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.statusText); then(j.file); } catch (e) { say(e.message); } };
-  f.click();
+  const kind = accept.startsWith('audio') ? 'sound' : 'picture', many = kind === 'sound' ? 'sounds' : 'pictures';
+  const box = document.createElement('div'); box.className = 'media';
+  box.innerHTML = `<p class="hint">Every scenario in the project can use these. Replacing one changes it everywhere.</p><div class="mgrid" role="list"></div><p class="hint msay" role="status"></p><div class="mown"></div>`;
+  const say = (t) => { box.querySelector('.msay').textContent = t; };
+  const done = (ref) => { box.closest('dialog').close(); then(ref); };
+  const tryIt = async (f) => { try { say(''); await f(); } catch (e) { say(e.message); } };
+  let playing = null;
+  const hush = () => { if (playing) playing.pause(); playing = null; };
+  async function paint() {
+    const m = await mediaCall(), src = (dir, f) => U(m.at + dir + '/' + encodeURIComponent(f));
+    const pic = (dir, x) => (kind === 'picture' ? `<img src="${esc(src(dir, x.file))}?s=${x.size}" alt="" loading="lazy">` : '<span class="mnote" aria-hidden="true">♪</span>');
+    const mine = m.shared.filter((x) => x.kind === kind), own = m.own.filter((x) => x.kind === kind);
+    box.querySelector('.mgrid').innerHTML = mine.map((x) => `<div class="mcard" role="listitem"><button type="button" class="muse" data-use="${esc(x.ref)}" title="Use ${esc(x.file)}">${pic('_library', x)}<span>${esc(x.file)}</span></button>
+      <small>${x.used.length ? `in ${x.used.length} scenario${x.used.length > 1 ? 's' : ''}` : 'not used yet'}</small><div class="mact">${kind === 'sound' ? `<button class="b sm" type="button" data-play="${esc(src('_library', x.file))}">Play</button>` : ''}<button class="b sm" type="button" data-rep="${esc(x.file)}" title="Put another file in its place, in every scenario using it">Replace…</button><button class="b sm" type="button" data-rm="${esc(x.file)}" ${x.used.length ? `disabled title="Used in ${esc(x.used.join(', '))}"` : 'title="Take it out (it is kept in the project\'s trash)"'}>Remove</button></div></div>`).join('') || `<p class="hint">No ${many} yet. Add one from your computer.</p>`;
+    box.querySelector('.mown').innerHTML = own.length ? `<h2>In one scenario only</h2><div class="mgrid" role="list">${own.map((x) => `<div class="mcard" role="listitem"><button type="button" class="muse" data-share="${esc(x.file)}" data-of="${esc(x.scenario)}" title="Share it with every scenario, and use it here">${pic(encodeURIComponent(x.scenario), x)}<span>${esc(x.file)}</span></button><small>from ${esc(x.scenario)}</small></div>`).join('')}</div>` : '';
+    for (const b of box.querySelectorAll('[data-use]')) b.onclick = () => done(b.dataset.use);
+    for (const b of box.querySelectorAll('[data-share]')) b.onclick = () => tryIt(async () => { const x = await mediaCall({ do: 'share', name: b.dataset.of, file: b.dataset.share }, ''); if (b.dataset.of === NAME) await load(); done(x.ref); });
+    for (const b of box.querySelectorAll('[data-play]')) b.onclick = () => { const again = playing && playing.src.endsWith(b.dataset.play); hush(); if (!again) { playing = new Audio(b.dataset.play); playing.play(); } };
+    for (const b of box.querySelectorAll('[data-rep]')) b.onclick = () => tryIt(async () => { const f = await pickFile(accept); if (!f) return; const x = await mediaCall({ do: 'replace', file: b.dataset.rep, from: f.name }, f); say(x.used.length ? `Replaced in ${x.used.join(', ')}.` : 'Replaced.'); delete SOUNDLEN[b.dataset.rep]; await load(); await paint(); });
+    for (const b of box.querySelectorAll('[data-rm]')) b.onclick = () => tryIt(async () => { await mediaCall({ do: 'rm', file: b.dataset.rm }, ''); await paint(); });
+  }
+  const shown = UI.win({ title: kind === 'sound' ? 'Choose a sound' : 'Choose a picture', body: box, wide: true, buttons: [{ label: 'Cancel', value: false }] });
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'b primary'; add.textContent = 'From your computer…';
+  add.onclick = () => tryIt(async () => { const f = await pickFile(accept); if (!f) return; const x = await mediaCall({ do: 'add', file: f.name }, f); done(x.ref); });
+  box.closest('dialog').querySelector('.wfoot').append(add);
+  shown.then(hush);
+  tryIt(paint);
 }
 // A row per property: its value at the playhead, and ◆ (keyed here: filled; has keys: dark).
 function keyRows(target, keys, labels, base, inputs) {

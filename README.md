@@ -819,6 +819,8 @@ rigkit scenario effect intro add burst --picture burst.svg --x 900 --y 400 --wid
 rigkit scenario effect intro add fade --box --fill "#000" --screen    # a whole-screen box
 rigkit scenario key intro fade opacity 7 1                            # effects key like actors
 rigkit scenario audio intro add voice.mp3 --at 0.5
+rigkit scenario library add lamp.png boom.mp3             # kept once, for every scenario
+rigkit scenario effect intro add lamp --picture library:lamp.png
 rigkit scenario shift intro 3 1.5                        # make room: everything from 3s moves 1.5s later
 rigkit scenario frame intro 3.2 --out still.png
 rigkit scenario export intro --html intro.html --mp4 intro.mp4
@@ -1128,6 +1130,18 @@ rigkit behavior pip import cat.modiri [--replace] [--map cat=pip]
 ```
 
 A behavior made for one character plays as the one it's given to; `--map` renames others. The new one is checked against what the character has, and the old one is saved as a version first. In the studio: **Share…** and **Use a file…** in the Behavior tab's toolbar, or drop the file anywhere.
+
+### Pictures and sounds every scenario can use
+
+```
+rigkit scenario library                            # what there is, and which scenarios use it
+rigkit scenario library add lamp.png boom.mp3
+rigkit scenario library share intro sky.png        # one intro has of its own, for all of them
+rigkit scenario library replace lamp.png lamp2.png # a new version in every scenario using it
+rigkit scenario library rm boom.mp3                # refused while a scenario uses it
+```
+
+The project keeps them once (`scenarios/_library/`). Give `library:<file>` wherever a picture, backdrop or sound is asked for. In the studio, every picture and sound button opens the library: pick one, add one from your computer, replace or remove one, or share one that a single scenario has. The scenario assistant knows them too, and a shared scenario carries the ones it uses.
 
 ### Scenarios inside scenarios, and sharing one: `.hatami`
 

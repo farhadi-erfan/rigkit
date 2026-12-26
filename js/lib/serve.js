@@ -772,6 +772,20 @@ async function studio(req, res, p, configFile, root) {
       const n = SC.write(configFile, s);
       return json({ scenario: withNested(n), warnings: SC.check(configFile, n) });
     }
+    // The library: pictures and sounds every scenario can use (medialib.js).
+    if (p === '/studio/scenario-library') {
+      const L = require('./medialib');
+      if (req.method === 'POST') {
+        const raw = async () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c))); });
+        const act = q.get('do'), f = q.get('file');
+        if (act === 'add') { const file = L.put(configFile, f, await raw()); return json({ file, ref: L.refOf(file) }); }
+        if (act === 'replace') return json(L.replace(configFile, f, await raw(), q.get('from')));
+        if (act === 'rm') return json({ file: L.remove(configFile, f) });
+        if (act === 'share') { const file = L.share(configFile, q.get('name'), f); return json({ file, ref: L.refOf(file) }); }
+        throw new Error('add, replace, share or rm');
+      }
+      return json({ ...L.list(configFile), at: '/' + rel(SC.dirOf(configFile)) + '/' });
+    }
     if (p === '/studio/scenario-asset' && req.method === 'POST') {
       // A picture or sound for a scenario (raw body, ?name=&file=), into scenarios/<name>/.
       const name = q.get('name'), f = path.basename(String(q.get('file') || ''));
