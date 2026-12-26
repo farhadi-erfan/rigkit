@@ -385,6 +385,15 @@ function build() {
   }
   fs.mkdirSync(cfg.out, { recursive: true });
   const rel = (p) => path.relative(process.cwd(), p);
+  // Parts linked to the drawing code follow it: a changed drawing is drawn again first (redraw.js).
+  if (!flag('--no-redraw')) for (const ch of chars) {
+    const RD = require('../js/lib/redraw');
+    if (!RD.stale(ch)) continue;
+    const r = RD.redraw(ch, { cfg });
+    if (!r.ok) throw new Error(`${r.error}\n(rigkit build --no-redraw builds from the parts drawn before)`);
+    console.log(`redrew ${ch.name}: its drawing code changed (parts edited by hand keep their edits)`);
+    for (const x of r.renamed) console.log(`  the drawing's "${x.to}" looks like its old "${x.from}" (${x.uses.join(', ')}): rigkit parts ${ch.name} relink ${x.from} ${x.to} keeps them`);
+  }
   const riveFailed = [];
   for (const ch of chars) {
     const rig = readRig(ch);
@@ -470,7 +479,7 @@ function check() {
   // A rig.json older than its draw script is likely stale too (not proof: git doesn't keep times).
   for (const ch of cfg.characters) {
     const draw = path.join(path.dirname(ch.rig), 'draw.py');
-    if (fs.existsSync(draw) && fs.existsSync(ch.rig) && fs.statSync(draw).mtimeMs > fs.statSync(ch.rig).mtimeMs + 1000) console.log(`note  ${ch.name}: ${rel(draw)} is newer than ${rel(ch.rig)}: run it first?`);
+    if (require('../js/lib/redraw').stale(ch)) console.log(`note  ${ch.name}: its drawing code changed since its parts were drawn: rigkit build draws it again`);
   }
   // Renames, behavior files and the behavior outputs (checks.js, shared with the studio's Build tab).
   for (const r of require('../js/lib/checks').extraRows(cfg)) {

@@ -3914,7 +3914,6 @@ async function onLive(ev) {
       // Parts follows its files on any tab (redrawn parts, a new layout), unless you have unsaved changes there.
       if (frame && frame.location.href !== 'about:blank' && !dirty && !editing) frame.location.reload();
       else if (dirty || editing) notes.push('the parts layout has unsaved changes here, so it wasn\'t reloaded: saving keeps your layout over the new change; reload Parts to take the new one instead');
-      if (files.some((f) => /\/draw\.py$/.test(f)) && !files.some((f) => /\/parts\/.*\.svg$/.test(f))) notes.push('the drawing changed: press From drawing in the Build tab to see it in Parts');
     }
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded: saving keeps yours over the new one'); }
     // A change that met your unsaved work: always say so, even while the agent works.
@@ -3941,6 +3940,24 @@ async function onChange(c) {
     await loadChars();
     if (follow) await pickByName(c.character, 'generate');
     if (!ownHere) toast(`New character: ${c.character}`);
+    return;
+  }
+  // The drawing code was saved: its parts are drawn again (parts edited by hand keep their edits).
+  if (c.type === 'redrawing') { if (cur && cur.name === c.character) say(`Drawing ${c.character} again from its drawing code…`); return; }
+  if (c.type === 'redraw-failed') { toast(c.error, true); return; }
+  if (c.type === 'redrawn') {
+    if (cur && cur.name === c.character) say(`Drew ${c.character} again from its drawing code. Parts edited by hand kept their edits.`);
+    for (const x of c.renamed || []) {
+      const what = x.uses.length > 1 ? `${x.uses.slice(0, -1).join(', ')} and ${x.uses[x.uses.length - 1]}` : x.uses[0];
+      const ok = await UI.confirm('A part renamed in the drawing?', `${c.character}'s drawing code doesn't draw ${x.label || x.key} under its old name any more, and draws a new part, "${x.to}", in the same place. If it's the same part, it keeps its ${what}.`, { ok: 'Same part', cancel: 'A new part' });
+      if (!ok) continue;
+      try {
+        const r = await fetch(U('/studio/relink'), { method: 'POST', body: JSON.stringify({ character: c.character, from: x.from, to: x.to }) });
+        if (!r.ok) throw new Error(await r.text());
+        say(`${x.label || x.key} kept its ${what}.`);
+        if (cur && cur.name === c.character) { D = null; if (tab === 'rig' || tab === 'animate') await show(tab); }
+      } catch (e) { say(String(e.message || e), true); }
+    }
     return;
   }
   if (ownHere) return;

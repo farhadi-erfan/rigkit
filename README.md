@@ -1112,6 +1112,10 @@ A placed scenario plays its characters, effects, captions and sounds inside the 
   - Keys from the project's code (its preset or `rigkit.config.js`) can't change, and a character's key changes once characters live inside the project file. Give those a label instead.
   - App code that uses the old key won't follow.
 - **Agents:** the `rigkit_labels` tool (list, label, rekey).
+- **Parts follow the drawing code:** when a character's drawing code changes, its parts are drawn again. Parts edited by hand keep their edits, and Reattach to the drawing (in Parts) makes one follow the code again.
+  - **When:** saving the code while the studio is open redraws right away, and `rigkit build` redraws a character whose code changed. `rigkit parts <char> redraw` does it by hand, and `rigkit build --no-redraw` skips it.
+  - **How rigkit knows:** it keeps a hash of the code it last drew (`parts/.drawn`), so checking out another git branch doesn't fool it.
+  - **A part renamed in the code** ("lid" becomes "top") would lose what was set on it, because the old part vanishes and a new one appears in the same place. rigkit notices when anything used the old part (animation, pivot, name, edited shapes, expressions) and asks whether it's the same part. `rigkit parts <char> relink lid top` says yes from the command line: the part keeps its key, so its animation, labels and edits carry over.
 - **Where labels live:** a character's `edits/labels.json` (parts at the top as before, the rest under `_`), a scenario's title and its actors' `label`, a behavior node's `label`, and `labels` in `rigkit.project.json`.
 - The plan for stable identity, including parts becoming data linked to the drawing code: [docs/design/keys-and-labels.md](docs/design/keys-and-labels.md).
 

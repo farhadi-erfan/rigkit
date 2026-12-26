@@ -86,7 +86,7 @@ function translateSetup(setup, map) {
 }
 
 // The studio's edits that name parts by their final names, rewritten from one name to another.
-function rewriteEdits(ch, from, to) {
+function rewriteEdits(ch, from, to, cfgFile = null) {
   const E = require('./edits');
   const changed = [];
   const piv = E.read(ch, 'pivots');
@@ -108,6 +108,22 @@ function rewriteEdits(ch, from, to) {
   if (ec) { E.write(ch, 'expressions', ex); changed.push('expressions.json'); }
   const lab = E.read(ch, 'labels');
   if (lab[from]) { lab[to] = lab[from]; delete lab[from]; E.write(ch, 'labels', lab); changed.push('labels.json'); }
+  // Limb choices for motion capture: {view: {part: role}}.
+  const lf = path.join(path.dirname(ch.rig), 'edits', 'limbs.json');
+  try {
+    const lm = JSON.parse(fs.readFileSync(lf, 'utf8')); let lc = false;
+    for (const v of Object.values(lm || {})) if (v && typeof v === 'object' && v[from] !== undefined) { v[to] = v[from]; delete v[from]; lc = true; }
+    if (lc) { fs.writeFileSync(lf, JSON.stringify(lm, null, 2) + '\n'); changed.push('limbs.json'); }
+  } catch (e) { /* none */ }
+  // The project's eye settings for this character.
+  try {
+    const P = require('./project'), pf = cfgFile && P.read(cfgFile), c = pf && pf.characters && pf.characters[ch.name];
+    if (c && Array.isArray(c.eyes)) {
+      let ec2 = false;
+      for (const e of c.eyes) for (const k of ['near', 'far', 'occluder']) if (e[k] === from) { e[k] = to; ec2 = true; }
+      if (ec2) { P.write(cfgFile, pf); changed.push('project settings'); }
+    }
+  } catch (e) { /* no settings */ }
   // Paint is keyed by part runs: <part>, <part>-2, ...
   const pa = E.read(ch, 'paint');
   if (pa.paths) {
@@ -175,7 +191,7 @@ function rename(cfg, ch, from, to) {
     }
     if (touched) { PE.write(charDir, pe); files.push('parts.json'); }
   }
-  files.push(...rewriteEdits(ch, from, to));
+  files.push(...rewriteEdits(ch, from, to, path.join(cfg.root, 'rigkit.config.js')));
   // What can't follow: the config naming the old name in its own code, a behavior file naming it.
   const warnings = [];
   const old = p.orig;

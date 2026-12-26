@@ -238,6 +238,16 @@ function partsCmd(argv) {
     const f = E.write(ch, 'paint', saved);
     return say(`${said}; ${f ? `saved to ${rel(f)}` : 'no paint edits left'}. rigkit build puts it in the app.`);
   }
+  // Parts linked to the drawing code (redraw.js): draw again; keep a part the drawing renamed.
+  if (sub === 'redraw') {
+    const RD = require('./redraw'), r = RD.redraw(ch, { cfg });
+    if (!r.ok) throw new Error(r.error);
+    return say([`redrew ${ch.name} from its drawing code (parts edited by hand keep their edits)`, ...r.renamed.map((x) => `the drawing's "${x.to}" looks like its old "${x.from}" (${x.uses.join(', ')}): rigkit parts ${ch.name} relink ${x.from} ${x.to} keeps them`)].join('\n'));
+  }
+  if (sub === 'relink') {
+    const r = require('./redraw').relink(ch, pos[2], pos[3]);
+    return say(`the drawing's "${r.to}" is the part "${r.key}" now: its animation, pivots, labels and edits stay${r.changed.length ? ` (${r.changed.join(', ')})` : ''}. rigkit build puts it in the app.`);
+  }
   if (sub === 'label' || sub === 'labels') {
     const L = require('./labels');
     const rig = readRig(ch);
@@ -448,7 +458,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, redraw, relink, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its
