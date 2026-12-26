@@ -2530,15 +2530,19 @@ $('aShare').onclick = async () => {
   const el = document.createElement('div'); el.className = 'pj';
   el.innerHTML = `<p>Save ${escH(cur.name)}'s animations as one file. Drop it on any rigkit studio to put them on the character open there: parts with the same name get the keys, and the rest go by body part (an arm onto an arm).</p>
     <fieldset><legend>Animations</legend>${all.map((n) => `<label class="tick"><input type="checkbox" value="${escH(n)}"${n === st ? ' checked' : ''}> ${escH(n)}</label>`).join(' ')}
-      <div><button class="b" type="button" id="shAll">All</button></div></fieldset>`;
-  el.querySelector('#shAll').onclick = () => el.querySelectorAll('fieldset input').forEach((x) => { x.checked = true; });
+      <div><button class="b" type="button" id="shAll">All</button></div></fieldset>
+    <fieldset><legend>For</legend><label class="tick" title="Any rigkit studio: every animation you picked, by body part"><input type="radio" name="shFor" value="rigkit" checked> rigkit</label>
+      <label class="tick" title="Blender, game engines and other 3D tools: one animation as a skeleton (the parts as joints of the view it plays on). Stretching and fades stay behind."><input type="radio" name="shFor" value="bvh"> 3D tools (one animation)</label></fieldset>`;
+  el.querySelector('#shAll').onclick = () => el.querySelectorAll('fieldset input[type=checkbox]').forEach((x) => { x.checked = true; });
+  const forOf = () => (el.querySelector('input[name=shFor]:checked') || {}).value;
   const v = await UI.win({ title: 'Share animations', body: el, wide: true, buttons: [{ label: 'Cancel', value: null }, { label: 'Save', value: true, primary: true }],
-    check: () => (el.querySelectorAll('fieldset input:checked').length ? null : 'Pick at least one animation.') });
+    check: () => { const n = el.querySelectorAll('fieldset input[type=checkbox]:checked').length; return !n ? 'Pick at least one animation.' : forOf() === 'bvh' && n > 1 ? 'For 3D tools, pick one animation: each goes in its own file.' : null; } });
   if (!v) return;
-  const pick = [...el.querySelectorAll('fieldset input:checked')].map((x) => x.value);
+  const pick = [...el.querySelectorAll('fieldset input[type=checkbox]:checked')].map((x) => x.value);
+  const bvh = forOf() === 'bvh';
   const a = document.createElement('a');
-  a.href = U(`/studio/animations-file?character=${encodeURIComponent(cur.name)}&states=${encodeURIComponent(pick.join(','))}`);
-  a.download = `${cur.name}-${pick.length === 1 ? pick[0] : 'animations'}.ezati`;
+  a.href = U(`/studio/animations-file?character=${encodeURIComponent(cur.name)}&states=${encodeURIComponent(pick.join(','))}${bvh ? '&for=bvh' : ''}`);
+  a.download = `${cur.name}-${pick.length === 1 ? pick[0] : 'animations'}.${bvh ? 'bvh' : 'ezati'}`;
   document.body.append(a); a.click(); a.remove();
 };
 $('aCopy').onclick = async () => {

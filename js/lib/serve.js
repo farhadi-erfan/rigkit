@@ -646,6 +646,11 @@ async function studio(req, res, p, configFile, root) {
   if (p === '/studio/animations-file') {
     const u = new URL(req.url, 'http://x'), who = String(u.searchParams.get('character') || ''), states = String(u.searchParams.get('states') || '');
     if (!cfg.characters.some((c) => c.name === who) || !/^[\w,-]+$/.test(states)) throw new Error('a character in the project, and its states');
+    if (u.searchParams.get('for') === 'bvh') { // one animation for 3D tools (bvhout.js)
+      const r = require('./bvhout').exportBvh(require('./config').load(configFile), cfg.characters.find((c) => c.name === who), states);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${who}-${states}.bvh"`, 'Cache-Control': 'no-store' });
+      return res.end(r.text);
+    }
     const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-ezati-')), out = path.join(dir, `${who}-${states.includes(',') ? 'animations' : states}.ezati`);
     try {
       const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, '..', '..', 'bin', 'rigkit.js'), 'anim', who, 'export', states, '--out', out, '--config', configFile], { cwd: path.dirname(configFile), encoding: 'utf8' });

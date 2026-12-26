@@ -1069,6 +1069,14 @@ rigkit anim pip import stick.ezati [--state walk] [--as walk2] [--replace] [--sc
 
 An `.ezati` file holds animations with each part's body role (its forearm, its head), so they go on any character: parts with the same name get the keys, the rest go by body role, and parts the character doesn't have are listed. The character is saved as a version first. In the studio: **Share…** in Animate saves one, and dropping one anywhere (or Import) puts it on the character open now, asking before replacing an animation it has.
 
+### Animations for 3D tools: BVH
+
+```bash
+rigkit anim stick export walk --bvh stick-walk.bvh [--view side]
+```
+
+One animation as BVH, for Blender, game engines and other 3D tools (the reverse of rigkit's BVH import). The view it plays on becomes the skeleton: each part is a joint at its pivot, in rig units with y up and the origin where the feet meet the ground, and a turn in the picture is a turn about z. Body parts get the usual skeleton names (Hips, Spine, Head, LeftArm, LeftForeArm, LeftUpLeg, LeftLeg…), so retargeting finds them; other parts keep their keys. Stretching (sx, sy) and fades can't go into BVH: they're listed. In the studio: **Share…**, for 3D tools.
+
 ### Sharing limb choices: `.ayish`
 
 ```bash
