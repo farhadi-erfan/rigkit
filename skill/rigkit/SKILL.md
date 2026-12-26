@@ -158,7 +158,7 @@ A captured take on a front view keeps its touches: hands the person put on their
 
 A dynamic layer changes a part's shape smoothly instead of switching drawings: `rigkit parts <char> key <part> open` makes a key shape (a copy of the part), `path <part> <i> --d "M..." --key open` moves its points (the same points: none added or removed, or it can't blend; `parts <char> keys` says which blend), and `rigkit anim <char> key <state> <part> --at 0.5t --shape open:1` keys how much shows (0 the drawing, 1 the key shape). A captured face drives key shapes named for what a face does every frame; on a mouth `ah`/`open`, `ee`/`wide`, `oo`, `oh`, `m`, `f` make lip sync. Use expression options for drawings that swap, key shapes for shapes that stretch between. `from-mocap --no-body` uses only the face (a lip-sync take leaves the body alone); a mouth that lip syncs and is one option of an expression group is held shown while its key shapes move.
 
-Run `rigkit gait` (MCP: `rigkit_gait`) after changing a walk, the feet or a face, and after updating rigkit. It reports feet that skate, a front view that looks sideways, front/back feet that point sideways, feet hidden behind the body, and arms swinging with the wrong foot, each with its fix. Feet skate unless the game moves the character exactly as far per cycle as the planted feet do: the report gives that distance; topdown characters can set `step` instead. To start from motion capture, find a clip with `rigkit mocap search <words>` (MCP: `rigkit_mocap`). 232 clips ship with rigkit: 193 styled walks and runs from 100STYLE (chicken, old, robot, penguin, akimbo...; CC BY, so credit them when shipped), CMU walks (drunk, sad, happy, shy, scared, zombie, march, limp, sneak), and jumps, dances, kicks, waves and falls. CMU's 2,435 clips download by id. Then `rigkit anim <char> from-mocap <clip> --state walk --apply` keys the side view's limbs (`--view front` for sideways moves: waves, cartwheels, jumping jacks). A library clip is already one loop; a CMU id or a file wants `--cycle`. Your own `clip.bvh` or `clip.fbx` works too (FBX needs the user's Blender), and so do Stick Nodes `.nodemc` / `.stknds` clips (the body is found from the figure's tree; `--drawn front` for face-on ones), and Pivot Animator `.piv` files (needs python3). Then exaggerate and simplify the result. Build gaits with `require('rigkit/motion')`: `foot`, `cycle`, `bob`, `armSwing`, and `lag` for follow-through.
+Run `rigkit gait` (MCP: `rigkit_gait`) after changing a walk, the feet or a face, and after updating rigkit. It reports feet that skate, a front view that looks sideways, front/back feet that point sideways, feet hidden behind the body, and arms swinging with the wrong foot, each with its fix. Feet skate unless the game moves the character exactly as far per cycle as the planted feet do: the report gives that distance; topdown characters can set `step` instead. To start from motion capture, find a clip with `rigkit mocap search <words>` (MCP: `rigkit_mocap`). 232 clips ship with rigkit: 193 styled walks and runs from 100STYLE (chicken, old, robot, penguin, akimbo...; CC BY, so credit them when shipped), CMU walks (drunk, sad, happy, shy, scared, zombie, march, limp, sneak), and jumps, dances, kicks, waves and falls. CMU's 2,435 clips download by id. Then `rigkit anim <char> from-mocap <clip> --state walk --apply` keys the side view's limbs (`--view front` for sideways moves: waves, cartwheels, jumping jacks). A library clip is already one loop; a CMU id or a file wants `--cycle`. Your own `clip.bvh` or `clip.fbx` works too (FBX needs the user's Blender), and so do Stick Nodes `.nodemc` / `.stknds` clips (the body is found from the figure's tree; `--drawn front` for face-on ones). Then exaggerate and simplify the result. Build gaits with `require('rigkit/motion')`: `foot`, `cycle`, `bob`, `armSwing`, and `lag` for follow-through.
 
 ## 5. Use it in an app
 
@@ -179,6 +179,38 @@ The container sets the width; the character stands on its bottom edge. State, to
 - A character's behavior is `<character folder>/behavior.json`; routines with several characters are project files listed in `rigkit.config.js` `behavior.files`. Format: `{"rigkit-behavior": 1, actors, start, vars, nodes: {name: {priority, steps, exit?}}, edges: [{from (a node or "*"), to, on: done|event|timer|idle, event?, ms?, when?, chance?, weight?}]}`. Steps: `state`, `wait`, `action`, `join`, `set`, `together`. The README's *Behavior* section has the full rules (conditional edges beat unconditional ones; edges from "*" only interrupt a lower priority; `"to": "<back>"` returns to the node an interruption interrupted, e.g. a fall routine ending with a done edge to `<back>`).
 - App-specific actions (moving, sounds, speech) are declared in `behavior.actions` with typed params, and implemented by the app as handlers passed to `rigkit.behavior(doc, {actions, actors, vars})` (`js/runtime/behavior.js`, `require('rigkit/behavior')`). rigkit doesn't implement them. Declare `behavior.events` and `behavior.vars` too, so the studio and `rigkit check` can check them.
 - `rigkit check` fails on invalid behavior files; fix them (unknown states/actions, bad args, bad edges) before calling the work done. `behavior.out` makes `rigkit build` write all behaviors as one module for the app.
+
+## Projects, names and sharing
+
+**Two kinds of project; the same commands.** Either a folder (`rigkit.config.js`, `characters/`, `scenarios/`), or one **project file** (`<name>.barare`) holding all of that. In a folder with a project file and no `rigkit.config.js`, every command and MCP tool works on the file.
+- The content is laid out in `.rigkit/work` and saved back after each command. Read files there if you must, but change them through commands, or `rigkit files open|save` for a big edit; never edit `.rigkit/work` or the `.barare` itself.
+- `rigkit barare <file> ls | cat <path> | history <path>` looks inside. `rigkit migrate` makes a project file from a folder and leaves the folder as it is. Moving a real project over, or removing its folders, is the person's decision.
+- In an app's folder only the rigkit content goes in, and builds still land where the app imports them. Keys and tokens (`.env`) stay in the folder beside the file and never go in.
+- In git: `rigkit git setup` once per clone gives readable diffs and field-by-field merges.
+- The studio shows your changes within a second, with who made them. Several people and agents can work at once: edits to different fields merge, and a clash is reported and kept beside as `.mine`. Read it and settle it; don't overwrite.
+
+**Keys and labels.** Everything (character, part, state, expression and its options, behavior node, scenario, actor) has a **key**, which code, files and commands use, and a **label**, which people see. When someone asks to rename something, change the label. Change a key only when they mean the key: rigkit then rewrites every reference inside the project (`rigkit rekey`; `rigkit label` changes only what people see), but app code that uses the old key is yours to update, so search for it. Commands accept a label where it's unambiguous.
+
+**Parts and their drawing code.** A part is linked to `draw.py` until its shapes are edited; saving `draw.py` redraws the linked parts and leaves edited ones alone. Before changing a part in code, check `rigkit parts <char> edited`: an edited part won't follow the code until it's reattached (`revert <part>`), which drops the hand edits, so ask first.
+
+**Views.** A character is drawn in the project's views (`rigkit project show`), each a name and a kind. An animation belongs to the view it plays on, and part names differ per view (`arm-l` in front, `sArmN` at the side).
+- Anything you add (a part, an expression option, an outfit, a colour) has to be added in **every** view, then checked in each: render a frame per view.
+- Pick by kind, not by name, and list the parts of a view with `rigkit parts <char> list --view <v>` instead of guessing.
+
+**Sharing.** One file each; pick by what's being shared:
+
+| What | File | Out | In |
+|---|---|---|---|
+| a character | `.golzar` | `rigkit export <char>` | `rigkit import <file>` |
+| animations | `.ezati` | `rigkit anim <char> export walk,wave --out f.ezati` | `rigkit anim <char> import f.ezati` |
+| limb choices | `.ayish` | `rigkit anim <char> limbs export --out f.ayish` | `rigkit anim <char> limbs import f.ayish` |
+| a behavior | `.modiri` | `rigkit behavior <char> export --out f.modiri` | `rigkit behavior <char> import f.modiri` |
+| a scenario | `.hatami` | `rigkit scenario export <name> --hatami f.hatami` | `rigkit scenario import f.hatami` |
+| one animation for Blender or a game engine | `.bvh` | `rigkit anim <char> export walk --bvh f.bvh` | `rigkit anim <char> from-mocap f.bvh --state s --apply` |
+
+Animations go across characters by body role, so read the report of what had no match. A scenario shared without its characters arrives with stand-ins that the person swaps for their own. BVH can't hold stretching or fades; the command lists what was left out.
+
+**The person's side.** `rigkit home` lists their projects in the browser and `rigkit app` opens the same as a desktop app, each project with its own rigkit. Suggest these instead of starting a second studio on a project that's already open.
 
 ## Editing from the command line (use these, not hand-edited JSON)
 

@@ -454,7 +454,7 @@ function toBvh(file, outDir) {
 
 // Stick Nodes files (.nodemc movie clips, .stknds projects, .nodes figures): a
 // 2D figure as a skeleton of positions (stickfile.mjs). opts: {drawn: 'side'|'front', clip, figure}.
-const STICK = /\.(nodemc|stknds|nodes|piv)$/i;
+const STICK = /\.(nodemc|stknds|nodes)$/i;
 function loadStick(file, { drawn = 'side', clip = null, figure = null } = {}) {
   const args = [path.join(__dirname, 'stickfile.mjs'), file, '--drawn', drawn, ...(clip != null ? ['--clip', String(clip)] : []), ...(figure != null ? ['--figure', String(figure)] : [])];
   const r = spawnSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });

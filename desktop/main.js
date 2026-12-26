@@ -6,7 +6,7 @@
 'use strict';
 const path = require('path');
 const { spawn } = require('child_process');
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, shell } = require('electron');
 const L = require('./lib');
 
 const home = require(path.join(L.KIT, 'js', 'lib', 'home'));
@@ -24,7 +24,9 @@ function focused() { return BrowserWindow.getFocusedWindow() || BrowserWindow.ge
 function newWindow(url = base + '/') {
   const w = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600, title: 'rigkit', show: !smoke,
-    backgroundColor: '#1d1b1a',
+    // The window's first paint, before the page draws: the studio's own --bg
+    // (editor/theme.css) for the system's light or dark setting.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161312' : '#f7f5f4',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   // Pages from the home server stay in the app; anything else opens in the browser.

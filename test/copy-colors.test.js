@@ -88,20 +88,22 @@ try {
   const url = (p) => `http://127.0.0.1:${s.address().port}${p}`;
   const post = async (p, body) => { const r = await fetch(url(p), { method: 'POST', body }); const t = await r.text(); let j; try { j = JSON.parse(t); } catch (e) { j = { error: t }; } if (!r.ok && !j.error) j.error = t || r.statusText; return j; };
   try {
-    const up = await post('/studio/motion-upload?name=walk.piv', fs.readFileSync(path.join(ROOT, 'test/fixtures/pivot-walk.piv')));
-    assert.ok(/^[\w.-]+\.piv$/.test(up.token), JSON.stringify(up));
+    const C = require(path.join(P, 'js/lib/config')), cfg = C.load(path.join(P, 'rigkit.config.js'));
+    const up = await post('/studio/motion-upload?name=walk.bvh', require(path.join(P, 'js/lib/bvhout')).exportBvh(cfg, cfg.characters.find((c) => c.name === 'cat'), 'walk', {}).text);
+    assert.ok((await post('/studio/motion-upload?name=walk.piv', 'x')).error, 'Pivot files aren\u2019t read');
+    assert.ok(/^[\w.-]+\.bvh$/.test(up.token), JSON.stringify(up));
     assert.ok((await post('/studio/motion-upload?name=x.txt', 'hi')).error, 'only motion files');
     assert.ok((await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['from-mocap', '/etc/passwd', '--state', 'walk'] }))).error, 'no paths');
     assert.ok((await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['key', 'walk', 'tail'] }))).error, 'only the allowed commands');
-    let r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['new-state', 'pivwalk', '--view', 'side'] }));
+    let r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', args: ['new-state', 'upwalk', '--view', 'side'] }));
     assert.ok(!r.error, r.error);
     const count = () => require(path.join(P, 'js/lib/state')).versionList(P, 'cat').length;
     const before = count();
-    r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', json: true, args: ['from-mocap', `upload:${up.token}`, '--state', 'pivwalk', '--view', 'side', '--apply'] }));
+    r = await post('/studio/edit-cmd', JSON.stringify({ tool: 'anim', character: 'cat', json: true, args: ['from-mocap', `upload:${up.token}`, '--state', 'upwalk', '--view', 'side', '--apply'] }));
     assert.ok(!r.error, r.error);
-    assert.ok(r.out.notes.some((n) => /^Pivot/.test(n)) && Object.keys(r.out.map).length > 4, 'keyed from the Pivot walk');
-    assert.strictEqual(poses('cat').pivwalk.view, 'side');
-    assert.ok(Object.keys(poses('cat').pivwalk.parts).length > 4);
+    assert.ok(Object.keys(r.out.map).length > 4, 'keyed from the uploaded walk');
+    assert.strictEqual(poses('cat').upwalk.view, 'side');
+    assert.ok(Object.keys(poses('cat').upwalk.parts).length > 4);
     assert.ok(count() > before, 'a version saved first');
     // The library list: every clip in one list (the copy here leaves out mocap/:
     // it answers, saying so; test/motion-library.test.js checks the list itself).

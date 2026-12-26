@@ -14,7 +14,6 @@
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; min-height: 0; }
   button, select, input { font: inherit; color: var(--ink); }
-  .b.sm { min-height: 22px; padding: 1px 8px; font-size: 12px; }
   .hint { color: var(--muted); font-size: 12px; }
   .warn { color: var(--warn-ink); background: var(--warn-bg); border-radius: 8px; padding: 7px 9px; font-size: 12px; margin: 4px 0; }
   .tbar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; margin: 12px 16px 0; flex-wrap: wrap; }
@@ -35,6 +34,9 @@
   .kb.has { color: var(--ink); }
   .kb.here { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
   .props .full { grid-column: 1 / -1; }
+  .props .sect { font: 650 12.5px system-ui, sans-serif; color: var(--ink); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rowline); }
+  .props .addrow { display: flex; gap: 4px; flex-wrap: wrap; }
+  .props .addrow .b { flex: 1 1 auto; white-space: nowrap; }
   .empty { display: grid; place-items: center; height: 100%; color: var(--muted); text-align: center; padding: 30px; }
 
   /* The timeline: a ruler, then a row per actor (clips, and its keys under them), the camera, captions and sound. */
@@ -61,7 +63,8 @@
   .marker.sel span { outline: 2px solid var(--blue-ink); }
   #ph { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--playhead); z-index: 5; pointer-events: none; }
   #endline { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--faint); z-index: 2; pointer-events: none; }
-  .tfoot { display: flex; gap: 8px; align-items: center; padding: 0 12px 8px; }
+  .tfoot { display: flex; gap: 10px; align-items: center; padding: 0 20px 12px; margin-top: -6px; }
+  .tfoot input[type=range] { width: 120px; }
 </style>
 </head>
 <body>
@@ -531,18 +534,16 @@ function props() {
     <label>Length</label><input data-s="duration" type="number" step="0.1" value="${S.duration}"><span class="hint">s</span>
     <label>Background</label><input data-s="background" type="color" value="${esc(/^#[0-9a-f]{6}$/i.test(S.background) ? S.background : '#ffffff')}"><span></span>
     <label>Backdrop</label><span class="hint">${S.backdrop ? esc(/^data:/.test(S.backdrop) ? 'a picture' : S.backdrop) : 'none'}</span><span></span>
-    <button class="b" id="bdPick" type="button">Picture…</button><button class="b" id="bdClear" type="button" ${S.backdrop ? '' : 'disabled'}>No picture</button><span></span>
+    <div class="full addrow"><button class="b sm" id="bdPick" type="button" title="A picture behind everything on the stage">Picture…</button><button class="b sm" id="bdClear" type="button" ${S.backdrop ? '' : 'disabled'}>No picture</button></div>
     ${S.backdrop ? `<label title="Where the picture goes on the stage: across, down, width, height in pixels. Empty fills the frame.">Placed at</label><input data-s="backdropBox" type="text" placeholder="fills the frame" value="${S.backdropBox ? [S.backdropBox.x, S.backdropBox.y, S.backdropBox.width, S.backdropBox.height].map(r3).join(', ') : ''}"><span class="hint">x, y, w, h</span>` : ''}
-    <button class="b full" id="sndPick" type="button" title="A sound or a voice line, starting at the playhead">+ Sound at the playhead…</button>
-    <button class="b full" id="mkPick" type="button" title="A named moment on the timeline (M)">+ Marker at the playhead…</button>
-    <button class="b full" id="capPick" type="button">+ Caption at the playhead…</button>
-    <button class="b full" id="camPick" type="button" title="The camera's position, zoom, tilt and shake over time">Camera…</button>
-    <span class="full hint" style="margin-top:6px" title="Another scenario played inside this one, like a nested sequence: its characters, effects, captions and sounds, moved and scaled into this frame">Scenarios inside</span>
+    <span class="full sect">Add at the playhead</span>
+    <div class="full addrow"><button class="b sm" id="sndPick" type="button" title="A sound or a voice line, starting at the playhead">+ Sound…</button><button class="b sm" id="mkPick" type="button" title="A named moment on the timeline, at the playhead (M)">+ Marker…</button><button class="b sm" id="capPick" type="button" title="Words on screen, starting at the playhead">+ Caption…</button></div>
+    <button class="b sm full" id="camPick" type="button" title="The camera's position, zoom, tilt and shake over time">Camera…</button>
+    <span class="full sect" title="Another scenario played inside this one, like a nested sequence: its characters, effects, captions and sounds, moved and scaled into this frame">Scenarios inside</span>
     ${(S.nests || []).map((n) => `<span class="full" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(n.id)}">${esc(n.scenario)} at ${+n.t || 0}s${n.in != null || n.out != null ? ` (its ${+n.in || 0}–${n.out != null ? n.out + 's' : 'end'})` : ''}</span><button class="b" type="button" data-nest-edit="${esc(n.id)}">Change…</button><button class="b" type="button" data-nest-open="${esc(n.scenario)}" title="Open ${esc(n.scenario)} to edit it">Open</button><button class="b" type="button" data-nest-rm="${esc(n.id)}" aria-label="Remove ${esc(n.id)}">✕</button></span>`).join('')}
-    <button class="b full" id="nestPick" type="button" title="Another scenario of this project, starting at the playhead" ${LIST.some((x) => x.name !== S.name) ? '' : 'disabled'}>+ Scenario at the playhead…</button>
-    <span class="full hint" style="margin-top:6px">Effects</span>
-    <button class="b" id="ovPic" type="button" title="A picture on the stage: a prop, a light, a burst, a balloon…">+ Picture…</button><button class="b" id="ovText" type="button" title="Words on the stage: a sign, a speech balloon, a title">+ Text…</button><span></span>
-    <button class="b full" id="ovBox" type="button" title="A coloured box: a flash, a fade to black, a frame">+ Box (flash or fade)…</button>
+    <button class="b sm full" id="nestPick" type="button" title="Another scenario of this project, starting at the playhead" ${LIST.some((x) => x.name !== S.name) ? '' : 'disabled'}>+ Scenario at the playhead…</button>
+    <span class="full sect">Effects</span>
+    <div class="full addrow"><button class="b sm" id="ovPic" type="button" title="A picture on the stage: a prop, a light, a burst, a balloon…">+ Picture…</button><button class="b sm" id="ovText" type="button" title="Words on the stage: a sign, a speech balloon, a title">+ Text…</button><button class="b sm" id="ovBox" type="button" title="A coloured box: a flash, a fade to black, a frame">+ Box…</button></div>
   </div>
   <p class="hint">Add characters from the list on the left. Click one on the stage or its row to see its settings.</p>
   <input type="file" id="file" hidden>`;
