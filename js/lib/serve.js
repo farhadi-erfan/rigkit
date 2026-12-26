@@ -758,10 +758,11 @@ async function studio(req, res, p, configFile, root) {
         // {name, replace: {id, character, keep}}: another character plays an actor's part, with its motion.
         const { id, character, keep } = a.replace;
         const s0 = SC.read(configFile, a.name);
+        const was = (s0.actors.find((x) => x.id === id) || {}).character;
         const carried = SC.carryTo(configFile, s0, id, character);
         const s = keep ? SC.apply(s0, { do: 'actor-dup', id, character, as: `${id}-${character}`.slice(0, 40).replace(/-+$/, ''), dx: Math.round(s0.width / 6) }) : SC.apply(s0, { do: 'actor-set', id, values: { character } });
         const n = SC.write(configFile, s);
-        return json({ scenario: withNested(n), warnings: SC.check(configFile, n), carried });
+        return json({ scenario: withNested(n), warnings: SC.check(configFile, n), carried, spare: !keep && was !== character ? SC.spareStandIn(configFile, was) : null });
       }
       if (a.remove) { require('child_process').execFileSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'scenario', 'rm', a.name, '--config', configFile]); return json({ ok: true }); }
       const s = a.scenario ? SC.normalize(a.scenario, a.name) : SC.apply(SC.read(configFile, a.name), a.op || {});
