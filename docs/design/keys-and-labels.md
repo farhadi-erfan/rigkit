@@ -1,6 +1,7 @@
 # Keys and labels: stable identity in rigkit
 
 Status: agreed plan (2026-12-25). Stage 1 built: `rigkit label | labels | rekey`, the `rigkit_labels` tool, labels in the studio's character menu and animation list (js/lib/naming.js). Labels in the studio's other lists (expressions, scenarios, behavior nodes) come next.
+Stage 2, first part, built (js/lib/redraw.js): parts redraw when the drawing code changes (the studio on save, `rigkit build`), hand-edited parts keep their edits ("edited by hand", Reattach to the drawing), and a part renamed in the code is offered as the same part (`rigkit parts <char> relink`), keeping its key. Still to do: fold `names.json` and `parts.json` into the part data, which fits best with stage 3 (parts as rows in the project file).
 
 ## The problem
 

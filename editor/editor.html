@@ -324,7 +324,7 @@ function showSel() {
   const ro = locked.has(e[0]);
   const hv = (v, key, lab, unit = '') => `${UI.hot(v, { key }, lab)}${unit ? `<span class="unit">${unit}</span>` : ''}`;
   const dr = DRW[f];
-  const shapes = dr ? (dr.made ? 'made in the studio' : dr.changed ? 'edited · the drawing changed since' : 'edited (not as drawn)') : 'as drawn';
+  const shapes = dr ? (dr.made ? 'made in the studio' : dr.changed ? 'edited by hand · the drawing changed since' : 'edited by hand (the drawing doesn\u2019t change it)') : 'as drawn';
   const opt = option(e) || group(e) ? (group(e) === 'view' ? `${option(e)} view` : `${group(e) || 'option'}: ${option(e)}`) : '';
   box.innerHTML = `<div class="phead"><span class="lname" title="${esc(label)}">${esc(label)}</span>${badge}</div>
     <div class="pid" title="The part's name: animations and edits use it">${esc(f)}${n && n.files.length > 1 ? ` · piece ${n.files.indexOf(f) + 1} of ${n.files.length}` : ''}</div>
@@ -781,7 +781,7 @@ function vdrawnShow(f) {
     text: d.changed ? `The drawing now draws ${lab(f)} differently since you edited its shapes. Build keeps your edit.` : `${lab(f)}'s shapes are your edit, not the drawing's: later changes to the drawing won't show until you revert.`,
     buttons: [
       ...(d.changed ? [{ label: 'Keep my edit', title: 'Keep your edited shapes; stop the note until the drawing changes the part again', run: (ed) => vKeep(f, ed) }] : []),
-      { label: 'Revert to drawing', title: 'Drop the edited shapes: the part goes back to how the drawing draws it (Undo in the layout brings the edit back)', run: (ed) => vRevert(f, ed) },
+      { label: 'Reattach to the drawing', title: 'Drop the edits by hand: the part follows its drawing again, and changes to the drawing show (Undo in the layout brings the edit back)', run: (ed) => vRevert(f, ed) },
     ],
   };
 }

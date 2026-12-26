@@ -132,6 +132,24 @@ function liveEvents(root, config, onChange, agentRoot = root) {
   // The project's change log (actions.js): what any process did, by type.
   const A = require('./actions');
   let logAt = A.end(agentRoot);
+  // Parts linked to the drawing code follow it (redraw.js): a saved draw.py is drawn
+  // again, one character at a time; the change log tells every studio.
+  const drawing = new Set();
+  const redrawChanged = (files) => {
+    let cfg; try { cfg = require('./config').load(config); } catch (e) { return; }
+    for (const f of files) {
+      if (path.basename(f) !== 'draw.py') continue;
+      const c = cfg.characters.find((x) => path.join(path.dirname(x.rig), 'draw.py') === f);
+      const RD = require('./redraw');
+      if (!c || drawing.has(c.name) || !RD.stale(c)) continue;
+      drawing.add(c.name);
+      A.record(agentRoot, { type: 'redrawing', character: c.name, by: 'drawing' });
+      RD.redrawAsync(c, { cfg }).then((r) => {
+        drawing.delete(c.name);
+        A.record(agentRoot, r.ok ? { type: 'redrawn', character: c.name, renamed: r.renamed, by: 'drawing' } : { type: 'redraw-failed', character: c.name, error: r.error, by: 'drawing' });
+      });
+    }
+  };
   const tick = () => {
     const ch = A.since(agentRoot, logAt);
     logAt = ch.offset;
@@ -143,6 +161,7 @@ function liveEvents(root, config, onChange, agentRoot = root) {
       for (const f of last.keys()) if (!now.has(f)) changed.push(f);
       if (changed.length) {
         if (onChange) onChange(changed);
+        redrawChanged(changed);
         const msg = `data: ${JSON.stringify({ files: changed.map((f) => path.relative(root, f).split(path.sep).join('/')) })}\n\n`;
         for (const res of clients) res.write(msg);
       }
@@ -837,6 +856,16 @@ async function studio(req, res, p, configFile, root) {
     }));
   }
   const readBody = () => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); });
+  // A part the drawing code renamed (redraw.js): POST {character, from, to} keeps its key.
+  if (p === '/studio/relink') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const ch = cfg.characters.find((c) => c.name === a.character);
+    if (!ch) throw new Error('no such character');
+    const r = require('./redraw').relink(ch, String(a.from || ''), String(a.to || ''));
+    require('./actions').record(path.dirname(configFile), { type: 'relinked', character: ch.name, by: 'studio' });
+    return json(r);
+  }
   // Keys and labels (naming.js): GET every label (?character=), POST {kind, key, label, character?, ...} renames.
   if (p === '/studio/labels') {
     const N = require('./naming'), ctx = { cfg, cfgFile: configFile };
