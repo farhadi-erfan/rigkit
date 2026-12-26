@@ -1535,6 +1535,8 @@ function setAnchor(part, i, v) {
 // A layer's name (a label: the id stays; rigkit parts <char> label).
 // Labels (what people see) for things whose keys files use: renaming sets the label only.
 const charLabel = (n) => ((chars || []).find((c) => c.name === n) || {}).label || n;
+const exprLabel = (g) => ((D && D.names && D.names.expressions && D.names.expressions[g]) || cap1(g));
+const optLabel = (g, o) => ((D && D.names && D.names.options && D.names.options[g] && D.names.options[g][o]) || o);
 const stateLabel = (s) => ((D && D.names && D.names.states && D.names.states[s]) || s);
 function renameLabel(kind, key, el, where = {}) {
   if (!el || !cur) return;
@@ -2077,9 +2079,9 @@ function exprRows(p) {
   if (!gs.length) return '';
   const F = stateOf().frames;
   return `<div class="group">Expressions · ${esc(A.state)}</div>` + gs.map((g) => {
-    const ks = grpKeys(g), name = g.variant ? `${labelOf(g.name)} shape` : cap1(g.name);
+    const ks = grpKeys(g), name = g.variant ? `${labelOf(g.name)} shape` : exprLabel(g.name);
     const onKey = (ks || []).some((k) => nearT(k.t, A.t));
-    return `<div class="prow"><span class="pctl${((D.edits.poses[A.state] || {}).switches || {})[g.name] ? ' ed' : ''}"><button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? 'Animated: each shape you pick keys it at the playhead. Click to hold one shape instead' : 'One shape through this animation. Click to animate it'}">⏱</button><span class="pname">${esc(name)}</span><select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>${ks ? ` <button class="b kdia${onKey ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at frame ${Math.round(A.t * F)}">◆</button>` : ''}</span></div>`;
+    return `<div class="prow"><span class="pctl${((D.edits.poses[A.state] || {}).switches || {})[g.name] ? ' ed' : ''}"><button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? 'Animated: each shape you pick keys it at the playhead. Click to hold one shape instead' : 'One shape through this animation. Click to animate it'}">⏱</button><span class="pname">${esc(name)}</span><select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option value="${esc(o)}"${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(optLabel(g.name, o))}</option>`).join('')}</select>${ks ? ` <button class="b kdia${onKey ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at frame ${Math.round(A.t * F)}">◆</button>` : ''}</span></div>`;
   }).join('');
 }
 $('aProps').addEventListener('click', (ev) => {
@@ -3402,7 +3404,7 @@ function grpGo(g, dir) {
 function groupRows(l, W) {
   const g = l.group, ks = grpKeys(g), F = stateOf().frames, open = A.open.has(l.name);
   const ed = !!((D.edits.poses[A.state] || {}).switches || {})[g.name];
-  const name = g.variant ? `${labelOf(g.name)} shape` : cap1(g.name);
+  const name = g.variant ? `${labelOf(g.name)} shape` : exprLabel(g.name);
   // Which shape plays where: a band per stretch, its name repeated along it, so it reads at any zoom or scroll.
   const spans = ks ? ks.map((k, i) => [k.t, i + 1 < ks.length ? ks[i + 1].t : 1, k.v]).filter(([a, b2]) => b2 > a) : [[0, 1, grpAt(g, 0)]];
   const bands = spans.map(([a, b2, v], i) => {
@@ -3413,7 +3415,7 @@ function groupRows(l, W) {
   }).join('');
   const dias = (ks || []).map((k) => `<g data-gt="${k.t}" style="cursor:pointer"><rect class="dia${nearT(k.t, A.t) ? ' sel' : ''}" x="${k.t * W - 5}" y="8" width="10" height="10" transform="rotate(45 ${k.t * W} 13)"><title>frame ${Math.round(k.t * F)}: ${esc(k.v)}</title></rect></g>`).join('');
   const sw = `<button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? `Animated: each shape you pick keys it at the playhead. Click to hold one shape (the one at the playhead) through ${esc(A.state)}` : `One shape through ${esc(A.state)}. Click to animate it: then each pick keys a shape at the playhead${A.autokey ? ' (Auto-key is on: picks key already)' : ''}`}">⏱</button>`;
-  const sel = `<select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const sel = `<select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option value="${esc(o)}"${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(optLabel(g.name, o))}</option>`).join('')}</select>`;
   const ts = (ks || []).map((k) => k.t);
   const nav = ks ? `<span class="knav"><button data-ggo="${esc(g.name)}|-1" title="Previous key"${PR.prevKey(ts, A.t, F) === undefined ? ' disabled' : ''}>◀</button><button class="kdia${ts.some((t) => nearT(t, A.t)) ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at the playhead">◆</button><button data-ggo="${esc(g.name)}|1" title="Next key"${PR.nextKey(ts, A.t, F) === undefined ? ' disabled' : ''}>▶</button></span>` : '<span class="knav"></span>';
   const shapes = g.variant ? '' : `<button class="tw" data-toggle="${esc(l.name)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the shapes of ${esc(name)}" title="Its shapes (${esc(g.options.join(', '))}): open to move or scale one">${open ? '▾' : '▸'}</button>`;
