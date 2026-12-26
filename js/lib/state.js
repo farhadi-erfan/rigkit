@@ -161,6 +161,8 @@ function versionPut(root, meta, data = {}) {
     return meta;
   });
 }
+// A character's key changed (charkey.js): its versions follow it.
+function versionRename(root, from, to) { return tx(root, (d) => d.prepare('UPDATE work_versions SET name = ? WHERE name = ?').run(to, from).changes); }
 function versionDrop(root, name, id) {
   tx(root, (d) => { d.prepare('DELETE FROM work_versions WHERE name = ? AND id = ?').run(name, id); gcBlobs(d); });
 }
@@ -224,4 +226,4 @@ function cleanOld(root) {
   try { if (!fs.readdirSync(path.join(dir, 'agent')).length) fs.rmdirSync(path.join(dir, 'agent')); } catch (e) { /* not there */ }
 }
 
-module.exports = { sqlite, db, close, tx, fileOf, get, set, del, change, taskGet, taskPut, taskList, taskDrop, logAdd, logSince, logEnd, versionList, versionGet, versionPut, versionDrop, hasBlob, blob, KEEP };
+module.exports = { sqlite, db, close, tx, fileOf, get, set, del, change, taskGet, taskPut, taskList, taskDrop, logAdd, logSince, logEnd, versionList, versionGet, versionPut, versionDrop, versionRename, hasBlob, blob, KEEP };

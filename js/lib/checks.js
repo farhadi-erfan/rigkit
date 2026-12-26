@@ -13,10 +13,10 @@ function extraRows(cfg) {
   const N = require('./names');
   for (const ch of cfg.characters) {
     if (!fs.existsSync(ch.rig)) continue;
-    const f = path.join(path.dirname(ch.rig), 'edits', 'names.json');
+    const f = require('./partdoc').fileOf(path.dirname(ch.rig));
     const probs = N.check(ch);
     for (const m of probs) rows.push({ name: `${ch.name} renames`, character: ch.name, riv: f, problem: m });
-    if (!probs.length && fs.existsSync(f)) rows.push({ name: `${ch.name} renames`, character: ch.name, riv: f, problem: null });
+    if (!probs.length && Object.keys(N.read(path.dirname(ch.rig))).length) rows.push({ name: `${ch.name} renames`, character: ch.name, riv: f, problem: null });
   }
   // Edited shapes whose drawing has changed since (draw.py): a note, not a
   // failure (the edit still wins); revert or keep settles it.

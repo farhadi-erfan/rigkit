@@ -147,11 +147,11 @@ try {
   assert.deepStrictEqual(labels.sArmN, { label: 'Back arm', auto: false, view: 'side', made: 'Near arm' });
   assert.deepStrictEqual(labels.sShinF, { label: 'Far shin', auto: true, view: 'side' });
   r = rk('parts', 'cat', 'rename', 'sArmN', 'sArmBack');
-  assert.ok(r.ok && /labels\.json/.test(r.out), r.out);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(editsDir, 'labels.json'), 'utf8')), { sArmBack: 'Back arm' });
+  assert.ok(r.ok && /labels/.test(r.out), r.out);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(editsDir, 'parts.json'), 'utf8')).labels, { sArmBack: 'Back arm' });
   r = rk('parts', 'cat', 'label', 'sArmBack', '--clear');
   assert.ok(r.ok && /its own label/.test(r.out), r.out);
-  assert.ok(!fs.existsSync(path.join(editsDir, 'labels.json')), 'no labels left: the file goes');
+  assert.ok(!fs.existsSync(path.join(editsDir, 'parts.json')) || !JSON.parse(fs.readFileSync(path.join(editsDir, 'parts.json'), 'utf8')).labels, 'no labels left: the section goes');
   r = rk('parts', 'cat', 'label', 'nope', 'x');
   assert.ok(!r.ok && /no part "nope"/.test(r.out), r.out);
 } finally {

@@ -59,12 +59,12 @@ let pj = labels();
 assert.strictEqual(labelOf(pj, 'character', 'scout'), 'سکات');
 assert.strictEqual(labelOf(pj, 'action', 'runTo'), 'Dash to');
 assert.strictEqual(labelOf(pj, 'scenario', 'intro'), 'Opening shot');
-assert.deepStrictEqual(json('examples/scout/edits/labels.json')._.states, { walk: 'Easy walk' });
+assert.deepStrictEqual(json('examples/scout/edits/parts.json').labels._.states, { walk: 'Easy walk' });
 assert.deepStrictEqual(json('rigkit.project.json').labels, { actions: { runTo: 'Dash to' } });
 // An empty label goes back to the one made from the key; a label from a key no one has fails.
 rk('label', 'state', 'scout', 'walk', '');
 assert.strictEqual(labelOf(labels('scout'), 'state', 'walk'), 'Walk');
-assert.ok(!json('examples/scout/edits/labels.json')._ || !json('examples/scout/edits/labels.json')._.states);
+{ const l = (fs.existsSync(path.join(tmp, 'examples/scout/edits/parts.json')) ? json('examples/scout/edits/parts.json').labels : null) || {}; assert.ok(!l._ || !l._.states); }
 assert.match(fails('label', 'state', 'scout', 'nope', 'x'), /no state "nope"/);
 assert.match(fails('label', 'state', 'scout', 'walk', 'x'.repeat(41)), /at most 40/);
 // The project settings check labels.
@@ -72,7 +72,6 @@ assert.throws(() => require(path.join(ROOT, 'js/lib/project')).validate({ labels
 
 // Changing a key on purpose: every use is rewritten; keys from the project's code can't change.
 assert.match(fails('rekey', 'state', 'scout', 'walk', 'stroll'), /comes from the project's code/);
-assert.match(fails('rekey', 'character', 'scout', 'hero'), /folder's name/);
 rk('anim', 'scout', 'copy', 'walk', '--to', 'scout', '--as', 'wave');
 rk('scenario', 'actor', 'intro', 'add', 'scout', '--id', 's2', '--state', 'wave');
 rk('label', 'state', 'scout', 'wave', 'Hello');
@@ -93,6 +92,31 @@ rk('rekey', 'actor', 'opening', 'scout', 'hero');
 assert.ok(json('scenarios/opening.json').actors.some((a) => a.id === 'hero' && a.label === 'Hero'));
 rk('rekey', 'part', 'scout', 'armL', 'armWave');
 assert.strictEqual(labelOf(labels('scout'), 'part', 'armWave'), 'Waving arm');
+
+// A character's key (charkey.js): its folder, rig, drawing code, config line,
+// scenarios and labels all follow; its name stays what people saw.
+rk('label', 'character', 'scout', 'The Scout');
+assert.match(fails('rekey', 'character', 'scout', 'cat'), /there's a character "cat" already/);
+assert.match(fails('rekey', 'character', 'scout', 'Bad Key'), /isn't a character key/);
+const moved = rk('rekey', 'character', 'scout', 'ranger');
+assert.match(moved, /examples\/scout -> examples\/ranger/);
+assert.ok(!fs.existsSync(path.join(tmp, 'examples/scout')) && fs.existsSync(path.join(tmp, 'examples/ranger/ranger.rig.json')));
+assert.match(fs.readFileSync(path.join(tmp, 'rigkit.config.js'), 'utf8'), /examples\/ranger\/ranger\.rig\.json/);
+assert.match(fs.readFileSync(path.join(tmp, 'examples/ranger/draw.py'), 'utf8'), /Character\('ranger'/);
+assert.strictEqual(json('examples/ranger/ranger.rig.json').name, 'ranger');
+assert.ok(json('scenarios/opening.json').actors.every((a) => a.character !== 'scout'));
+assert.ok(json('scenarios/opening.json').actors.some((a) => a.character === 'ranger'));
+assert.strictEqual(labelOf(labels(), 'character', 'ranger'), 'The Scout');
+assert.strictEqual(labelOf(labels('ranger'), 'part', 'armWave'), 'Waving arm');
+
+// The parts document (partdoc.js): old separate files are read, then folded in on the next save.
+const ed = path.join(tmp, 'examples/ranger/edits');
+fs.writeFileSync(path.join(ed, 'pivots.json'), JSON.stringify({ head: [1, 2] }));
+assert.deepStrictEqual(require(path.join(ROOT, 'js/lib/partdoc')).get(path.dirname(ed), 'pivots'), { head: [1, 2] });
+rk('label', 'part', 'ranger', 'head', 'Noggin');
+assert.ok(!fs.existsSync(path.join(ed, 'pivots.json')));
+assert.deepStrictEqual(json('examples/ranger/edits/parts.json').pivots, { head: [1, 2] });
+assert.strictEqual(json('examples/ranger/edits/parts.json').labels.head, 'Noggin');
 
 fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 console.log('naming: ok');

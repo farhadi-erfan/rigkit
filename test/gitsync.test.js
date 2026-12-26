@@ -93,7 +93,7 @@ const api = http.createServer((req, res) => {
   let st = await (await fetch(`${B}/studio/git`)).json();
   assert.strictEqual(st.state, 'synced', JSON.stringify(st));
   assert.strictEqual(G(bare, 'rev-parse', 'main'), mainHead, 'the base branch was pushed to');
-  assert.ok(G(bare, 'show', '--name-only', '--format=%s', 'rigkit-studio/main').includes('examples/cat/edits/pivots.json'));
+  assert.ok(G(bare, 'show', '--name-only', '--format=%s', 'rigkit-studio/main').includes('examples/cat/edits/parts.json'));
   assert.strictEqual(seen.prs.length, 1); assert.strictEqual(seen.prs[0].head, 'rigkit-studio/main'); assert.strictEqual(seen.prs[0].base, 'main');
   assert.strictEqual(st.pr.number, 7);
   // A second save: another push, the same pull request.
@@ -127,11 +127,11 @@ const api = http.createServer((req, res) => {
   st = await (await fetch(`${B}/studio/git`)).json();
   assert.strictEqual(st.state, 'synced', JSON.stringify(st));
   assert.strictEqual(remoteFile('rigkit-studio/main', 'NOTES.md'), 'from a reviewer');
-  assert.deepStrictEqual(JSON.parse(remoteFile('rigkit-studio/main', 'examples/cat/edits/pivots.json')).tail, [22, 100]);
+  assert.deepStrictEqual(JSON.parse(remoteFile('rigkit-studio/main', 'examples/cat/edits/parts.json')).pivots.tail, [22, 100]);
   assert.strictEqual(G(bare, 'rev-list', '--count', 'main..rigkit-studio/main'), '4');
 
   // 3c. A conflicting push: the studio's edits go to a rescue branch; nothing is overwritten.
-  otherPush('rigkit-studio/main', 'examples/cat/edits/pivots.json', JSON.stringify({ tail: [1, 1] }, null, 2) + '\n');
+  otherPush('rigkit-studio/main', 'examples/cat/edits/parts.json', JSON.stringify({ 'rigkit-parts': 1, parts: {}, pivots: { tail: [1, 1] } }, null, 2) + '\n');
   const theirs = G(bare, 'rev-parse', 'rigkit-studio/main');
   await fetch(`${B}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify({ tail: [23, 100] }) });
   await (await fetch(`${B}/studio/git/sync`, { method: 'POST' })).json();
@@ -139,14 +139,14 @@ const api = http.createServer((req, res) => {
   assert.strictEqual(st.state, 'error'); assert.ok(st.rescue && /^rigkit-studio\/main-rescue-/.test(st.rescue.branch), JSON.stringify(st));
   assert.ok(st.error.includes(st.rescue.branch));
   assert.strictEqual(G(bare, 'rev-parse', 'rigkit-studio/main'), theirs, 'the draft branch was overwritten');
-  assert.deepStrictEqual(JSON.parse(remoteFile(st.rescue.branch, 'examples/cat/edits/pivots.json')).tail, [23, 100]);
+  assert.deepStrictEqual(JSON.parse(remoteFile(st.rescue.branch, 'examples/cat/edits/parts.json')).pivots.tail, [23, 100]);
   // A later save joins the same rescue branch.
   const rescue = st.rescue.branch;
   await fetch(`${B}/studio/cat/edits/pivots`, { method: 'POST', body: JSON.stringify({ tail: [24, 100] }) });
   await (await fetch(`${B}/studio/git/sync`, { method: 'POST' })).json();
   st = await (await fetch(`${B}/studio/git`)).json();
   assert.strictEqual(st.rescue.branch, rescue);
-  assert.deepStrictEqual(JSON.parse(remoteFile(rescue, 'examples/cat/edits/pivots.json')).tail, [24, 100]);
+  assert.deepStrictEqual(JSON.parse(remoteFile(rescue, 'examples/cat/edits/parts.json')).pivots.tail, [24, 100]);
   assert.strictEqual(G(bare, 'branch', '--list', 'rigkit-studio/main-rescue-*').split('\n').length, 1);
   s.close();
 
@@ -162,7 +162,7 @@ const api = http.createServer((req, res) => {
     e.state = async () => (await (await fetch(`${e.url}/studio/git`)).json());
     return e;
   }
-  const pivots = (branch) => JSON.parse(remoteFile(branch, 'examples/cat/edits/pivots.json'));
+  const pivots = (branch) => JSON.parse(remoteFile(branch, 'examples/cat/edits/parts.json')).pivots;
   // 4a. A save, then SIGTERM before the debounce: it's pushed first.
   let e = await editor('studio/sleepy', 600000);
   await e.save({ head: [60, 50] });

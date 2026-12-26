@@ -37,7 +37,10 @@ assert.ok(!/redrew/.test(rk('build', '--only', 'chest')));
 rk('label', 'part', 'chest', 'lid', 'Chest lid');
 fs.mkdirSync(path.join(chest, 'edits', 'parts'), { recursive: true });
 fs.copyFileSync(path.join(chest, 'parts', 'lid.svg'), path.join(chest, 'edits', 'parts', 'lid.svg'));
-fs.writeFileSync(path.join(chest, 'edits', 'parts.json'), JSON.stringify({ 'rigkit-parts': 1, parts: { lid: { shapes: true } } }));
+{ // a hand edit, added to the parts document (which holds its label too)
+  const f = path.join(chest, 'edits', 'parts.json'), doc = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { 'rigkit-parts': 1 };
+  fs.writeFileSync(f, JSON.stringify({ ...doc, parts: { ...(doc.parts || {}), lid: { shapes: true } } }));
+}
 code("Part('lid'", "Part('top'");
 assert.match(check(), /chest: its drawing code changed/);
 const out = rk('build', '--only', 'chest');
@@ -47,7 +50,7 @@ assert.ok(!/p-lid/.test(built()), 'renamed in the code, the lid lost its animati
 
 // Relinking keeps the key: the code's "top" is the part lid.
 assert.match(rk('parts', 'chest', 'relink', 'lid', 'top'), /is the part "lid" now/);
-assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(chest, 'edits', 'names.json'), 'utf8')), { top: 'lid' });
+assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(chest, 'edits', 'parts.json'), 'utf8')).names, { top: 'lid' });
 const pe = JSON.parse(fs.readFileSync(path.join(chest, 'edits', 'parts.json'), 'utf8'));
 assert.ok(pe.parts.top && pe.parts.top.shapes && !pe.parts.lid, 'its hand edits moved to the drawing\u2019s new name');
 assert.ok(fs.existsSync(path.join(chest, 'edits', 'parts', 'top.svg')) && !fs.existsSync(path.join(chest, 'edits', 'parts', 'lid.svg')));

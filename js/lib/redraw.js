@@ -149,7 +149,7 @@ function relink(ch, from, to) {
   // The code's new name maps to the old key, so the part keeps its key.
   delete map[from];
   if (to !== key) map[to] = key; else delete map[to];
-  N.write(d, map); changed.push('names.json');
+  N.write(d, map); changed.push('names');
   // Its hand edits (keyed by the drawing's names) move along: entries, shapes files, runs (-2, -3...).
   const pe = PE.read(d); let touched = false;
   const re = new RegExp(`^${from.replace(/[-]/g, '\\-')}(-\\d+)?$`);
