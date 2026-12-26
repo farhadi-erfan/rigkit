@@ -236,7 +236,7 @@ function partsCmd(argv) {
     if (saved.palette && !Object.keys(saved.palette).length) delete saved.palette;
     if (saved.paths && !Object.keys(saved.paths).length) delete saved.paths;
     const f = E.write(ch, 'paint', saved);
-    return say(`${said}; ${f ? `saved to ${rel(f)}` : 'no paint edits left'}. rigkit build puts it in the app.`);
+    return say(`${said}; ${f && Object.keys(saved).length ? `saved to ${rel(f)}` : 'no paint edits left'}. rigkit build puts it in the app.`);
   }
   // Parts linked to the drawing code (redraw.js): draw again; keep a part the drawing renamed.
   if (sub === 'redraw') {
@@ -1270,7 +1270,7 @@ function rigCmd(argv) {
     if (!now[part]) throw new Error(`${ch.name} has no part "${part}"`);
     const v = [num(x, 'x'), num(y, 'y')];
     E.write(ch, 'pivots', { ...piv, [part]: v });
-    return console.log(`${part} turns about ${v.join(', ')} (rig units); saved to ${rel(path.join(E.dirOf(ch), 'pivots.json'))}`);
+    return console.log(`${part} turns about ${v.join(', ')} (rig units); saved to ${rel(require('./partdoc').fileOf(path.dirname(ch.rig)))}`);
   }
   if (sub === 'reset') {
     const part = pos[2];

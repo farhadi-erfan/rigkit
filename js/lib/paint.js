@@ -90,8 +90,7 @@ function validate(data) {
 // A character's colour slots (edits/paint.json), {} when none.
 function slotsOf(ch) {
   try {
-    const f = require('path').join(require('path').dirname(ch.rig), 'edits', 'paint.json');
-    return validate(JSON.parse(require('fs').readFileSync(f, 'utf8'))).slots || {};
+    return validate(require('./partdoc').get(require('path').dirname(ch.rig), 'paint')).slots || {};
   } catch (e) { return {}; }
 }
 // CSS for the slots: each covered colour, wherever it's a fill or an outline,

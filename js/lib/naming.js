@@ -174,7 +174,7 @@ function all(ctx, character) {
 
 // ---- changing a key: deliberate and rare; every reference is rewritten -----------------
 const KEY_RE = /^[A-Za-z][\w-]{0,40}$/;
-const REKEYABLE = ['part', 'state', 'expression', 'option', 'scenario', 'actor', 'node'];
+const REKEYABLE = ['character', 'part', 'state', 'expression', 'option', 'scenario', 'actor', 'node'];
 const swapKey = (o, a, b) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k === a ? b : k, v]));
 // What a step's actor is in a behavior file: the character it moves.
 function eachStateStep(cfg, ch, fn) {
@@ -201,7 +201,8 @@ function eachActorOf(cfgFile, character, fn) {
 // -> {kind, from, to, changed: [what was rewritten], warnings}
 function rekey(ctx, kind, key, to, of = {}) {
   const { cfg, cfgFile } = ctx;
-  if (!REKEYABLE.includes(kind)) throw new Error(kind === 'character' ? "a character's key is its folder's name: it changes once characters live inside the project file (keys stage 3); give it a label instead" : `keys can be changed for ${REKEYABLE.join(', ')}; ${kind}s have keys set in the project's code: give it a label instead`);
+  if (!REKEYABLE.includes(kind)) throw new Error(`keys can be changed for ${REKEYABLE.join(', ')}; ${kind}s have keys set in the project's code: give it a label instead`);
+  if (kind === 'character') { const r = require('./charkey').rekey(cfgFile, cfg, charOf(cfg, key), to); return { kind, from: r.from, to: r.to, changed: r.changed, warnings: r.notes }; }
   to = String(to || '').trim();
   if (!KEY_RE.test(to)) throw new Error(`"${to}" isn't a key: a letter, then letters, digits, - or _`);
   const from = resolve(key, list(ctx, kind, of), kind);

@@ -866,6 +866,14 @@ async function studio(req, res, p, configFile, root) {
     require('./actions').record(path.dirname(configFile), { type: 'relinked', character: ch.name, by: 'studio' });
     return json(r);
   }
+  // Changing a key on purpose (naming.js, charkey.js): POST {kind, key, to, character?, ...}.
+  if (p === '/studio/rekey') {
+    if (req.method !== 'POST') throw new Error('POST it');
+    const a = JSON.parse((await readBody()) || '{}');
+    const r = require('./naming').rekey({ cfg, cfgFile: configFile }, a.kind, a.key, a.to, { character: a.character, expression: a.expression, scenario: a.scenario, behavior: a.behavior });
+    require('./actions').record(path.dirname(configFile), { type: 'labels', character: a.kind === 'character' ? r.to : a.character || null, by: 'studio' });
+    return json(r);
+  }
   // Keys and labels (naming.js): GET every label (?character=), POST {kind, key, label, character?, ...} renames.
   if (p === '/studio/labels') {
     const N = require('./naming'), ctx = { cfg, cfgFile: configFile };

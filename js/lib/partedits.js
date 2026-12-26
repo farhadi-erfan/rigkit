@@ -110,15 +110,15 @@ const hasRules = (pe) => !!(pe.drawRules && Object.keys(pe.drawRules).length);
 const hasParents = (pe) => !!(pe.parents && Object.keys(pe.parents).length);
 const extras = (pe) => ({ ...(hasRules(pe) ? { drawRules: pe.drawRules } : {}), ...(hasParents(pe) ? { parents: pe.parents } : {}) }); // not the editor's layout to change
 const none = (pe) => !Object.keys(pe.parts).length && !pe.order && !hasRules(pe) && !hasParents(pe);
+// The hand edits, order and rules; the document's other sections (names,
+// labels, pivots, paint: partdoc.js) stay as saved.
 function write(charDir, pe) {
-  const f = fileOf(charDir);
-  if (none(pe)) {
-    fs.rmSync(f, { force: true });
-    return null;
-  }
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, JSON.stringify({ 'rigkit-parts': 1, parts: pe.parts, ...(pe.order ? { order: pe.order } : {}), ...extras(pe) }, null, 2) + '\n');
-  return f;
+  const PD = require('./partdoc'), was = PD.raw(charDir), doc = {};
+  for (const s of PD.SECTIONS) if (s in was) doc[s] = was[s];
+  doc.parts = pe.parts;
+  if (pe.order) doc.order = pe.order;
+  Object.assign(doc, extras(pe));
+  return PD.save(charDir, doc);
 }
 
 // ---- geometry (stage pixels) -------------------------------------------------

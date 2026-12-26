@@ -1534,6 +1534,7 @@ function setAnchor(part, i, v) {
 }
 // A layer's name (a label: the id stays; rigkit parts <char> label).
 // Labels (what people see) for things whose keys files use: renaming sets the label only.
+const charLabel = (n) => ((chars || []).find((c) => c.name === n) || {}).label || n;
 const stateLabel = (s) => ((D && D.names && D.names.states && D.names.states[s]) || s);
 function renameLabel(kind, key, el, where = {}) {
   if (!el || !cur) return;
@@ -3592,7 +3593,7 @@ async function projectForm({ first = false, focus = null } = {}) {
     </details>`;
   // The characters: a section of its own (they aren't settings: no Save).
   const chEl = document.createElement('section');
-  chEl.innerHTML = `<h2>Characters</h2><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(c.character)}</b></td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table>`;
+  chEl.innerHTML = `<h2>Characters</h2><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(charLabel(c.character))}</b>${charLabel(c.character).toLowerCase() !== c.character.replace(/-/g, ' ') ? ` <span class="hint" title="Its key: what the app and the project's files use">${esc(c.character)}</span>` : ''}</td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ren="${esc(c.character)}">Rename…</button> <button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table>`;
   const $$ = (q) => el.querySelector(q);
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
@@ -3639,6 +3640,25 @@ async function projectForm({ first = false, focus = null } = {}) {
   $$('#pjProv').addEventListener('change', keyRow);
   $$('#pjCopyAsk').onclick = () => navigator.clipboard.writeText($$('#pjAsk').textContent).then(() => toast('Copied: paste it into your agent.'));
   $$('#pjCopy').onclick = () => navigator.clipboard.writeText($$('#pjCmd').textContent).then(() => toast('Copied.'));
+  // Rename: the name people see (its label); changing the key moves its folder, files and every use.
+  chEl.addEventListener('click', async (e) => {
+    const n = e.target.dataset && e.target.dataset.ren; if (!n) return;
+    const v = await UI.form({ title: `Rename ${charLabel(n)}`, intro: 'The name is what the studio shows; you can use any text. The key is what the app and the project\u2019s files use: change it only if the app should call it something else too.', fields: [{ k: 'label', label: 'Name', value: charLabel(n) }, { k: 'key', label: 'Key', value: n, title: 'Lowercase letters, digits and -' }], ok: 'Rename', check: (x) => (!/^[a-z][a-z0-9-]{0,40}$/.test(x.key) ? 'The key: lowercase letters, digits and -, starting with a letter' : x.label.length > 40 ? 'The name: at most 40 characters' : null) });
+    if (!v) return;
+    const post = async (url, body) => { const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+    try {
+      let key = n;
+      if (v.key !== n) {
+        if (!(await UI.confirm(`Change the key to ${v.key}?`, `${charLabel(n)}'s folder, files and built art move to ${v.key}, and the project's scenarios, behaviors and settings follow. An app that loads its built art or plays it by ${n} has to be pointed at ${v.key}.`, { ok: 'Change the key' }))) return;
+        await post(U('/studio/rekey'), { kind: 'character', key: n, to: v.key }); key = v.key;
+      }
+      if (v.label !== charLabel(n)) await post(U('/studio/labels'), { kind: 'character', key, label: v.label });
+      await loadChars();
+      if (cur && cur.name === n) await pickByName(key, tab);
+      await show('project');
+      toast(key !== n ? `${n} is ${key} now${v.label !== charLabel(n) ? `, shown as ${v.label}` : ''}. Build puts it in the app.` : `Shown as ${v.label} now; the app still calls it ${n}.`);
+    } catch (err) { toast(String(err.message || err)); }
+  });
   chEl.addEventListener('click', async (e) => {
     const n = e.target.dataset && e.target.dataset.del; if (!n) return;
     if (!(await UI.confirm(`Delete ${n}?`, `${n} leaves the project. Its drawing, gallery and history move to the project's trash, where they can still be got back.`, { ok: 'Delete', danger: true }))) return;

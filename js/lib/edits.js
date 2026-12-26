@@ -38,7 +38,11 @@ const path = require('path');
 const dirOf = (ch) => path.join(path.dirname(ch.rig), 'edits');
 const fileOf = (ch, kind) => path.join(dirOf(ch), `${kind}.json`);
 
+// Labels, pivots and paint live in the character's parts document (partdoc.js).
+const PD = () => require('./partdoc');
+const inDoc = (kind) => kind === 'labels' || kind === 'pivots' || kind === 'paint';
 function read(ch, kind) {
+  if (inDoc(kind)) return PD().get(path.dirname(ch.rig), kind);
   const f = fileOf(ch, kind);
   if (!fs.existsSync(f)) return {};
   try {
@@ -52,6 +56,7 @@ function write(ch, kind, data) {
   if (!['pivots', 'poses', 'inputs', 'expressions', 'labels', 'paint', 'views'].includes(kind)) throw new Error('edits are pivots, poses, inputs, expressions, labels, paint or views');
   if (kind === 'paint') data = require('./paint').validate(data);
   validate(kind, data);
+  if (inDoc(kind)) return PD().put(path.dirname(ch.rig), kind, data);
   fs.mkdirSync(dirOf(ch), { recursive: true });
   const f = fileOf(ch, kind);
   if (!Object.keys(data).length) {

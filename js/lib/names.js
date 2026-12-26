@@ -22,18 +22,9 @@ const path = require('path');
 const fileOf = (charDir) => path.join(charDir, 'edits', 'names.json');
 const VALID = /^[A-Za-z][\w-]{0,40}$/;
 
-function read(charDir) {
-  const f = fileOf(charDir);
-  if (!fs.existsSync(f)) return {};
-  return JSON.parse(fs.readFileSync(f, 'utf8'));
-}
-function write(charDir, map) {
-  const f = fileOf(charDir);
-  if (!Object.keys(map).length) { fs.rmSync(f, { force: true }); return null; }
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, JSON.stringify(map, null, 2) + '\n');
-  return f;
-}
+// Kept in the character's parts document (partdoc.js), as its "names".
+function read(charDir) { return require('./partdoc').get(charDir, 'names'); }
+function write(charDir, map) { return require('./partdoc').put(charDir, 'names', map); }
 const inverse = (map) => Object.fromEntries(Object.entries(map).map(([a, b]) => [b, a]));
 
 // The rig with its parts renamed (a copy if anything changes).
@@ -90,7 +81,7 @@ function rewriteEdits(ch, from, to, cfgFile = null) {
   const E = require('./edits');
   const changed = [];
   const piv = E.read(ch, 'pivots');
-  if (piv[from]) { piv[to] = piv[from]; delete piv[from]; E.write(ch, 'pivots', piv); changed.push('pivots.json'); }
+  if (piv[from]) { piv[to] = piv[from]; delete piv[from]; E.write(ch, 'pivots', piv); changed.push('pivots'); }
   const poses = E.read(ch, 'poses');
   let pc = false;
   for (const e of Object.values(poses)) if (e.parts && e.parts[from]) { e.parts = renameKeys(e.parts, { [from]: to }); pc = true; }
@@ -107,7 +98,7 @@ function rewriteEdits(ch, from, to, cfgFile = null) {
   for (const g of Object.values(ex)) for (const [o, ps] of Object.entries(g.options || {})) if (ps.includes(from)) { g.options[o] = ps.map((p) => (p === from ? to : p)); ec = true; }
   if (ec) { E.write(ch, 'expressions', ex); changed.push('expressions.json'); }
   const lab = E.read(ch, 'labels');
-  if (lab[from]) { lab[to] = lab[from]; delete lab[from]; E.write(ch, 'labels', lab); changed.push('labels.json'); }
+  if (lab[from]) { lab[to] = lab[from]; delete lab[from]; E.write(ch, 'labels', lab); changed.push('labels'); }
   // Limb choices for motion capture: {view: {part: role}}.
   const lf = path.join(path.dirname(ch.rig), 'edits', 'limbs.json');
   try {
@@ -132,7 +123,7 @@ function rewriteEdits(ch, from, to, cfgFile = null) {
       const m = k.match(/^(.*?)(-\d+)?$/);
       if (m[1] === from) { pa.paths[to + (m[2] || '')] = pa.paths[k]; delete pa.paths[k]; pc = true; }
     }
-    if (pc) { E.write(ch, 'paint', pa); changed.push('paint.json'); }
+    if (pc) { E.write(ch, 'paint', pa); changed.push('paint'); }
   }
   return changed;
 }
@@ -182,7 +173,7 @@ function rename(cfg, ch, from, to) {
   } else {
     if (to === p.orig) delete map[p.orig]; else map[p.orig] = to;
     write(charDir, map);
-    files.push('names.json');
+    files.push('names');
     // Parts added in the studio under this part keep finding it.
     let touched = PE.renameIn(pe, from, to);
     for (const x of Object.values(pe.parts)) {
@@ -207,7 +198,7 @@ function rename(cfg, ch, from, to) {
 function check(ch) {
   const charDir = path.dirname(ch.rig);
   let map;
-  try { map = read(charDir); } catch (e) { return [`edits/names.json is not valid JSON: ${e.message}`]; }
+  try { map = read(charDir); } catch (e) { return [`its renamed parts aren't valid JSON: ${e.message}`]; }
   if (!Object.keys(map).length) return [];
   const PE = require('./partedits');
   const raw = JSON.parse(fs.readFileSync(ch.rig, 'utf8'));
@@ -219,10 +210,10 @@ function check(ch) {
   const out = [];
   const finals = names.map((n) => map[n] || n);
   for (const [a, b] of Object.entries(map)) {
-    if (!names.includes(a)) out.push(`edits/names.json: "${a}" isn't a part of ${ch.name} any more (draw.py changed?)`);
-    if (!VALID.test(String(b))) out.push(`edits/names.json: "${b}" isn't a valid part name`);
-    if (finals.filter((n) => n === b).length > 1) out.push(`edits/names.json: "${b}" is used by two parts`);
-    if (views.includes(b) || views.some((v) => `${v}Flip` === b)) out.push(`edits/names.json: "${b}" is a view's name`);
+    if (!names.includes(a)) out.push(`renamed parts: "${a}" isn't a part of ${ch.name} any more (draw.py changed?)`);
+    if (!VALID.test(String(b))) out.push(`renamed parts: "${b}" isn't a valid part name`);
+    if (finals.filter((n) => n === b).length > 1) out.push(`renamed parts: "${b}" is used by two parts`);
+    if (views.includes(b) || views.some((v) => `${v}Flip` === b)) out.push(`renamed parts: "${b}" is a view's name`);
   }
   return out;
 }

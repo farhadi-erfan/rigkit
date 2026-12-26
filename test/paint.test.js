@@ -54,8 +54,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rigkit-paint-'));
 fs.cpSync(ROOT, tmp, { recursive: true, filter: (f) => !/[/\\](\.git|node_modules|\.rigkit|rigkit-verify|rigkit-render)([/\\]|$)/.test(f) });
 for (const d of fs.readdirSync(path.join(tmp, 'examples'))) fs.rmSync(path.join(tmp, 'examples', d, 'edits'), { recursive: true, force: true });
 const rk = (...args) => { const r = spawnSync(process.execPath, [path.join(tmp, 'bin', 'rigkit.js'), ...args], { cwd: tmp, encoding: 'utf8' }); return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') }; };
-const paintFile = path.join(tmp, 'examples', 'cat', 'edits', 'paint.json');
-const saved = () => JSON.parse(fs.readFileSync(paintFile, 'utf8'));
+const paintFile = path.join(tmp, 'examples', 'cat', 'edits', 'parts.json'); // its "paint" section
+const saved = () => JSON.parse(fs.readFileSync(paintFile, 'utf8')).paint;
 try {
   let r = rk('parts', 'cat', 'paints');
   assert.ok(r.ok && /no paint edits/.test(r.out), r.out);
@@ -105,7 +105,7 @@ try {
 
   // A rename carries the paint with the part.
   r = rk('parts', 'cat', 'rename', 'sTorso', 'sBody');
-  assert.ok(r.ok && /paint\.json/.test(r.out), r.out);
+  assert.ok(r.ok && /paint/.test(r.out), r.out);
   assert.ok(saved().paths.sBody && !saved().paths.sTorso, JSON.stringify(saved().paths));
 
   // Cleared one at a time: the file goes with the last one.
@@ -113,7 +113,7 @@ try {
   assert.ok(r.ok && /back as drawn/.test(r.out), r.out);
   r = rk('parts', 'cat', 'palette', from, '--clear');
   assert.ok(r.ok && /back to itself/.test(r.out) && /no paint edits left/.test(r.out), r.out);
-  assert.ok(!fs.existsSync(paintFile), 'no paint edits left: the file goes');
+  assert.ok(!fs.existsSync(paintFile) || !JSON.parse(fs.readFileSync(paintFile, 'utf8')).paint, 'no paint edits left: the section goes');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -1108,9 +1108,11 @@ A placed scenario plays its characters, effects, captions and sounds inside the 
   - Commands and agent tools accept a label wherever they take a key, when only one thing has that label.
   - An empty label (`""`) goes back to the one made from the key ("walkTired" shows as "Walk tired").
 - **Changing a key** is rare and on purpose: `rigkit rekey state pip wave wave-hello` rewrites every file that uses it (poses, scenarios, behaviors, expressions, part edits, labels).
-  - Works for parts, animations, expressions and options made in the studio, scenarios, actors and behavior nodes.
-  - Keys from the project's code (its preset or `rigkit.config.js`) can't change, and a character's key changes once characters live inside the project file. Give those a label instead.
+  - Works for characters, parts, animations, expressions and options made in the studio, scenarios, actors and behavior nodes.
+  - A character's key (`rigkit rekey character pip hero`, or Rename… in the studio's Project tab) moves its folder, rig, drawing code, `rigkit.config.js` line and built file, and rewrites the scenarios, behaviors, project settings and versions that name it. In a project file it's one change in the history, so one undo takes it back.
+  - Keys from the project's code (its preset or `rigkit.config.js`) can't change: give those a label instead.
   - App code that uses the old key won't follow.
+- **One parts document per character:** `edits/parts.json` holds everything about its parts by key: hand edits, drawing order, parts the drawing code calls something else (`names`), labels, joint pivots and paint. Older projects' separate `names.json`, `labels.json`, `pivots.json` and `paint.json` are read as they are and folded in the next time any of it is saved.
 - **Agents:** the `rigkit_labels` tool (list, label, rekey).
 - **Parts follow the drawing code:** when a character's drawing code changes, its parts are drawn again. Parts edited by hand keep their edits, and Reattach to the drawing (in Parts) makes one follow the code again.
   - **When:** saving the code while the studio is open redraws right away, and `rigkit build` redraws a character whose code changed. `rigkit parts <char> redraw` does it by hand, and `rigkit build --no-redraw` skips it.
