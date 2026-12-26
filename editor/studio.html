@@ -1192,7 +1192,7 @@ function tick() {
   const f = A.t * st.frames;
   $('aTime').textContent = `frame ${f.toFixed(0)} / ${st.frames} · ${(f / 60).toFixed(2)} s`;
   const ph = $('playhead'); if (ph) ph.style.left = LABW + A.t * st.frames * A.zoom + 'px';
-  document.querySelectorAll('select[data-gshape]').forEach((s) => { const g = grpOf(s.dataset.gshape); if (g && document.activeElement !== s) s.value = grpAt(g, A.t); });
+  document.querySelectorAll('select[data-gshape]').forEach((s) => { const g = grpOf(s.dataset.gshape); if (g && document.activeElement !== s) s.value = grpPick(g); });
   drawStage();
   for (const h of document.querySelectorAll('#tab-animate .hot[data-chan]:not(.drag)')) h.textContent = fmt(PR.show(propOf(h.dataset.chan), valueNow(h.dataset.part, h.dataset.chan)));
   for (const c of document.querySelectorAll('#tab-animate .pctl[data-prop]')) {
@@ -2089,7 +2089,7 @@ function exprRows(p) {
   return `<div class="group">Expressions · ${esc(A.state)}</div>` + gs.map((g) => {
     const ks = grpKeys(g), name = g.variant ? `${labelOf(g.name)} shape` : exprLabel(g.name);
     const onKey = (ks || []).some((k) => nearT(k.t, A.t));
-    return `<div class="prow"><span class="pctl${((D.edits.poses[A.state] || {}).switches || {})[g.name] ? ' ed' : ''}"><button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? 'Animated: each shape you pick keys it at the playhead. Click to hold one shape instead' : 'One shape through this animation. Click to animate it'}">⏱</button><span class="pname">${esc(name)}</span><select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option value="${esc(o)}"${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(optLabel(g.name, o))}</option>`).join('')}</select>${ks ? ` <button class="b kdia${onKey ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at frame ${Math.round(A.t * F)}">◆</button>` : ''}</span></div>`;
+    return `<div class="prow"><span class="pctl${((D.edits.poses[A.state] || {}).switches || {})[g.name] ? ' ed' : ''}"><button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? 'Animated: each shape you pick keys it at the playhead. Click to hold one shape instead' : 'One shape through this animation. Click to animate it'}">⏱</button><span class="pname">${esc(name)}</span><select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${grpOpts(g)}</select>${ks ? ` <button class="b kdia${onKey ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at frame ${Math.round(A.t * F)}">◆</button>` : ''}</span></div>`;
   }).join('');
 }
 $('aProps').addEventListener('click', (ev) => {
@@ -2472,7 +2472,7 @@ $('libLimbs').onclick = async () => {
   const box = document.createElement('div');
   box.className = 'rk-limbs';
   box.innerHTML = `<style>
-      .rk-limbs { width: min(480px, 80vw); }
+      .rk-limbs { width: min(480px, 80vw); max-width: 100%; white-space: normal; }
       .rk-limbs .row { margin: 8px 0 0; }
       .rk-limbs .list { overflow-y: auto; overflow-x: hidden; max-height: 52vh; margin: 8px 0; }
       .rk-limbs .r { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
@@ -2535,6 +2535,26 @@ $('libFileIn').onchange = async () => {
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && LIB.open && !document.querySelector('dialog[open]') && e.target.closest && e.target.closest('#aLib')) { e.preventDefault(); libOpen(false); } });
 
 // ---- copy a state to other characters, and colour variants -----------------------
+// Two-sided hands: a palm and a back per arm, turning with the forearm.
+async function handsDialog() {
+  const who = cur.name;
+  if (!D || !D.switches) { try { await loadChar(); } catch (e) { /* asked again below */ } }
+  const has = ((D && D.switches) || []).some((g) => g.name === 'handL' || g.name === 'handR');
+  const act = async (args, said) => {
+    try {
+      await editCmd({ tool: 'parts', character: who, json: true, args });
+      await run('build', { character: who }, async () => { D = null; });
+      if (cur && cur.name === who) { $('partsFrame').contentWindow.location.reload(); await reloadChar(); }
+      toast(said);
+    } catch (e) { toast(e.message.replace(/^rigkit:\s*/, '')); }
+  };
+  if (has) {
+    if (await UI.confirm('Take the two-sided hands out?', `${who}'s arms go back to how they were drawn. Animations that picked a palm or a back lose that choice. A version is saved first.`, { ok: 'Take them out', danger: true })) await act(['hands', 'remove'], 'The hands are out.');
+    return;
+  }
+  const v = await UI.form({ title: 'Two-sided hands', intro: 'Each arm gets a hand with a palm and a back, in the arm\u2019s own colours and line. The back shows when the arm hangs and the palm when it\u2019s raised; an animation can pick a side in Animate. You can redraw, move and recolour them like any part.', ok: 'Draw them', fields: [{ k: 'size', label: 'Size', value: '1', options: [['0.7', 'Small'], ['1', 'Usual'], ['1.3', 'Large'], ['1.7', 'Very large']] }] });
+  if (v) await act(['hands', '--size', v.size], 'Hands drawn. Raise an arm in Animate to see the palm.');
+}
 const editCmd = async (body) => { const r = await fetch(U('/studio/edit-cmd'), { method: 'POST', body: JSON.stringify(body) }); const j = await r.json().catch(() => ({ error: r.statusText })); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j.out; };
 const escH = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -3315,6 +3335,7 @@ addEventListener('message', (ev) => {
 // in it right away (no separate Build), then tell the Parts tab.
 addEventListener('message', (ev) => {
   if (ev.source === $('partsFrame').contentWindow && ev.data && ev.data.rigkit === 'colors' && cur && !cur.noConfig) { colorsDialog(cur.name); return; }
+  if (ev.source === $('partsFrame').contentWindow && ev.data && ev.data.rigkit === 'hands' && cur && !cur.noConfig) { handsDialog(); return; }
   if (ev.source !== $('partsFrame').contentWindow || !ev.data || ev.data.rigkit !== 'parts-saved' || !cur || cur.noConfig) return;
   const tell = (ok, error) => $('partsFrame').contentWindow.postMessage({ rigkit: 'parts-applied', ok, error }, '*');
   run('build', { character: cur.name }, async () => { D = null; }).then((ok) => tell(!!ok, ok ? null : 'see the Build tab'));
@@ -3399,8 +3420,20 @@ function grpSave(g, val) {
   return saveEdits({ poses, inputs: D.edits.inputs });
 }
 const frameT = (t) => Math.round(t * stateOf().frames) / stateOf().frames;
+// What the picker shows: the shape at the playhead, or that the hand turns with its arm.
+const grpPick = (g) => (g.turns && ((D.edits.poses[A.state] || {}).switches || {})[g.name] === undefined ? '__auto' : grpAt(g, A.t));
+const grpOpts = (g) => (g.turns ? `<option value="__auto"${grpPick(g) === '__auto' ? ' selected' : ''}>Follows the arm</option>` : '') + g.options.map((o) => `<option value="${esc(o)}"${o === grpPick(g) ? ' selected' : ''}>${esc(optLabel(g.name, o))}</option>`).join('');
+// Back to following it.
+function grpAuto(g) {
+  const poses = JSON.parse(JSON.stringify(D.edits.poses || {})), e = poses[A.state];
+  if (!e || !e.switches || e.switches[g.name] === undefined) return timeline();
+  delete e.switches[g.name];
+  if (!Object.keys(e.switches).length) delete e.switches;
+  return saveEdits({ poses, inputs: D.edits.inputs });
+}
 // A new shape at the playhead: a key when the Shape is animated (or Auto-key is on), else held through the state.
 function grpSet(g, option) {
+  if (option === '__auto') return grpAuto(g);
   const ks = grpKeys(g);
   if (!ks && !A.autokey) return grpSave(g, option);
   const t = frameT(A.t), base = ks || [{ t: 0, v: grpAt(g, 0) }];
@@ -3433,7 +3466,7 @@ function groupRows(l, W) {
   }).join('');
   const dias = (ks || []).map((k) => `<g data-gt="${k.t}" style="cursor:pointer"><rect class="dia${nearT(k.t, A.t) ? ' sel' : ''}" x="${k.t * W - 5}" y="8" width="10" height="10" transform="rotate(45 ${k.t * W} 13)"><title>frame ${Math.round(k.t * F)}: ${esc(k.v)}</title></rect></g>`).join('');
   const sw = `<button class="sw${ks ? ' on' : ''}" data-gsw="${esc(g.name)}" aria-pressed="${!!ks}" title="${ks ? `Animated: each shape you pick keys it at the playhead. Click to hold one shape (the one at the playhead) through ${esc(A.state)}` : `One shape through ${esc(A.state)}. Click to animate it: then each pick keys a shape at the playhead${A.autokey ? ' (Auto-key is on: picks key already)' : ''}`}">⏱</button>`;
-  const sel = `<select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${g.options.map((o) => `<option value="${esc(o)}"${o === grpAt(g, A.t) ? ' selected' : ''}>${esc(optLabel(g.name, o))}</option>`).join('')}</select>`;
+  const sel = `<select data-gshape="${esc(g.name)}" aria-label="${esc(name)} at the playhead"${D.preview ? ' disabled' : ''}>${grpOpts(g)}</select>`;
   const ts = (ks || []).map((k) => k.t);
   const nav = ks ? `<span class="knav"><button data-ggo="${esc(g.name)}|-1" title="Previous key"${PR.prevKey(ts, A.t, F) === undefined ? ' disabled' : ''}>◀</button><button class="kdia${ts.some((t) => nearT(t, A.t)) ? ' on' : ''}" data-gtog="${esc(g.name)}" title="Add or remove a key at the playhead">◆</button><button data-ggo="${esc(g.name)}|1" title="Next key"${PR.nextKey(ts, A.t, F) === undefined ? ' disabled' : ''}>▶</button></span>` : '<span class="knav"></span>';
   const shapes = g.variant ? '' : `<button class="tw" data-toggle="${esc(l.name)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the shapes of ${esc(name)}" title="Its shapes (${esc(g.options.join(', '))}): open to move or scale one">${open ? '▾' : '▸'}</button>`;

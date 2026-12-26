@@ -244,6 +244,18 @@ function partsCmd(argv) {
     if (!r.ok) throw new Error(r.error);
     return say([`redrew ${ch.name} from its drawing code (parts edited by hand keep their edits)`, ...r.renamed.map((x) => `the drawing's "${x.to}" looks like its old "${x.from}" (${x.uses.join(', ')}): rigkit parts ${ch.name} relink ${x.from} ${x.to} keeps them`)].join('\n'));
   }
+  // Two-sided hands (hands.js): a back and a palm per arm, the side following the forearm.
+  if (sub === 'hands') {
+    const H = require('./hands');
+    if (pos[2] === 'remove') { const r = H.remove(cfg, ch); return out(r, opt.json, () => `took out ${r.removed.join(', ')}`); }
+    if (pos[2] && pos[2] !== true) throw new Error('hands [--size 1.2] [--color "#f6f1e6"], or hands remove');
+    const color = opt.color && opt.color !== true ? String(opt.color) : null;
+    if (color && !/^#[0-9a-f]{3,8}$/i.test(color)) throw new Error('--color: a hex colour like "#f6f1e6"');
+    const size = opt.size !== undefined ? num(opt.size, 'size') : 1;
+    if (!(size >= 0.3 && size <= 3)) throw new Error('--size: 0.3 to 3 times the usual');
+    const r = H.add(cfg, ch, { size, color });
+    return out(r, opt.json, () => `drew ${r.added.join(', ')}\nEach hand is an expression (${Object.keys(r.groups).join(', ')}: back, palm). It turns with the forearm by itself; an animation can pick a side: poses "switches", or the Animate tab.\nRedraw or recolour them like any part. rigkit build puts them in the app.`);
+  }
   if (sub === 'relink') {
     const r = require('./redraw').relink(ch, pos[2], pos[3]);
     return say(`the drawing's "${r.to}" is the part "${r.key}" now: its animation, pivots, labels and edits stay${r.changed.length ? ` (${r.changed.join(', ')})` : ''}. rigkit build puts it in the app.`);
@@ -458,7 +470,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, redraw, relink, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, hands, redraw, relink, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its

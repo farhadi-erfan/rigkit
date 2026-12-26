@@ -100,6 +100,17 @@ rigkit parts villager slot hair --colors "#4a3020,#2f1d12"
 rigkit parts villager slot hair option red "#b8432f,#7a2a1d"
 ```
 
+### Two-sided hands
+
+```
+rigkit parts pip hands [--size 1.2] [--color "#f6f1e6"]   # a back and a palm on every arm, in every view
+rigkit parts pip hands remove
+```
+
+Each hand is an expression (`handL`, `handR`: `back`, `palm`) whose side follows the forearm: the back when the arm hangs, the palm when it's raised, the thumb always on the right side. A side view shows the near hand's back and the far hand's palm. An animation that picks a side (`"switches": {"handL": "palm"}`, or the Animate tab) keeps its pick. They're ordinary parts, so redraw, move or recolour them in Parts. In the studio: **Two-sided hands…** in Parts.
+
+### Colours in the game
+
 In the game, one built character serves a crowd: `npc.setColors({hair: 'red'})`, or `npc.randomColors()` for a random option per slot.
 
 ## Versions

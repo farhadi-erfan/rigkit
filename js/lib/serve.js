@@ -342,7 +342,8 @@ function serve({ root, out, port, page, config, env = [], provider, model, chatP
           const a = JSON.parse((await body(req)) || '{}');
           { send(res, 200, JSON.stringify(N.rename(cfg, ch, String(a.from || ''), a.to)), 'application/json'); return true; }
         }
-        { send(res, 200, JSON.stringify(OPS.layers(cfg, ch)), 'application/json'); return true; }
+        { const L = OPS.layers(cfg, ch); try { const all = require('./naming').all({ cfg, cfgFile: config }, ch.name); L.names = { expressions: Object.fromEntries(all.expression.map((x) => [x.key, x.label])), options: all.option.reduce((o, x) => ((o[x.expression] = o[x.expression] || {})[x.key] = x.label, o), {}) }; } catch (e) { /* the keys, then */ }
+          send(res, 200, JSON.stringify(L), 'application/json'); return true; }
       } catch (e) { { send(res, 400, e.message); return true; } }
     }
   }
@@ -710,9 +711,10 @@ async function studio(req, res, p, configFile, root) {
       if (src.startsWith('upload:')) { const t = src.slice(7); if (!/^[\w.-]+$/.test(t) || !fs.existsSync(path.join(motionDir, t))) throw new Error('that upload has gone: choose the file again'); args[1] = path.join(motionDir, t); }
       else if (args[0] === 'import' || !/^[\w-]+$/.test(src)) throw new Error(args[0] === 'import' ? 'an uploaded animation file' : 'a library clip, a CMU id or an uploaded file');
     }
-    const ok = (a.tool === 'anim' && ['copy', 'from-mocap', 'new-state', 'limbs', 'import'].includes(args[0])) || (a.tool === 'parts' && ['slot', 'slots'].includes(args[0])) || (a.tool === 'rig' && args[0] === 'view' && ['add', 'rm'].includes(args[1]));
-    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy / from-mocap / new-state / limbs / import, parts slot / slots, or rig view add / rm, for a character in the project');
+    const ok = (a.tool === 'anim' && ['copy', 'from-mocap', 'new-state', 'limbs', 'import'].includes(args[0])) || (a.tool === 'parts' && ['slot', 'slots', 'hands'].includes(args[0])) || (a.tool === 'rig' && args[0] === 'view' && ['add', 'rm'].includes(args[1]));
+    if (!ok || !cfg.characters.some((c) => c.name === a.character)) throw new Error('anim copy / from-mocap / new-state / limbs / import, parts slot / slots / hands, or rig view add / rm, for a character in the project');
     if (a.tool === 'anim' && args[0] === 'from-mocap' && args.includes('--apply')) { try { require('./versions').save(path.dirname(configFile), cfg.characters.find((c) => c.name === a.character), { note: `before importing motion into ${args[args.indexOf('--state') + 1] || 'a state'}`, by: 'studio', auto: true }); } catch (e) { /* nothing to save yet */ } }
+    if (a.tool === 'parts' && args[0] === 'hands') { try { require('./versions').save(path.dirname(configFile), cfg.characters.find((c) => c.name === a.character), { note: args[1] === 'remove' ? 'before taking the hands out' : 'before two-sided hands', by: 'studio', auto: true }); } catch (e) { /* nothing to keep */ } }
     const kit = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
     const r = require('child_process').spawnSync(process.execPath, [kit, a.tool, a.character, ...args, '--config', configFile, ...(a.json ? ['--json'] : [])], { cwd: path.dirname(configFile), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(((r.stderr || r.stdout || '').trim().replace(/^rigkit: /, '')) || 'failed');
@@ -1120,7 +1122,7 @@ async function studio(req, res, p, configFile, root) {
     states,
     // Which parts each input moves (the Animate pane shows an input only on the views it moves).
     inputParts: Object.fromEntries(Object.entries(R.inputs || {}).map(([n, d]) => [n, [...new Set([...(d.toggle ? [...Object.keys(d.toggle.on || {}), ...Object.keys(d.toggle.off || {})] : []), ...(d.blend ? (d.blend.poses || []).flatMap((x) => Object.keys(x || {})) : [])])]])),
-    switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), parts: d.options, variant: OPS.variantList(cfg, ch).some((v) => v.group === name), byState: Object.fromEntries(R.names.map((n) => [n, (setup.states[n] || {})[name] || d.default])) })),
+    switches: Object.entries(setup.switches || {}).map(([name, d]) => ({ name, options: Object.keys(d.options), parts: d.options, ...(d.turn ? { turns: true } : {}), variant: OPS.variantList(cfg, ch).some((v) => v.group === name), byState: Object.fromEntries(R.names.map((n) => { const s = R.states.find((x) => x.name === n); return [n, (s && s.looks && s.looks[name]) || (setup.states[n] || {})[name] || d.default]; })) })),
     // Views copied from a drawn one (Rig adds and removes them).
     copies: Object.fromEntries(Object.entries(require('./views').read(E, ch)).map(([n, e]) => [n, { from: e.from }])),
     edits: { pivots: E.read(ch, 'pivots'), poses: E.read(ch, 'poses'), inputs: E.read(ch, 'inputs'), labels: E.read(ch, 'labels'), paint: E.read(ch, 'paint'), dir: rel(E.dirOf(ch)) },
