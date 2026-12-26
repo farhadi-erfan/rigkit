@@ -96,6 +96,32 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   // Wait for the server to be gone: it may still be writing its working copy.
   await new Promise((ok) => { if (m.exitCode !== null || m.signalCode) return ok(); m.once('exit', ok); m.kill(); });
 
+  // 5. A studio on the file follows it: a change saved into the file itself (an
+  // undo, a merge, an agent working in a copy of its own) is laid out in the
+  // studio's copy and told to its pages within moments, with who saved it.
+  const st = spawn(process.execPath, [BIN, 'editor', proj, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let url = null, so = '';
+  st.stdout.on('data', (d) => { so += d; const m2 = /http:\/\/[^\s]+?\//.exec(so); if (m2 && !url) url = m2[0]; });
+  for (let i = 0; i < 150 && !url; i++) await sleep(100);
+  assert.ok(url, `the studio started: ${so}`);
+  const events = [];
+  const http = require('http');
+  const sse = http.get(url + 'studio/events', (r) => { let b = ''; r.on('data', (d) => { b += d; let k; while ((k = b.indexOf('\n\n')) >= 0) { const line = b.slice(0, k); b = b.slice(k + 2); const m3 = /^data: (.*)$/m.exec(line); if (m3) events.push(JSON.parse(m3[1])); } }); });
+  await sleep(800);
+  const t0 = Date.now();
+  { const q2 = B.open(file), e = q2.get(P), doc = typeof e.data === 'string' ? JSON.parse(e.data) : Buffer.isBuffer(e.data) ? JSON.parse(e.data.toString('utf8')) : e.data;
+    doc.idle.parts.head.rot = [{ t: 0, v: 0 }, { t: 0.5, v: 9 }, { t: 1, v: 0 }];
+    q2.put(P, JSON.stringify(doc, null, 2) + '\n', { by: 'agent', base: e.rev }); }
+  let got = null;
+  for (let i = 0; i < 60 && !got; i++) { await sleep(100); got = events.find((e) => e.files && e.files.some((f) => f.endsWith('edits/poses.json'))); }
+  assert.ok(got, `the studio heard of it: ${JSON.stringify(events)}`);
+  assert.deepStrictEqual(got.by, ['agent'], JSON.stringify(got));
+  assert.ok(Date.now() - t0 < 2500, `within moments (${Date.now() - t0} ms)`);
+  const keyed = JSON.parse(fs.readFileSync(path.join(work, P), 'utf8')).idle.parts.head.rot;
+  assert.ok(keyed.some((k) => k.v === 9), 'laid out in the studio\u2019s copy');
+  sse.destroy();
+  await new Promise((ok) => { if (st.exitCode !== null || st.signalCode) return ok(); st.once('exit', ok); st.kill(); });
+
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   console.log('workcopy: ok');
   process.exit(0);

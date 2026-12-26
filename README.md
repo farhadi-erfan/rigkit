@@ -1174,6 +1174,7 @@ rigkit barare art.barare unpack ./out   # lay it out as files again
 - **Working on it:** in a folder with a project file, every command, the studio (`rigkit editor`) and the agent server (`rigkit mcp`) work on it.
   - They use a working copy in `.rigkit/work` beside the file: rigkit's drawing step, builds and renderer need real files.
   - What changes there is saved back into the project file: after each command, and a moment after each change while the studio or the agent server runs.
+  - The studio and the agent server also follow the project file: a change saved into it elsewhere (an undo, a merge, an agent working in its own copy) shows up in the studio within a second, with who made it.
   - Changes made in the project file elsewhere come back into the copy.
   - If a folder has several project files, pick one with `--project <file>`.
 - **rigkit's working state** (agent tasks, chat, versions, the change log) is kept inside the project file too, in its own tables.
