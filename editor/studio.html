@@ -3920,6 +3920,12 @@ async function catchUp() {
   if (tab === 'rig' && !$('jSave').disabled) return;
   if (tab === 'rig' || tab === 'animate') { D = null; await show(tab); }
 }
+// Who saved a change laid out from the project file (follow.js), in words.
+function byWords(by) {
+  const w = { studio: 'in another studio window', agent: 'by your agent', mcp: 'by your agent', cli: 'by a command', undo: 'by an undo', back: 'by going back in the history', merge: 'by a merge' };
+  const said = [...new Set((by || []).map((b) => w[b]).filter(Boolean))];
+  return said.length ? said.join(' and ') : 'from outside the studio';
+}
 async function onLive(ev) {
     let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
     if (msg.agent) return agentLive(msg.agent);
@@ -3944,7 +3950,7 @@ async function onLive(ev) {
     if (behaviorFile && files.includes(behaviorFile) && window.behaviorReload) { if (!window.behaviorReload()) notes.push('the behavior has unsaved changes here, so it wasn\'t reloaded: saving keeps yours over the new one'); }
     // A change that met your unsaved work: always say so, even while the agent works.
     if (notes.length && AGL && AGL.working) toast(`Your agent changed ${cur ? cur.name : 'this character'} while you have unsaved work: ${notes.join('; ')}`);
-    else if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated from outside the studio: ${fileWords(files)}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
+    else if ((mine || (behaviorFile && files.includes(behaviorFile))) && !(AGL && AGL.working)) toast(`Updated ${byWords(msg.by)}: ${fileWords(files)}${notes.length ? ' (' + notes.join('; ') + ')' : ''}`);
 }
 // A change from the project's change log (actions.js), made here, in another
 // studio, or by an agent over MCP: every page shows it, and the studio follows

@@ -647,13 +647,28 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
     try { tell(WC.sync(file, { by: cmd })); } catch (e) { console.error('rigkit:', e.message); process.exit(1); }
     if (at) args[args.indexOf(at)] = work; else if (['editor', 'mcp'].includes(cmd)) args.splice(1, 0, work);
     else if (!args.includes('--config')) args.push('--config', path.join(work, 'rigkit.config.js'));
-    let busy = false;
-    const save = () => { if (busy) return; busy = true; try { tell(WC.sync(file, { by: cmd === 'editor' ? 'studio' : cmd === 'mcp' ? 'agent' : 'cli' })); } catch (e) { console.error('rigkit: saving into', path.basename(file), 'failed:', e.message); } finally { busy = false; } };
+    // Saving: the working copy's changes go into the file, and what changed in
+    // the file elsewhere comes out (told to the studio's pages, follow.js).
+    const F = require('../js/lib/follow'), B = require('../js/lib/barare');
+    let busy = false, logAt = 0;
+    try { logAt = F.end(B.open(file)); } catch (e) { /* read when first saved */ }
+    const save = () => {
+      if (busy) return; busy = true;
+      try {
+        const p = B.open(file), who = F.after(p, logAt).by;
+        const r = WC.sync(file, { by: cmd === 'editor' ? 'studio' : cmd === 'mcp' ? 'agent' : 'cli' });
+        tell(r);
+        logAt = F.end(p);
+        const out = [...r.written, ...r.deleted];
+        if (out.length) F.bus.emit('laid-out', { files: out.map((rel) => path.join(work, ...rel.split('/'))), by: who });
+      } catch (e) { console.error('rigkit: saving into', path.basename(file), 'failed:', e.message); } finally { busy = false; }
+    };
     process.on('exit', save);
     for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
-    // The studio and an agent's server keep running: save each change as it's
-    // written (a moment after the last write), and check every few seconds for
-    // changes made in the project file elsewhere.
+    // The studio and an agent's server keep running: each change written here
+    // is saved a moment after the last write, and the file's change log is
+    // watched, so a change saved elsewhere (a command, an agent, another
+    // studio, an undo) is laid out here within half a second.
     if (['editor', 'mcp'].includes(cmd)) {
       let soon = null;
       try {
@@ -661,8 +676,9 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
           if (!name || /(^|[\\/])(\.rigkit|rigkit-build|node_modules)([\\/]|$)|\.mine$|\.tmp$/.test(String(name))) return;
           clearTimeout(soon); soon = setTimeout(save, 250);
         }).unref();
-      } catch (e) { /* no file watching here: the timer below still saves */ }
-      setInterval(save, 3000).unref();
+      } catch (e) { /* no file watching here: the slower save below still catches the copy's changes */ }
+      setInterval(() => { try { if (F.end(B.open(file)) > logAt) save(); } catch (e) { /* the file is busy: next time */ } }, 400).unref();
+      setInterval(save, 15000).unref(); // the copy's changes, should a write slip past the watcher
     }
   }
 }

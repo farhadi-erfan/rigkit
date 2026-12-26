@@ -150,6 +150,19 @@ function liveEvents(root, config, onChange, agentRoot = root) {
       });
     }
   };
+  // Files to tell the pages about: {files, by?} (by: who saved them elsewhere).
+  const tellFiles = (changed, by) => {
+    if (onChange) onChange(changed);
+    redrawChanged(changed);
+    const msg = `data: ${JSON.stringify({ files: changed.map((f) => path.relative(root, f).split(path.sep).join('/')), ...(by && by.length ? { by } : {}) })}\n\n`;
+    for (const res of clients) res.write(msg);
+  };
+  // A project file's changes laid out here (follow.js): told at once, not at the next look.
+  require('./follow').bus.on('laid-out', ({ files, by }) => {
+    if (!clients.size) return;
+    tellFiles(files, by);
+    last = watched();
+  });
   const tick = () => {
     const ch = A.since(agentRoot, logAt);
     logAt = ch.offset;
@@ -159,12 +172,7 @@ function liveEvents(root, config, onChange, agentRoot = root) {
       const changed = [];
       for (const [f, t] of now) if (last.get(f) !== t) changed.push(f);
       for (const f of last.keys()) if (!now.has(f)) changed.push(f);
-      if (changed.length) {
-        if (onChange) onChange(changed);
-        redrawChanged(changed);
-        const msg = `data: ${JSON.stringify({ files: changed.map((f) => path.relative(root, f).split(path.sep).join('/')) })}\n\n`;
-        for (const res of clients) res.write(msg);
-      }
+      if (changed.length) tellFiles(changed);
     }
     last = now;
     const { a, key } = agentNow();

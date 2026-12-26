@@ -245,8 +245,12 @@ that uses rigkit today:
      left alone; undoing an undo redoes it), or take the whole project back to
      just after an edit; both are new edits. `rigkit history`, the studio's
      History window and the `rigkit_history` agent tool.
-   - Still to do: following `changes` directly instead of through the working
-     copy.
+   - Following `changes` (done, js/lib/follow.js): the studio and an agent's
+     server watch the file's change log twice a second; a change saved into
+     the file elsewhere (an undo, a merge, an agent's own copy, another
+     machine's save) is laid out in their working copy at once and told to the
+     studio's pages with who saved it. A full save every 15 seconds stays as a
+     fallback for writes the file watcher misses.
 3. **Exchange and history.** Done so far: `.ezati` (export and import by body role, CLI, studio Share… and drop, agent tool through `rigkit_anim`); BVH export (`rigkit anim <char> export <state> --bvh`, studio Share… for 3D tools; it reads back through rigkit's own BVH import); `.ayish` (limb choices by view, matched by view name or kind; CLI, studio and drop); `.modiri` (one behavior; its character plays as the target, `--map` for others; CLI, Behavior tab and drop); scenarios inside scenarios and `.hatami` (with or without characters; left-out characters come in as stand-ins: the starter figure under their key, playing the scenario's animations from a `.ezati` inside the file). Git: `rigkit git setup` (textconv and a merge driver; clashes chosen with `rigkit git take`); the working copy's notes moved out of the project file into `.rigkit/copies.sqlite`, so switching branches can't save an old branch over a new one. The files view: `rigkit files open|status|save|close` and `rigkit_files` (save checks parse, drawing and build in a throwaway copy, then merges by revision).
    `.modiri` (behaviors as their own documents),
    `.hatami` (sequences inside sequences, placeholders), `.ezati` (animations
