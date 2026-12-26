@@ -66,7 +66,9 @@
   }
 
   // ---- windows --------------------------------------------------------------------------
-  // win({title, body (text or a Node), buttons: [{label, value, primary, danger}], wide, check})
+  // win({title, body (text or a Node), buttons: [{label, value, primary, danger, plain}], wide, check})
+  // plain: the default button (Enter) drawn as a plain one, for a window whose
+  // only button is Close: closing is not the action that moves the work on.
   // -> Promise of the button's value (undefined on Esc / the close button).
   // check(value, dialog): before the primary button closes the window; a string
   // keeps it open and shows as the window's error line.
@@ -84,7 +86,7 @@
       let out;
       const close = (v) => { out = v; d.close(); };
       for (const k of buttons) {
-        const x = document.createElement('button'); x.type = 'button'; x.className = 'b' + (k.primary ? ' primary' : '') + (k.danger ? ' danger' : '');
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'b' + (k.primary && !k.plain ? ' primary' : '') + (k.danger ? ' danger' : '');
         x.textContent = k.label;
         x.onclick = () => {
           const bad = k.primary && check ? check(k.value, d) : null;

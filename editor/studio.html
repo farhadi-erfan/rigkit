@@ -36,7 +36,8 @@
   .sub button:first-child { border-radius: 8px 0 0 8px; }
   .sub button:last-child { border-radius: 0 8px 8px 0; }
   .sub button.on { background: var(--sel); border-color: var(--sel-line); color: var(--ink); font-weight: 650; }
-  #status { color: var(--muted); min-height: 1.2em; }
+  #status { color: var(--muted); min-height: 1.2em; font-size: 12.5px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sacts { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 6px; }
   #status.err { color: var(--err); }
   #configError { background: var(--err-bg); color: var(--err-ink); padding: 6px 14px; font-size: 13px; border-bottom: 1px solid var(--err-line); white-space: pre-wrap; }
   main { flex: 1; min-height: 0; display: flex; }
@@ -168,6 +169,8 @@
   #tab-build .work { flex-direction: column; gap: 10px; }
   #bStatus { flex: 0 1 auto; min-height: 0; max-height: 62%; }
   #bLogBox { flex: 1 1 0; min-height: 140px; }
+  #bLogBox:has(#log.idle) { flex: 0 0 auto; min-height: 0; }
+  #log.idle { flex: none; background: var(--bg); color: var(--muted); font: 12.5px/1.45 system-ui, sans-serif; border: 1px dashed var(--line); }
   #bStatus .bsum { font-weight: 400; text-transform: none; letter-spacing: 0; }
   .bcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
   .bcards:empty { display: none; }
@@ -254,8 +257,6 @@
   header .crumb { opacity: .5; margin: 0 -4px; }
   .asst-group { display: inline-flex; margin-left: auto; }
   .pj { display: flex; flex-direction: column; gap: 10px; width: min(640px, 80vw); white-space: normal; }
-  .pj fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; }
-  .pj legend { font-weight: 600; padding: 0 4px; }
   .pj label { display: flex; gap: 8px; align-items: center; }
   .pj label input:not([type=radio]):not([type=checkbox]), .pj label select { flex: 1; min-width: 0; }
   .pj .row { display: flex; gap: 6px; align-items: center; }
@@ -264,12 +265,16 @@
   .pj .hint { margin: 0; }
   .pj .warn { color: var(--warn-ink); }
   .ver { display: flex; flex-direction: column; gap: 8px; width: min(780px, 82vw); max-width: 100%; white-space: normal; }
-  .ver .vlist { max-height: 34vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+  .ver .vlist { max-height: 34vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
   .ver table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  .ver td { padding: 4px 6px; border-top: 1px solid var(--line); vertical-align: top; }
-  .ver tr.sel-a td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-  .ver tr.sel-b td { background: var(--sel); }
-  .ver .tag { font-size: 11px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--line); margin-left: 4px; }
+  .ver td { padding: 4px 6px; border-top: 1px solid var(--rowline); vertical-align: middle; }
+  .ver td.who { white-space: nowrap; color: var(--muted); }
+  .ver .vlist { background: var(--field); }
+  .ver tr.sel-a td { background: var(--sel); }
+  .ver tr.sel-a td:first-child { box-shadow: inset 3px 0 0 var(--sel-line); }
+  .ver tr.sel-b td { background: var(--tag-bg); }
+  .ver tr.sel-b td:first-child { box-shadow: inset 3px 0 0 var(--blue-ink); }
+  .ver .tag { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--tag-line); background: var(--tag-bg); margin-left: 4px; }
   .ver .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .ver .pair figure { margin: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--stage); text-align: center; }
   .ver .pair img { max-width: 100%; max-height: 300px; }
@@ -342,7 +347,7 @@
   #bEmpty[hidden] { display: none; }
   #bBanner { font-size: 12px; max-width: 90%; text-align: center; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 4px 10px; font-weight: 600; z-index: 2; }
   .bn rect { fill: var(--field); stroke: var(--node-line); stroke-width: 1.5; }
-  .bn.start rect { stroke-width: 3; stroke: var(--ink); }
+  .bn.start rect { stroke-width: 2; stroke: var(--ink); }
   .bn.sel rect { stroke: var(--blue-ink); stroke-width: 3; }
   .bn.live rect { fill: var(--ok-bg); stroke: var(--ok); stroke-width: 3; }
   .bn.bad rect { stroke: var(--err); stroke-dasharray: 5 3; }
@@ -371,6 +376,8 @@
   #bPrev.idle #bStage, #bPrev.idle #bLog { display: none; }
   #bPrev.idle #bCtl { width: auto; flex: 1; display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
   #bPrev.idle #bCtl > * { margin: 0; }
+  #bPrev.idle #bCtl .cgroup { align-items: center; }
+  #bPrev.idle #bCtl .clab { width: auto; padding-top: 0; }
   #bStage { flex: 0 0 200px; display: flex; gap: 6px; align-items: flex-end; justify-content: center; background: var(--stage-bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px; position: relative; }
   #bStage > div { flex: 1; max-width: 130px; text-align: center; font-size: 11px; color: var(--muted); }
   #bStage .bubble { position: absolute; top: 4px; left: 4px; right: 4px; text-align: center; font-weight: 600; color: var(--ink); }
@@ -461,7 +468,8 @@
       <h2 style="margin-top:0">Preview inputs</h2>
       <div id="aInputs"></div>
       <div id="aInputsOff" class="hint" hidden></div>
-      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><span><button class="b" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button> <button class="b" id="aShare" title="Save animations as a file to put on characters in other projects (drop the file on the studio to use it)">Share…</button> <button class="b" id="aNew" title="A new state, starting from one of these">+ New</button></span></div>
+      <div class="row" style="justify-content:space-between;margin:0"><h2 style="margin:0">States</h2><button class="b sm" id="aNew" title="A new state, starting from one of these">+ New</button></div>
+      <div class="sacts"><button class="b sm" id="aImport" title="Browse motion capture clips and play each one on this character as you click it; keep the ones you like. Files too: BVH, FBX, Stick Nodes, Pivot">Motion library</button> <button class="b sm" id="aCopy" title="Copy this state's motion to other characters (the parts they share)">Copy to…</button><button class="b sm" id="aShare" title="Save animations as a file to put on characters in other projects (drop the file on the studio to use it)">Share…</button></div>
       <div id="states" role="listbox" aria-label="States"></div>
       <div class="row" style="margin:6px 0 0;gap:8px;align-items:center"><label class="inp" id="aPlaysOn" hidden title="The view this animation plays on. One made for a view this character doesn't have plays on the nearest one it has.">Plays on <select aria-label="The view this state plays on"></select></label><span class="hint" id="aStandIn" hidden></span><button class="b" id="aRevertState" hidden title="Remove every edit to this state (Undo brings them back)">Revert this state</button></div>
     </aside>
@@ -533,7 +541,7 @@
         <div id="bStage"></div>
         <div id="bLog" aria-live="polite"></div>
         <div id="bCtl">
-          <div class="row" style="margin-top:0"><button class="b primary" id="bRun">▶ Run</button><button class="b" id="bStop" disabled>■ Stop</button><span class="hint" id="bNow"></span></div>
+          <div class="row" style="margin-top:0"><button class="b" id="bRun">▶ Run</button><button class="b" id="bStop" disabled>■ Stop</button><span class="hint" id="bNow"></span></div>
           <div class="trun" title="A test run plays the graph here, without the app: the project's actions (say, runTo, sfx…) don't really run. Each is a stand-in (a stub) that takes this long and then succeeds, or fails if you untick it, so you can follow every path.">Test run: actions take <input type="number" id="bStubMs" value="600" min="0" step="100" aria-label="Actions take (ms)"> ms and <label class="tick"><input type="checkbox" id="bStubOk" checked> succeed</label></div>
           <div class="cgroup"><span class="clab">Events</span><div class="chips" id="bEvents" role="group" aria-label="Fire an event"></div></div>
           <div class="cgroup"><span class="clab">Vars</span><table class="vtab" id="bVars" aria-label="Vars, live"></table></div>
@@ -569,7 +577,7 @@
     </section>
     <section class="panel" id="bLogBox" aria-label="Log">
       <h2>Log <button class="b" id="logClear" title="Clear the log">Clear</button></h2>
-    <pre id="log">Nothing run yet.</pre>
+    <pre id="log" class="idle">Nothing run yet: Build and the other buttons above write what they did here.</pre>
     </section>
   </div></section>
   <aside id="asst" class="dock" hidden aria-label="Assistant">
@@ -640,7 +648,7 @@ function configError(text) {
   if (!n) { n = document.createElement('div'); n.id = 'configError'; n.setAttribute('role', 'alert'); document.querySelector('header').after(n); }
   n.textContent = text;
 }
-function say(t, err) { $('status').textContent = t || ''; $('status').classList.toggle('err', !!err); }
+function say(t, err) { $('status').textContent = t || ''; $('status').title = t || ''; $('status').classList.toggle('err', !!err); }
 
 // ---- characters and tabs ------------------------------------------------------
 async function loadChars() {
@@ -1234,7 +1242,7 @@ function timingTable() {
   const ed = (D.edits.poses[A.state] || {}).parts || {};
   const rows = T.table({ frames: F, parts: st.parts });
   const box = $('tlTable');
-  box.innerHTML = `<div class="wbar"><span class="wtitle">Timing table: ${esc(A.state)}</span><button class="wx" type="button" data-tclose aria-label="Close the timing table" title="Back to the timeline (Esc)">×</button></div><table><thead><tr><th>part</th><th>what</th><th>step</th><th>start (fr)</th><th>duration (fr)</th><th>from</th><th>to</th><th>easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(labelOf(r.part))}</td><td>${esc(chanWord(r.channel))}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(labelOf(r.part))} ${esc(chanWord(r.channel))} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option value="${esc(e)}"${e === r.easing ? ' selected' : ''}>${esc(easeWord(e))}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
+  box.innerHTML = `<div class="wbar"><span class="wtitle">Timing table: ${esc(A.state)}</span><button class="wx" type="button" data-tclose aria-label="Close the timing table" title="Back to the timeline (Esc)">×</button></div><table class="grid"><thead><tr><th>Part</th><th>What</th><th>Step</th><th>Start (fr)</th><th>Duration (fr)</th><th>From</th><th>To</th><th>Easing</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${ed[r.part] && ed[r.part][r.channel] !== undefined ? 'ed' : ''}" data-i="${i}"><td>${esc(labelOf(r.part))}</td><td>${esc(chanWord(r.channel))}</td><td>${r.segment || '–'}</td><td><input type="number" min="0" max="${F}" step="1" data-k="start" value="${r.start}" aria-label="${esc(labelOf(r.part))} ${esc(chanWord(r.channel))} start"></td><td><input type="number" min="1" max="${F}" step="1" data-k="duration" value="${r.duration}" aria-label="duration"></td><td><input type="number" step="any" data-k="from" value="${r.from}" aria-label="from"></td><td><input type="number" step="any" data-k="to" value="${r.to}" aria-label="to"></td><td><select data-k="easing" aria-label="easing">${(T.EASES.includes(r.easing) ? T.EASES : [r.easing, ...T.EASES]).map((e) => `<option value="${esc(e)}"${e === r.easing ? ' selected' : ''}>${esc(easeWord(e))}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` +
     (rows.length ? '' : '<p class="hint">Nothing animates in this state yet: key a part on the timeline, or use + animate another part.</p>') +
     `<p class="hint">Times are frames at 60 fps (${F} in this state). A held value turns into two keys when edited.</p>`;
   box.querySelector('[data-tclose]').onclick = () => $('aTiming').click();
@@ -1988,7 +1996,7 @@ async function openAppearance(part) {
     if (d.swap) appearanceAct(b);
   });
   UI.wireHot(body, { value: hotValue, step: stepOf, fmt: (v) => fmt(v), set: async (h, v) => { const f = await appTarget(h.dataset.file); if (f) await setPaint(f, +h.dataset.pwidth, { width: Math.max(0, +(+v).toFixed(3)) }); renderAppearance(); }, cancel: () => renderAppearance() });
-  await UI.win({ title: `Appearance: ${labelOf(part)}`, body, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  await UI.win({ title: `Appearance: ${labelOf(part)}`, body, wide: true, buttons: [{ label: 'Close', value: true, primary: true, plain: true }] });
   APP = null;
 }
 // The files the window shows: as drawn (every animation), or this state's look.
@@ -2529,8 +2537,8 @@ $('aShare').onclick = async () => {
   const st = stateOf().name, all = D.states.map((s) => s.name);
   const el = document.createElement('div'); el.className = 'pj';
   el.innerHTML = `<p>Save ${escH(cur.name)}'s animations as one file. Drop it on any rigkit studio to put them on the character open there: parts with the same name get the keys, and the rest go by body part (an arm onto an arm).</p>
-    <fieldset><legend>Animations</legend>${all.map((n) => `<label class="tick"><input type="checkbox" value="${escH(n)}"${n === st ? ' checked' : ''}> ${escH(n)}</label>`).join(' ')}
-      <div><button class="b" type="button" id="shAll">All</button></div></fieldset>
+    <fieldset><legend>Animations</legend><div class="ticks">${all.map((n) => `<label class="tick"><input type="checkbox" value="${escH(n)}"${n === st ? ' checked' : ''}> ${escH(n)}</label>`).join('')}</div>
+      <div><button class="b sm" type="button" id="shAll">Pick all</button></div></fieldset>
     <fieldset><legend>For</legend><label class="tick" title="Any rigkit studio: every animation you picked, by body part"><input type="radio" name="shFor" value="rigkit" checked> rigkit</label>
       <label class="tick" title="Blender, game engines and other 3D tools: one animation as a skeleton (the parts as joints of the view it plays on). Stretching and fades stay behind."><input type="radio" name="shFor" value="bvh"> 3D tools (one animation)</label></fieldset>`;
   el.querySelector('#shAll').onclick = () => el.querySelectorAll('fieldset input[type=checkbox]').forEach((x) => { x.checked = true; });
@@ -2551,8 +2559,8 @@ $('aCopy').onclick = async () => {
   if (!others.length) return toast('There are no other characters to copy to.');
   const el = document.createElement('div'); el.className = 'pj';
   el.innerHTML = `<p>${escH(cur.name)}'s <b>${escH(st)}</b> onto other characters: every part they share by name gets its keys. Each one is saved as a version first, so you can undo it.</p>
-    <fieldset><legend>Copy to</legend>${others.map((n) => `<label class="tick"><input type="checkbox" value="${escH(n)}"> ${escH(n)}</label>`).join(' ')}
-      <div><button class="b" type="button" id="cpAll">All</button></div></fieldset>
+    <fieldset><legend>Copy to</legend><div class="ticks">${others.map((n) => `<label class="tick"><input type="checkbox" value="${escH(n)}"> ${escH(n)}</label>`).join('')}</div>
+      <div><button class="b sm" type="button" id="cpAll">Pick all</button></div></fieldset>
     <label>Name it <input id="cpAs" value="${escH(st)}"></label>
     <label class="tick"><input type="checkbox" id="cpReplace"> Replace it where they have one already</label>
     <label>Scale the moves <input id="cpScale" type="number" step="0.05" min="0.1" max="5" value="1" style="width:70px"> <span class="hint">(smaller characters: under 1; rotations stay as they are)</span></label>`;
@@ -2632,7 +2640,7 @@ async function colorsDialog(name) {
     }
   });
   load().catch((e) => { el.innerHTML = `<p class="warn">${escH(e.message)}</p>`; });
-  await UI.win({ title: `${name}: colour variants`, body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  await UI.win({ title: `${name}: colour variants`, body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true, plain: true }] });
 }
 
 // ---- the assistant -----------------------------------------------------------------
@@ -3473,7 +3481,7 @@ function buildCards() {
     const h = document.createElement('h3');
     h.innerHTML = `${esc(title)} <span class="badge ${ok ? 'ok' : 'stale'}">${ok ? 'up to date' : 'needs Build'}</span>`;
     if (c) {
-      const b = document.createElement('button'); b.className = 'b'; b.textContent = `Build ${c.name}`;
+      const b = document.createElement('button'); b.className = 'b sm'; b.textContent = 'Build'; b.title = `Build ${c.name}`;
       b.onclick = () => run('build', { character: c.name }, reloadChar);
       h.append(b);
       h.style.cursor = 'pointer'; h.title = `Switch to ${c.name}`;
@@ -3505,7 +3513,7 @@ function buildHelp() {
   ]);
 }
 $('buildHelp').onclick = buildHelp;
-$('logClear').onclick = () => { $('log').textContent = 'Nothing run yet.'; };
+$('logClear').onclick = () => { $('log').textContent = 'Nothing run yet: Build and the other buttons above write what they did here.'; $('log').classList.add('idle'); };
 addEventListener('keydown', (e) => { if (tab === 'build' && e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); buildHelp(); } });
 // Run one step; the log shows as it goes, and the page catches up after.
 async function run(step, extra = {}, after) {
@@ -3513,7 +3521,7 @@ async function run(step, extra = {}, after) {
   if (!r.ok) return say(await r.text(), true);
   const { job, label } = await r.json();
   $('jobs').textContent = `${label}…`; $('bJobs').textContent = `${label}…`;
-  $('log').textContent = `${label}…\n`;
+  $('log').textContent = `${label}…\n`; $('log').classList.remove('idle');
   for (;;) {
     await new Promise((ok) => setTimeout(ok, 400));
     const j = await (await fetch(U(`/studio/job/${job}`))).json();
@@ -3539,7 +3547,7 @@ async function showPreviews() {
   const list = await (await fetch(U(`/studio/previews/${encodeURIComponent(cur.name)}`))).json();
   const b = document.createElement('div'); b.className = 'previews';
   b.innerHTML = list.map((p) => `<figure><img src="${U(p.url)}?t=${p.at}" alt="${esc(p.name)}"><figcaption class="hint">${esc(p.name)}</figcaption></figure>`).join('') || '<p class="hint">No preview images.</p>';
-  UI.win({ title: `Previews of ${cur.name}`, body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  UI.win({ title: `Previews of ${cur.name}`, body: b, wide: true, buttons: [{ label: 'Close', value: true, primary: true, plain: true }] });
 }
 $('tRive').onclick = async () => {
   const st = await (await fetch(U('/studio/rive-status'))).json();
@@ -3551,7 +3559,7 @@ $('tRive').onclick = async () => {
     <p class="warn">Each export publishes the <code>.riv</code> with your Rive account, which uses your monthly publish allowance (the Free plan allows 50 a month, and adds Rive's watermark).</p>`;
   const go = await UI.win({ title: 'Export to Rive (optional)', body: b, wide: true, buttons: st.ok
     ? [{ label: 'Cancel', value: undefined }, { label: 'Export every character', value: 'all' }, { label: `Export ${cur.name}`, value: 'one', primary: true }]
-    : [{ label: 'Close', value: undefined, primary: true }] });
+    : [{ label: 'Close', value: undefined, primary: true, plain: true }] });
   if (go === 'one') run('rive', { character: cur.name }, reloadChar);
   if (go === 'all') run('rive', {}, reloadChar);
 };
@@ -3590,7 +3598,7 @@ async function projectForm({ first = false, focus = null } = {}) {
     <fieldset id="pjViews"><legend>Views</legend>
       <p class="hint">The views every character is drawn in: new characters start with them and Generate asks for them. An animation made for a view a character lacks plays on the nearest one it has.</p>
       <label>Start from <select id="pjSet">${Object.entries(j.viewSets || {}).map(([k, v]) => opt(k, j.viewSet, esc(v.label))).join('')}${opt('custom', j.viewSet, 'My own list')}</select></label>
-      <table class="pjChars" id="pjViewRows"><thead><tr><th>name</th><th>kind</th><th></th></tr></thead><tbody></tbody></table>
+      <table class="pjChars grid" id="pjViewRows"><thead><tr><th>Name</th><th>Kind</th><th></th></tr></thead><tbody></tbody></table>
       <div class="row" style="margin:4px 0 8px"><button class="b" type="button" id="pjAddView">+ Add a view</button></div>
     </fieldset>
     <details class="pjMore"${req || st.make ? ' open' : ''}><summary>More settings</summary>
@@ -3599,7 +3607,7 @@ async function projectForm({ first = false, focus = null } = {}) {
     </details>`;
   // The characters: a section of its own (they aren't settings: no Save).
   const chEl = document.createElement('section');
-  chEl.innerHTML = `<h2>Characters</h2><table class="pjChars"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(charLabel(c.character))}</b>${charLabel(c.character).toLowerCase() !== c.character.replace(/-/g, ' ') ? ` <span class="hint" title="Its key: what the app and the project's files use">${esc(c.character)}</span>` : ''}</td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td style="white-space:nowrap"><button class="b" type="button" data-ren="${esc(c.character)}">Rename…</button> <button class="b" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table>`;
+  chEl.innerHTML = `<h2>Characters</h2><table class="pjChars grid"><tbody>${j.check.map((c) => `<tr data-n="${esc(c.character)}"><td><b>${esc(charLabel(c.character))}</b>${charLabel(c.character).toLowerCase() !== c.character.replace(/-/g, ' ') ? ` <span class="hint" title="Its key: what the app and the project's files use">${esc(c.character)}</span>` : ''}</td>${c.error ? `<td colspan="2" class="warn">can't load: ${esc(c.error)}</td>` : c.state ? `<td colspan="2" class="warn">${c.state === 'not-drawn' ? 'not drawn yet' : 'its rig isn\'t made'}: ${esc(c.note)}</td>` : `<td>${esc(c.views.join(', '))}</td><td class="${c.missing.length ? 'warn' : 'hint'}">${c.missing.length ? 'missing ' + esc(c.missing.join(', ')) : req ? 'all directions' : ''}</td>`}<td class="acts"><button class="b sm" type="button" data-ren="${esc(c.character)}">Rename…</button> <button class="b sm" type="button" data-ver="${esc(c.character)}">Versions</button> <button class="b sm danger" type="button" data-del="${esc(c.character)}">Delete…</button></td></tr>`).join('') || '<tr><td class="hint">No characters yet: + New character… in the list.</td></tr>'}</tbody></table>`;
   const $$ = (q) => el.querySelector(q);
   const mode = () => (el.querySelector('input[name=pjMode]:checked') || {}).value;
   const keyRow = () => {
@@ -3607,7 +3615,7 @@ async function projectForm({ first = false, focus = null } = {}) {
     $$('#pjKey').innerHTML = k.set ? `<p class="hint">✓ ${k.name} is set for this project. <button class="b" type="button" id="pjKeyChange">Replace it…</button></p>` : `<p class="hint">No ${pv === 'openai' ? 'OpenAI' : 'Gemini'} key yet. Make one on their page (your account is billed per image), then paste it here. It's saved with this project, on this computer only, which git ignores, and never shown again.</p>`;
     if (!k.set || $$('#pjKeyChange')) {
       const box = document.createElement('div'); box.className = 'row'; if (k.set) box.style.display = 'none';
-      box.innerHTML = `<button class="b" type="button" id="pjGet">Get a key ↗</button><input id="pjKeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key"><button class="b primary" type="button" id="pjSave">Save key</button>`;
+      box.innerHTML = `<button class="b" type="button" id="pjGet">Get a key ↗</button><input id="pjKeyIn" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key"><button class="b" type="button" id="pjSave">Save key</button>`;
       $$('#pjKey').append(box);
       if (k.set) $$('#pjKeyChange').onclick = () => { box.style.display = ''; $$('#pjKeyChange').hidden = true; $$('#pjKeyIn').focus(); };
       box.querySelector('#pjGet').onclick = () => window.open(k.page, '_blank', 'noopener');
@@ -3632,7 +3640,7 @@ async function projectForm({ first = false, focus = null } = {}) {
   const KINDS = ['front', 'quarter', 'side', 'back', 'down', 'up', 'downQuarter', 'upQuarter'];
   const KLABEL = { front: 'front (facing us)', quarter: 'three-quarter', side: 'side (profile; the other side mirrors it)', back: 'back', down: 'down (top-down, facing us)', up: 'up (top-down, from behind)', downQuarter: 'diagonal, facing us (top-down / isometric)', upQuarter: 'diagonal, from behind (top-down / isometric)' };
   const drawViews = () => {
-    $$('#pjViewRows tbody').innerHTML = views.map((v, i) => `<tr><td><input data-vi="${i}" data-f="name" value="${esc(v.name)}" aria-label="View name" style="width:9em"></td><td><select data-vi="${i}" data-f="kind" aria-label="What the view shows">${KINDS.map((k) => opt(k, v.kind, KLABEL[k])).join('')}</select></td><td>${views.length > 1 ? `<button class="b" type="button" data-rm="${i}" title="Remove this view">Remove</button>` : ''}</td></tr>`).join('');
+    $$('#pjViewRows tbody').innerHTML = views.map((v, i) => `<tr><td><input data-vi="${i}" data-f="name" value="${esc(v.name)}" aria-label="View name" style="width:9em"></td><td><select data-vi="${i}" data-f="kind" aria-label="What the view shows">${KINDS.map((k) => opt(k, v.kind, KLABEL[k])).join('')}</select></td><td>${views.length > 1 ? `<button class="b sm" type="button" data-rm="${i}" title="Remove this view">Remove</button>` : ''}</td></tr>`).join('');
   };
   const setFromRows = () => { const hit = Object.entries(j.viewSets || {}).find(([, v]) => JSON.stringify(v.views) === JSON.stringify(views)); $$('#pjSet').value = hit ? hit[0] : 'custom'; };
   $$('#pjSet').addEventListener('change', () => { const set = (j.viewSets || {})[$$('#pjSet').value]; if (set) { views = set.views.map((v) => ({ ...v })); drawViews(); } });
@@ -3721,7 +3729,7 @@ function variablesSection(j) {
   const kind = { slider: 'slider', switch: 'on/off', toggle: 'on/off', view: 'picks the view' };
   const draw = () => {
     sec.innerHTML = `<h2>Variables</h2><p class="hint">What the game sets on every character (the preview inputs in Animate), from the project and its character kind. Drop the ones this project doesn't use; a character's own come from its edits.</p>` +
-      (j.variables.length ? `<table class="pjChars"><thead><tr><th>name</th><th>kind</th><th>default</th><th>moves</th><th></th></tr></thead><tbody>${j.variables.map((v) => { const off = v.name in dropped; return `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(v.name)}</b></td><td>${esc(kind[v.kind] || v.kind)}</td><td>${esc(v.default)}</td><td>${esc(v.parts.join(', ') || '–')}</td><td><button class="b" type="button" data-var="${esc(v.name)}">${off ? 'Bring back' : 'Drop'}</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="hint">The config defines no variables.</p>');
+      (j.variables.length ? `<table class="pjChars grid"><thead><tr><th>Name</th><th>Kind</th><th>Default</th><th>Moves</th><th></th></tr></thead><tbody>${j.variables.map((v) => { const off = v.name in dropped; return `<tr${off ? ' style="opacity:.55"' : ''}><td><b>${esc(v.name)}</b></td><td>${esc(kind[v.kind] || v.kind)}</td><td>${esc(v.default)}</td><td>${esc(v.parts.join(', ') || '–')}</td><td><button class="b sm" type="button" data-var="${esc(v.name)}">${off ? 'Bring back' : 'Drop'}</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="hint">The config defines no variables.</p>');
   };
   sec.addEventListener('click', async (e) => {
     const n = e.target.dataset && e.target.dataset.var; if (!n) return;
@@ -3760,12 +3768,12 @@ async function historyDialog() {
   const el = document.createElement('div'); el.className = 'ver';
   const when = (at) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   el.innerHTML = `<div class="hint">Every edit to this project, newest first. Undo takes back one edit (undo the undo to redo it). Go back here returns the whole project to just after that edit. Both are new edits, so you can undo them too.</div>
-    <div class="vlist"><table><tbody id="hRows"><tr><td class="hint">Loading\u2026</td></tr></tbody></table></div><div id="hOut" class="hint"></div>`;
+    <div class="vlist"><table class="grid"><tbody id="hRows"><tr><td class="hint">Loading\u2026</td></tr></tbody></table></div><div id="hOut" class="hint"></div>`;
   const q = (s) => el.querySelector(s);
   const load = async () => {
     const j = await (await fetch(U('/studio/history'))).json();
-    q('#hRows').innerHTML = (j.edits || []).map((e, i) => `<tr data-id="${e.id}"><td style="white-space:nowrap">${esc(when(e.at))}</td><td>${esc(e.who[0].toUpperCase() + e.who.slice(1))}</td><td>${esc(editWords(e.paths))}</td>
-      <td style="white-space:nowrap"><button class="b" data-undo="${e.id}" type="button">${e.by === 'undo' ? 'Redo' : 'Undo'}</button>${i ? ` <button class="b" data-back="${e.id}" type="button">Go back here\u2026</button>` : ''}</td></tr>`).join('') || '<tr><td class="hint">No edits yet.</td></tr>';
+    q('#hRows').innerHTML = (j.edits || []).map((e, i) => `<tr data-id="${e.id}"><td class="num">${esc(when(e.at))}</td><td class="who">${esc(e.who[0].toUpperCase() + e.who.slice(1))}</td><td>${esc(editWords(e.paths))}</td>
+      <td class="acts"><button class="b sm" data-undo="${e.id}" type="button">${e.by === 'undo' ? 'Redo' : 'Undo'}</button>${i ? ` <button class="b sm" data-back="${e.id}" type="button">Go back here\u2026</button>` : ''}</td></tr>`).join('') || '<tr><td class="hint">No edits yet.</td></tr>';
   };
   q('#hRows').onclick = async (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
@@ -3781,7 +3789,7 @@ async function historyDialog() {
     } catch (e) { q('#hOut').textContent = `Couldn\u2019t do it: ${e.message}`; b.disabled = false; }
   };
   load().catch((e) => { q('#hRows').innerHTML = `<tr><td class="warn">${esc(e.message)}</td></tr>`; });
-  await UI.win({ title: 'Project history', body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  await UI.win({ title: 'Project history', body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true, plain: true }] });
 }
 
 // A character's versions: click one to compare it (left) with now (right),
@@ -3797,7 +3805,7 @@ async function versionsDialog(name) {
   const byId = (id) => list.find((v) => v.id === id) || {};
   el.innerHTML = `
     <div class="hint">Click a version to see it (left) next to now (right). Shift-click a second one to compare those two.</div>
-    <div class="vlist"><table><tbody id="vRows"><tr><td class="hint">Loading…</td></tr></tbody></table></div>
+    <div class="vlist"><table class="grid"><tbody id="vRows"><tr><td class="hint">Loading…</td></tr></tbody></table></div>
     <div class="row">
       ${D && cur && cur.name === name && D.views.length > 1 ? `<label>View <select id="vView"><option value="">any</option>${D.views.map((v) => `<option value="${esc(v)}">${esc(viewLabel(v))}</option>`).join('')}</select></label>` : ''}
       <label>State <select id="vState">${states.map((s) => `<option>${esc(s)}</option>`).join('') || '<option value="">(the first)</option>'}</select></label>
@@ -3862,7 +3870,7 @@ async function versionsDialog(name) {
     } catch (e) { toast(e.message); }
   };
   load().catch((e) => { q('#vRows').innerHTML = `<tr><td class="warn">${esc(e.message)}</td></tr>`; });
-  await UI.win({ title: `${name}: versions`, body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true }] });
+  await UI.win({ title: `${name}: versions`, body: el, wide: true, buttons: [{ label: 'Close', value: true, primary: true, plain: true }] });
 }
 
 
