@@ -1118,6 +1118,19 @@ function animCmd(argv) {
   }
   // Animations as a shared file (.ezati): its states with each part's body role,
   // so they go on any character with the same body parts (by name, then by role).
+  // One animation as BVH, for 3D tools (bvhout.js): the parts as joints of one view.
+  if (sub === 'export' && opt.bvh) {
+    const st = String(pos[2] || '');
+    if (!st || st.includes(',') || st === 'all') throw new Error('export <state> --bvh out.bvh [--view v]: one animation per file');
+    const r = require('./bvhout').exportBvh(cfg, ch, st, { view: opt.view && opt.view !== true ? String(opt.view) : null });
+    const outFile = path.resolve(opt.bvh === true ? `${ch.name}-${st}.bvh` : String(opt.bvh));
+    fs.writeFileSync(outFile, r.text);
+    const lost = [...new Set(r.dropped.map((d) => d.channel))];
+    return out({ file: outFile, view: r.view, frames: r.frames, joints: r.joints, dropped: r.dropped }, opt.json, () => [
+      `${st} (${r.view} view, ${r.frames} frames at 60 fps, ${r.joints.length} joints) saved to ${rel(outFile)}`,
+      ...(lost.length ? [`note: BVH can't hold ${lost.map((c) => ({ sx: 'stretch across', sy: 'stretch up and down', opacity: 'fades and swaps' }[c] || c)).join(', ')}; ${[...new Set(r.dropped.map((d) => d.part))].join(', ')} play without them`] : []),
+    ].join('\n'));
+  }
   if (sub === 'export') {
     const want = String(pos[2] || '');
     if (!want) throw new Error('export <state,state|all> [--out file.ezati]');
