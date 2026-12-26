@@ -23,7 +23,10 @@ const path = require('path');
 const B = require('./barare');
 
 const KIT = fs.realpathSync(path.join(__dirname, '..', '..'));
-const POINTED = /(^|\/)(rigkit\.config\.js|draw\.py)$/; // the files that name rigkit's code
+// The files that may name rigkit's code: the settings, drawing code, and any
+// script of the project's (helpers the settings require, say). Only paths that
+// lead into rigkit change.
+const POINTED = /\.(js|cjs|py)$/;
 
 // The rigkit a path is inside, if any: its root folder.
 function rigkitRoot(abs) {
@@ -56,15 +59,18 @@ function neutral(rel, text, base) {
     const sub = path.relative(root, path.join(fs.realpathSync(have), ...rest)).split(path.sep).join('/');
     return `${q}rigkit:${sub}${q}`;
   };
-  if (/\.js$/.test(rel)) return text.replace(/require\((['"])([^'"]+)\1\)/g, (m, q, p) => ((p.startsWith('.') || path.isAbsolute(p)) && swap(q, p) ? `require(${swap(q, p)})` : m));
+  if (/\.c?js$/.test(rel)) return text.replace(/require\((['"])([^'"]+)\1\)/g, (m, q, p) => ((p.startsWith('.') || path.isAbsolute(p)) && swap(q, p) ? `require(${swap(q, p)})` : m));
   return text.replace(/(os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*)(['"])([^'"]+)\2/g, (m, head, q, p) => { const s = swap(q, p); return s ? head + s : m; });
 }
 // ...and pointed at the running rigkit, for the working copy.
 function pointed(rel, text) {
   if (!POINTED.test(rel)) return text;
-  return text.replace(/(['"])rigkit:([^'"]*)\1/g, (m, q, sub) => `${q}${path.join(KIT, ...sub.split('/').filter(Boolean)).split(path.sep).join('/')}${q}`);
+  const at = (q, sub) => `${q}${path.join(KIT, ...sub.split('/').filter(Boolean)).split(path.sep).join('/')}${q}`;
+  // Only where neutral() put them: inside require(...) in scripts, after the drawing code's path join in Python.
+  if (/\.c?js$/.test(rel)) return text.replace(/require\((['"])rigkit:([^'"]*)\1\)/g, (m, q, sub) => `require(${at(q, sub)})`);
+  return text.replace(/(os\.path\.join\(os\.path\.dirname\(os\.path\.abspath\(__file__\)\),\s*)(['"])rigkit:([^'"]*)\2/g, (m, head, q, sub) => head + at(q, sub));
 }
-const isText = (rel) => /\.(js|py)$/.test(rel);
+const isText = (rel) => /\.(js|cjs|py)$/.test(rel);
 const toStore = (rel, buf, base) => (POINTED.test(rel) && isText(rel) ? Buffer.from(neutral(rel, buf.toString('utf8'), base), 'utf8') : buf);
 const toCopy = (rel, buf) => (POINTED.test(rel) && isText(rel) ? Buffer.from(pointed(rel, buf.toString('utf8')), 'utf8') : buf);
 
