@@ -244,6 +244,18 @@ function partsCmd(argv) {
     if (!r.ok) throw new Error(r.error);
     return say([`redrew ${ch.name} from its drawing code (parts edited by hand keep their edits)`, ...r.renamed.map((x) => `the drawing's "${x.to}" looks like its old "${x.from}" (${x.uses.join(', ')}): rigkit parts ${ch.name} relink ${x.from} ${x.to} keeps them`)].join('\n'));
   }
+  // Two-sided hands (hands.js): a back and a palm per arm, the side following the forearm.
+  if (sub === 'hands') {
+    const H = require('./hands');
+    if (pos[2] === 'remove') { const r = H.remove(cfg, ch); return out(r, opt.json, () => `took out ${r.removed.join(', ')}`); }
+    if (pos[2] && pos[2] !== true) throw new Error('hands [--size 1.2] [--color "#f6f1e6"], or hands remove');
+    const color = opt.color && opt.color !== true ? String(opt.color) : null;
+    if (color && !/^#[0-9a-f]{3,8}$/i.test(color)) throw new Error('--color: a hex colour like "#f6f1e6"');
+    const size = opt.size !== undefined ? num(opt.size, 'size') : 1;
+    if (!(size >= 0.3 && size <= 3)) throw new Error('--size: 0.3 to 3 times the usual');
+    const r = H.add(cfg, ch, { size, color });
+    return out(r, opt.json, () => `drew ${r.added.join(', ')}\nEach hand is an expression (${Object.keys(r.groups).join(', ')}: back, palm). It turns with the forearm by itself; an animation can pick a side: poses "switches", or the Animate tab.\nRedraw or recolour them like any part. rigkit build puts them in the app.`);
+  }
   if (sub === 'relink') {
     const r = require('./redraw').relink(ch, pos[2], pos[3]);
     return say(`the drawing's "${r.to}" is the part "${r.key}" now: its animation, pivots, labels and edits stay${r.changed.length ? ` (${r.changed.join(', ')})` : ''}. rigkit build puts it in the app.`);
@@ -458,7 +470,7 @@ function partsCmd(argv) {
     }
     throw new Error('expressions: list, add or set-default');
   }
-  throw new Error(`parts: unknown command "${sub}" (list, redraw, relink, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
+  throw new Error(`parts: unknown command "${sub}" (list, hands, redraw, relink, labels, label, paint, palette, paints, paths, path, key, keys, variant, variants, edited, revert, keep, rename, split, parent, move, scale, rotate, mirror, order, shapes, expressions)`);
 }
 
 // parent <part> <new parent> | parent <part> --clear: the part (and its
@@ -966,23 +978,30 @@ function animCmd(argv) {
       fs.writeFileSync(file, JSON.stringify(saved, null, 2) + '\n');
       return out({ from: body.from, views: res }, opt.json, () => res.map((r) => (r.skipped ? `${r.from}: skipped, ${r.skipped}` : `${r.view}${r.view !== r.from ? ` (from ${r.from})` : ''}: ${r.set.length} part${r.set.length === 1 ? '' : 's'} set${r.unknown.length ? `; ${ch.name} has no ${r.unknown.join(', ')}` : ''}`)).join('\n'));
     }
-    if (pos[2] && pos[2] !== true) {
+    const keep = () => { if (saved[view] && !Object.keys(saved[view]).length) delete saved[view]; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(saved, null, 2) + '\n'); };
+    if (pos[2] === 'setup') { // the whole view at once
+      if (!pos[3] || pos[3] === true) throw new Error(`limbs setup <${M.SETUPS.join('|')}> [--view v]`);
+      saved[view] = M.setupLimbs(list, String(pos[3]), saved[view] || {});
+      keep();
+    } else if (pos[2] && pos[2] !== true && /^whole /.test(String(pos[3] || ''))) { // a limb, from its top part down
+      if (!list.some((p) => p.name === pos[2])) throw new Error(`${view} has no part "${pos[2]}" (rigkit anim ${ch.name} limbs --view ${view} lists them)`);
+      saved[view] = { ...(saved[view] || {}), ...M.wholeLimb(list, pos[2], String(pos[3])) };
+      keep();
+    } else if (pos[2] && pos[2] !== true) {
       const part = pos[2], to = pos[3] === undefined || pos[3] === true ? null : String(pos[3]);
       if (!list.some((p) => p.name === part)) throw new Error(`${view} has no part "${part}" (rigkit anim ${ch.name} limbs --view ${view} lists them)`);
-      if (to === null) throw new Error(`limbs ${part} <${M.LIMBS.join('|')}|none|auto>`);
+      if (to === null) throw new Error(`limbs ${part} <${M.LIMBS.concat(M.WHOLE).join('|')}|none|auto>`);
       const v = (saved[view] = saved[view] || {});
       if (to === 'auto') delete v[part];
       else if (to === 'none') v[part] = '';
       else if (M.roleOf(to)) v[part] = name(M.roleOf(to));
       else throw new Error(`"${to}": one of ${M.LIMBS.join(', ')}, none or auto`);
-      if (!Object.keys(v).length) delete saved[view];
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(saved, null, 2) + '\n');
+      keep();
     }
     const auto = M.mapParts(list, {});
     const mine = M.mapParts(list, { map: saved[view] || {} });
-    const rows = list.map((p) => ({ part: p.name, auto: name(auto[p.name]), saved: (saved[view] || {})[p.name], follows: name(mine[p.name]) }));
-    return out({ view, views: vnames, limbs: M.LIMBS, rows }, opt.json, () => `${ch.name} ${view}: which part of a person moves each part (captures and clips)\n` + rows.map((r) => `  ${r.part.padEnd(14)}${(r.follows || '- (keeps its own motion)').padEnd(26)}${r.saved !== undefined ? '(set; auto: ' + (r.auto || 'none') + ')' : ''}`).join('\n') + `\nchange: rigkit anim ${ch.name} limbs <part> <${M.LIMBS.slice(0, 4).join('|')}|...|none|auto> --view ${view}`);
+    const rows = list.map((p) => ({ part: p.name, auto: name(auto[p.name]), saved: (saved[view] || {})[p.name], follows: name(mine[p.name]), parent: p.parent, chain: M.chainOf(list, p.name) }));
+    return out({ view, views: vnames, limbs: M.LIMBS, whole: M.WHOLE, setups: M.SETUPS, rows }, opt.json, () => `${ch.name} ${view}: which part of a person moves each part (captures and clips)\n` + rows.map((r) => `  ${r.part.padEnd(14)}${(r.follows || '- (keeps its own motion)').padEnd(26)}${r.saved !== undefined ? '(set; auto: ' + (r.auto || 'none') + ')' : ''}`).join('\n') + `\nchange: rigkit anim ${ch.name} limbs <part> <${M.LIMBS.slice(0, 4).join('|')}|...|none|auto> --view ${view}`);
   }
   if (sub === 'from-mocap') {
     const M = require('./mocap');

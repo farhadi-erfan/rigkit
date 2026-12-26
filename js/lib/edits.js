@@ -77,6 +77,7 @@ function validate(kind, data) {
     for (const [group, g] of Object.entries(data)) {
       if (!/^\w+$/.test(group)) throw new Error(`expressions: bad group name "${group}"`);
       if (!g || typeof g.options !== 'object') throw new Error(`expressions.${group}.options: {option: [part names]}`);
+      if (g.turn !== undefined && !(Array.isArray(g.turn) && g.turn.every((t) => t && typeof t.part === 'string' && typeof t.tip === 'string' && g.options[t.up] && g.options[t.down]))) throw new Error(`expressions.${group}.turn: [{part, tip, up, down}], up and down options of ${group}`);
       for (const [opt, parts] of Object.entries(g.options)) {
         if (!/^[\w-]+$/.test(opt)) throw new Error(`expressions.${group}: bad option name "${opt}"`);
         if (!Array.isArray(parts) || !parts.every((p) => typeof p === 'string')) throw new Error(`expressions.${group}.options.${opt}: a list of part names`);
@@ -186,8 +187,8 @@ function applyExpressions(setup, ex) {
   for (const [group, g] of Object.entries(ex)) {
     const was = switches[group];
     switches[group] = was
-      ? { ...was, options: { ...was.options, ...g.options } }
-      : { default: g.default || Object.keys(g.options)[0], options: { ...g.options } };
+      ? { ...was, options: { ...was.options, ...g.options }, ...(g.turn ? { turn: g.turn } : {}) }
+      : { default: g.default || Object.keys(g.options)[0], options: { ...g.options }, ...(g.turn ? { turn: g.turn } : {}) };
   }
   return { ...setup, switches };
 }

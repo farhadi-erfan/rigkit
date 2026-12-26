@@ -52,7 +52,8 @@ const call = (v, opts) => (typeof v === 'function' ? v(opts) : v);
 //   switches: {name: {default, options: {option: [part names]}}}
 //             A state shows one option, or keys them over time:
 //             {mouth: 'open'} or {mouth: [{t: 0, v: 'smile'}, {t: 0.5, v: 'open'}]}
-//             (t 0..1; each holds until the next).
+//             (t 0..1; each holds until the next). With "turn" (hands.js) a
+//             state that picks none shows the side a limb's way gives.
 //   inputs:   (opts) => {name: {type, default, blend? | toggle? | views?}}
 //             views: [{view, mirror?}, ...] makes a number input that picks
 //             the view (input value = index), whatever the state; states
@@ -138,6 +139,15 @@ function resolve(rig, setup, opts = {}) {
     inputsOut[name] = e;
   }
 
+  // A part's turn on the stage over a state (its own and its parents' rotations), for groups that turn with a limb.
+  const above = {}, home = {};
+  for (const v of views) { const w = (n, parent) => { if (n.kind !== 'part') return; above[n.name] = parent; home[n.name] = v; n.children.forEach((c) => w(c, n.name)); }; w(rig.views[v], null); }
+  const PR = require('../../editor/props');
+  const turnOf = (def, pose, view) => require('./hands').turnKeys(def.turn, {
+    parts, inView: (p) => home[p] === view,
+    world: (p, t) => { let a = 0; for (let q = p; q; q = above[q]) { const v = (pose[q] || {}).rot; if (v !== undefined) a += PR.valueAt(v, t, 'rot'); } return a; },
+  });
+
   const states = [];
   const used = {}; // part -> Set(channels) keyed by any state
   for (const name of names) {
@@ -161,8 +171,12 @@ function resolve(rig, setup, opts = {}) {
       if (t && t !== part && !pose[t]) { pose[t] = { ...ch }; alias[t] = part; }
     }
     if (!viewByInput) for (const v of views) pose[v] = { opacity: v === view ? 1 : 0 };
+    const looks = {}; // each expression over the state, as keys
     for (const [sw, def] of Object.entries(switches)) {
-      const keys = switchKeys(st[sw], def.default);
+      // A group that turns with a limb (hands.js) picks its own side, unless the state picks one.
+      const turned = def.turn && st[sw] === undefined && !viewByInput ? turnOf(def, pose, view) : null;
+      const keys = switchKeys(turned || st[sw], def.default);
+      looks[sw] = keys.length === 1 ? keys[0].v : keys;
       for (const k of keys) if (!def.options[k.v]) throw new Error(`state "${name}": ${sw} has no option "${k.v}"`);
       const all = new Set(Object.values(def.options).flat());
       for (const p of all) {
@@ -174,7 +188,7 @@ function resolve(rig, setup, opts = {}) {
     }
     for (const [f, leader] of followers) { if (pose[leader]) pose[f] = { ...pose[leader] }; else delete pose[f]; }
     // view: the view it plays on (null when an input picks views); asked: the one it names.
-    states.push({ name, entry, pose, view: viewByInput ? null : view, asked: st.view || null, alias });
+    states.push({ name, entry, pose, view: viewByInput ? null : view, asked: st.view || null, alias, looks });
     for (const [part, ch] of Object.entries(pose)) {
       used[part] = used[part] || new Set();
       for (const c of Object.keys(ch)) used[part].add(c);

@@ -100,6 +100,17 @@ rigkit parts villager slot hair --colors "#4a3020,#2f1d12"
 rigkit parts villager slot hair option red "#b8432f,#7a2a1d"
 ```
 
+### Two-sided hands
+
+```
+rigkit parts pip hands [--size 1.2] [--color "#f6f1e6"]   # a back and a palm on every arm, in every view
+rigkit parts pip hands remove
+```
+
+Each hand is an expression (`handL`, `handR`: `back`, `palm`) whose side follows the forearm: the back when the arm hangs, the palm when it's raised, the thumb always on the right side. A side view shows the near hand's back and the far hand's palm. An animation that picks a side (`"switches": {"handL": "palm"}`, or the Animate tab) keeps its pick. They're ordinary parts, so redraw, move or recolour them in Parts. In the studio: **Two-sided hands…** in Parts.
+
+### Colours in the game
+
 In the game, one built character serves a crowd: `npc.setColors({hair: 'red'})`, or `npc.randomColors()` for a random option per slot.
 
 ## Versions
@@ -943,6 +954,8 @@ rigkit anim cat from-mocap dance.mp4 --state dance --apply          # or straigh
 **After capturing**, the Capture window plays back what was recorded (the webcam recording or the video, the tracked bones over it), with play, pause, scrubbing and loop, so you can check it before **Use it**. **Trim again** (for a webcam recording too) sets a start and end and a crop box round one person, then tracks just that part.
 
 **Limbs.** Which body part of a person (or a clip's skeleton) moves each part is worked out from the parts' names. **Limbs…** in the Motion library changes it per view: a tail can follow an arm, a part can be set to nothing (it keeps its own motion), left and right can be swapped. Changes are kept for every later capture and clip. From the command line: `rigkit anim <char> limbs [--view v]` lists them, `rigkit anim <char> limbs <part> <forearm L|head|none|auto> --view v` changes one.
+
+For other bodies: `limbs <top part> "whole arm R"` gives a tail, a wing or an extra leg a whole limb, the parts below it included; `limbs setup four-legs` has the person's arms move the front legs and their legs the hind ones; `limbs setup swap` turns left and right round; `limbs setup head-body` moves only the head and body (a blob); `limbs setup auto` goes back. The studio has the same: **Body** at the top of the window, and **With the parts below** in each part's list.
 
 **Ask the agent…** (with your agent connected) hands the import to it: it previews the motion, renders a few moments to compare with the person, fixes the view, trimming, options and limbs, and puts it in the state, saying what it changed.
 

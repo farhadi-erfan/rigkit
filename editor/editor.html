@@ -76,7 +76,7 @@
     <button class="b" data-k="KeyF" title="Mirror the selected part left to right (F)">Mirror</button><button class="b" data-k="KeyR" title="Set the selected part's rotation to 0 (R)">No rotation</button>
     <button class="b" data-k="BracketLeft" title="Send the selected part one layer back ([)">Send back</button><button class="b" data-k="BracketRight" title="Bring the selected part one layer forward (])">Bring forward</button>
     <span class="sep"></span>
-    <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button><button class="b" id="colorsBtn" title="Colour variants: name some of this character's colours (hair, robe…) and list other looks; the game picks one per copy">Colour variants…</button>
+    <button class="b" id="hide" title="Hide the selected part to see what's behind it (H); not saved">Hide</button><button class="b" id="showAll" title="Show the parts you hid">Show hidden</button><button class="b" id="colorsBtn" title="Colour variants: name some of this character's colours (hair, robe…) and list other looks; the game picks one per copy">Colour variants…</button><button class="b" id="handsBtn" title="Draw hands with a palm and a back on this character's arms. The side that shows turns with the forearm: the back when the arm hangs, the palm when it's raised.">Two-sided hands…</button>
     <span class="sep"></span>
 
     <button class="b agent" id="askPart" title="Ask the assistant to split a part in two, redraw or recolour parts, or add new ones (a frowning mouth, a winking eye), about the selected part if any. You see a preview first.">✦ Ask the assistant</button>
@@ -215,7 +215,7 @@ function buildGroups() {
   if (tree) Object.values(tree.views || {}).forEach(walk);
   if (!Object.keys(opts).length) box.textContent = 'No alternatives.';
   for (const [g, set] of Object.entries(opts)) {
-    const l = document.createElement('label'); const t = document.createElement('span'); t.textContent = g; l.append(t);
+    const l = document.createElement('label'); const t = document.createElement('span'); t.textContent = (tree && tree.names && tree.names.expressions[g]) || g; l.append(t);
     const s = document.createElement('select');
     if (g === 'view') {
       t.textContent = 'view';
@@ -225,7 +225,7 @@ function buildGroups() {
       l.append(s); box.append(l);
       continue;
     }
-    for (const o of set) s.add(new Option(o, o, false, o === shown[g]));
+    for (const o of set) s.add(new Option((tree && tree.names && (tree.names.options[g] || {})[o]) || o, o, false, o === shown[g]));
     s.onchange = () => { s.blur(); shown[g] = s.value; picked.add(g); if (sel >= 0 && !visible(layout[sel])) sel = -1; draw(); renderLayers(); };
     l.append(s); box.append(l);
   }
@@ -1008,6 +1008,7 @@ $('sourceLink').onclick = (ev) => { if (ch) $('sourceLink').href = U('/source#')
 if (window.top !== window) document.body.classList.add('embedded');
 
 // Colour variants live in the studio (it builds and previews them).
+(() => { const b = document.getElementById('handsBtn'); if (parent === window) { b.hidden = true; return; } b.onclick = () => parent.postMessage({ rigkit: 'hands' }, '*'); })();
 (() => { const b = document.getElementById('colorsBtn'); if (!b) return; if (parent === window) { b.hidden = true; return; } b.onclick = () => parent.postMessage({ rigkit: 'colors' }, '*'); })();
 </script>
 </body>
