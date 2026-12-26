@@ -1,7 +1,8 @@
 // Scenarios inside scenarios, and sharing a scenario as a .hatami: placing one
 // (and refusing loops), what the player makes of it (moved, scaled, shifted,
 // shown only for its stretch), exports carrying the inner ones, and importing
-// with taken names renamed and the project's own characters reused.
+// with taken names renamed and the project's own characters reused, and
+// stand-ins for characters a file left out.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -82,6 +83,23 @@ const fails = async (re, ...a) => { try { await run(...a); } catch (e) { assert.
   // Removing the placed one.
   await run('nest', 'outer', 'rm', 'inner');
   assert.deepStrictEqual(SC.read(cfgFile, 'outer').nests, []);
+
+  // Without its characters, into a project that doesn't have scout: a stand-in
+  // under scout's key, already playing the animations the scenarios play.
+  assert.deepStrictEqual(lean.manifest.standIns, ['scout']);
+  assert.ok(G.entries(lean.data).files.some((f) => f.name === 'stand-ins/scout.ezati'));
+  const P = require(path.join(tmp, 'js/lib/project'));
+  P.removeCharacter(cfgFile, 'scout');
+  const li = SC.importHatami(cfgFile, lean.data, { as: 'lean' });
+  const si = li.characters.find((c) => c.name === 'scout');
+  assert.strictEqual(si.how, 'stand-in', JSON.stringify(li));
+  assert.ok(si.states.length > 0 && !li.missing.length, JSON.stringify(si));
+  assert.strictEqual(P.read(cfgFile).characters.scout.standIn, true);
+  const cfg2 = require(path.join(tmp, 'js/lib/config')).load(cfgFile);
+  assert.ok(cfg2.characters.some((c) => c.name === 'scout'));
+  const N = require(path.join(tmp, 'js/lib/naming'));
+  assert.strictEqual(N.all({ cfg: cfg2, cfgFile }).character.find((c) => c.key === 'scout').label, 'Scout (stand-in)');
+  assert.ok(li.notes.some((n) => /stand-in/.test(n)));
 
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('hatami: ok');
