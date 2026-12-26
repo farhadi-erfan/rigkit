@@ -16,7 +16,7 @@ const B = require('../runtime/behavior');
 // ---- arguments -------------------------------------------------------------------
 // argv -> {pos: [...], opt: {name: value | true}}. --x=1 and --x 1 both work; a
 // flag in BOOL takes no value.
-const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'no-body', 'no-reach', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
+const BOOL = new Set(['drop', 'json', 'apply', 'no-face', 'no-body', 'no-reach', 'no-plant', 'yes', 'front', 'back', 'loop', 'no-loop', 'mermaid', 'exit', 'no-wait', 'default', 'parts', 'preview', 'turn', 'quiet', 'mirror', 'clear', 'autokey', 'all', 'keys', 'cycle']);
 function parseArgs(argv) {
   const pos = [], opt = {};
   for (let i = 0; i < argv.length; i++) {
@@ -1053,10 +1053,19 @@ function animCmd(argv) {
     const res = { clip: { file: libClip ? `${libClip.id} (${libClip.source})` : path.basename(file), joints: bvh.joints.filter((j) => !j.end).length, frames: bvh.frames, fps: Math.round(1 / bvh.frameTime), seconds: +(bvh.frames * bvh.frameTime).toFixed(2) }, view, span: r.span, frames: r.frames, map: r.map, travel: r.travel, scale: r.scale, notes: r.notes };
     if (detected) { res.detected = detected; r.notes.unshift(`the ${view} view, picked because ${detected.why}`); }
     res.loop = loops;
-    // A captured take on a front view: where the person touched their head or
-    // brought their hands together, the character's hands go there too.
-    if (bvh.take && bvh.take.body && !faceOnly && !opt['no-reach'] && ['front', 'back', 'quarter'].includes(kindOf(view))) {
-      const rr = require('./reach').reach(r.keys, { take: bvh.take, span: r.span, frames: r.frames, roles: M.mapParts(list, { map }), root: rig.views[view] });
+    const facing = opt.facing === 'left' ? 'left' : 'right', sideView = kindOf(view) === 'side';
+    // A captured take: a foot the person stood on stays put.
+    if (bvh.take && bvh.take.body && !faceOnly && !opt['no-plant']) {
+      const jr = M.bvhRoles(bvh), legs = {};
+      for (const s of ['L', 'R']) { const a = jr['shin' + s] === undefined ? null : M.tipOf(bvh, jr, jr['shin' + s], 'shin', s); if (jr['thigh' + s] !== undefined && a != null) legs[s] = [jr['thigh' + s], jr['shin' + s], a]; }
+      const pr = require('./plant').plant(r.keys, { positions: bvh.positions, fps: bvh.take.fps, legs, span: r.span, frames: r.frames, roles: M.mapParts(list, { facing, map }), root: rig.views[view], loop: loops, travel: r.travel || 0, dir: facing === 'left' ? -1 : 1 });
+      r.notes.push(...pr.notes);
+      if (Object.keys(pr.planted).length) res.planted = pr.planted;
+    }
+    // Where the person touched their head or body or brought their hands
+    // together, the character's hands go there too.
+    if (bvh.take && bvh.take.body && !faceOnly && !opt['no-reach']) {
+      const rr = require('./reach').reach(r.keys, { take: bvh.take, span: r.span, frames: r.frames, roles: M.mapParts(list, { facing, map }), root: rig.views[view], side: sideView, facing });
       r.notes.push(...rr.notes);
       if (Object.keys(rr.contacts).length) res.touches = rr.contacts;
     }

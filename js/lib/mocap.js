@@ -511,4 +511,4 @@ function load(file, tmpDir, opts = {}) {
   return parse(fs.readFileSync(f, 'utf8'));
 }
 
-module.exports = { LIMBS, roleOf, parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };
+module.exports = { tipOf, LIMBS, roleOf, parse, pose, detectView, bvhRoles, mapParts, retarget, findCycle, tposeEnd, findBlender, toBvh, load, loadStick, STICK };

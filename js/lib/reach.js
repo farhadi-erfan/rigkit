@@ -11,9 +11,12 @@
 // weigh more, and the arm (upper arm and forearm) is bent to put the hand
 // there, blended in and out with how close the person's hand was.
 //
-// Front views only (the picture is the front view; its depth is a guess).
-// The front view is drawn like a mirror: the person's left drives the L parts,
-// on screen left, so picture x is flipped.
+// Front-like views: the picture is the view, drawn like a mirror (the person's
+// left drives the L parts, on screen left), so picture x is flipped.
+// Side views: filmed from the side, the picture is the view too, turned to
+// face the character's way. Filmed face on, how close a hand is comes from the
+// picture and where it goes from the tracker's depth, which is a guess: enough
+// to land on the front of the body rather than beside it.
 'use strict';
 const PR = require('../../editor/props');
 
@@ -79,13 +82,14 @@ function armOf(geo, arm, fore) {
 }
 
 // The head: the centre and size of its own drawing; the mouth if a part under it is one.
-function headOf(geo, head) {
+// ahead: which way a side view faces (1 right, -1 left, 0 the camera).
+function headOf(geo, head, ahead = 0) {
   const h = geo[head];
   if (!h || !h.points.length) return null;
   const b = boxOf(h.points);
   const mouth = h.kids.map((k) => geo[k]).find((k) => k && /^m([A-Z]|outh)|mouth|lips/i.test(k.name) && k.points.length);
   const centre = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-  return { centre, width: b[2] - b[0], mouth: mouth ? centreOf(mouth.points) : [centre[0], centre[1] + (b[3] - b[1]) * 0.25] };
+  return { centre, width: b[2] - b[0], mouth: mouth ? centreOf(mouth.points) : [centre[0] + ahead * (b[2] - b[0]) * 0.35, centre[1] + (b[3] - b[1]) * 0.25] };
 }
 
 // Two bones from S to reach T: [upper angle, forearm angle], the elbow on the
@@ -112,7 +116,7 @@ const ID = [1, 0, 0, 1, 0, 0];
 // span: [from, to] seconds of the take. frames: the state's length at 60 fps.
 // roles: mocap.mapParts' {part: {role, side}}. root: the view's rig node.
 // -> {notes, contacts: {touch: share of the time}}
-function reach(keys, { take, span, frames, roles, root, every = 2 }) {
+function reach(keys, { take, span, frames, roles, root, every = 2, side = false, facing = 'right' }) {
   const notes = [];
   const contacts = {};
   if (!take || !take.frames || !take.frames.length) return { notes, contacts };
@@ -126,14 +130,26 @@ function reach(keys, { take, span, frames, roles, root, every = 2 }) {
   }).filter(Boolean);
   if (!arms.length) return { notes, contacts };
   const headPart = role('head');
-  const head = headPart ? headOf(geo, headPart) : null;
+  const head = headPart ? headOf(geo, headPart, side ? (facing === 'left' ? -1 : 1) : 0) : null;
   const thigh = { L: role('thigh', 'L'), R: role('thigh', 'R') }, shin = { L: role('shin', 'L'), R: role('shin', 'R') };
   const armPart = { L: role('arm', 'L'), R: role('arm', 'R') };
   const aspect = (take.width || 16) / (take.height || 9);
   const fps = take.fps || 30;
   const at = (t) => take.frames[Math.max(0, Math.min(take.frames.length - 1, Math.round((span[0] + t * (span[1] - span[0])) * fps)))];
-  const seen = (f, k) => f && f.i && f.i[k] && (!f.w || !f.w[k] || f.w[k][3] >= 0.5);
-  const pic = (f, k) => (seen(f, k) ? [-f.i[k][0] * aspect, f.i[k][1]] : null); // mirrored: the front view
+  const within = (p) => p[0] > -0.02 && p[0] < 1.02 && p[1] > -0.02 && p[1] < 1.02; // out of the picture it's only a guess
+  const seen = (f, k) => f && f.i && f.i[k] && within(f.i[k]) && (!f.w || !f.w[k] || f.w[k][3] >= 0.5);
+  // Side views: filmed in profile (shoulders in line with the camera) or not, and which way the person faces.
+  const profile = side && take.facing != null && take.facing < 0.6;
+  const ahead = facing === 'left' ? -1 : 1;
+  let flip = -1; // mirrored: the front view
+  if (profile) {
+    const d = take.frames.map((f) => { const e = [L.earL, L.earR].filter((k) => seen(f, k)); return seen(f, L.nose) && e.length ? f.i[L.nose][0] - e.reduce((n, k) => n + f.i[k][0], 0) / e.length : null; }).filter((v) => v != null).sort((a, b) => a - b);
+    flip = (d.length && d[d.length >> 1] < 0 ? -1 : 1) * ahead;
+  }
+  const pic = (f, k) => (seen(f, k) ? [flip * f.i[k][0] * aspect, f.i[k][1]] : null);
+  // Face on, onto a side view: the same point seen from the side (depth, up), in metres.
+  const deep = side && !profile ? (f, k) => (seen(f, k) && f.w && f.w[k] ? [-f.w[k][2] * ahead, f.w[k][1]] : null) : null;
+  const both = (a, b) => (a && b ? mid(a, b) : side ? a || b : null); // in profile one side hides the other
   const val = (part, c, t) => { const v = (keys[part] || {})[c]; return v === undefined ? 0 : PR.valueAt(v, t, c); };
 
   // Each part's place at time t (rotation about its pivot, then its x and y).
@@ -159,20 +175,22 @@ function reach(keys, { take, span, frames, roles, root, every = 2 }) {
     const f = at(t), memo = {};
     const W = (part, p) => app(world(part, t, memo), p);
     // The person, mirrored like the view.
-    const P = (k) => pic(f, k);
+    const look = (P) => {
     const eL = P(L.earL), eR = P(L.earR), sL = P(L.shoulderL), sR = P(L.shoulderR), hL = P(L.hipL), hR = P(L.hipR);
-    const ears = eL && eR ? dist(eL, eR) : null;
-    const shoulders = sL && sR ? mid(sL, sR) : null;
-    const torso = shoulders && hL && hR ? dist(shoulders, mid(hL, hR)) : sL && sR ? dist(sL, sR) * 1.35 : null;
+    const ear = both(eL, eR), nose = P(L.nose);
+    // The head's size: ear to ear, or from the side, nose to ear.
+    const ears = eL && eR && !side ? dist(eL, eR) : side && ear && nose ? Math.max(eL && eR ? dist(eL, eR) : 0, dist(ear, nose) * 1.3) : null;
+    const shoulders = both(sL, sR), hips = both(hL, hR);
+    const torso = shoulders && hips ? dist(shoulders, hips) : sL && sR && !side ? dist(sL, sR) * 1.35 : null;
     // Landmarks: [touch, the person's point, their size, the character's point, its size, the only hand that uses it].
     const marks = [];
     if (head && ears && ears > 1e-6) {
-      marks.push(['head', mid(eL, eR), ears, W(headPart, head.centre), head.width]);
+      marks.push(['head', ear, ears, W(headPart, head.centre), head.width]);
       const m9 = P(9), m10 = P(10);
-      if (m9 && m10) marks.push(['face', mid(m9, m10), ears, W(headPart, head.mouth), head.width]);
+      if (both(m9, m10)) marks.push(['face', both(m9, m10), ears, W(headPart, head.mouth), head.width]);
     }
     if (torso && shoulders) {
-      const hipsP = hL && hR ? mid(hL, hR) : [shoulders[0], shoulders[1] + torso];
+      const hipsP = hips || [shoulders[0], shoulders[1] + torso];
       const chestC = W(chestOwner, restHips ? lerp(restShoulders, restHips, 0.3) : [restShoulders[0], restShoulders[1] + charTorso * 0.3]);
       marks.push(['chest', lerp(shoulders, hipsP, 0.3), torso, chestC, charTorso]);
       for (const s of ['L', 'R']) {
@@ -182,6 +200,12 @@ function reach(keys, { take, span, frames, roles, root, every = 2 }) {
         if (sp && armPart[s]) marks.push(['shoulder', sp, torso, W(armPart[s], geo[armPart[s]].pivot), charTorso, s === 'L' ? 'R' : 'L']); // the other hand's
       }
     }
+    return { marks, torso };
+    };
+    const P = (k) => pic(f, k);
+    const { marks, torso } = look(P);
+    // (matching landmarks, measured from the side)
+    const from = deep ? look((k) => deep(f, k)).marks : null;
     // Each hand: its arm now, and where the touches put it.
     const now = {};
     for (const m of arms) {
@@ -191,11 +215,19 @@ function reach(keys, { take, span, frames, roles, root, every = 2 }) {
       const hp = w0 && ix ? lerp(w0, ix, 0.5) : w0;
       if (hp) {
         let sw = 0, acc = [0, 0];
-        for (const [kind, pp, ps, cp, cs, only] of marks) {
+        const d0 = deep && deep(f, m.wrist), d1 = deep && deep(f, m.index), dh = d0 && d1 ? lerp(d0, d1, 0.5) : d0;
+        for (const [n0, [kind, pp, ps, cp, cs, only]] of marks.entries()) {
           if (only && only !== m.s) continue;
-          const o = [(hp[0] - pp[0]) / ps, (hp[1] - pp[1]) / ps];
+          let o = [(hp[0] - pp[0]) / ps, (hp[1] - pp[1]) / ps];
           const w = fade(Math.hypot(o[0], o[1]), ...TOUCH[kind]);
           if (w <= 0) continue;
+          if (deep) {
+            const q = from.length === marks.length ? from[n0] : null;
+            if (!q || !dh) continue;
+            // A touch is no farther off than it can be: the depth guess is kept within the touch.
+            const lim = TOUCH[kind][1];
+            o = [Math.max(-lim, Math.min(lim, (dh[0] - q[1][0]) / q[2])), o[1]];
+          }
           acc = [acc[0] + (cp[0] + o[0] * cs) * w * w, acc[1] + (cp[1] + o[1] * cs) * w * w]; sw += w * w;
           if (w > x.w) { x.w = w; x.kind = kind; }
         }
@@ -241,4 +273,4 @@ function reach(keys, { take, span, frames, roles, root, every = 2 }) {
   return { notes, contacts };
 }
 
-module.exports = { reach, geometry, armOf, headOf, solve, TOUCH, SAY };
+module.exports = { reach, geometry, armOf, headOf, solve, mul, app, inv, ID, TOUCH, SAY };

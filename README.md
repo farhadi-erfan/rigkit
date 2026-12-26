@@ -934,7 +934,11 @@ rigkit anim cat from-mocap talk.pose.json --state talk --apply      # onto a cha
 rigkit anim cat from-mocap dance.mp4 --state dance --apply          # or straight from the video (tracked first)
 ```
 
-**Touches.** On a front view, where the person's hand touched their head, face, chest, a hip, a knee or the other shoulder, or the other hand, the character's hand goes to the same spot of its own body: each hand is measured from the person's nearby landmarks in that body part's size (head widths, torso lengths) and put at the same place on the character, at its sizes, with the arm bent to reach it. So a short-armed or big-headed character still gets its hands on its head; copying angles alone would leave them at the chin. `--no-reach` copies the angles only.
+**Touches.** Where the person's hand touched their head, face, chest, a hip, a knee or the other shoulder, or the other hand, the character's hand goes to the same spot of its own body: each hand is measured from the person's nearby landmarks in that body part's size (head widths, torso lengths) and put at the same place on the character, at its sizes, with the arm bent to reach it. So a short-armed or big-headed character still gets its hands on its head; copying angles alone would leave them at the chin. It works on every view: a side view uses the picture when the person was filmed from the side, and the tracker's depth when they faced the camera. `--no-reach` copies the angles only.
+
+**Planted feet.** Where the person's foot stood still, the character's stays put: the leg is bent to hold it there, the foot keeps its angle, and the hips come down a little if the leg can't reach. On a side view it moves back with the ground. `--no-plant` turns it off.
+
+**Out of the picture.** An arm or leg that leaves the picture for a moment is bridged to where it comes back; for longer, it hangs at rest until it does, instead of following the tracker's guesses.
 
 **After capturing**, the Capture window plays back what was recorded (the webcam recording or the video, the tracked bones over it), with play, pause, scrubbing and loop, so you can check it before **Use it**. **Trim again** (for a webcam recording too) sets a start and end and a crop box round one person, then tracks just that part.
 
