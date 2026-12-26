@@ -25,11 +25,11 @@ const stampOf = (ch) => path.join(dirOf(ch), 'parts', '.drawn');
 const hash = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex').slice(0, 16);
 
 // Whether the drawing code changed since its parts were drawn. A character
-// without a stamp yet (drawn before this) counts as drawn from what it has now.
+// without a stamp yet (drawn before this) counts as drawn from what it has now;
+// one without drawn parts (a fresh clone builds from its rig) isn't redrawn.
 function stale(ch) {
   const draw = drawOf(ch);
-  if (!fs.existsSync(draw)) return false;
-  if (!fs.existsSync(path.join(dirOf(ch), 'parts', 'layout.json'))) return true;
+  if (!fs.existsSync(draw) || !fs.existsSync(path.join(dirOf(ch), 'parts', 'layout.json'))) return false;
   let was = null; try { was = fs.readFileSync(stampOf(ch), 'utf8').trim(); } catch (e) { stamp(ch); return false; }
   return was !== hash(draw);
 }
