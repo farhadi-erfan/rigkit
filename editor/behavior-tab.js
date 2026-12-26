@@ -327,7 +327,7 @@ function bRender() {
     ng.setAttribute('class', `bn${name === (d.start || Object.keys(d.nodes)[0]) ? ' start' : ''}${BV.sel && BV.sel.node === name ? ' sel' : ''}${BV.live === name ? ' live' : ''}${badNodes.has(name) ? ' bad' : ''}${changed.has(name) ? ' changed' : ''}`);
     const steps = n.steps || [];
     const sub = `${n.priority ? `level ${n.priority} · ` : ''}${steps.length ? steps.slice(0, 2).map(stepText).join(', ') + (steps.length > 2 ? ` +${steps.length - 2}` : '') : 'waits'}`;
-    ng.innerHTML = `<rect x="${p[0]}" y="${p[1]}" width="${NW}" height="${NH}" rx="9"/>${n.group ? `<rect x="${p[0]}" y="${p[1]}" width="6" height="${NH}" rx="3" style="fill:${hue(n.group)};stroke:none"/>` : ''}<text class="t" x="${p[0] + 12}" y="${p[1] + 19}">${esc(name)}</text><text class="s" x="${p[0] + 12}" y="${p[1] + 37}">${esc(sub.length > 26 ? sub.slice(0, 25) + '…' : sub)}</text><title>${esc(steps.map(stepText).join('\n') || 'no steps')}</title>`;
+    ng.innerHTML = `<rect x="${p[0]}" y="${p[1]}" width="${NW}" height="${NH}" rx="9"/>${n.group ? `<rect x="${p[0]}" y="${p[1]}" width="6" height="${NH}" rx="3" style="fill:${hue(n.group)};stroke:none"/>` : ''}<text class="t" x="${p[0] + 12}" y="${p[1] + 19}">${esc(nodeLabel(n, name))}</text><text class="s" x="${p[0] + 12}" y="${p[1] + 37}">${esc(sub.length > 26 ? sub.slice(0, 25) + '…' : sub)}</text><title>${esc((n.label ? `${n.label} (key ${name})\n` : '') + (steps.map(stepText).join('\n') || 'no steps'))}</title>`;
     ng.onpointerdown = (ev) => startDrag(ev, name);
     ng.ondblclick = (ev) => { ev.stopPropagation(); const i = $('bIns').querySelector('input'); if (i) i.focus(); };
     g.append(ng);
@@ -427,6 +427,9 @@ $('bGraph').addEventListener('wheel', (ev) => {
 }, { passive: false });
 $('bGraph').addEventListener('dblclick', (ev) => { if (!BV.prop) addNode(toGraph(ev)); });
 
+// A node's label, else one made from its key ("lookAround" shows as "Look around").
+function madeLabel(k) { const w = String(k).replace(/[-_]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().split(/\s+/); return w.map((x, i) => (/^([A-Z0-9]{2,}|[A-Z])$/.test(x) ? x : i ? x.toLowerCase() : x[0].toUpperCase() + x.slice(1).toLowerCase())).join(' '); }
+function nodeLabel(n, k) { return (n && n.label) || madeLabel(k); }
 function freshName(base = 'node') { let i = 1; while (BV.doc.nodes[`${base}${i}`]) i++; return `${base}${i}`; }
 function addNode(at) {
   const name = freshName();
@@ -488,7 +491,7 @@ function inspector() {
   }
   box.append(ar);
   box.append(el('div', { class: 'group', text: 'Graph' }));
-  box.append(el('label', { class: 'inp', title: 'The node it begins in' }, ['Start', sel(Object.keys(d.nodes), d.start, (v) => edit((x) => (x.start = v)))]));
+  box.append(el('label', { class: 'inp', title: 'The node it begins in' }, ['Start', sel(Object.entries(d.nodes).map(([k, n]) => [k, nodeLabel(n, k)]), d.start, (v) => edit((x) => (x.start = v)))]));
   box.append(el('div', { class: 'group', text: 'Vars', title: 'The behavior\'s own vars and the values they start with' }), varsEditor(d, ro));
   box.append(el('p', { class: 'hint', style: 'margin-top:10px', text: 'Select a node or an edge to edit it.' }));
 }
@@ -532,8 +535,8 @@ function nodesList() {
   const d = shown(); box.innerHTML = '';
   const start = d.start || Object.keys(d.nodes)[0];
   for (const [name, n] of Object.entries(d.nodes)) {
-    const r = el('div', { class: 'lrow' + (BV.sel && BV.sel.node === name ? ' on' : ''), role: 'option', 'aria-selected': String(!!(BV.sel && BV.sel.node === name)), title: `${name}${n.group ? ` (routine: ${n.group})` : ''}${n.priority ? `, priority ${n.priority}` : ''}` });
-    r.append(el('span', { class: 'gdot', style: `background:${n.group ? hue(n.group) : 'transparent'}` }), el('span', { class: 'nm', text: name }));
+    const r = el('div', { class: 'lrow' + (BV.sel && BV.sel.node === name ? ' on' : ''), role: 'option', 'aria-selected': String(!!(BV.sel && BV.sel.node === name)), title: `${n.label ? `${n.label} (key ${name})` : name}${n.group ? ` (routine: ${n.group})` : ''}${n.priority ? `, priority ${n.priority}` : ''}` });
+    r.append(el('span', { class: 'gdot', style: `background:${n.group ? hue(n.group) : 'transparent'}` }), el('span', { class: 'nm', text: nodeLabel(n, name) }));
     if (name === start) r.append(el('span', { class: 'tag', text: 'start' }));
     else if (n.priority) r.append(el('span', { class: 'tag', text: `level ${n.priority}`, title: 'Reactions only interrupt lower levels' }));
     r.onclick = () => { BV.sel = { node: name }; bRender(); };
@@ -560,9 +563,12 @@ function nodeInspector(box, name, ro) {
   const d = shown(), n = d.nodes[name];
   box.append(el('div', { class: 'phead' }, [el('span', { class: 'lname', text: name })]), el('div', { class: 'pid', text: 'Node' }));
   box.append(el('div', { class: 'group', text: 'Node' }));
+  // Name: what people see (any text). Key: what the behavior's connections and app code use.
+  const labelIn = inp(n.label || '', (v) => { v = v.trim().slice(0, 40); edit((x) => { if (v && v !== name) x.nodes[name].label = v; else delete x.nodes[name].label; }); bRender(); }, { disabled: ro, 'aria-label': 'Node name', placeholder: madeLabel(name) });
+  box.append(el('label', { class: 'inp', title: 'What the studio shows: any text. Connections and the app keep using its key' }, ['Name', labelIn]));
   const nameIn = inp(name, (v) => {
     v = v.trim();
-    if (!/^[\w-]{1,40}$/.test(v)) return say('Node names are letters, digits, - and _.', true), bRender();
+    if (!/^[\w-]{1,40}$/.test(v)) return say('Node keys are letters, digits, - and _.', true), bRender();
     if (v !== name && d.nodes[v]) return say(`There is a node "${v}" already.`, true), bRender();
     edit((x) => {
       const nodes = {};
@@ -572,8 +578,8 @@ function nodeInspector(box, name, ro) {
       if (x.start === name) x.start = v;
     });
     BV.sel = { node: v }; bRender();
-  }, { disabled: ro, 'aria-label': 'Node name' });
-  box.append(el('label', { class: 'inp' }, ['Name', nameIn]));
+  }, { disabled: ro, 'aria-label': 'Node key' });
+  box.append(el('label', { class: 'inp', title: 'What connections and app code use. Change it only if the app should call it something else too' }, ['Key', nameIn]));
   box.append(el('label', { class: 'inp', title: 'A reaction (a connection from anywhere) only interrupts a node with a lower number: 0 for everyday moments, higher for ones that shouldn\u2019t be cut short' }, ['Level', inp(n.priority || 0, (v) => edit((x) => (x.nodes[name].priority = num(v) || 0)), { type: 'number', step: 0.5, style: 'width:70px', disabled: ro, title: 'Edges from "any" only interrupt a node of lower priority' })]));
   box.append(el('label', { class: 'inp', title: 'A routine label: its nodes share a colour and sit together' }, ['Routine', inp(n.group || '', (v) => edit((x) => { if (v) x.nodes[name].group = v; else delete x.nodes[name].group; }), { disabled: ro, placeholder: 'routine label', list: 'bGroups' })]));
   const st = el('input', { type: 'checkbox', checked: (d.start || Object.keys(d.nodes)[0]) === name, disabled: ro });
@@ -583,7 +589,7 @@ function nodeInspector(box, name, ro) {
   box.append(el('div', { class: 'group', text: 'When it leaves', title: 'Run (not awaited) whenever the node is left, finished or interrupted: for tidying up' }), stepsEditor(['nodes', name, 'exit'], n.exit || [], ro));
   const outs = d.edges.map((e, i) => [e, i]).filter(([e]) => e.from === name || e.to === name);
   box.append(el('div', { class: 'group', text: 'Connections' }));
-  for (const [e, i] of outs) box.append(el('div', { class: 'row', style: 'margin:2px 0' }, [el('button', { class: 'b', text: `${e.from === name ? '→ ' + (e.to === '<back>' ? 'back' : e.to) : '← ' + (e.from === '*' ? 'anywhere' : e.from)}: ${trig(e)}`, onclick: () => { BV.sel = { edge: i }; bRender(); } })]));
+  for (const [e, i] of outs) box.append(el('div', { class: 'row', style: 'margin:2px 0' }, [el('button', { class: 'b', text: `${e.from === name ? '→ ' + (e.to === '<back>' ? 'back' : nodeLabel(d.nodes[e.to], e.to)) : '← ' + (e.from === '*' ? 'anywhere' : nodeLabel(d.nodes[e.from], e.from))}: ${trig(e)}`, onclick: () => { BV.sel = { edge: i }; bRender(); } })]));
   if (!ro) box.append(el('div', { class: 'acts' }, [el('button', { class: 'b', text: 'Connect → …', onclick: bConnectStart }), el('button', { class: 'b', text: 'Delete node', onclick: bDelete })]));
 }
 
