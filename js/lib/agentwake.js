@@ -17,6 +17,7 @@ const { spawn } = require('child_process');
 const ST = require('./state');
 
 const KIT = path.join(__dirname, '..', '..', 'bin', 'rigkit.js');
+const AS_NODE = process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : null; // in the desktop app, rigkit runs on the app's own binary
 const CALL_MS = 10000; // the watch reports every 2 s
 const SAY = 'The rigkit studio has work waiting for you. Call rigkit_agent_tasks, then claim and finish each open task the way it says, until none is left. '
   + 'Then call rigkit_agent_wait once (seconds: 60) in case the person follows up, and stop when nothing comes. This one time, don\'t keep waiting after that.';
@@ -47,11 +48,11 @@ function serverArgs(root) {
 function command(root, harness) {
   const s = serverArgs(root);
   if (harness === 'claude') {
-    return { bin: 'claude', cwd: s.cwd, label: 'Claude Code', args: ['-p', SAY, '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { rigkit: { command: process.execPath, args: s.args } } }), '--allowedTools', 'mcp__rigkit'] };
+    return { bin: 'claude', cwd: s.cwd, label: 'Claude Code', args: ['-p', SAY, '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { rigkit: { command: process.execPath, args: s.args, ...(AS_NODE ? { env: AS_NODE } : {}) } } }), '--allowedTools', 'mcp__rigkit'] };
   }
   if (harness === 'codex') {
     const set = (k, v) => ['-c', `mcp_servers.rigkit.${k}=${JSON.stringify(v)}`];
-    return { bin: 'codex', cwd: s.cwd, label: 'Codex', args: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', ...set('command', process.execPath), ...set('args', s.args), SAY] };
+    return { bin: 'codex', cwd: s.cwd, label: 'Codex', args: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', ...set('command', process.execPath), ...set('args', s.args), ...(AS_NODE ? ['-c', 'mcp_servers.rigkit.env={ELECTRON_RUN_AS_NODE="1"}'] : []), SAY] };
   }
   return null;
 }

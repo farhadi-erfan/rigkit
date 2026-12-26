@@ -47,6 +47,23 @@ assert.strictEqual(H.rigkitFor(proj), path.join(own, 'bin', 'rigkit.js'));
 fs.writeFileSync(path.join(own, 'package.json'), JSON.stringify({ version: app }));
 assert.ok(!L.versionCheck(proj).newer);
 
+// Opened from Finder: the person's shell says where their tools are.
+{
+  const say = (stdout) => ({ env: { SHELL: '/bin/zsh', PATH: '/usr/bin:/bin' }, platform: 'darwin', run: () => ({ stdout }) });
+  assert.strictEqual(L.shellPath(say('hello from .zshrc\n__PATH__/opt/homebrew/bin:/usr/bin__END__')), '/opt/homebrew/bin:/usr/bin:/bin');
+  assert.strictEqual(L.shellPath(say('')), null);
+  assert.strictEqual(L.shellPath({ ...say(''), platform: 'win32' }), null);
+}
+// The packaged app carries what rigkit needs, opens project files, and isn't set to publish or sign with an account.
+{
+  const pk = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8')), b = pk.build, root = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const inside = b.extraResources[0].filter;
+  for (const f of root.files.filter((x) => !x.startsWith('desktop/'))) assert.ok(inside.includes(f) || inside.includes(`${f}/**`), `${f} is in the app`);
+  assert.strictEqual(b.fileAssociations[0].ext, 'barare');
+  assert.strictEqual(b.mac.identity, '-'); assert.ok(!b.publish);
+  for (const f of ['main.js', 'lib.js', 'preload.js']) assert.ok(b.files.includes(f));
+}
+
 // Updating: a git checkout pulls; anything else gets words.
 assert.strictEqual(L.updatePlan(ROOT).how, fs.existsSync(path.join(ROOT, '.git')) ? 'git' : 'manual');
 assert.strictEqual(L.updatePlan(tmp).how, 'manual');

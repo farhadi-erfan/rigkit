@@ -5,9 +5,79 @@
   "description": "rigkit as a desktop app: your projects, each opened with its own rigkit",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "dev.rigkit.desktop",
+    "productName": "rigkit",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "lib.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "rigkit",
+        "filter": [
+          "bin/**",
+          "js/**",
+          "python/**",
+          "editor/**",
+          "demo/**",
+          "skill/**",
+          "templates/**",
+          "mocap/**",
+          "package.json",
+          "README.md",
+          "LICENSE",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/.DS_Store"
+        ]
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "barare",
+        "name": "rigkit project",
+        "description": "A rigkit project",
+        "role": "Editor"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "target": [
+        "dmg"
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "rigkit"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Graphics"
+    }
   }
 }
