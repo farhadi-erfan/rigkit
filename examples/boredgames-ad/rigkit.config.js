@@ -15,6 +15,7 @@ module.exports = {
     { rig: 'props/billboard/billboard.rig.json', artboard: 'Billboard', ...props.billboard },
     { rig: 'props/spot/spot.rig.json', artboard: 'Spot', ...props.spot },
     { rig: 'props/cannon/cannon.rig.json', artboard: 'Cannon', ...props.cannon },
+    { rig: 'props/card/card.rig.json', artboard: 'Card', ...props.card },
     // The everyday-object cast: same part names, same acting.
     { rig: 'characters/ball/ball.rig.json', artboard: 'Ball', ...bean, options: { leg: 19.2, lid: 13.6, look: 4 } },
     { rig: 'characters/ruler/ruler.rig.json', artboard: 'Ruler', ...bean, options: { leg: 30, lid: 11.6, look: 2.5 } },

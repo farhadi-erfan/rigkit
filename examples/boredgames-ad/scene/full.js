@@ -19,8 +19,13 @@
   const ART = BEANS ? { guy: 'guy', pro: 'pro', ang: 'ang', int: 'pro' } : { guy: 'ball', pro: 'ruler', ang: 'match', int: 'straw' };
   const SIZE = BEANS ? { guy: 1, ang: 1, int: 0.8 } : { guy: 1.18, ang: 1.25, int: 0.82 };
 
-  // Final positions of the set (world px; the frame is 1920 x 1080 at zoom 1).
-  const X = { spot: 190, bill: 1350, rope: 1680, cannon: 610, ang: 450, guy: 960, int: 1190, away: 1910 };
+  // Final positions of the set (world px). The frame is square, 1080 x 1080; at the
+  // wide shot (zoom 0.8) it shows x 310-1660, y -140-1210.
+  // The screen on the studio wall (inside its frame, world px) and the zoom at
+  // which it fills the frame's width.
+  const MON = { x: 1547.7, y: 225.3, w: 209.6, h: 76.1 };
+  MON.zoom = 1080 / MON.w;
+  const X = { spot: 440, bill: 1270, rope: 1530, cannon: 690, ang: 560, guy: 900, int: 1110, away: 1650 };
 
   // ---- who is on stage ----------------------------------------------------------
   const actors = {
@@ -133,9 +138,11 @@
   const P = C.crew_preparation, B = { a: C.wheel_stuck, b: C.wheel_stuck + 0.45 };
   const tracks = {
     guy: { sy: [[C.boom_bonk - 0.02, 1, 'out'], [C.boom_bonk + 0.04, 0.86, 'out'], [C.boom_bonk + 0.25, 1.04, 'inout'], [C.boom_bonk + 0.4, 1]] },
-    billboard: { x: [[P, 2600, 'out'], [B.a, 1700, 'hold'], [B.b, 1700, 'out'], [C.crew_in_place - 0.1, X.bill]] },
+    billboard: { x: [[P, 2600, 'out'], [B.a, 1700, 'hold'], [B.b, 1700, 'out'], [C.crew_in_place - 0.1, X.bill]],
+      // its curtain cord would cross the wall screen in the last close-up
+      opacity: [[0, 1, 'hold'], [C.site_on - 0.2, 0, 'hold']] },
     pro: {
-      x: [[C.friends_enter + 0.1, 1950, 'out'], [C.friends_enter + 0.6, 1480, 'hold'], [C.crew_exit + 0.1, 1480, 'in'], [C.crew_exit + 0.6, 2300, 'hold'],
+      x: [[C.friends_enter + 0.1, 1480, 'out'], [C.friends_enter + 0.6, 1270, 'hold'], [C.crew_exit + 0.1, 1270, 'in'], [C.crew_exit + 0.6, 2000, 'hold'],
           [P, 2600 + 330, 'out'], [B.a, 1700 + 330, 'hold'], [B.b, 1700 + 330, 'out'], [C.crew_in_place - 0.1, X.bill + 330, 'inout'],
           [C.crew_in_place + 0.25, X.rope], [A + 2.3, X.rope, 'inout'], [A + 3.9, X.away, 'hold'],
           [F + 2.1, X.away, 'inout'], [C.product_reveal - 0.4, X.rope]],
@@ -143,9 +150,9 @@
     },
     cannon: { x: [[P + 0.3, -400, 'out'], [C.crew_in_place - 0.9, X.cannon]] },
     ang: {
-      x: [[C.friends_enter, -80, 'out'], [C.friends_enter + 0.45, 430, 'hold'], [C.crew_exit, 430, 'in'], [C.crew_exit + 0.45, -350, 'hold'],
+      x: [[C.friends_enter, 330, 'out'], [C.friends_enter + 0.45, 545, 'hold'], [C.crew_exit, 545, 'in'], [C.crew_exit + 0.45, 0, 'hold'],
           [P + 0.3, -560, 'out'], [C.crew_in_place - 0.9, X.ang, 'hold'],
-          [A + 2.6, X.ang, 'linear'], [C.camera_charge, 560, 'in'], [C.first_impact, 960]],
+          [A + 2.6, X.ang, 'linear'], [C.camera_charge, X.ang + 110, 'in'], [C.first_impact, 985]],
       y: [[A + 2.6, 1010, 'linear'], [C.camera_charge, 1060, 'in'], [C.first_impact, 1620, 'hold'], [C.camera_fall, 1620, 'out'], [C.camera_fall + 0.3, 1560]],
       scale: [[A + 2.6, SIZE.ang, 'linear'], [C.camera_charge, SIZE.ang * 1.3, 'in'], [C.first_impact - 0.02, 3.6, 'out'], [C.first_impact + 0.05, 4.4, 'out'],
               [C.first_impact + 0.4, 4.1, 'inout'], [C.second_impact - 0.02, 4.2, 'out'], [C.second_impact + 0.05, 4.8, 'out'], [C.camera_fall + 0.4, 4.4]],
@@ -168,15 +175,17 @@
     camera: {
       // Medium shot on the ball; widen as the crew arrives; push in for the build-up;
       // dead still in the silence; the fall; a tilted view of the floor.
-      zoom: [[0, 1.45, 'hold'], [P, 1.45, 'inout'], [C.crew_in_place + 0.3, 1, 'hold'], [C.dramatic_buildup, 1, 'inout'], [C.peak, 1.12, 'hold'],
-             [C.camera_fall, 1.12, 'out'], [C.camera_fall + 0.35, 1.22]],
-      x: [[0, 960, 'hold'], [C.camera_fall, 960, 'out'], [C.camera_fall + 0.35, 1180]],
-      y: [[0, 700, 'hold'], [P, 700, 'inout'], [C.crew_in_place + 0.3, 540, 'hold'], [C.dramatic_buildup, 540, 'inout'], [C.peak, 600, 'hold'],
-          [C.camera_fall, 600, 'out'], [C.camera_fall + 0.35, 470, 'out'], [C.camera_fall + 0.55, 500]],
-      rot: [[0, 0, 'hold'], [C.camera_fall, 0, 'out'], [C.camera_fall + 0.3, -17, 'out'], [C.camera_fall + 0.45, -12, 'inout'], [C.camera_fall + 0.6, -13]],
+      zoom: [[0, 1.25, 'hold'], [P, 1.25, 'inout'], [C.crew_in_place + 0.3, 0.8, 'hold'], [C.dramatic_buildup, 0.8, 'inout'], [C.peak, 0.85, 'hold'],
+             [C.camera_fall, 0.85, 'out'], [C.camera_fall + 0.35, 1.05, 'hold'], [C.product_reveal + 0.3, 1.05, 'inout'], [C.product_reveal + 1.6, 1.45, 'hold'],
+             [C.monitor_zoom, 1.45, 'inout'], [C.site_on - 0.1, MON.zoom, 'hold'], [C.site_open, MON.zoom, 'in'], [C.site_open + 0.35, MON.zoom * 1.8]],
+      x: [[0, 900, 'hold'], [P, 900, 'inout'], [C.crew_in_place + 0.3, 985, 'hold'], [C.camera_fall, 985, 'out'], [C.camera_fall + 0.35, 1130, 'hold'],
+          [C.product_reveal + 0.3, 1130, 'inout'], [C.product_reveal + 1.6, 1290, 'hold'], [C.monitor_zoom, 1290, 'inout'], [C.site_on - 0.1, MON.x]],
+      y: [[0, 720, 'hold'], [P, 720, 'inout'], [C.crew_in_place + 0.3, 535, 'hold'], [C.dramatic_buildup, 535, 'inout'], [C.peak, 590, 'hold'],
+          [C.camera_fall, 590, 'out'], [C.camera_fall + 0.35, 470, 'out'], [C.camera_fall + 0.55, 500, 'hold'], [C.product_reveal + 0.3, 500, 'inout'], [C.product_reveal + 1.6, 580, 'hold'], [C.monitor_zoom, 580, 'inout'], [C.site_on - 0.1, MON.y]],
+      rot: [[0, 0, 'hold'], [C.camera_fall, 0, 'out'], [C.camera_fall + 0.3, -17, 'out'], [C.camera_fall + 0.45, -12, 'inout'], [C.camera_fall + 0.6, -13, 'hold'], [C.product_reveal + 0.3, -13, 'inout'], [C.product_reveal + 1.6, -9, 'hold'], [C.monitor_zoom, -9, 'inout'], [C.site_on - 0.1, 0]],
       shake: [[0, 0, 'hold'], [C.camera_charge, 0, 'in'], [C.first_impact - 0.05, 3, 'hold'], [C.first_impact, 26, 'out'], [C.first_impact + 0.5, 3, 'hold'],
               [C.second_impact, 30, 'out'], [C.camera_fall + 0.3, 6, 'out'], [C.camera_fall + 0.9, 1.2, 'out'], [C.camera_fall + 2.5, 0.4, 'hold'],
-              [C.final_punch, 9, 'out'], [C.final_punch + 0.4, 1]],
+              [C.final_punch, 9, 'out'], [C.final_punch + 0.4, 1, 'out'], [C.site_on - 0.1, 0]],
     },
   };
 
@@ -238,24 +247,30 @@
   sfx(C.product_reveal + 0.95, 'puff');
   // 10
   sfx(C.final_punch - 0.1, 'whoosh'); sfx(C.final_punch, 'punch'); sfx(C.final_punch + 0.05, 'thud', { vol: 0.3 });
+  sfx(C.monitor_zoom + 0.05, 'whoosh'); sfx(C.site_on, 'click'); sfx(C.site_on + 0.08, 'click'); sfx(C.site_open, 'whoosh');
   sound.sort((a, b) => a.t - b.t);
 
   // ---- backdrop and effects ----------------------------------------------------------
+  // The studio: a generated background plate (art/studio.jpg, flat cartoon,
+  // made with rigkit's Generate), placed so its floor line meets ours at y 940,
+  // with plain wall and floor colour beyond its edges for camera moves.
   const backdrop = `
-  <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute;left:0;top:0;overflow:visible">
-    <rect x="-2000" y="-2000" width="6000" height="5000" fill="#F4E4C8"/>
-    <rect x="-2000" y="938" width="6000" height="2000" fill="#E9CFA6"/>
-    <path d="M-2000 940 C -800 934, 300 946, 960 939 S 2700 944, 4000 938" fill="none" stroke="#2B2233" stroke-width="6" stroke-linecap="round"/>
-    <g id="beam" opacity="0"><path d="M236 520 L 120 -200 L 560 -200 Z" fill="#FFF3A6" opacity=".35"/></g>
+  <svg width="1080" height="1080" viewBox="0 0 1080 1080" style="position:absolute;left:0;top:0;overflow:visible">
+    <rect x="-2000" y="-2000" width="6000" height="5000" fill="#FADFC2"/>
+    <rect x="-2000" y="940" width="6000" height="2000" fill="#E6AC84"/>
+    <rect x="-2000" y="934" width="6000" height="12" fill="#964A68"/>
+    <image href="art/studio.jpg" x="250" y="-140" width="1470" height="1470" preserveAspectRatio="none"/>
+    <image id="site-strip" href="art/site-strip.png" x="${MON.x - MON.w / 2}" y="${MON.y - MON.h / 2}" width="${MON.w}" height="${MON.h}" preserveAspectRatio="none" opacity="0"/>
+    <g id="beam" opacity="0"><path d="M486 520 L 370 -200 L 810 -200 Z" fill="#FFF3A6" opacity=".35"/></g>
     <g id="light" opacity="0">
-      <path d="M236 520 L 590 960 L 1330 960 Z" fill="#FFF3A6" opacity=".35"/>
-      <ellipse cx="960" cy="985" rx="430" ry="70" fill="#FFF3A6" opacity=".75"/>
+      <path d="M486 520 L 560 960 L 1260 960 Z" fill="#FFF3A6" opacity=".35"/>
+      <ellipse cx="900" cy="985" rx="400" ry="66" fill="#FFF3A6" opacity=".75"/>
     </g>
   </svg>`;
 
   const overlay = `
   <div id="flash" style="position:absolute;inset:0;background:#fff;opacity:0"></div>
-  <svg id="burst" width="1920" height="1080" style="position:absolute;inset:0;opacity:0">
+  <svg id="burst" width="1080" height="1080" viewBox="420 0 1080 1080" style="position:absolute;inset:0;opacity:0">
     <path d="M960 330 L1020 470 L1170 410 L1080 540 L1230 600 L1070 640 L1120 790 L990 690 L900 820 L880 670 L720 720 L820 590 L680 500 L850 480 L800 340 L920 450 Z"
       fill="#FFD23F" stroke="#2B2233" stroke-width="10" stroke-linejoin="round"/>
     <g stroke="#2B2233" stroke-width="10" stroke-linecap="round">
@@ -263,28 +278,42 @@
     </g>
   </svg>
   <div id="cracks" style="position:absolute;inset:0;opacity:0">
-    <svg width="1920" height="1080"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9">
+    <svg width="1080" height="1080" viewBox="420 0 1080 1080"><g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".9">
       <path d="M980 560 L1120 420 L1190 440 L1330 260"/><path d="M980 560 L860 690 L880 760 L760 930"/><path d="M980 560 L1160 640 L1340 630"/><path d="M980 560 L800 470 L700 500"/>
     </g><g fill="none" stroke="#2B2233" stroke-width="2" opacity=".6">
       <path d="M980 560 L1120 420 L1190 440 L1330 260"/><path d="M980 560 L860 690 L880 760 L760 930"/><path d="M980 560 L1160 640 L1340 630"/><path d="M980 560 L800 470 L700 500"/>
     </g></svg>
   </div>
+  <img id="site" src="art/site.png" style="position:absolute;inset:0;width:1080px;height:1080px;opacity:0">
   <div id="black" style="position:absolute;inset:0;background:#000;opacity:0"></div>
   <div id="caption" dir="rtl"></div>`;
 
-  // The product card that sits on the billboard once the curtain goes up.
-  // PLACEHOLDERS: swap in the real logo, gameplay, Telegram link and QR code.
-  const card = `
-  <div class="card" dir="rtl" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-       font-family:Vazirmatn,'Noto Sans Arabic','Geeza Pro',Tahoma,sans-serif;color:#2B2233;text-align:center">
-    <div dir="ltr" style="font:900 46px/1 'Arial Black',system-ui;letter-spacing:1px;color:#D7263D;-webkit-text-stroke:3px #2B2233;paint-order:stroke fill">BORED GAMES</div>
-    <div style="font-size:13px;color:#8a7f73;margin-top:2px">[ جای لوگوی واقعی ]</div>
-    <div style="font-weight:800;font-size:42px;line-height:1.25;margin-top:4px">حوصله‌ت سر رفته؟</div>
-    <div style="font-weight:700;font-size:30px;line-height:1.3">با دوستات توی تلگرام بازی کن!</div>
-    <div style="display:flex;gap:16px;align-items:center;margin-top:10px">
-      <div style="width:150px;height:84px;border:3px dashed #9a8f83;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#8a7f73">[ تصویر بازی ]</div>
-      <div style="width:84px;height:84px;border:3px dashed #9a8f83;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 14px/1.2 system-ui;color:#8a7f73">[ QR ]</div>
-      <div style="width:150px;height:48px;border:3px dashed #9a8f83;border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#8a7f73">[ لینک تلگرام ]</div>
+  // The product card that sits on the billboard once the curtain goes up: the
+  // real Bored Games look and copy from boredgame.cc (dark green, lime, pink),
+  // its game icons, and a QR code for the Telegram bot (scene/qr-telegram.svg,
+  // made with: npx qrcode -t svg https://t.me/Boredgbot).
+  const SITE = 'https://boredgame.cc';
+  const QR = '<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 27 27" shape-rendering="crispEdges"><path fill="#FFFFFF" d="M0 0h27v27H0z"/><path stroke="#081B16" d="M1 1.5h7m1 0h1m1 0h1m1 0h3m3 0h7M1 2.5h1m5 0h1m1 0h3m2 0h1m2 0h1m1 0h1m5 0h1M1 3.5h1m1 0h3m1 0h1m1 0h2m2 0h2m1 0h1m2 0h1m1 0h3m1 0h1M1 4.5h1m1 0h3m1 0h1m2 0h1m2 0h2m2 0h1m1 0h1m1 0h3m1 0h1M1 5.5h1m1 0h3m1 0h1m1 0h1m2 0h1m2 0h1m1 0h1m1 0h1m1 0h3m1 0h1M1 6.5h1m5 0h1m2 0h1m1 0h1m1 0h2m1 0h1m1 0h1m5 0h1M1 7.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M11 8.5h1m1 0h2m1 0h1M1 9.5h1m2 0h6m2 0h2m1 0h2m1 0h1m2 0h1m1 0h3M3 10.5h1m1 0h2m1 0h1m2 0h1m1 0h1m1 0h2m4 0h4M1 11.5h1m1 0h2m1 0h3m2 0h7m3 0h2m2 0h1M1 12.5h1m1 0h4m2 0h4m3 0h1m1 0h1m1 0h1m1 0h4M1 13.5h4m2 0h2m1 0h2m5 0h1m1 0h1m5 0h1M1 14.5h6m1 0h1m4 0h1m1 0h3m3 0h1m2 0h1M1 15.5h2m1 0h1m1 0h2m1 0h3m3 0h4m2 0h5M1 16.5h1m1 0h1m1 0h1m3 0h3m1 0h1m2 0h5m1 0h2m1 0h1M1 17.5h1m1 0h2m1 0h2m3 0h4m1 0h6m1 0h2M9 18.5h1m1 0h2m2 0h1m1 0h1m3 0h1m1 0h2M1 19.5h7m1 0h1m3 0h2m1 0h2m1 0h1m1 0h1m3 0h1M1 20.5h1m5 0h1m1 0h2m1 0h1m1 0h4m3 0h1M1 21.5h1m1 0h3m1 0h1m1 0h4m1 0h1m1 0h6m2 0h2M1 22.5h1m1 0h3m1 0h1m1 0h2m2 0h4m1 0h2m4 0h2M1 23.5h1m1 0h3m1 0h1m3 0h2m1 0h1m2 0h2m2 0h5M1 24.5h1m5 0h1m2 0h5m4 0h3m1 0h3M1 25.5h7m1 0h1m2 0h3m1 0h2m1 0h1m2 0h1m2 0h1"/></svg>\n';
+  const games = [['picker-dice', 'تاس دروغگو'], ['picker-tanks', 'تانک‌های پنهان'], ['picker-goal', 'فوتبال تاسی'], ['picker-cards', 'حکم'], ['picker-mouse', 'موش و گربه']];
+  const card = `<style>.card>*{flex-shrink:0}</style>
+  <div class="card" dir="rtl" style="position:absolute;inset:0;border-radius:16px;background:#081B16;color:#F4F1E8;
+       display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding-top:4px;box-sizing:border-box;
+       font-family:Vazirmatn,'Noto Sans Arabic','Geeza Pro',Tahoma,sans-serif">
+    <div dir="ltr" style="display:flex;align-items:center;gap:8px;font:700 28px/1 system-ui,-apple-system,sans-serif;color:#F4F1E8">
+      <img src="${SITE}/favicon.svg" style="width:30px;height:30px"><span>Bored Games<span style="color:#DBFF7E">.</span></span></div>
+    <div style="font-weight:800;font-size:34px;line-height:1.2;color:#DBFF7E">حوصله‌ات سر رفته؟ <span style="color:#F2A7C8;font-style:italic">بازی کن!</span></div>
+    <div style="font-size:15px;opacity:.85">در مرورگر یا مستقیماً در تلگرام و بله، با دوستات بازی کن</div>
+    <div style="display:flex;gap:10px;margin:4px 0 2px">${games.map(([f, n]) => `
+      <div style="display:flex;flex-direction:column;align-items:center;gap:3px;width:78px">
+        <div style="width:42px;height:42px;border:2px solid #DBFF7E;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#10302A">
+          <img src="${SITE}/after-hours/${f}.svg" style="width:28px;height:28px"></div>
+        <div style="font-size:12px;white-space:nowrap">${n}</div></div>`).join('')}</div>
+    <div style="display:flex;gap:16px;align-items:center" dir="ltr">
+      <div style="width:84px;height:84px;background:#fff;border-radius:10px;padding:4px;box-sizing:border-box">${QR}</div>
+      <div style="display:flex;flex-direction:column;align-items:flex-start;gap:6px">
+        <div style="background:#F2A7C8;color:#081B16;font:800 22px/1 system-ui,sans-serif;padding:9px 16px;border-radius:12px">t.me/Boredgbot</div>
+        <div style="font:600 20px/1 system-ui,sans-serif;color:#DBFF7E">boredgame.cc</div>
+      </div>
     </div>
   </div>`;
 
@@ -312,7 +341,7 @@
     const u = (t - (C.throw_phone + 0.29)) / 0.65;
     if (u > 0 && u < 1) {
       ph.style.display = 'block';
-      ph.style.transform = `translate(${lerp(1010, 260, u)}px, ${lerp(830, 860, u) - Math.sin(u * Math.PI) * 420}px) rotate(${u * 900}deg)`;
+      ph.style.transform = `translate(${lerp(950, 380, u)}px, ${lerp(830, 860, u) - Math.sin(u * Math.PI) * 420}px) rotate(${u * 900}deg)`;
     } else ph.style.display = 'none';
 
     // The boom: a pole from the intern's hands to a fuzzy mic over the ball's head.
@@ -328,7 +357,7 @@
     if (showBoom) {
       const gx = ix - 40 * isx, gy = 935 - 470 * SIZE.int;           // the hands
       const leaving = t >= A + 2.1;
-      const mx = leaving ? gx - 300 * isx * -1 : Math.max(1000, ix - 190), mY = leaving ? gy - 160 : my;
+      const mx = leaving ? gx - 300 * isx * -1 : Math.max(920, ix - 190), mY = leaving ? gy - 160 : my;
       const bx = gx + (gx - mx) * 0.25, by = gy + (gy - mY) * 0.25;  // butt of the pole behind the hands
       for (const cls of ['pole', 'pole2']) {
         const l = boom.querySelector('.' + cls);
@@ -338,22 +367,22 @@
     }
 
     // One piece of confetti, alone, during the silence.
-    const c = make('confetto', 'position:absolute;left:0;top:0;width:22px;height:13px;background:#F2B134;border:3px solid #2B2233;border-radius:3px');
+    const c = make('confetto', 'position:absolute;left:0;top:0;width:22px;height:13px;background:#DBFF7E;border:3px solid #2B2233;border-radius:3px');
     const cu = (t - C.confetti_drop) / 2.3;
     if (cu > 0 && cu <= 1.6 && t < C.camera_charge) {
       const uu = Math.min(1, cu);
       c.style.display = 'block';
-      c.style.transform = `translate(${1180 + Math.sin(uu * 9) * 40}px, ${300 + uu * 655}px) rotate(${uu < 1 ? Math.sin(uu * 11) * 70 : 0}deg) scaleY(${uu < 1 ? Math.abs(Math.cos(uu * 9)) * 0.8 + 0.2 : 0.6})`;
+      c.style.transform = `translate(${1050 + Math.sin(uu * 9) * 40}px, ${300 + uu * 655}px) rotate(${uu < 1 ? Math.sin(uu * 11) * 70 : 0}deg) scaleY(${uu < 1 ? Math.abs(Math.cos(uu * 9)) * 0.8 + 0.2 : 0.6})`;
     } else c.style.display = 'none';
 
     // The pathetic confetti puff at the reveal: three pieces, and they barely leave the barrel.
     for (let i = 0; i < 3; i++) {
-      const p = make('puffbit' + i, `position:absolute;left:0;top:0;width:16px;height:10px;background:${['#E8473F', '#3D8FE0', '#F6C445'][i]};border:3px solid #2B2233;border-radius:2px`);
+      const p = make('puffbit' + i, `position:absolute;left:0;top:0;width:16px;height:10px;background:${['#F2A7C8', '#2E7D5B', '#DBFF7E'][i]};border:3px solid #2B2233;border-radius:2px`);
       const pu = (t - (C.product_reveal + 1.0)) / 1.2;
       if (pu > 0 && pu < 1.5) {
         const q = Math.min(1, pu);
         p.style.display = 'block';
-        p.style.transform = `translate(${700 + i * 26 + q * (i - 1) * 30}px, ${760 - Math.sin(q * Math.PI * 0.8) * (60 + i * 20) + q * 160}px) rotate(${q * (200 + i * 90)}deg)`;
+        p.style.transform = `translate(${780 + i * 26 + q * (i - 1) * 30}px, ${760 - Math.sin(q * Math.PI * 0.8) * (60 + i * 20) + q * 160}px) rotate(${q * (200 + i * 90)}deg)`;
       } else p.style.display = 'none';
     }
 
@@ -369,8 +398,8 @@
     // The product card, inside the billboard (so it moves with it); shown once the curtain is up.
     const bill = scene.actors.billboard;
     const cardBox = make('cardbox', 'position:absolute;left:20%;width:60%;pointer-events:none', bill.box, card);
-    cardBox.style.top = (bill.h * 0.345) + 'px';
-    cardBox.style.height = (bill.h * 0.33) + 'px';
+    cardBox.style.top = (bill.h * 0.344) + 'px';
+    cardBox.style.height = (bill.h * 0.334) + 'px';
     const cu2 = (t - (C.product_reveal + 0.15)) / 0.2;
     cardBox.style.opacity = Math.max(0, Math.min(1, cu2));
 
@@ -379,8 +408,14 @@
     $('flash').style.opacity = Math.max(hit(C.first_impact), hit(C.second_impact), hit(C.final_punch) * 0.5) * 0.9;
     const burst = (t >= C.first_impact && t < C.first_impact + 0.13) || (t >= C.second_impact && t < C.second_impact + 0.13);
     $('burst').style.opacity = burst ? 1 : 0;
-    $('cracks').style.opacity = t >= C.first_impact + 0.04 ? (t >= C.product_reveal ? 0.5 : 1) : 0;
-    $('black').style.opacity = t >= C.end ? 1 : 0;
+    $('cracks').style.opacity = t >= C.first_impact + 0.04 ? (t >= C.site_on ? 0 : t >= C.product_reveal ? 0.28 : 1) : 0;
+    $('black').style.opacity = 0;
+    // The end: the wall screen flickers on with boredgame.cc, then the page comes
+    // out of it and fills the frame.
+    $('site-strip').setAttribute('opacity', siteStrip(t));
+    const so = siteOpen(t);
+    $('site').style.opacity = so.opacity;
+    $('site').style.transform = `scale(${so.scale})`;
 
     // Captions (the narrator's line, for timing; C hides them).
     const line = T.LINES.find((l) => t >= l.start && t < l.end + 0.15);
@@ -389,5 +424,14 @@
     cap.style.opacity = cap.textContent ? 1 : 0;
   }
 
-  g.AD = { width: 1920, height: 1080, background: '#F4E4C8', backdrop, overlayHtml: overlay, actors, events: ev, tracks, fx, sound, end: C.end + 1 };
+  function siteStrip(t) {
+    if (t < C.site_on) return 0;
+    const k = Math.floor((t - C.site_on) * 24);  // a few frames of flicker as it comes on
+    return k < 6 ? [1, 0.15, 0.9, 0, 1, 0.6][k] : 1;
+  }
+  function siteOpen(t) {
+    const u = Math.max(0, Math.min(1, (t - C.site_open) / 0.35)), e = u * u * (3 - 2 * u);
+    return { opacity: e, scale: 0.4 + 0.6 * e };
+  }
+  g.AD = { width: 1080, height: 1080, background: '#FADFC2', backdrop, overlayHtml: overlay, actors, events: ev, tracks, fx, sound, end: C.end, MON, siteStrip, siteOpen };
 })(window);

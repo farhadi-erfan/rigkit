@@ -64,7 +64,10 @@
   cue('product_reveal', at('joking', 'start', -2.4));
   cue('aftermath', C.camera_fall + 0.9);         // the professional looks at the chaos, sighs, walks over
   cue('final_punch', at('joking', 'end', 0.25));
-  cue('end', C.final_punch + 0.7);
+  cue('monitor_zoom', C.final_punch + 0.1);     // the punch knocks the camera up to the wall screen
+  cue('site_on', C.monitor_zoom + 0.95);         // the screen lights up with boredgame.cc
+  cue('site_open', C.site_on + 1.3);             // the page comes out of the screen, full frame
+  cue('end', C.site_open + 3.0);
 
   g.TIMELINE = { LINES: Object.values(line), line, cues: C };
 })(window);
