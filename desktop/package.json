@@ -1,0 +1,13 @@
+{
+  "name": "rigkit-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "rigkit as a desktop app: your projects, each opened with its own rigkit",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

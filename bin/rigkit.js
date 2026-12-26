@@ -100,6 +100,10 @@ const HELP = `rigkit - vector characters drawn in code, animated as SVG (Rive: a
                              your projects at one address: recent and pinned ones,
                              New project, Open and Find; each opens in its own
                              studio (with the project's own rigkit, if installed)
+  rigkit app [<project>] [--install]
+                             rigkit as a desktop app: your projects in a window, each
+                             opened with its own rigkit (--install fetches the app's
+                             Electron the first time, about 100 MB)
   rigkit projects [list] | add <dir> | find <dir> | pin <id> | unpin <id> | forget <id>
                              the list rigkit home shows (kept on this computer)
   rigkit editor [--port 8791] [dir] [--config f] [--env file] [--provider p] [--model m]
@@ -634,7 +638,7 @@ function skill() {
 // A project kept as one file (.barare): commands work on its working copy
 // (.rigkit/work, workcopy.js), laid out before and saved back after. --project
 // names the file when a folder has several.
-if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home', 'projects', 'git'].includes(cmd)) {
+if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home', 'app', 'projects', 'git'].includes(cmd)) {
   const named = opt('--project');
   if (named) args.splice(args.indexOf('--project'), 2);
   const at = ['editor', 'mcp'].includes(cmd) ? positional()[0] : null;
@@ -685,7 +689,7 @@ if (cmd && !['migrate', 'barare', 'init', 'skill', 'help', '--help', '-h', 'home
 
 // Top-level commands: a flag this file never mentions is a mistake, not something
 // to ignore (the editing commands check their own flags in cli.js).
-if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'projects', 'history', 'files'].includes(cmd)) {
+if (['build', 'check', 'gait', 'capture', 'project', 'export', 'import', 'init', 'skill', 'source', 'demo', 'editor', 'mcp', 'home', 'app', 'projects', 'history', 'files'].includes(cmd)) {
   const src = fs.readFileSync(__filename, 'utf8');
   const known = new Set([...src.matchAll(/--([a-z][\w-]*)/g)].map((m) => m[1]).concat([...src.matchAll(/\bo(?:\.([a-z][\w$]*)|\[\s*'([^']+)'\s*\])/g)].map((m) => m[1] || m[2])));
   const given = args.slice(1).filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')[0]);
@@ -890,6 +894,19 @@ try {
       /* no config: the default folder */
     }
     serve({ root, out, port: +opt('--port', 8790), page: 'demo/index.html', ...where() });
+  } else if (cmd === 'app') {
+    // The desktop app (desktop/): Electron, fetched into desktop/node_modules on first use.
+    const D = path.join(KIT, 'desktop');
+    const bin = (() => { try { return require(path.join(D, 'node_modules', 'electron')); } catch (e) { return null; } })();
+    if (!bin) {
+      if (!flag('--install')) { console.error(`rigkit: the desktop app needs Electron, about 100 MB, fetched once: run rigkit app --install (or npm install in ${D})`); process.exit(1); }
+      const r = require('child_process').spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: D, stdio: 'inherit' });
+      if (r.status !== 0) process.exit(r.status || 1);
+    }
+    const at = positional()[0];
+    const child = require('child_process').spawn(require(path.join(D, 'node_modules', 'electron')), [D, ...(at ? [path.resolve(at)] : [])], { detached: true, stdio: 'ignore', env: (({ ELECTRON_RUN_AS_NODE, ...e }) => e)(process.env) });
+    child.unref();
+    console.log('rigkit: opening the desktop app');
   } else if (cmd === 'home') {
     require('../js/lib/home').serveHome({ port: +opt('--port', 8800), host: opt('--host', '127.0.0.1') });
   } else if (cmd === 'projects') {

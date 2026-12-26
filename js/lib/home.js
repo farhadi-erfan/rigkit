@@ -124,7 +124,9 @@ function rigkitFor(dir) {
   return path.join(KIT, 'bin', 'rigkit.js');
 }
 
-function serveHome({ port = 8800, host = '127.0.0.1', log = console.log } = {}) {
+// nodeEnv: extra environment for the processes it starts with this program's
+// binary (the desktop app runs them as Node with ELECTRON_RUN_AS_NODE).
+function serveHome({ port = 8800, host = '127.0.0.1', log = console.log, nodeEnv = {} } = {}) {
   const studios = new Map(); // id -> { proc, port, ready }
   const start = (p) => {
     const s = studios.get(p.id);
@@ -132,7 +134,7 @@ function serveHome({ port = 8800, host = '127.0.0.1', log = console.log } = {}) 
     const e = { proc: null, port: 0, lines: [] };
     e.ready = (async () => {
       const at = e.port = await freePort();
-      const proc = e.proc = spawn(process.execPath, [rigkitFor(p.path), 'editor', p.path, '--port', String(at), '--base', `/p/${p.id}`], { cwd: p.path, env: { ...process.env, RIGKIT_HOME_URL: '/' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const proc = e.proc = spawn(process.execPath, [rigkitFor(p.path), 'editor', p.path, '--port', String(at), '--base', `/p/${p.id}`], { cwd: p.path, env: { ...process.env, ...nodeEnv, RIGKIT_HOME_URL: '/' }, stdio: ['ignore', 'pipe', 'pipe'] });
       const keep = (d) => { for (const l of String(d).split('\n')) if (l.trim()) { e.lines.push(l); if (e.lines.length > 40) e.lines.shift(); } };
       proc.stdout.on('data', keep); proc.stderr.on('data', keep);
       for (let i = 0; i < 300; i++) {
@@ -201,7 +203,7 @@ function serveHome({ port = 8800, host = '127.0.0.1', log = console.log } = {}) 
           const dir = path.join(path.resolve(untilde(String(b.in || path.join(os.homedir(), 'Documents')))), name);
           if (fs.existsSync(dir) && fs.readdirSync(dir).length) return json(res, 400, { error: `${tilde(dir)} already exists and isn't empty: open it instead, or pick another name` });
           fs.mkdirSync(dir, { recursive: true });
-          const init = require('child_process').spawnSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'init', ...(b.character ? [String(b.character)] : [])], { cwd: dir, encoding: 'utf8' });
+          const init = require('child_process').spawnSync(process.execPath, [path.join(KIT, 'bin', 'rigkit.js'), 'init', ...(b.character ? [String(b.character)] : [])], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...nodeEnv } });
           if (init.status !== 0) return json(res, 500, { error: (init.stderr || init.stdout || 'setting up failed').trim().split('\n').pop() });
           return json(res, 200, { id: record(dir, { name }) });
         }

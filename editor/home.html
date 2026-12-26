@@ -101,27 +101,35 @@ function render() {
   if (!rest.length) $('recent').innerHTML = `<div class="empty">${q ? 'No project matches.' : DATA.projects.length ? 'Every project is pinned.' : 'No projects yet. Start one with New project, open a folder, or use Find projects to look for the ones you already have.'}</div>`;
   $('recentTitle').textContent = pinned.length ? 'Recent' : 'Projects';
 }
-async function load() { DATA = await (await fetch('/home/projects')).json(); render(); }
+async function load() { DATA = await (await fetch('/home/projects')).json(); render(); if (location.hash === '#new') { history.replaceState(null, '', location.pathname); $('newBtn').click(); } }
 
 $('q').oninput = render;
 $('newBtn').onclick = async () => {
   const v = await UI.form({ title: 'New project', intro: 'A new folder with a starter character. The studio opens on it and asks for the project\u2019s settings.', fields: [
     { k: 'name', label: 'Name', placeholder: 'my-project' },
-    { k: 'in', label: 'In folder', value: DATA.suggest || '~/Documents' },
+    { k: 'in', label: 'In folder', value: DATA.suggest || '~/Documents', ...(window.rigkitDesktop ? { pick: (now) => window.rigkitDesktop.pickFolder(now) } : {}) },
     { k: 'character', label: 'First character', placeholder: 'hero (optional)' },
   ], ok: 'Create', check: (v) => (!v.name ? 'Give the project a name.' : /[\/\\]/.test(v.name) ? 'No slashes in the name.' : null) });
   if (!v) return;
+  // In the desktop app, "In folder" can be left as it is or chosen with the system's dialog.
   try { const r = await post({ create: v.name, in: v.in, character: v.character || undefined }); location.href = `/p/${r.id}/`; }
   catch (e) { UI.toast(e.message); }
 };
 $('openBtn').onclick = async () => {
+  // In the desktop app: the system's Open dialog (a project folder or its project file).
+  if (window.rigkitDesktop) {
+    const dir = await window.rigkitDesktop.pickProject();
+    if (!dir) return;
+    try { const r = await post({ open: dir }); location.href = `/p/${r.id}/`; } catch (e) { UI.toast(e.message); }
+    return;
+  }
   const v = await UI.form({ title: 'Open a project', intro: 'The folder that holds the project (its project file, or its settings).', fields: [{ k: 'dir', label: 'Folder', placeholder: '~/Documents/my-project' }], ok: 'Open', wide: true, check: (v) => (!v.dir ? 'Type the folder\u2019s path.' : null) });
   if (!v) return;
   try { const r = await post({ open: v.dir }); location.href = `/p/${r.id}/`; }
   catch (e) { UI.toast(e.message); }
 };
 $('findBtn').onclick = async () => {
-  const v = await UI.form({ title: 'Find projects', intro: 'Looks a few folders deep for rigkit projects and adds them to this list.', fields: [{ k: 'dir', label: 'Look in', value: DATA.suggest || '~/Documents' }], ok: 'Find', wide: true });
+  const v = await UI.form({ title: 'Find projects', intro: 'Looks a few folders deep for rigkit projects and adds them to this list.', fields: [{ k: 'dir', label: 'Look in', value: DATA.suggest || '~/Documents', ...(window.rigkitDesktop ? { pick: (now) => window.rigkitDesktop.pickFolder(now) } : {}) }], ok: 'Find', wide: true });
   if (!v || !v.dir) return;
   try { const r = await post({ find: v.dir }); UI.toast(r.found ? `Found ${r.found} project${r.found === 1 ? '' : 's'}.` : 'No rigkit projects there.'); load(); }
   catch (e) { UI.toast(e.message); }
