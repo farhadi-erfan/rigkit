@@ -126,21 +126,37 @@ function morshedFor(dir) {
   return path.join(KIT, 'bin', 'morshed.js');
 }
 
+// A studio closes with what opened it, also when that crashed and couldn't say so.
+function leaveWithHome() {
+  const home = +process.env.MORSHED_HOME_PID; if (!home) return;
+  const there = () => { try { process.kill(home, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  // Started by something in a studio (an agent's terminal), not by the home page: none of its business.
+  if (process.ppid !== home && there()) return;
+  const look = () => { if (process.ppid !== home && process.platform !== 'win32' || !there()) process.exit(0); };
+  setInterval(look, 2000).unref(); look();
+}
+
 // nodeEnv: extra environment for the processes it starts with this program's
 // binary (the desktop app runs them as Node with ELECTRON_RUN_AS_NODE).
 function serveHome({ port = 8800, host = '127.0.0.1', log = console.log, nodeEnv = {} } = {}) {
   const studios = new Map(); // id -> { proc, port, ready }
+  const ended = (proc) => proc.exitCode != null || proc.signalCode != null; // by itself, or stopped
+  let over = false; // closing: a page still open asks once more, and nothing starts for it
+  const closing = () => new Error('Morshed is closing');
   const start = (p) => {
+    if (over) return Promise.reject(closing());
     const s = studios.get(p.id);
-    if (s && (!s.proc || s.proc.exitCode == null)) return s.ready;
+    if (s && (!s.proc || !ended(s.proc))) return s.ready;
     const e = { proc: null, port: 0, lines: [] };
     e.ready = (async () => {
       const at = e.port = await freePort();
-      const proc = e.proc = spawn(process.execPath, [morshedFor(p.path), 'editor', p.path, '--port', String(at), '--base', `/p/${p.id}`], { cwd: p.path, env: require('./oldname').both({ ...process.env, ...nodeEnv, MORSHED_HOME_URL: '/' }), stdio: ['ignore', 'pipe', 'pipe'] });
+      if (over) throw closing();
+      const proc = e.proc = spawn(process.execPath, [morshedFor(p.path), 'editor', p.path, '--port', String(at), '--base', `/p/${p.id}`], { cwd: p.path, env: require('./oldname').both({ ...process.env, ...nodeEnv, MORSHED_HOME_URL: '/', MORSHED_HOME_PID: String(process.pid) }), stdio: ['ignore', 'pipe', 'pipe'] });
       const keep = (d) => { for (const l of String(d).split('\n')) if (l.trim()) { e.lines.push(l); if (e.lines.length > 40) e.lines.shift(); } };
       proc.stdout.on('data', keep); proc.stderr.on('data', keep);
       for (let i = 0; i < 300; i++) {
-        if (proc.exitCode != null) throw new Error(`the studio for ${p.name || path.basename(p.path)} stopped: ${e.lines.slice(-3).join(' ') || 'no message'}`);
+        if (over) { proc.kill(); throw closing(); }
+        if (ended(proc)) throw new Error(`the studio for ${p.name || path.basename(p.path)} stopped: ${e.lines.slice(-3).join(' ') || 'no message'}`);
         if (await reachable(at)) return at;
         await new Promise((r) => setTimeout(r, 100));
       }
@@ -151,7 +167,7 @@ function serveHome({ port = 8800, host = '127.0.0.1', log = console.log, nodeEnv
     return e.ready;
   };
   const stop = (id) => { const s = studios.get(id); if (s) { try { s.proc.kill(); } catch (e) { /* gone */ } studios.delete(id); } };
-  const stopAll = () => { for (const id of [...studios.keys()]) stop(id); };
+  const stopAll = () => { over = true; for (const id of [...studios.keys()]) stop(id); };
 
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
   const body = (req) => new Promise((ok) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(c).toString() || '{}')); } catch (e) { ok({}); } }); });
@@ -189,7 +205,7 @@ function serveHome({ port = 8800, host = '127.0.0.1', log = console.log, nodeEnv
       }
       if (url.pathname.startsWith('/morshed/editor/')) return staticFile(res, path.join(KIT, 'editor', path.normalize(url.pathname.slice('/morshed/editor/'.length))));
       if (url.pathname === '/home/projects' && req.method === 'GET') {
-        return json(res, 200, { projects: list().map((p) => ({ ...p, running: !!(studios.get(p.id) && studios.get(p.id).proc && studios.get(p.id).proc.exitCode == null) })), home: tilde(os.homedir()), suggest: tilde(path.join(os.homedir(), 'Documents')) });
+        return json(res, 200, { projects: list().map((p) => ({ ...p, running: !!(studios.get(p.id) && studios.get(p.id).proc && !ended(studios.get(p.id).proc)) })), home: tilde(os.homedir()), suggest: tilde(path.join(os.homedir(), 'Documents')) });
       }
       if (url.pathname === '/home/projects' && req.method === 'POST') {
         const b = await body(req);
@@ -233,4 +249,4 @@ function serveHome({ port = 8800, host = '127.0.0.1', log = console.log, nodeEnv
   return server;
 }
 
-module.exports = { paths, db, close, record, add, get, list, pin, forget, find, kindOf, infoOf, idOf, worthNoting, projectDirOf, morshedFor, serveHome, dirOf };
+module.exports = { paths, db, close, record, add, get, list, pin, forget, find, kindOf, infoOf, idOf, worthNoting, projectDirOf, morshedFor, leaveWithHome, serveHome, dirOf };

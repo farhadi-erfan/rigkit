@@ -1099,6 +1099,7 @@ try {
     else if (['pin', 'unpin', 'forget'].includes(sub) && arg) { if (!H.get(arg)) { console.error(`morshed: no project ${arg} (morshed projects list)`); process.exit(1); } sub === 'forget' ? H.forget(arg) : H.pin(arg, sub === 'pin'); }
     else { console.error('morshed projects [list] | add <dir> | find <dir> | pin <id> | unpin <id> | forget <id>'); process.exit(1); }
   } else if (cmd === 'editor') {
+    require('../js/lib/home').leaveWithHome();
     let root = path.resolve(positional()[0] || '.');
     // A working copy from Git (a hosted studio): clone, then save to a draft branch.
     let git = null;

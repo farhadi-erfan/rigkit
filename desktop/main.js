@@ -185,4 +185,5 @@ app.whenReady().then(async () => {
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length && base) newWindow(); });
 });
 app.on('window-all-closed', () => { if (!mac || smoke) app.quit(); });
-app.on('before-quit', () => { if (server) server.stopAll(); });
+// Once every window has closed: before that, unsaved changes can still hold one open, and its page asks for its project.
+app.on('will-quit', () => { if (server) server.stopAll(); });

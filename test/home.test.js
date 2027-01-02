@@ -71,6 +71,22 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
     assert.ok(fs.existsSync(path.join(b, 'beta.barare')), 'forgetting leaves the project alone');
   } finally { home.kill(); await sleep(300); }
 
+  // No studio outlives what opened it: one asked for while closing isn't started, one still starting
+  // is dropped, and one whose app crashed leaves by itself.
+  const answers = (at) => fetch(`http://127.0.0.1:${at}/p/${ia}/studio/agent`).then(() => true, () => false);
+  const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await sleep(100); } assert.fail(what); };
+  const late = require('child_process').spawnSync(process.execPath, ['-e', `const cp = require('child_process'), real = cp.spawn; const all = []; cp.spawn = (...x) => { const c = real(...x); all.push(c); return c; };
+    const H = require(${JSON.stringify(path.join(ROOT, 'js/lib/home.js'))}), s = H.serveHome({ port: 0, log: () => {} });
+    s.on('listening', async () => { const ask = () => fetch('http://127.0.0.1:' + s.address().port + '/p/${ia}/').then((r) => r.status, () => 0);
+      const soon = ask(); s.once('request', () => setImmediate(s.stopAll)); const t = Date.now(), a = await soon, b = await ask(); await new Promise((ok) => setTimeout(ok, 1500)); console.log(JSON.stringify([all.filter((c) => c.exitCode == null && c.signalCode == null).length, a, b, Date.now() - t < 10000])); process.exit(0); });`], { encoding: 'utf8', timeout: 20000 });
+  assert.ok(late.stdout.trim(), `${late.status} ${late.signal} ${late.stderr}`);
+  assert.deepStrictEqual(JSON.parse(late.stdout.trim().split('\n').pop()), [0, 500, 500, true], late.stderr);
+  const crash = spawn(process.execPath, ['-e', `const cp = require('child_process'), real = cp.spawn; cp.spawn = (...x) => { const c = real(...x); console.log('at ' + x[1][x[1].indexOf('--port') + 1]); return c; };
+    const H = require(${JSON.stringify(path.join(ROOT, 'js/lib/home.js'))}), s = H.serveHome({ port: 0, log: () => {} }); s.on('listening', () => fetch('http://127.0.0.1:' + s.address().port + '/p/${ia}/').then(() => console.log('open')));`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let said = ''; crash.stdout.on('data', (d) => { said += d; });
+  await until(() => /open/.test(said), 'its studio opens'); const at = /at (\d+)/.exec(said)[1]; assert.ok(await answers(at));
+  crash.kill('SIGKILL'); await until(async () => !(await answers(at)), 'it leaves with the app');
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('home: ok');
   process.exit(0);
